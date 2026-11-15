@@ -1,32 +1,35 @@
 /* Jaiph Factory UI.
-   Colours follow the Jaiph site (navy, orange, GitHub-like dark surfaces).
-   Status hues are OKLCH, in the manner of the uchu palette: one lightness and
-   chroma per role, tinted backgrounds mixed from the same hue. Light is the
+   Colours follow the Jaiph site (navy, orange) but muted: a grey workspace,
+   low contrast, and pastel status hues in OKLCH (one lightness and a low
+   chroma per role, tinted backgrounds mixed from the same hue). Light is the
    default; [data-theme="dark"] switches every token. */
 
 :root {
   /* Tells the browser which scheme its own parts use: scrollbars, form
      controls. It follows the theme toggle, not only the system setting. */
   color-scheme: light;
-  --bg: #fefefe;
-  --surface: #ffffff;
-  --sunken: #f6f8fa;
-  --line: #d0d7de;
-  --text: #2a2a2a;
-  --muted: #6b7280;
-  --faint: #8c959f;
-  --navy: #1f2a37;
-  --link: #3b6f96;
-  --brand: #fca228;
-  --primary-bg: #1f2a37;
-  --primary-text: #ffffff;
+  /* A grey workspace with slightly lighter panels: low contrast on purpose. */
+  --bg: #e9ebee;
+  --surface: #f5f6f7;
+  --sunken: #eceef0;
+  --line: #d3d7dc;
+  --text: #353a40;
+  --muted: #6f7782;
+  --faint: #979ea8;
+  --navy: #2b3644;
+  --link: #4d7896;
+  --brand: #f0b057;
+  --primary-bg: #3a4655;
+  --primary-text: #f5f6f7;
+  --go-bg: oklch(60% 0.08 155);
 
-  --blue: oklch(55% 0.17 258);
-  --green: oklch(52% 0.15 150);
-  --red: oklch(53% 0.2 27);
-  --amber: oklch(58% 0.15 65);
-  --purple: oklch(52% 0.19 300);
-  --tint: 12%;
+  /* Pastel status hues: one lightness and a low chroma per role. */
+  --blue: oklch(54% 0.09 255);
+  --green: oklch(52% 0.08 155);
+  --red: oklch(55% 0.11 25);
+  --amber: oklch(56% 0.09 70);
+  --purple: oklch(54% 0.09 300);
+  --tint: 14%;
 
   --mono: "Fira Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -35,24 +38,26 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d1117;
-  --surface: #161b22;
-  --sunken: #0d1117;
-  --line: #30363d;
-  --text: #c9d1d9;
-  --muted: #8b949e;
-  --faint: #6e7681;
-  --navy: #c9d1d9;
-  --link: #58a6ff;
-  --primary-bg: #c9d1d9;
-  --primary-text: #0d1117;
+  --bg: #1c2128;
+  --surface: #242a32;
+  --sunken: #1f242b;
+  --line: #373e47;
+  --text: #b4bdc7;
+  --muted: #8591a0;
+  --faint: #697482;
+  --navy: #c5ced8;
+  --link: #7fabd0;
+  --brand: #d9a55a;
+  --primary-bg: #b4bdc7;
+  --primary-text: #1c2128;
+  --go-bg: oklch(52% 0.07 155);
 
-  --blue: oklch(72% 0.14 258);
-  --green: oklch(72% 0.16 150);
-  --red: oklch(70% 0.17 27);
-  --amber: oklch(78% 0.14 75);
-  --purple: oklch(74% 0.14 300);
-  --tint: 18%;
+  --blue: oklch(76% 0.07 255);
+  --green: oklch(76% 0.08 155);
+  --red: oklch(74% 0.09 25);
+  --amber: oklch(80% 0.08 75);
+  --purple: oklch(77% 0.07 300);
+  --tint: 16%;
 }
 
 * {
@@ -209,7 +214,7 @@ code {
   padding: 0 5px;
   border-radius: 9px;
   background: var(--brand);
-  color: #1f2a37;
+  color: #2b3644;
   font-size: 11px;
   font-weight: 700;
   line-height: 18px;
@@ -412,8 +417,8 @@ button.primary,
 
 button.go {
   color: #fff;
-  background: oklch(52% 0.15 150);
-  border-color: oklch(52% 0.15 150);
+  background: var(--go-bg);
+  border-color: var(--go-bg);
 }
 
 button.danger {
@@ -894,15 +899,16 @@ pre,
 
 .graph {
   padding: 12px;
-  background: #ffffff;
+  background: #f8f9fa;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: auto;
   min-height: 120px;
 }
 
+/* Mermaid draws dark text on light nodes, so the canvas stays light. */
 [data-theme="dark"] .graph {
-  background: #f6f8fa;
+  background: #cfd5dc;
 }
 
 .legend {
@@ -1133,7 +1139,7 @@ a.tree-file:hover {
 
 #toast.bad {
   color: #fff;
-  background: oklch(48% 0.19 27);
+  background: oklch(50% 0.12 25);
 }
 
 .login {
