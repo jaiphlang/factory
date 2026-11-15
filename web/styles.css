@@ -5,6 +5,9 @@
    default; [data-theme="dark"] switches every token. */
 
 :root {
+  /* Tells the browser which scheme its own parts use: scrollbars, form
+     controls. It follows the theme toggle, not only the system setting. */
+  color-scheme: light;
   --bg: #fefefe;
   --surface: #ffffff;
   --sunken: #f6f8fa;
@@ -31,6 +34,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0d1117;
   --surface: #161b22;
   --sunken: #0d1117;
@@ -127,7 +131,7 @@ code {
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 0 20px;
+  padding: 0 28px;
   min-height: 52px;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(8px);
@@ -228,9 +232,9 @@ code {
 /* ---- page ------------------------------------------------------------------- */
 
 .page {
-  max-width: 1240px;
+  max-width: 1680px;
   margin: 0 auto;
-  padding: 24px 20px 64px;
+  padding: 24px 28px 64px;
   outline: none;
 }
 
