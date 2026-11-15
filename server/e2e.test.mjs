@@ -38,6 +38,7 @@ const settings = {
   FACTORY_USAGE_CMD: `python3 ${join(home, "demo", "fake-usage")} ${usageFile}`,
   FACTORY_JAIPH: process.env.FACTORY_JAIPH ?? "jaiph",
   GITHUB_TOKEN: "test-token",
+  DOCS_TOKEN: "s3cr3t-docs-token",
 };
 
 // A stand-in for the GitHub API: two labelled issues and a pull request,
@@ -55,6 +56,17 @@ const githubServer = createServer((request, response) => {
       response.end(JSON.stringify({ html_url: `https://github.test/acme/widgets/issues/${comment[1]}#c` }));
     } else if (request.method === "GET" && request.url.startsWith("/repos/acme/widgets/issues?")) {
       response.end(JSON.stringify(github.issues));
+    } else if (request.method === "GET" && request.url === "/repos/acme/skills/contents/skills/changelog") {
+      const origin = `http://${request.headers.host}`;
+      response.end(JSON.stringify([
+        { type: "file", path: "skills/changelog/SKILL.md", size: 80, url: `${origin}/blob/skill` },
+        { type: "file", path: "skills/changelog/template.md", size: 20, url: `${origin}/blob/template` },
+      ]));
+    } else if (request.method === "GET" && request.url.startsWith("/blob/")) {
+      const text = request.url === "/blob/skill"
+        ? "---\nname: Changelog\ndescription: Use when a change is user-visible.\n---\n\nAdd a line to CHANGELOG.md.\n"
+        : "## Unreleased\n";
+      response.end(JSON.stringify({ content: Buffer.from(text).toString("base64") }));
     } else {
       response.statusCode = 404;
       response.end(JSON.stringify({ message: "Not Found" }));
@@ -571,6 +583,108 @@ test("scheduled audits file proposals once and a human accepts or dismisses them
   await waitForState(other.id, ["done"]);
 });
 
+test("skills are added from the UI, assigned to steps, and offered to those steps' agents", async () => {
+  const change = async (path, body) => {
+    const started = await api(path, body);
+    assert.equal(started.status, 202, JSON.stringify(started.json));
+    const record = await waitFor("the commit", async () => {
+      const state = (await api(`/api/files/saves/${started.json.run_id}`)).json;
+      return state.status === "running" ? null : state;
+    });
+    assert.equal(record.status, "succeeded", record.error);
+    return record;
+  };
+  const before = (await api("/api/extensions")).json;
+  assert.deepEqual(before.steps.map((step) => step.id), ["triage", "build", "merge", "flows", "audit"]);
+  assert.ok(before.skills.some((skill) => skill.name === "security-audit"), "the shipped audit skills are listed");
+
+  await change("/api/extensions/skills", { name: "house-style", description: "Use for every code change.", body: "# House style\n\nPrefer small functions.", stages: ["build"] });
+  assert.match(readFileSync(inClone(".jaiph/factory/skills/house-style/SKILL.md"), "utf8"), /^---\nname: house-style\ndescription: Use for every code change\.\n---\n\n# House style/);
+  assert.match(cloneGit("log", "-1", "--format=%s"), /Add the house-style skill/);
+
+  // Imported skills are fetched for review first, then added.
+  const draft = (await api("/api/extensions/skills/fetch", { source: "acme/skills", path: "skills/changelog" })).json;
+  assert.equal(draft.name, "changelog");
+  assert.deepEqual(draft.files.map((file) => file.path), ["SKILL.md", "template.md"]);
+  assert.equal(existsSync(inClone(".jaiph/factory/skills/changelog")), false, "fetching adds nothing");
+  await change("/api/extensions/skills/install", { name: draft.name, files: draft.files, source: draft.source, stages: ["build", "merge"] });
+  assert.ok(existsSync(inClone(".jaiph/factory/skills/changelog/template.md")));
+
+  const listed = (await api("/api/extensions")).json.skills;
+  assert.deepEqual(listed.find((skill) => skill.name === "changelog").stages, ["build", "merge"]);
+  assert.equal(listed.find((skill) => skill.name === "changelog").description, "Use when a change is user-visible.");
+
+  // The build step's agent is told about its skills, and only its own.
+  const { id } = await newTask("Uses the skills");
+  const done = await waitForState(id, ["done"]);
+  assert.match((await api(`/api/tasks/${id}/patch`)).json, /skills offered: changelog, house-style/);
+  assert.ok(done);
+
+  await change("/api/extensions/skills/house-style/stages", { stages: ["triage"] });
+  const second = await newTask("Uses fewer skills");
+  await waitForState(second.id, ["done"]);
+  assert.match((await api(`/api/tasks/${second.id}/patch`)).json, /skills offered: changelog\n/);
+
+  await change("/api/extensions/skills/changelog/remove", {});
+  assert.equal(existsSync(inClone(".jaiph/factory/skills/changelog")), false);
+  assert.ok(!(await api("/api/extensions")).json.skills.some((skill) => skill.name === "changelog"));
+
+  for (const bad of [{ name: "Bad Name", description: "x", body: "y" }, { name: "house-style", description: "x", body: "y" }, { name: "ok", description: "", body: "y" }]) {
+    assert.equal((await api("/api/extensions/skills", bad)).status, 400);
+  }
+  assert.equal((await api("/api/extensions/skills/house-style/stages", { stages: ["deploy"] })).status, 400);
+  assert.equal((await api("/api/extensions/skills/install", { name: "evil", files: [{ path: "SKILL.md", content: "x" }, { path: "../../flows/factory.jh", content: "x" }], stages: [] })).status, 400);
+});
+
+test("MCP servers are assigned to steps, and secrets stay out of the repository", async () => {
+  const change = async (path, body) => {
+    const started = await api(path, body);
+    assert.equal(started.status, 202, JSON.stringify(started.json));
+    const record = await waitFor("the commit", async () => {
+      const state = (await api(`/api/files/saves/${started.json.run_id}`)).json;
+      return state.status === "running" ? null : state;
+    });
+    assert.equal(record.status, "succeeded", record.error);
+  };
+  const stepConfig = (step) => JSON.parse(readFileSync(inClone(`.jaiph/factory/state/mcp/${step}.json`), "utf8"));
+  const loaded = (step, name) => waitFor(`${name} in ${step}`, async () => stepConfig(step).mcpServers[name] ?? null);
+  assert.deepEqual(stepConfig("build"), { mcpServers: {} }, "a step with no tools loads none");
+  assert.match(readFileSync(inClone(".jaiph/factory/flows/factory.jh"), "utf8"), /--mcp-config \.jaiph\/factory\/state\/mcp\/build\.json --strict-mcp-config/);
+
+  await change("/api/extensions/servers", { name: "docs", type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer ${DOCS_TOKEN}" }, stages: ["triage", "build"], note: "Read-only docs" });
+  assert.deepEqual(await loaded("build", "docs"), { type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer s3cr3t-docs-token" } });
+  assert.ok(stepConfig("triage").mcpServers.docs);
+  assert.deepEqual(stepConfig("merge"), { mcpServers: {} }, "the review step was not given the tool");
+
+  // The committed file names the secret; only the ignored state file holds it.
+  const committed = readFileSync(inClone(".jaiph/factory/mcp.json"), "utf8");
+  assert.match(committed, /Bearer \$\{DOCS_TOKEN\}/);
+  assert.doesNotMatch(committed, /s3cr3t/);
+  assert.doesNotMatch(cloneGit("log", "-p", "--all"), /s3cr3t-docs-token/);
+  assert.equal(cloneGit("status", "--porcelain"), "", "the resolved files are ignored");
+
+  // A server whose secret is not set is not loaded, and the page says why.
+  await change("/api/extensions/servers", { name: "tracker", type: "stdio", command: "tracker-mcp", args: ["--read-only"], env: { TOKEN: "${TRACKER_TOKEN}" }, stages: ["triage"] });
+  const tracker = (await api("/api/extensions")).json.servers.find((server) => server.name === "tracker");
+  assert.match(tracker.problem, /not loaded: TRACKER_TOKEN is not set/);
+  await sleep(600);
+  assert.equal(stepConfig("triage").mcpServers.tracker, undefined);
+
+  await change("/api/extensions/servers/docs/stages", { stages: ["audit"] });
+  await loaded("audit", "docs");
+  assert.equal(stepConfig("build").mcpServers.docs, undefined);
+  await change("/api/extensions/servers/docs/remove", {});
+  await waitFor("the removal", async () => !stepConfig("audit").mcpServers.docs);
+
+  for (const bad of [{ name: "x y", type: "http", url: "https://a.test" }, { name: "x", type: "http", url: "ftp://a.test" }, { name: "x", type: "stdio" }, { name: "x", type: "pipe" }]) {
+    assert.equal((await api("/api/extensions/servers", bad)).status, 400, JSON.stringify(bad));
+  }
+
+  // A task still runs with the tool configuration in place.
+  const { id } = await newTask("After the tool changes");
+  await waitForState(id, ["done"]);
+});
+
 test("the GitHub connector imports labelled issues once and reports back", async () => {
   github.issues = [
     { number: 7, title: "Crash on empty input", body: "Steps: run with no arguments.", html_url: "https://github.test/acme/widgets/issues/7", user: { login: "stranger" }, labels: [{ name: "factory" }] },
@@ -586,7 +700,7 @@ test("the GitHub connector imports labelled issues once and reports back", async
   };
   const first = await runImport();
   assert.deepEqual([first.status, first.found, first.filed], ["succeeded", 2, 2], "the pull request is skipped");
-  const call = github.requests.find((request) => request.method === "GET");
+  const call = github.requests.find((request) => request.method === "GET" && request.url.includes("/issues?"));
   assert.match(call.url, /labels=factory/);
   assert.equal(call.auth, "Bearer test-token");
 

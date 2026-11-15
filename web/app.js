@@ -214,6 +214,7 @@ function diffView(text) {
 
 const ui = {
   status: null, inboxFilter: "open", runTab: "steps", step: null, zoom: 1,
+  ext: { form: "", draft: null, saving: false, kind: "http" },
   flow: { path: "", loaded: false, content: "", draft: "", head: "", version: 0, diagnostics: null, save: null, tab: "edit", def: "build", depth: "2", error: "", prompting: false },
 };
 let lastSignature = "";
@@ -269,6 +270,7 @@ function renderChrome() {
     ["schedules", "Schedules", null],
     ["runs", "Runs", null],
     ["flows", "Flows", null],
+    ["extensions", "Skills & tools", null],
     ["help", "Help", null],
   ];
   const alias = { task: "inbox", run: "runs" };
@@ -277,7 +279,7 @@ function renderChrome() {
       h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": (alias[current] ?? current) === name ? "page" : null }, label, badge),
     ),
   );
-  document.getElementById("rail-foot").replaceChildren(
+  document.getElementById("rail-foot").replaceChildren(...[
     h("div", { class: "row" },
       chip(status.isolation === "docker" ? "docker isolation" : "on host", status.isolation === "docker" ? "ok" : "you"),
       status.demo ? chip("demo agent", "agent") : null,
@@ -288,7 +290,7 @@ function renderChrome() {
       class: status.paused ? "go" : "",
       onclick: () => attempt(() => api("/pause", { paused: !status.paused }), status.paused ? "Factory resumed" : "Factory paused"),
     }, status.paused ? "Resume factory" : "Pause factory"),
-  );
+  ].filter(Boolean));
 }
 
 function banners() {
@@ -1218,6 +1220,178 @@ async function flowsView(arg) {
   });
 }
 
+// ---- skills & tools ------------------------------------------------------------------------------
+
+// Every change on this page is a commit made by the validated save path.
+// Start it, wait for the run, and say how it ended.
+async function commitChange(path, body, done) {
+  try {
+    const { run_id: runId } = await api(path, body);
+    ui.ext.saving = true;
+    refresh(true);
+    let record = { status: "running" };
+    for (let tries = 0; tries < 120 && record.status === "running"; tries += 1) {
+      await new Promise((next) => setTimeout(next, 500));
+      record = await api(`/files/saves/${runId}`);
+    }
+    ui.ext.saving = false;
+    if (record.status === "succeeded") toast(done);
+    else toast(`Not saved: ${String(record.error ?? record.status).split("\n").slice(0, 6).join(" ")}`, true);
+    return record.status === "succeeded";
+  } catch (error) {
+    ui.ext.saving = false;
+    if (error instanceof Unauthorized) showLogin();
+    else toast(error.message, true);
+    return false;
+  } finally {
+    refresh(true);
+  }
+}
+
+function stepBoxes(steps, chosen, onchange, disabled) {
+  return h("span", { class: "steps" }, steps.map((step) =>
+    h("label", { class: "step-box", title: step.detail },
+      h("input", { type: "checkbox", checked: chosen.includes(step.id), disabled, onchange: (event) => {
+        const next = event.target.checked ? [...chosen, step.id] : chosen.filter((id) => id !== step.id);
+        onchange(next);
+      } }),
+      step.label)));
+}
+
+function checkedSteps(form) {
+  return [...form.querySelectorAll("input[name=step]:checked")].map((node) => node.value);
+}
+
+function stepChoices(steps, preset = []) {
+  return h("div", { class: "steps" }, steps.map((step) =>
+    h("label", { class: "step-box", title: step.detail }, h("input", { type: "checkbox", name: "step", value: step.id, checked: preset.includes(step.id) }), step.label)));
+}
+
+// Turns "KEY=value" lines into an object.
+function keyValues(text) {
+  const out = {};
+  for (const line of String(text).split("\n")) {
+    const at = line.indexOf("=");
+    if (at > 0) out[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+  }
+  return out;
+}
+
+async function extensionsView() {
+  const [status, data] = await Promise.all([api("/status"), api("/extensions")]);
+  ui.status = status;
+  const ext = ui.ext;
+  paint([data, ext.form, ext.saving, ext.draft, ext.kind, status.clone.busy], () => {
+    const busy = ext.saving || status.clone.busy;
+    const open = (form) => () => { ext.form = ext.form === form ? "" : form; ext.draft = null; refresh(true); };
+
+    const skillForm = ext.form === "skill" ? h("form", { class: "panel", onsubmit: (event) => {
+      event.preventDefault();
+      const form = event.target;
+      commitChange("/extensions/skills", { name: form.name.value.trim(), description: form.description.value, body: form.body.value, stages: checkedSteps(form) }, "Skill added")
+        .then((ok) => { if (ok) { ext.form = ""; refresh(true); } });
+    } },
+      h("h2", {}, "New skill"),
+      h("div", { class: "field" }, h("label", { for: "skill-name" }, "Name"), h("input", { type: "text", id: "skill-name", name: "name", required: true, pattern: "[a-z0-9][a-z0-9_-]*", "data-keep": "skill-name", placeholder: "release-notes" })),
+      h("div", { class: "field" }, h("label", { for: "skill-description" }, "When should an agent use it? (one line; this is what the agent sees first)"),
+        h("input", { type: "text", id: "skill-description", name: "description", required: true, "data-keep": "skill-description", placeholder: "Use when a change is user-visible and needs a changelog entry." })),
+      h("div", { class: "field" }, h("label", { for: "skill-body" }, "Instructions (Markdown)"),
+        h("textarea", { id: "skill-body", name: "body", required: true, style: "min-height:180px", "data-keep": "skill-body", placeholder: "# Release notes\n\n1. Add one line under \"Unreleased\" in CHANGELOG.md …" })),
+      h("div", { class: "field" }, h("label", {}, "Steps that get this skill"), stepChoices(data.steps, ["build"])),
+      h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "primary", type: "submit", disabled: busy }, "Add skill"), h("button", { type: "button", onclick: open("skill") }, "Cancel"))) : null;
+
+    const importForm = ext.form === "import" ? h("section", { class: "panel" },
+      h("h2", {}, "Import a skill from GitHub"),
+      h("p", { class: "muted", style: "margin-top:0" }, "A skill is instructions your agents will follow. Read what you import: it is fetched for you to review and nothing is added until you confirm."),
+      h("form", { class: "row", onsubmit: (event) => {
+        event.preventDefault();
+        const form = event.target;
+        attempt(async () => {
+          ext.draft = await api("/extensions/skills/fetch", { source: form.source.value.trim(), path: form.path.value.trim(), ref: form.ref.value.trim() });
+        });
+      } },
+        h("input", { type: "text", name: "source", required: true, "data-keep": "import-source", placeholder: "owner/repo", "aria-label": "Repository", style: "flex:1;min-width:140px" }),
+        h("input", { type: "text", name: "path", "data-keep": "import-path", placeholder: "skills/my-skill", "aria-label": "Folder in the repository", style: "flex:1;min-width:140px" }),
+        h("input", { type: "text", name: "ref", "data-keep": "import-ref", placeholder: "branch or tag (optional)", "aria-label": "Branch or tag", style: "width:190px" }),
+        h("button", { type: "submit" }, "Fetch for review"), h("button", { type: "button", onclick: open("import") }, "Cancel")),
+      ext.draft ? h("form", { style: "margin-top:14px", onsubmit: (event) => {
+        event.preventDefault();
+        const form = event.target;
+        commitChange("/extensions/skills/install", { name: form.name.value.trim(), files: ext.draft.files, source: ext.draft.source, stages: checkedSteps(form) }, "Skill added")
+          .then((ok) => { if (ok) { ext.form = ""; ext.draft = null; refresh(true); } });
+      } },
+        h("p", {}, h("strong", {}, ext.draft.source), ` · ${ext.draft.files.length} file(s)`, ext.draft.description ? ` · ${ext.draft.description}` : ""),
+        ext.draft.files.map((file) => h("details", { class: "diff-file", open: file.path === "SKILL.md" }, h("summary", {}, file.path), h("pre", { class: "out", style: "margin:0;max-height:320px" }, file.content))),
+        h("div", { class: "field" }, h("label", { for: "import-name" }, "Name in this repository"), h("input", { type: "text", id: "import-name", name: "name", required: true, pattern: "[a-z0-9][a-z0-9_-]*", value: ext.draft.name })),
+        h("div", { class: "field" }, h("label", {}, "Steps that get this skill"), stepChoices(data.steps, [])),
+        h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "primary", type: "submit", disabled: busy }, "I have read it: add this skill"))) : null) : null;
+
+    const serverForm = ext.form === "server" ? h("form", { class: "panel", onsubmit: (event) => {
+      event.preventDefault();
+      const form = event.target;
+      const stdio = ext.kind === "stdio";
+      const [command, ...args] = stdio ? form.command.value.trim().split(/\s+/) : [];
+      commitChange("/extensions/servers", stdio
+        ? { name: form.name.value.trim(), type: "stdio", command, args, env: keyValues(form.pairs.value), stages: checkedSteps(form), note: form.note.value }
+        : { name: form.name.value.trim(), type: "http", url: form.url.value.trim(), headers: keyValues(form.pairs.value), stages: checkedSteps(form), note: form.note.value }, "Tool server saved")
+        .then((ok) => { if (ok) { ext.form = ""; refresh(true); } });
+    } },
+      h("h2", {}, "Add an MCP server"),
+      h("div", { class: "field" }, h("label", { for: "server-name" }, "Name"), h("input", { type: "text", id: "server-name", name: "name", required: true, pattern: "[a-z0-9][a-z0-9_-]*", "data-keep": "server-name", placeholder: "docs" })),
+      h("div", { class: "field" }, h("label", {}, "How it is reached"),
+        h("select", { onchange: (event) => { ext.kind = event.target.value; refresh(true); } },
+          h("option", { value: "http", selected: ext.kind !== "stdio" }, "A URL (remote server)"),
+          h("option", { value: "stdio", selected: ext.kind === "stdio" }, "A command (runs next to the agent)"))),
+      ext.kind === "stdio"
+        ? h("div", { class: "field" }, h("label", { for: "server-command" }, "Command"), h("input", { type: "text", class: "mono", id: "server-command", name: "command", required: true, "data-keep": "server-command", placeholder: "npx -y @modelcontextprotocol/server-everything" }),
+            data.isolation === "docker" ? h("p", { class: "muted", style: "margin:6px 0 0" }, "With Docker isolation the command runs inside the agent container, so it must exist in the worker image. A URL needs nothing installed.") : null)
+        : h("div", { class: "field" }, h("label", { for: "server-url" }, "URL"), h("input", { type: "text", class: "mono", id: "server-url", name: "url", required: true, "data-keep": "server-url", placeholder: "https://mcp.example.com/mcp" })),
+      h("div", { class: "field" }, h("label", { for: "server-pairs" }, ext.kind === "stdio" ? "Environment (NAME=value, one per line)" : "Headers (Name=value, one per line)"),
+        h("textarea", { class: "mono", id: "server-pairs", name: "pairs", "data-keep": "server-pairs", style: "min-height:70px", placeholder: ext.kind === "stdio" ? "API_TOKEN=${DOCS_TOKEN}" : "Authorization=Bearer ${DOCS_TOKEN}" }),
+        h("p", { class: "muted", style: "margin:6px 0 0" }, "This file is committed. Never paste a secret: write ${NAME} and set NAME in the environment the factory is started with.")),
+      h("div", { class: "field" }, h("label", { for: "server-note" }, "Note (optional)"), h("input", { type: "text", id: "server-note", name: "note", "data-keep": "server-note", placeholder: "Read-only access to the product docs" })),
+      h("div", { class: "field" }, h("label", {}, "Steps that may use it"), stepChoices(data.steps, ["triage"])),
+      h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "primary", type: "submit", disabled: busy }, "Add server"), h("button", { type: "button", onclick: open("server") }, "Cancel"))) : null;
+
+    return [
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Skills & tools"),
+        h("p", {}, "What you give the agents beyond the workflows. Each skill and each tool is assigned to the steps that may use it; a step gets nothing else. Agents doing tasks cannot change this page."))),
+      banners(),
+      ext.saving ? h("div", { class: "banner" }, "Validating and committing…") : null,
+      h("section", { class: "panel" },
+        h("div", { class: "row", style: "justify-content:space-between;margin-bottom:10px" }, h("h2", { style: "margin:0" }, `Skills (${data.skills.length})`),
+          h("span", { class: "row" }, h("button", { class: "small", onclick: open("import") }, "Import from GitHub"), h("button", { class: "small primary", onclick: open("skill") }, "New skill"))),
+        h("p", { class: "muted", style: "margin-top:0" }, "A skill is a folder of instructions (SKILL.md) and supporting files in .jaiph/factory/skills. A step's agents are told which skills they have and read one when it applies."),
+        data.skills.length ? h("table", {},
+          h("thead", {}, h("tr", {}, ["Skill", "Used in", ""].map((label) => h("th", {}, label)))),
+          h("tbody", {}, data.skills.map((skill) => h("tr", {},
+            h("td", {}, h("a", { href: `#/flows/${skill.path}` }, h("strong", {}, skill.name)), h("span", { class: "muted" }, ` · ${skill.files} file(s)`),
+              h("div", { class: "muted", style: "max-width:60ch" }, skill.description || "No description: agents will not know when to use it.")),
+            h("td", {}, stepBoxes(data.steps, skill.stages, (stages) => commitChange(`/extensions/skills/${skill.name}/stages`, { stages }, "Steps updated"), busy)),
+            h("td", {}, h("button", { class: "small danger", disabled: busy, onclick: () => { if (confirm(`Remove the ${skill.name} skill and its files?`)) commitChange(`/extensions/skills/${skill.name}/remove`, {}, "Skill removed"); } }, "Remove"))))))
+          : h("div", { class: "empty" }, "No skills yet.")),
+      skillForm,
+      importForm,
+      h("section", { class: "panel" },
+        h("div", { class: "row", style: "justify-content:space-between;margin-bottom:10px" }, h("h2", { style: "margin:0" }, `Tools: MCP servers (${data.servers.length})`),
+          h("button", { class: "small primary", onclick: open("server") }, "Add server")),
+        h("p", { class: "muted", style: "margin-top:0" }, "An MCP server gives agents tools: look something up, read a tracker, query a system. ",
+          h("strong", {}, "A tool that can write somewhere acts outside the factory's gates"), ": nothing reviews what an agent does with it. Prefer read-only servers, and give the review step none unless it needs one."),
+        data.servers.length ? h("table", {},
+          h("thead", {}, h("tr", {}, ["Server", "Used in", ""].map((label) => h("th", {}, label)))),
+          h("tbody", {}, data.servers.map((server) => h("tr", {},
+            h("td", {}, h("strong", {}, server.name), " ", chip(server.type), server.problem ? [" ", chip("not loaded", "bad")] : null,
+              h("div", { class: "mono muted", style: "max-width:60ch;overflow-wrap:anywhere" }, server.type === "stdio" ? [server.command, ...(server.args ?? [])].join(" ") : server.url),
+              server.note ? h("div", { class: "muted" }, server.note) : null,
+              server.problem ? h("div", { class: "chip bad", style: "margin-top:4px;white-space:normal" }, server.problem) : null),
+            h("td", {}, stepBoxes(data.steps, server.stages, (stages) => commitChange(`/extensions/servers/${server.name}/stages`, { stages }, "Steps updated"), busy || !server.type)),
+            h("td", {}, h("button", { class: "small danger", disabled: busy, onclick: () => { if (confirm(`Remove the ${server.name} server?`)) commitChange(`/extensions/servers/${server.name}/remove`, {}, "Server removed"); } }, "Remove"))))))
+          : h("div", { class: "empty" }, "No MCP servers. Agents have only their built-in tools.")),
+      serverForm,
+    ];
+  });
+}
+
 // ---- help ------------------------------------------------------------------------------------------
 
 async function helpView() {
@@ -1271,6 +1445,16 @@ async function helpView() {
         "",
         "**Upgrading the factory does not change your copies.** When a newer factory ships a changed workflow file, the Flows page says so and lets you load the shipped version into the editor to review and save. Nothing is overwritten for you.",
       ].join("\n")),
+      section("Skills and tools", [
+        `On the **Skills & tools** page you give agents more than the workflows: skills (folders of instructions in ${tick}.jaiph/factory/skills${tick}) and tools (MCP servers in ${tick}.jaiph/factory/mcp.json${tick}). Each is assigned to steps, and a step gets only what it was assigned.`,
+        "",
+        "- A step's agents are told which skills they have and read one when it applies.",
+        "- A step's agents load exactly the MCP servers assigned to it, and no others.",
+        `- Secrets never go in the file. Write ${tick}\${NAME}${tick} and set NAME in the environment the factory starts with; a server whose variable is missing is not loaded, and the page says so.`,
+        "- Every change on that page is a validated commit, like a workflow edit. Agents doing tasks cannot make one.",
+        "",
+        "**A tool that can write somewhere acts outside the gates.** The factory reviews patches; it cannot review what an agent does through a tool. Prefer read-only servers.",
+      ].join("\n")),
       section("Isolation", status.isolation === "docker"
         ? "This factory runs with **Docker isolation**. Agents run in a container that sees the repository **read-only**, can write only to a scratch directory and the run journal, and holds the Claude credential. The scripts that commit run outside it, without that credential. The container has outbound network access: agents need the model API, and check commands usually need a package registry."
         : `This factory runs **on the host**: agents run as you, with your permissions. The rules above (patches only, no changes to ${tick}.jaiph/${tick}) are still enforced on every patch, but nothing stops an agent process from touching other files on this machine. Start with ${tick}--isolation docker${tick} to run agents in a container that sees the repository read-only.`),
@@ -1299,7 +1483,7 @@ function showLogin() {
     h("div", { style: "margin-top:12px" }, h("button", { class: "primary", type: "submit" }, "Unlock"))));
 }
 
-const VIEWS = { floor: floorView, inbox: inboxView, task: taskView, schedules: schedulesView, runs: runsView, run: runView, flows: flowsView, help: helpView };
+const VIEWS = { floor: floorView, inbox: inboxView, task: taskView, schedules: schedulesView, runs: runsView, run: runView, flows: flowsView, extensions: extensionsView, help: helpView };
 let refreshing = false;
 
 async function refresh(force = false) {

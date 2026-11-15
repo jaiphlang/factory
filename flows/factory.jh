@@ -22,6 +22,12 @@
 #   and are the only code that writes to the clone. The connector defs
 #   (import_issues, report_issue) also run there, with the tracker token.
 #
+# Tools: each agent def runs Claude with the MCP servers a human assigned to
+# its step and no others. The control plane writes those lists to
+# .jaiph/factory/state/mcp/<step>.json (not versioned) from
+# .jaiph/factory/mcp.json. Skills assigned to a step are listed in its
+# prompts (see common.skills_index).
+#
 # Operator grants (--env): FACTORY_SCRATCH is the directory for scratch
 # clones. FACTORY_JAIPH and FACTORY_CONTRACT are used by flow validation.
 # CLAUDE_CODE_OAUTH_TOKEN and FACTORY_USAGE_CMD are used by claude_usage.
@@ -48,6 +54,9 @@ config {
 # decline it. Read-only. Returns JSON {decision, kind, risk, title, summary,
 # plan, question}. `context` holds earlier answers or feedback, or "".
 export def triage(id, title, body, context) {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/triage.json --strict-mcp-config"
+  }
   return triage_flow.run(id, title, body, context)
 }
 
@@ -57,6 +66,9 @@ export def triage(id, title, body, context) {
 # is requested changes or ""; `prior_patch` is the path of the previous
 # attempt's patch or "".
 export def build(id, title, plan, feedback, check_cmd, prior_patch) {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/build.json --strict-mcp-config"
+  }
   return build_flow.run(id, title, plan, feedback, check_cmd, prior_patch)
 }
 
@@ -66,6 +78,9 @@ export def build(id, title, plan, feedback, check_cmd, prior_patch) {
 # summary, notes} and publishes the rebased changes.patch. mode: "review",
 # or "rebase" when a human already approved the content.
 export def review_merge(id, title, plan, patch, check_cmd, mode) {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/merge.json --strict-mcp-config"
+  }
   return merge_flow.run(id, title, plan, patch, check_cmd, mode)
 }
 
@@ -73,6 +88,9 @@ export def review_merge(id, title, plan, patch, check_cmd, mode) {
 # may read the whole repository and change only .jaiph/. Returns the same
 # shape as build.
 export def edit_flows(id, instruction, feedback, prior_patch) {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/flows.json --strict-mcp-config"
+  }
   return flow_edit.run(id, instruction, feedback, prior_patch)
 }
 
@@ -128,24 +146,36 @@ export def claude_usage() {
 # scope: "whole repository", or paths, or a git range. Read-only; returns
 # JSON {source, summary, findings[]} and publishes the skill's report files.
 export def security_audit(profile, budget, scope) {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/audit.json --strict-mcp-config"
+  }
   return audits.security(profile, budget, scope, "${module.dir}/../skills")
 }
 
 # Scheduled documentation parity audit: where do the docs disagree with the
 # code? docs_paths example: "README.md docs/". Read-only; returns findings.
 export def docs_parity(docs_paths) {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/audit.json --strict-mcp-config"
+  }
   return audits.docs_parity(docs_paths, "${module.dir}/../skills")
 }
 
 # Scheduled dependency audit: known vulnerabilities and risky drift.
 # Read-only; returns findings.
 export def dependency_audit() {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/audit.json --strict-mcp-config"
+  }
   return audits.dependencies()
 }
 
 # Scheduled code health audit: untested behaviour, dead code, swallowed
 # errors. focus example: "src/". Read-only; returns findings.
 export def code_health(focus) {
+  config {
+    agent.claude_flags = "--permission-mode bypassPermissions --mcp-config .jaiph/factory/state/mcp/audit.json --strict-mcp-config"
+  }
   return audits.code_health(focus)
 }
 

@@ -59,6 +59,50 @@ export def assert_untouched(before, what) {
   }
 }
 
+# Lists the skills a human assigned to step $1 (triage, build, merge, flows,
+# audit) as a block of text for a prompt, or prints nothing when there are
+# none. A skill is a folder under .jaiph/factory/skills with a SKILL.md;
+# which steps see it is recorded in .jaiph/factory/skills.json. Agents cannot
+# change either: both live under .jaiph.
+export script skills_index = python3'''
+  import json
+  import os
+  import re
+  import sys
+
+  stage = sys.argv[1]
+  root = os.path.join(os.environ["JAIPH_WORKSPACE"], ".jaiph", "factory")
+  try:
+      with open(os.path.join(root, "skills.json"), encoding="utf-8") as handle:
+          assigned = json.load(handle).get("stages", {})
+  except (OSError, ValueError):
+      assigned = {}
+
+  lines = []
+  for name in sorted(assigned):
+      if stage not in (assigned.get(name) or []):
+          continue
+      path = os.path.join(root, "skills", name, "SKILL.md")
+      try:
+          with open(path, encoding="utf-8") as handle:
+              text = handle.read()
+      except OSError:
+          continue
+      description = ""
+      # The header may follow a leading comment (vendored skills carry one).
+      header = re.search(r"(?:^|\n)---\n(.*?)\n---", text, re.S)
+      if header:
+          for line in header.group(1).splitlines():
+              key, _, value = line.partition(":")
+              if key.strip() == "description":
+                  description = value.strip().strip("\"\'")[:300]
+      lines.append(f"- {name}: {description or 'no description'}\n  Read {path} before you use it.")
+  if lines:
+      print("<skills>\nThe maintainers of this repository gave you these skills for this step. "
+            "A skill is a folder of instructions and supporting files. When one fits what you "
+            "are doing, read its SKILL.md first and follow it.\n" + "\n".join(lines) + "\n</skills>")
+'''
+
 # Normalizes a findings file written by an audit agent into the factory's
 # findings contract and prints it as one JSON object:
 #   { "source", "summary", "findings": [ { title, severity, location, body, fingerprint } ] }

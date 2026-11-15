@@ -65,7 +65,9 @@ function clip(text, limit) {
 }
 
 export class Factory {
-  constructor({ config, store, workers, runs, repo, log = () => {} }) {
+  constructor({ config, store, workers, runs, repo, extensions, log = () => {} }) {
+    this.extensions = extensions;
+    this.toolsHead = repo.head();
     this.config = config;
     this.store = store;
     this.workers = workers;
@@ -765,7 +767,7 @@ export class Factory {
 
   // Hands edited files to the host def that validates and commits them.
   // Returns the run to poll.
-  async saveFiles(files, message) {
+  async saveFiles(files, message, remove = []) {
     if (this.laneBusy()) throw new ActionError("the factory is writing to its clone right now; try again in a moment");
     const name = `save-${Date.now()}`;
     const dir = join(this.config.handoffDir, name);
@@ -774,9 +776,13 @@ export class Factory {
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, file.content);
     }
+    if (remove.length) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "factory-delete.txt"), `${remove.join("\n")}\n`);
+    }
     try {
       return await this.dispatch("save_files", { source_dir: dir, message }, {
-        by: "human", lane: true, save_dir: name, files: files.map((file) => file.path),
+        by: "human", lane: true, save_dir: name, files: [...files.map((file) => file.path), ...remove],
       });
     } catch (error) {
       rmSync(dir, { recursive: true, force: true });
@@ -861,6 +867,12 @@ export class Factory {
     try {
       this.ingestDropFolder();
       for (const entry of [...this.store.meta.active]) await this.settle(entry);
+      // The tool lists the agents load follow what is committed in the clone.
+      const head = this.repo.head();
+      if (head !== this.toolsHead) {
+        this.toolsHead = head;
+        this.extensions.writeStepConfigs();
+      }
       await this.applyFlowChanges();
       if (this.paused) return;
 

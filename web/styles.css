@@ -1122,3 +1122,29 @@ a.tree-file:hover {
     max-height: 220px;
   }
 }
+
+/* ---- skills & tools ------------------------------------------------------ */
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.step-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.step-box input {
+  width: auto;
+  margin: 0;
+}

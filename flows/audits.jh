@@ -52,11 +52,14 @@ def report_audit(source, brief) {
   git.in_repo()
   const before = common.worktree_fingerprint()
   const out = common.artifacts_dir()
+  const skills = common.skills_index("audit")
 
   prompt """
     <role>
     ${auditor_role}
     </role>
+
+    ${skills}
 
     <audit>
     ${brief}

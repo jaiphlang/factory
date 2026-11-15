@@ -282,23 +282,38 @@ script stage_files_script = python3'''
   import sys
 
   source = os.path.realpath(sys.argv[1])
+
+  def allowed(rel):
+      parts = rel.split("/")
+      if parts[0] != ".jaiph" or ".." in parts or "" in parts or len(parts) < 2:
+          sys.exit(f"refusing to touch a path outside .jaiph: {rel}")
+      if (rel + "/").startswith((".jaiph/runs/", ".jaiph/factory/state/", ".jaiph/tmp/")):
+          sys.exit(f"refusing to touch a runtime file: {rel}")
+      return rel
+
+  # An optional list of paths to remove, one per line.
+  removals = os.path.join(source, "factory-delete.txt")
+  removed = []
+  if os.path.isfile(removals):
+      with open(removals, encoding="utf-8") as handle:
+          removed = [allowed(line.strip()) for line in handle if line.strip()]
   copied = []
   for root, _dirs, files in os.walk(source):
       for name in files:
           path = os.path.join(root, name)
-          rel = os.path.relpath(path, source).replace(os.sep, "/")
-          parts = rel.split("/")
-          if parts[0] != ".jaiph" or ".." in parts or len(parts) < 2:
-              sys.exit(f"refusing to write outside .jaiph: {rel}")
-          if rel.startswith((".jaiph/runs/", ".jaiph/factory/state/", ".jaiph/tmp/")):
-              sys.exit(f"refusing to write a runtime file: {rel}")
+          if path == removals:
+              continue
+          rel = allowed(os.path.relpath(path, source).replace(os.sep, "/"))
           os.makedirs(os.path.dirname(rel) or ".", exist_ok=True)
           shutil.copyfile(path, rel)
           copied.append(rel)
-  if not copied:
+  if not copied and not removed:
       sys.exit("nothing to save")
-  subprocess.run(["git", "add", "-f", "--", *copied], check=True)
-  print("\n".join(sorted(copied)), end="")
+  if removed:
+      subprocess.run(["git", "rm", "-r", "-q", "-f", "--ignore-unmatch", "--", *removed], check=True)
+  if copied:
+      subprocess.run(["git", "add", "-f", "--", *copied], check=True)
+  print("\n".join(sorted(copied + removed)), end="")
 '''
 
 export def stage_files(source_dir) {

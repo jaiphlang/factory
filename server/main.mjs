@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { loadBehaviour, loadConfig } from "./config.mjs";
+import { Extensions } from "./extensions.mjs";
 import { Factory } from "./factory.mjs";
 import { Files } from "./files.mjs";
 import { createHandler } from "./http.mjs";
@@ -44,7 +45,11 @@ export async function start(env = process.env) {
   const workers = new Workers(config, log);
   const runs = new RunsReader(config.runsDir);
   const files = new Files(config);
-  const factory = new Factory({ config, store, workers, runs, repo, log });
+  const extensions = new Extensions(config);
+  const factory = new Factory({ config, store, workers, runs, repo, extensions, log });
+  // Every agent step loads its tool list from a file; write them before
+  // any agent can start.
+  for (const warning of extensions.writeStepConfigs()) log(`tool ${warning}`);
 
   await workers.start();
   const defs = (await workers.host.defs()).map((def) => def.name);
@@ -68,6 +73,7 @@ export async function start(env = process.env) {
     runs,
     repo,
     files,
+    extensions,
     webDir: join(config.home, "web"),
     vendor: { mermaid: findMermaid(config.home) },
   });
@@ -93,5 +99,5 @@ export async function start(env = process.env) {
     server.closeAllConnections?.();
     await workers.stop();
   };
-  return { config, store, factory, workers, runs, repo, files, server, stop };
+  return { config, store, factory, workers, runs, repo, files, extensions, server, stop };
 }

@@ -112,6 +112,9 @@ elif "check command failed" in prompt:
     print("Repaired.")
 elif "Implement the approved plan" in prompt:
     append_work(f"built: {title()}")
+    offered = re.findall(r"^- ([a-z0-9_-]+): .*\n  Read \S+SKILL\.md", prompt, re.M)
+    if offered:
+        append_work("skills offered: " + ", ".join(offered))
     if "DEMO_TOUCH_JAIPH" in prompt:
         write(os.path.join(directory("Task directory"), ".jaiph", "factory", "flows", "note.md"), "agents were here\n")
     if "DEMO_SENSITIVE" in prompt:

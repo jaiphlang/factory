@@ -10,6 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 
+import { ExtensionError, STEPS } from "./extensions.mjs";
 import { ActionError } from "./factory.mjs";
 import { FileError, checkPath } from "./files.mjs";
 import { sha256 } from "./repo.mjs";
@@ -93,7 +94,7 @@ function taskCard(task) {
   };
 }
 
-export function createHandler({ config, store, factory, workers, runs, repo, files, webDir, vendor }) {
+export function createHandler({ config, store, factory, workers, runs, repo, files, extensions, webDir, vendor }) {
   // Read config.port at request time: with FACTORY_PORT=0 it is only known
   // once the server is listening.
   const allowedHost = (host) =>
@@ -317,6 +318,38 @@ export function createHandler({ config, store, factory, workers, runs, repo, fil
       }
     }
 
+    if (head === "extensions") {
+      // Every change here is a commit through the validated save path.
+      const commit = async (list, message, remove = []) => {
+        const run = await factory.saveFiles(list.map((file) => ({ path: checkPath(file.path), content: file.content })), message, remove.map(checkPath));
+        return send(response, 202, { run_id: run.run_id });
+      };
+      if (!id && method === "GET") {
+        return send(response, 200, { steps: STEPS, skills: extensions.skills(), servers: extensions.servers(), isolation: config.isolation });
+      }
+      if (id === "skills" && method === "POST") {
+        if (!sub) return commit(extensions.newSkill(body), `Add the ${body.name} skill`);
+        if (sub === "fetch" && !rest.length) {
+          return send(response, 200, await extensions.fetchGithubSkill(body, config.env.GITHUB_TOKEN ?? ""));
+        }
+        if (sub === "install" && !rest.length) return commit(extensions.installSkill(body), `Add the ${body.name} skill${body.source ? ` from ${String(body.source).slice(0, 120)}` : ""}`);
+        if (rest[0] === "stages") return commit(extensions.assignSkill(sub, body.stages), `Change which steps use the ${sub} skill`);
+        if (rest[0] === "remove") {
+          const change = extensions.removeSkill(sub);
+          return commit(change.files, `Remove the ${sub} skill`, change.remove);
+        }
+      }
+      if (id === "servers" && method === "POST") {
+        if (!sub) return commit(extensions.saveServer(body.name, body), `Set up the ${body.name} tool server`);
+        if (rest[0] === "remove") return commit(extensions.removeServer(sub), `Remove the ${sub} tool server`);
+        if (rest[0] === "stages") {
+          const current = extensions.registry()[sub];
+          if (!current) throw new HttpError(404, `no such server: ${sub}`);
+          return commit(extensions.saveServer(sub, { ...current, stages: body.stages }), `Change which steps use the ${sub} tool server`);
+        }
+      }
+    }
+
     if (head === "connectors") {
       if (!id && method === "GET") return send(response, 200, { connectors: factory.connectors() });
       if (id && !sub && method === "POST") {
@@ -420,7 +453,7 @@ export function createHandler({ config, store, factory, workers, runs, repo, fil
       if (!["GET", "HEAD"].includes(request.method)) throw new HttpError(405, "method not allowed");
       return serveStatic(response, url);
     } catch (error) {
-      const code = error instanceof HttpError ? error.status : error instanceof ActionError ? 409 : error instanceof FileError ? 400 : 500;
+      const code = error instanceof HttpError ? error.status : error instanceof ActionError ? 409 : error instanceof FileError || error instanceof ExtensionError ? 400 : 500;
       if (code === 500) console.error(error);
       if (!response.headersSent) send(response, code, { error: error.message });
       else response.end();

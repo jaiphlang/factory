@@ -54,10 +54,14 @@ export def run(id, title, body, context) {
   git.in_repo()
   const before = common.worktree_fingerprint()
 
+  const skills = common.skills_index("triage")
+
   const result = prompt """
     <role>
     ${role}
     </role>
+
+    ${skills}
 
     <risk>
     ${risk_rubric}

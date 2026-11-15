@@ -160,7 +160,9 @@ Layout inside your repository:
 
 ```
 .jaiph/factory/flows/         the workflows (versioned)
-.jaiph/factory/skills/        skills the audits use (versioned)
+.jaiph/factory/skills/        skills for the agents (versioned)
+.jaiph/factory/skills.json    which steps see which skill (versioned)
+.jaiph/factory/mcp.json       MCP servers and their steps; no secrets (versioned)
 .jaiph/factory/factory.json   behaviour (versioned)
 .jaiph/factory/shipped.json   which shipped version each file came from (versioned)
 .jaiph/factory/state/         ledger, clone, scratch (ignores itself)
@@ -226,6 +228,28 @@ Environment:
 
 The UI and API are guarded even on loopback: the `Host` header must match (stops DNS rebinding), cross-origin requests are refused, and writes must be JSON. A non-loopback bind requires `FACTORY_TOKEN`.
 
+## Skills and tools for the agents
+
+The **Skills & tools** page is where you give agents more than the workflows. Everything on it is assigned to steps (triage, build, review & merge, workflow edits, audits), and a step gets only what it was assigned. Every change there is a validated commit, like a workflow edit; agents doing tasks cannot make one.
+
+**Skills.** A skill is a folder under `.jaiph/factory/skills` with a `SKILL.md` (a name, a one-line "when to use this", and instructions) plus any supporting files. Write one in the UI, or import a folder from a GitHub repository: it is fetched for you to read first and added only when you confirm. Each step's prompts list the skills assigned to it, and the agent reads one when it applies. The assignment lives in `.jaiph/factory/skills.json`.
+
+**Tools.** A tool is an MCP server, declared in `.jaiph/factory/mcp.json`:
+
+```json
+{ "servers": {
+    "docs": { "type": "http", "url": "https://mcp.example.com/mcp",
+              "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" },
+              "stages": ["triage", "build"] }
+} }
+```
+
+- Each step's agents load exactly the servers assigned to that step (`--strict-mcp-config`), and no others.
+- **No secrets in the file.** Write `${NAME}` and set `NAME` in the environment the factory starts with. The control plane fills the values into per-step files under the clone's ignored state directory. A server whose variable is not set is not loaded, and the page says so.
+- A `stdio` server (a command) runs next to the agent, so with Docker isolation the command must exist in the worker image. An `http` server needs nothing installed.
+- **A tool that can write somewhere acts outside the gates.** The factory reviews patches; it cannot review what an agent does through a tool. Prefer read-only servers, and give the review step none unless it needs one.
+- The credential a tool uses is readable by the agents of the steps it is assigned to. That is inherent in giving an agent a tool.
+
 ## Connectors: issues in, status back
 
 A connector polls a tracker and files matching issues in the inbox. GitHub is built in:
@@ -268,7 +292,7 @@ jaiph compile flows
 npm run vendor          # optional: fetch a pinned Mermaid so graphs work offline
 ```
 
-The end-to-end test starts the real control plane and a real `jaiph serve` worker against a scratch repository, with the demo agent in place of a model. It covers the patch pipeline, every gate and guardrail, replay after the base moves (clean and conflicted), undo, the `.jaiph` path rules, workflow editing and validation, the usage gate, sync and pull, audits, `init`, the GitHub connector against a stand-in API, and the HTTP guards.
+The end-to-end test starts the real control plane and a real `jaiph serve` worker against a scratch repository, with the demo agent in place of a model. It covers the patch pipeline, every gate and guardrail, replay after the base moves (clean and conflicted), undo, the `.jaiph` path rules, workflow editing and validation, the usage gate, sync and pull, audits, `init`, the GitHub connector against a stand-in API, skills and MCP server configuration, and the HTTP guards.
 
 Not covered by an automated test: Docker isolation (checked by hand with the demo agent: full pipeline, workflow edits, and the container's read-only mounts) and a full build with a real model.
 

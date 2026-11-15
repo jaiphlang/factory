@@ -96,10 +96,13 @@ def check_rebased(dir, check_cmd) {
 }
 
 def review(id, title, plan, dir, out, conflicts, check) {
+  const skills = common.skills_index("merge")
   const verdict = prompt """
     <role>
     ${reviewer_role}
     </role>
+
+    ${skills}
 
     <task id="${id}">
     Title: ${title}
