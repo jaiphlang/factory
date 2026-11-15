@@ -63,7 +63,7 @@ init    Adopt the factory in a git repository (default: the one containing
         then commit. --check sets the command that must pass before a patch
         is merged; without it init guesses from the project. --force
         overwrites files that already exist.
-        On its first start the factory proposes one task: an agent adapts
+        On its first start the factory proposes one issue: an agent adapts
         the default workflows to the repository, for you to review.
 start   Run the factory on an initialised repository. The Claude credential
         comes from the environment (CLAUDE_CODE_OAUTH_TOKEN) or from a stored
@@ -105,7 +105,7 @@ Next:
   1. Review .jaiph/factory (the workflows are yours to change) and the check command.
   2. git add .jaiph/factory .gitignore && git commit -m "Add Jaiph Factory"
   3. jaiph-factory start
-     The factory then proposes one task: adapt the default workflows to this
+     The factory then proposes one issue: adapt the default workflows to this
      repository. Accept it to have an agent do that; you review its patch.`);
   process.exit(0);
 }
