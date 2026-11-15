@@ -1,0 +1,69 @@
+{
+  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live.",
+  "defs": {
+    "triage": [
+      "id",
+      "title",
+      "body",
+      "context"
+    ],
+    "build": [
+      "id",
+      "title",
+      "plan",
+      "feedback",
+      "check_cmd",
+      "prior_patch"
+    ],
+    "review_merge": [
+      "id",
+      "title",
+      "plan",
+      "patch",
+      "check_cmd",
+      "mode"
+    ],
+    "edit_flows": [
+      "id",
+      "instruction",
+      "feedback",
+      "prior_patch"
+    ],
+    "sync": [
+      "upstream",
+      "branch"
+    ],
+    "land": [
+      "id",
+      "patch",
+      "base_sha",
+      "kind"
+    ],
+    "revert": [
+      "id",
+      "commit"
+    ],
+    "pull_into": [
+      "target",
+      "branch"
+    ],
+    "save_files": [
+      "source_dir",
+      "message"
+    ],
+    "claude_usage": [],
+    "selfcheck": [],
+    "agent_ping": [],
+    "import_issues": [
+      "connector",
+      "project",
+      "filter"
+    ],
+    "report_issue": [
+      "connector",
+      "project",
+      "external_id",
+      "message"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Stand-in for `claude -p "/usage"` in the demo and the tests.
+
+Prints usage in the format the real command uses. The session percentage is
+read from the file named by the first argument, or is 12 when that file does
+not exist.
+"""
+import os
+import sys
+
+percent = 12
+if len(sys.argv) > 1 and os.path.exists(sys.argv[1]):
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        percent = int(handle.read().strip() or 12)
+print("You are currently using your subscription to power your Claude Code usage\n")
+print(f"Current session: {percent}% used · resets today at 6:00pm")
+print("Current week (all models): 31% used · resets Friday at 9:00am")

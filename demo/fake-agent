@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Deterministic stand-in for a coding agent.
+
+Jaiph's cursor backend has a custom-command mode: the prompt arrives on
+stdin and stdout is the answer. This program recognises each factory prompt
+and answers the way a well-behaved agent would, including the file writes,
+so the whole factory can be exercised with no API key and no cost. It is
+used by FACTORY_DEMO=1 and by the end-to-end test.
+
+Steer it from the task text: a body containing DEMO_ASK makes triage ask a
+question, DEMO_DECLINE makes it decline, DEMO_HIGH_RISK makes the plan high
+risk. In the task title, DEMO_REVIEW_REJECT makes the reviewing agent
+recommend against merging, DEMO_OTHER_FILE makes the build write
+OTHER_DEMO.md instead of FACTORY_DEMO.md, DEMO_SENSITIVE makes it touch
+package.json, and DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
+refuses). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
+outside .jaiph and DEMO_FLOW_BREAK breaks the def contract.
+"""
+import json
+import os
+import re
+import sys
+
+prompt = sys.stdin.read()
+
+
+def directory(label):
+    match = re.search(rf"{label}:\s*(\S+)", prompt)
+    if not match:
+        sys.exit(f"fake-agent: prompt has no '{label}:' line")
+    return match.group(1)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def append_work(note):
+    name = "OTHER_DEMO.md" if "DEMO_OTHER_FILE" in prompt else "FACTORY_DEMO.md"
+    target = os.path.join(directory("Task directory"), name)
+    with open(target, "a", encoding="utf-8") as handle:
+        handle.write(f"- {note}\n")
+
+
+def title():
+    match = re.search(r"<title>(.*?)</title>", prompt, re.S) or re.search(r"Title:\s*(.+)", prompt)
+    return match.group(1).strip() if match else "Untitled"
+
+
+if "- decision:" in prompt:  # triage
+    answered = "Human (answer)" in prompt
+    if "DEMO_DECLINE" in prompt:
+        result = {"decision": "decline", "risk": "low", "plan": "", "question": "",
+                  "summary": "This is outside what this repository does."}
+    elif "DEMO_ASK" in prompt and not answered:
+        result = {"decision": "ask", "risk": "medium", "plan": "",
+                  "question": "Which module should this change live in?",
+                  "summary": "The request does not say where the change belongs."}
+    else:
+        risk = "high" if "DEMO_HIGH_RISK" in prompt else "low"
+        result = {"decision": "plan", "risk": risk, "question": "",
+                  "summary": f"Demo plan for: {title()}",
+                  "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
+                           "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
+                           "### Tests\n- The project's check command still passes.\n\n"
+                           "### Acceptance criteria\n- FACTORY_DEMO.md names this task.\n\n"
+                           "### Out of scope\n- Everything else.")}
+    print(json.dumps({"kind": "chore", "title": title()[:70], **result}))
+elif "- recommendation:" in prompt:  # review & merge step
+    if "DEMO_REVIEW_REJECT" in prompt:
+        print(json.dumps({"recommendation": "reject", "summary": "Appends a line to FACTORY_DEMO.md.",
+                          "notes": "The demo asked for a rejected review."}))
+    else:
+        print(json.dumps({"recommendation": "merge", "notes": "",
+                          "summary": "Appends one line to FACTORY_DEMO.md naming the task. "
+                                     "The check command passed on the rebased tree."}))
+elif "Replaying it on the current commit" in prompt:  # conflict resolution
+    root = directory("Task directory")
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [name for name in dirs if name != ".git"]
+        for name in files:
+            path = os.path.join(folder, name)
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    lines = handle.readlines()
+            except (OSError, UnicodeDecodeError):
+                continue
+            kept = [line for line in lines if not re.match(r"(<<<<<<<|=======|>>>>>>>)", line)]
+            if len(kept) != len(lines):
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.writelines(kept)
+    print("Resolved the conflicts, keeping both sides.")
+elif "<flow_edit" in prompt:  # edit the factory's workflows
+    root = directory("Task directory")
+    flows = os.path.join(root, ".jaiph", "factory", "flows")
+    with open(os.path.join(flows, "triage.jh"), "a", encoding="utf-8") as handle:
+        handle.write("# Edited by the demo agent from a prompt.\n")
+    if "DEMO_FLOW_OUTSIDE" in prompt:
+        with open(os.path.join(root, "README.md"), "a", encoding="utf-8") as handle:
+            handle.write("edited by a flow edit\n")
+    if "DEMO_FLOW_BREAK" in prompt:
+        entry = os.path.join(flows, "factory.jh")
+        with open(entry, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(entry, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("export def agent_ping()", "export def agent_pong()"))
+    print("Edited the workflows.")
+elif "check command failed" in prompt:
+    append_work("check repaired")
+    print("Repaired.")
+elif "Implement the approved plan" in prompt:
+    append_work(f"built: {title()}")
+    if "DEMO_TOUCH_JAIPH" in prompt:
+        write(os.path.join(directory("Task directory"), ".jaiph", "factory", "flows", "note.md"), "agents were here\n")
+    if "DEMO_SENSITIVE" in prompt:
+        write(os.path.join(directory("Task directory"), "package.json"), "{}\n")
+    print("Implemented the plan.")
+elif "FULL AUDIT MODE" in prompt:  # security-audit skill
+    out = directory("Output directory")
+    write(os.path.join(out, "REPORT.md"), "# Security audit (demo)\n\nOne confirmed finding.\n")
+    write(os.path.join(out, "findings.json"), json.dumps([{
+        "verdict": "confirmed",
+        "fingerprint": "demo/unsafe-shell-interpolation",
+        "title": "Quote the branch name before passing it to the shell",
+        "description": "A branch name is interpolated into a shell command unquoted.",
+        "root_cause": "String concatenation builds the command line.",
+        "intended_behavior": "A branch name is always passed as one argument.",
+        "trace": [{"kind": "sink", "file": "scripts/release.sh", "line": 12,
+                   "scope": "release", "description": "unquoted expansion"}],
+        "remediation": {"strategy": "Pass the branch as a quoted argument."},
+        "severity": {"overall_severity": "high"},
+    }]))
+    print("Audit complete.")
+elif "findings.json: one JSON object" in prompt:  # report-style audits
+    out = directory("Output directory")
+    kind = "docs" if "Documentation parity" in prompt else "deps" if "Dependency audit" in prompt else "health"
+    finding = {
+        "docs": ("Document the --dry-run flag in the README", "medium", "README.md:1", "undocumented-dry-run"),
+        "deps": ("Upgrade left-pad to a maintained release", "low", "package.json", "left-pad-unmaintained"),
+        "health": ("Add a test for the empty-input path", "low", "src/", "untested-empty-input"),
+    }[kind]
+    write(os.path.join(out, "report.md"), f"# {kind} audit (demo)\n\nOne finding: {finding[0]}.\n")
+    write(os.path.join(out, "findings.json"), json.dumps({
+        "summary": f"Demo {kind} audit: one finding.",
+        "findings": [{"title": finding[0], "severity": finding[1], "location": finding[2],
+                      "fingerprint": finding[3],
+                      "body": "Found by the demo agent so the inbox has a proposal to act on."}],
+    }))
+    print("Audit complete.")
+else:
+    print("pong")

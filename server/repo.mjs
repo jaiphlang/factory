@@ -1,0 +1,163 @@
+// The factory's own clone of the repository.
+//
+// The factory never writes to the checkout you work in. It keeps a clone
+// under the state directory, lands reviewed patches there as commits, and
+// you pull from it. This module creates the clone (installation, not work)
+// and answers read-only questions about it. Every later write to the clone
+// goes through the host defs in flows/host.jh.
+
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+// What `jaiph-factory init` copies into a repository.
+export const SHIPPED = ["flows", "skills"];
+
+export function sha256(data) {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+export function walk(dir, base = dir, out = []) {
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path, base, out);
+    else out.push(relative(base, path).split(sep).join("/"));
+  }
+  return out;
+}
+
+export function shippedHashes(home) {
+  const files = {};
+  for (const part of SHIPPED) {
+    const root = join(home, part);
+    for (const path of walk(root)) files[`${part}/${path}`] = sha256(readFileSync(join(root, path)));
+  }
+  return files;
+}
+
+export class Repo {
+  constructor(config, log = () => {}) {
+    this.config = config;
+    this.log = log;
+    this.branch = "";
+  }
+
+  git(cwd, ...args) {
+    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 }).trim();
+  }
+
+  tryGit(cwd, ...args) {
+    try {
+      return this.git(cwd, ...args);
+    } catch {
+      return null;
+    }
+  }
+
+  // ---- installation -------------------------------------------------------
+
+  bootstrap() {
+    const { config } = this;
+    for (const dir of [config.stateDir, config.scratchDir, config.handoffDir, config.runsDir]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    // The state directory ignores itself, so it never shows up in your
+    // `git status` even before you pull the factory's first commit.
+    writeFileSync(join(config.stateDir, ".gitignore"), "*\n");
+
+    this.branch = config.base_branch || this.tryGit(config.workspace, "symbolic-ref", "--quiet", "--short", "HEAD") || "";
+    if (!this.branch) {
+      throw new Error("your checkout is on a detached commit; set base_branch in the factory config or check out a branch");
+    }
+    if (this.tryGit(config.workspace, "rev-parse", "--verify", "--quiet", `refs/heads/${this.branch}`) === null) {
+      throw new Error(`branch "${this.branch}" does not exist in ${config.workspace}`);
+    }
+
+    // The factory runs the workflows that are committed on your branch.
+    const entry = ".jaiph/factory/flows/factory.jh";
+    if (this.tryGit(config.workspace, "cat-file", "-e", `refs/heads/${this.branch}:${entry}`) === null) {
+      throw new Error(existsSync(join(config.workspace, entry))
+        ? `the factory's workflows are in ${config.workspace}/.jaiph/factory but not committed on ${this.branch}; review and commit them, then start again`
+        : `this repository has no factory workflows yet; run "jaiph-factory init" in ${config.workspace}, commit .jaiph/factory, then start again`);
+    }
+
+    if (!existsSync(join(config.cloneDir, ".git"))) {
+      this.git(config.stateDir, "clone", "--quiet", "--branch", this.branch, config.workspace, config.cloneDir);
+      this.log(`created the factory's clone at ${config.cloneDir} (branch ${this.branch})`);
+    } else if (this.git(config.cloneDir, "symbolic-ref", "--short", "HEAD") !== this.branch) {
+      throw new Error(`the factory's clone is on another branch than "${this.branch}"; remove ${config.cloneDir} to start over`);
+    }
+  }
+
+  shippedFiles() {
+    return shippedHashes(this.config.home);
+  }
+
+  // ---- read-only questions ------------------------------------------------
+
+  head() {
+    return this.git(this.config.cloneDir, "rev-parse", "HEAD");
+  }
+
+  upstreamHead() {
+    return this.tryGit(this.config.workspace, "rev-parse", "--verify", "--quiet", `refs/heads/${this.branch}`) ?? "";
+  }
+
+  // "owner/repo" when your checkout's origin is on GitHub, else "".
+  githubProject() {
+    const origin = this.tryGit(this.config.workspace, "remote", "get-url", "origin") ?? "";
+    const match = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(origin);
+    return match ? `${match[1]}/${match[2]}` : "";
+  }
+
+  // True when your branch has a commit the clone does not contain.
+  needsSync() {
+    const upstream = this.upstreamHead();
+    if (!upstream) return false;
+    return this.tryGit(this.config.cloneDir, "merge-base", "--is-ancestor", upstream, "HEAD") === null;
+  }
+
+  // Commits in the clone that your branch does not have yet.
+  ahead() {
+    const upstream = this.upstreamHead();
+    if (!upstream) return 0;
+    const count = this.tryGit(this.config.cloneDir, "rev-list", "--count", `${upstream}..HEAD`);
+    return count === null ? 0 : Number(count);
+  }
+
+  recentCommits(limit = 8) {
+    const out = this.tryGit(this.config.cloneDir, "log", `-${limit}`, "--format=%H%x09%an%x09%cI%x09%s") ?? "";
+    return out.split("\n").filter(Boolean).map((line) => {
+      const [sha, author, at, subject] = line.split("\t");
+      return { sha, author, at, subject };
+    });
+  }
+
+  // Shipped workflow files whose shipped version changed since they were
+  // copied into this repository.
+  shippedDrift() {
+    const recordFile = join(this.config.cloneDir, ".jaiph", "factory", "shipped.json");
+    if (!existsSync(recordFile)) return [];
+    let recorded;
+    try {
+      recorded = JSON.parse(readFileSync(recordFile, "utf8")).files ?? {};
+    } catch {
+      return [];
+    }
+    const drift = [];
+    for (const [path, hash] of Object.entries(this.shippedFiles())) {
+      if (recorded[path] === hash) continue;
+      const local = join(this.config.cloneDir, ".jaiph", "factory", path);
+      const localHash = existsSync(local) ? sha256(readFileSync(local)) : "";
+      if (localHash === hash) continue;
+      drift.push({
+        path: `.jaiph/factory/${path}`,
+        shipped: path,
+        status: recorded[path] === undefined ? "new" : "changed",
+        edited_here: Boolean(localHash) && localHash !== recorded[path],
+      });
+    }
+    return drift;
+  }
+}

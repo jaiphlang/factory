@@ -1,0 +1,323 @@
+#
+# Deterministic git operations for the factory. No prompt lives here: commit
+# authorship, what counts as the base, and what is written into a patch are
+# decided by scripts, so agent output can never retarget them.
+#
+# The workspace ($JAIPH_WORKSPACE) is the factory's own clone of the
+# repository. Agents never write to it; in Docker isolation it is mounted
+# read-only. Every piece of agent work happens in a scratch clone under
+# $FACTORY_SCRATCH (granted by the operator with --env), and leaves it as one
+# file: a git patch. The patch is the factory's artifact.
+#
+script inside_repo = 'git rev-parse --is-inside-work-tree >/dev/null 2>&1'
+
+export def in_repo() {
+  inside_repo() catch (err) {
+    fail "the factory workspace is not a git repository"
+  }
+}
+
+# Creates a fresh scratch clone named $1 at the workspace's current commit
+# and prints its path. --shared borrows the workspace's object store, so the
+# clone is fast and the workspace only needs to be readable.
+script open_scratch_script use FACTORY_SCRATCH = '''
+  set -euo pipefail
+  name="$1"
+  case "$name" in
+    ""|*[!A-Za-z0-9_-]*) echo "invalid scratch name: $name" >&2; exit 2 ;;
+  esac
+  root="${FACTORY_SCRATCH:?FACTORY_SCRATCH is not set}"
+  dir="$root/$name"
+  rm -rf "$dir"
+  mkdir -p "$root"
+  git clone --quiet --shared "$JAIPH_WORKSPACE" "$dir" >&2
+  git -C "$dir" config user.name jaiph-factory
+  git -C "$dir" config user.email factory@jaiph.invalid
+  git -C "$dir" config commit.gpgsign false
+  printf '%s' "$dir"
+'''
+
+export def open_scratch(name) {
+  in_repo()
+  return open_scratch_script(name)
+}
+
+script drop_scratch_script use FACTORY_SCRATCH = '''
+  case "$1" in
+    ""|*[!A-Za-z0-9_-]*) exit 0 ;;
+  esac
+  rm -rf "${FACTORY_SCRATCH:?}/$1"
+'''
+
+export def drop_scratch(name) {
+  drop_scratch_script(name)
+}
+
+script head_script = 'git -C "$1" rev-parse HEAD'
+
+export def head(dir) {
+  return head_script(dir)
+}
+
+# Replays an earlier patch ($2) in scratch clone $1 so a "changes requested"
+# round continues from the previous attempt. Prints "applied", "dropped"
+# (it no longer applies; the build starts from the base), or "none".
+script apply_prior_script = '''
+  if [ -z "$2" ] || [ ! -s "$2" ]; then printf none; exit 0; fi
+  cd "$1"
+  if git am --quiet -3 "$2" >/dev/null 2>&1; then
+    printf applied
+  else
+    git am --abort >/dev/null 2>&1 || true
+    git reset --quiet --hard
+    printf dropped
+  fi
+'''
+
+export def apply_prior(dir, patch) {
+  return apply_prior_script(dir, patch)
+}
+
+# Applies patch $2 on top of scratch clone $1 for the merge step. Prints
+# "clean" when it applied as a commit, or "conflicts" when the tree was left
+# with whatever a three-way apply could do, for an agent to finish.
+script apply_patch_script = '''
+  cd "$1"
+  [ -s "$2" ] || { echo "patch file is missing or empty: $2" >&2; exit 1; }
+  if git am --quiet -3 "$2" >/dev/null 2>&1; then
+    printf clean
+    exit 0
+  fi
+  git am --abort >/dev/null 2>&1 || true
+  git reset --quiet --hard
+  git apply --3way "$2" >&2 2>&1 || true
+  printf conflicts
+'''
+
+export def apply_patch(dir, patch) {
+  return apply_patch_script(dir, patch)
+}
+
+# Fails while scratch clone $1 still has conflict markers in a changed file
+# or an unmerged path.
+script conflicts_gone_script = '''
+  cd "$1"
+  git add -A
+  if [ -n "$(git diff --cached --name-only --diff-filter=U)" ]; then
+    echo "unmerged paths remain" >&2; exit 1
+  fi
+  left="$(git diff --cached --name-only -z | xargs -0 grep -lE '^(<<<<<<<|>>>>>>>) ' 2>/dev/null || true)"
+  if [ -n "$left" ]; then
+    echo "conflict markers remain in: $left" >&2; exit 1
+  fi
+'''
+
+export def conflicts_gone(dir) {
+  conflicts_gone_script(dir)
+}
+
+# Squashes everything in scratch clone $1 since base commit $2 into one
+# commit with subject $3, writes it as a git patch to $5/changes.patch, and
+# prints "base|files|insertions|deletions". $6 is an optional path that is
+# added even when .gitignore covers it. Exit 3: nothing changed.
+script write_patch_script = '''
+  set -euo pipefail
+  cd "$1"
+  base="$2"
+  git add -A
+  if [ -n "${6:-}" ] && [ -e "$6" ]; then git add -f -- "$6"; fi
+  git reset --quiet --soft "$base"
+  if git diff --cached --quiet; then
+    echo "nothing changed" >&2
+    exit 3
+  fi
+  git commit --quiet --no-verify -m "$3" -m "Built by jaiph-factory task $4."
+  git format-patch --quiet --stdout "$base..HEAD" > "$5/changes.patch"
+  stat="$(git diff --shortstat "$base" HEAD)"
+  num() { printf '%s' "$stat" | sed -n "s/.* \([0-9][0-9]*\) $1.*/\1/p"; }
+  printf '%s|%s|%s|%s' "$base" \
+    "$(git diff --name-only "$base" HEAD | wc -l | tr -d ' ')" \
+    "$(num insertion)" "$(num deletion)"
+'''
+
+# Succeeds when scratch clone $1 differs from base commit $2.
+script has_changes_script = '''
+  cd "$1"
+  git add -A
+  if [ -n "${3:-}" ] && [ -e "$3" ]; then git add -f -- "$3"; fi
+  ! git diff --cached --quiet "$2"
+'''
+
+export def write_patch(dir, base, subject, id, out_dir, force_path) {
+  has_changes_script(dir, base, force_path) catch (err) {
+    fail "the agent finished without changing anything, so there is no patch to review"
+  }
+  return write_patch_script(dir, base, subject, id, out_dir, force_path)
+}
+
+# ---- host side: the only scripts that write to the factory's clone ---------
+# Brings the clone up to date with the user's checkout ($1 = path, $2 =
+# branch). Fast-forwards when it can, merges when both sides have commits,
+# and aborts a conflicted merge so the clone stays usable. Prints
+# "status|head|upstream".
+script sync_script = '''
+  set -euo pipefail
+  upstream="$1"; branch="$2"
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "the factory clone has uncommitted changes" >&2; exit 1
+  fi
+  git fetch --quiet "$upstream" "$branch"
+  theirs="$(git rev-parse FETCH_HEAD)"
+  ours="$(git rev-parse HEAD)"
+  if [ "$ours" = "$theirs" ]; then
+    status="in-sync"
+  elif git merge-base --is-ancestor "$ours" "$theirs"; then
+    git merge --quiet --ff-only "$theirs" >&2
+    status="fast-forwarded"
+  elif git merge-base --is-ancestor "$theirs" "$ours"; then
+    status="ahead"
+  else
+    if ! git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+        merge --quiet --no-verify --no-edit -m "Merge $branch into the factory clone" "$theirs" >&2; then
+      git merge --abort >&2 || true
+      echo "your $branch and the factory's commits conflict; pull the factory's commits into your checkout and resolve there" >&2
+      exit 1
+    fi
+    status="merged"
+  fi
+  printf '%s|%s|%s' "$status" "$(git rev-parse HEAD)" "$theirs"
+'''
+
+export def sync(upstream, branch) {
+  return sync_script(upstream, branch)
+}
+
+# Commits reviewed patch $1 onto the clone. $2 is the commit the patch was
+# merged against; the clone must still be there, so what was reviewed is
+# exactly what lands. Prints the new commit.
+script land_script = '''
+  set -euo pipefail
+  patch="$1"; expected="$2"
+  [ -s "$patch" ] || { echo "patch file is missing or empty: $patch" >&2; exit 1; }
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "the factory clone has uncommitted changes" >&2; exit 1
+  fi
+  head="$(git rev-parse HEAD)"
+  if [ "$head" != "$expected" ]; then
+    echo "base moved: the clone is at $head but the patch was merged against $expected" >&2
+    exit 1
+  fi
+  if ! git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+      -c commit.gpgsign=false am --quiet "$patch" >&2; then
+    git am --abort >&2 || true
+    echo "the patch does not apply to $head" >&2
+    exit 1
+  fi
+  git rev-parse HEAD
+'''
+
+export def land(patch, expected) {
+  return land_script(patch, expected)
+}
+
+# Puts the clone back at commit $1 after a landing that failed validation.
+script rollback_script = '''
+  git reset --quiet --hard "$1"
+  git clean -fdq -- .jaiph
+'''
+
+export def rollback(commit) {
+  rollback_script(commit)
+}
+
+# Reverts commit $1 with a new commit and prints it.
+script revert_script = '''
+  set -euo pipefail
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "the factory clone has uncommitted changes" >&2; exit 1
+  fi
+  if ! git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+      -c commit.gpgsign=false revert --no-edit "$1" >&2; then
+    git revert --abort >&2 || true
+    echo "later commits changed the same lines; revert $1 by hand" >&2
+    exit 1
+  fi
+  git rev-parse HEAD
+'''
+
+export def revert(commit) {
+  return revert_script(commit)
+}
+
+# Fast-forwards the user's checkout ($1) to the clone's branch $2. Refuses
+# unless the checkout is on that branch, clean, and strictly behind.
+script pull_into_script = '''
+  set -euo pipefail
+  target="$1"; branch="$2"; clone="$PWD"
+  cd "$target"
+  current="$(git symbolic-ref --quiet --short HEAD || true)"
+  if [ "$current" != "$branch" ]; then
+    echo "your checkout is on '${current:-a detached commit}', not '$branch'" >&2; exit 1
+  fi
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "your checkout has uncommitted changes" >&2; exit 1
+  fi
+  git pull --quiet --ff-only "$clone" "$branch" >&2 || {
+    echo "your $branch has commits the factory does not; wait for the next sync" >&2; exit 1;
+  }
+  git rev-parse HEAD
+'''
+
+export def pull_into(target, branch) {
+  return pull_into_script(target, branch)
+}
+
+# Copies the files under directory $1 into the clone at the same relative
+# paths and stages them. Only paths under .jaiph/ are accepted, and never the
+# run journal or the factory's ledger.
+script stage_files_script = python3'''
+  import os
+  import shutil
+  import subprocess
+  import sys
+
+  source = os.path.realpath(sys.argv[1])
+  copied = []
+  for root, _dirs, files in os.walk(source):
+      for name in files:
+          path = os.path.join(root, name)
+          rel = os.path.relpath(path, source).replace(os.sep, "/")
+          parts = rel.split("/")
+          if parts[0] != ".jaiph" or ".." in parts or len(parts) < 2:
+              sys.exit(f"refusing to write outside .jaiph: {rel}")
+          if rel.startswith((".jaiph/runs/", ".jaiph/factory/state/", ".jaiph/tmp/")):
+              sys.exit(f"refusing to write a runtime file: {rel}")
+          os.makedirs(os.path.dirname(rel) or ".", exist_ok=True)
+          shutil.copyfile(path, rel)
+          copied.append(rel)
+  if not copied:
+      sys.exit("nothing to save")
+  subprocess.run(["git", "add", "-f", "--", *copied], check=True)
+  print("\n".join(sorted(copied)), end="")
+'''
+
+export def stage_files(source_dir) {
+  return stage_files_script(source_dir)
+}
+
+script commit_staged_script = '''
+  set -euo pipefail
+  if git diff --cached --quiet; then
+    echo "the files are identical to what is already committed" >&2
+    exit 1
+  fi
+  git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+    -c commit.gpgsign=false commit --quiet --no-verify -m "$1"
+  git rev-parse HEAD
+'''
+
+export def commit_staged(subject) {
+  commit_staged_script(subject)
+}
+
+export script committed_files = 'git show --name-only --format= HEAD | tr "\\n" " "'

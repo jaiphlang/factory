@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Agent worker entrypoint. Serves the workflows from the read-only clone at
+# /repo. Agents can write to /scratch (throwaway clones), /runs (the run
+# journal), and /tmp; nothing else.
+set -euo pipefail
+
+: "${JAIPH_SERVE_TOKEN:?JAIPH_SERVE_TOKEN is required: the control plane authenticates with it}"
+
+entry=/repo/.jaiph/factory/flows/factory.jh
+[ -f "$entry" ] || { echo "worker: $entry is missing; mount the factory's clone at /repo" >&2; exit 1; }
+
+mkdir -p "$HOME"
+# The mounts belong to the host user; tell git that is expected.
+git config --global --add safe.directory '*'
+
+if [ "${FACTORY_DEMO:-}" = "1" ]; then
+  # Stand-in agent: Jaiph's cursor backend in custom-command mode.
+  export JAIPH_AGENT_BACKEND=cursor
+  export JAIPH_AGENT_COMMAND=/opt/factory/demo/fake-agent
+  : "${FACTORY_USAGE_CMD:=python3 /opt/factory/demo/fake-usage /scratch/demo-usage-percent}"
+fi
+
+oauth="CLAUDE_CODE_OAUTH_TOKEN="
+if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then oauth="CLAUDE_CODE_OAUTH_TOKEN"; fi
+
+# Tracker tokens stay on the host: the connector defs never run in here, so
+# their keys are granted empty.
+cd /repo
+exec jaiph serve --host 0.0.0.0 --port 5247 --workspace /repo \
+  --env FACTORY_SCRATCH=/scratch \
+  --env FACTORY_JAIPH=jaiph \
+  --env FACTORY_CONTRACT=/opt/factory/contract.json \
+  --env "FACTORY_USAGE_CMD=${FACTORY_USAGE_CMD:-}" \
+  --env "$oauth" \
+  --env GITHUB_TOKEN= \
+  --env FACTORY_GITHUB_API= \
+  "$entry"

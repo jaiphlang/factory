@@ -1,0 +1,39 @@
+# Jaiph Factory agent worker: the container agents run in when the factory is
+# started with --isolation docker.
+#
+# It holds no code of the project and no workflows: the factory's clone is
+# mounted read-only at /repo and the workflows are served from there. The
+# image is the Jaiph runtime (jaiph plus the agent CLIs and git) and a Node
+# toolchain for check commands. Derive your own image for other toolchains
+# and point FACTORY_WORKER_IMAGE at it.
+#
+# The launcher builds this once:
+#   docker build -f docker/Dockerfile -t jaiph-factory/worker:latest .
+#
+# Pin JAIPH_RUNTIME to a version tag in production.
+
+ARG JAIPH_RUNTIME=ghcr.io/jaiphlang/jaiph-runtime:latest
+ARG NODE_IMAGE=node:22-bookworm-slim
+
+FROM ${NODE_IMAGE} AS node
+
+FROM ${JAIPH_RUNTIME}
+USER root
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version && npm --version && jaiph --version
+COPY --chown=root:root contract.json /opt/factory/contract.json
+COPY --chown=root:root demo /opt/factory/demo
+COPY --chown=root:root docker/worker-entrypoint.sh /opt/factory/worker-entrypoint.sh
+RUN chmod 0755 /opt/factory/worker-entrypoint.sh /opt/factory/demo/fake-agent /opt/factory/demo/fake-usage
+# The launcher runs the container as your uid, read-only, with /tmp as the
+# only writable place besides the mounts.
+USER 10001
+WORKDIR /repo
+ENV HOME=/tmp/home \
+    JAIPH_RUNS_DIR=/runs \
+    JAIPH_SERVE_EXPOSE_DOCS=false
+EXPOSE 5247
+ENTRYPOINT ["/opt/factory/worker-entrypoint.sh"]

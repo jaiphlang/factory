@@ -1,0 +1,317 @@
+// Clients for the work plane: `jaiph serve` processes exposing the defs in
+// .jaiph/factory/flows/factory.jh of the factory's clone.
+//
+// Isolation "host": one local process runs every def.
+// Isolation "docker": two workers.
+//   - the agent worker is a container. It holds the agent key, sees the clone
+//     read-only, and can write only to a scratch directory and the runs
+//     directory. Agents run here.
+//   - the host worker is a local process with no agent credentials. It runs
+//     the scripts-only defs that write to the clone (sync, land, revert,
+//     save_files, pull_into).
+
+import { execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
+import { join } from "node:path";
+
+export class WorkerBusy extends Error {}
+
+// Defs that write to the clone or hold a tracker token. They never run
+// where agents run.
+export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue"];
+const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
+
+function freePort() {
+  return new Promise((done, fail) => {
+    const probe = createServer();
+    probe.once("error", fail);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => done(port));
+    });
+  });
+}
+
+function exec(command, args) {
+  return new Promise((done) => {
+    execFile(command, args, { timeout: 30000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr }));
+  });
+}
+
+export class Worker {
+  // role: "all" (host isolation), "host" (scripts only), or "agent" (container).
+  constructor(config, role, log = () => {}) {
+    this.config = config;
+    this.role = role;
+    this.log = log;
+    this.url = "";
+    this.token = "";
+    this.child = null;
+    this.stopping = false;
+    this.lines = [];
+    this.restarts = 0;
+    this.container = "";
+  }
+
+  get label() {
+    return this.role === "agent" ? "agent worker (container)" : this.role === "host" ? "host worker" : "worker";
+  }
+
+  // Translates a path under the handoff directory to what this worker sees.
+  path(hostPath) {
+    if (this.role !== "agent") return hostPath;
+    const { handoffDir } = this.config;
+    return hostPath.startsWith(handoffDir) ? `/handoff${hostPath.slice(handoffDir.length)}` : hostPath;
+  }
+
+  remember(text) {
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      this.lines.push(line);
+      if (this.lines.length > 200) this.lines.shift();
+    }
+  }
+
+  localCommand() {
+    const { config } = this;
+    const [command, ...prefix] = config.jaiph;
+    const env = {
+      ...config.env,
+      JAIPH_SERVE_TOKEN: this.token,
+      JAIPH_RUNS_DIR: config.runsDir,
+      JAIPH_SERVE_MAX_CONCURRENT: String(config.maxConcurrent),
+      JAIPH_SERVE_EXPOSE_DOCS: "false",
+    };
+    // The control plane's own credentials are not the worker's business.
+    delete env.FACTORY_TOKEN;
+    if (this.role === "host") for (const key of AGENT_SECRETS) delete env[key];
+    const oauth = env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "CLAUDE_CODE_OAUTH_TOKEN=";
+    if (config.demo && this.role === "all") {
+      // The cursor backend's custom-command mode pipes each prompt to a
+      // program and reads its answer: a deterministic stand-in agent.
+      env.JAIPH_AGENT_BACKEND = "cursor";
+      env.JAIPH_AGENT_COMMAND = join(config.home, "demo", "fake-agent");
+    }
+    const args = [
+      ...prefix,
+      "serve",
+      "--host", "127.0.0.1",
+      "--port", "0",
+      "--workspace", config.cloneDir,
+      "--env", `FACTORY_SCRATCH=${config.scratchDir}`,
+      "--env", `FACTORY_JAIPH=${config.jaiph.join(" ")}`,
+      "--env", `FACTORY_CONTRACT=${config.contractFile}`,
+      "--env", `FACTORY_USAGE_CMD=${config.usageCommand}`,
+      "--env", oauth,
+      "--env", env.GITHUB_TOKEN ? "GITHUB_TOKEN" : "GITHUB_TOKEN=",
+      "--env", `FACTORY_GITHUB_API=${config.githubApi}`,
+      config.entry,
+    ];
+    return { command, args, env, cwd: config.cloneDir };
+  }
+
+  async dockerCommand() {
+    const { config } = this;
+    this.port = await freePort();
+    this.container = `jaiph-factory-${randomBytes(4).toString("hex")}`;
+    const env = { ...config.env, JAIPH_SERVE_TOKEN: this.token };
+    const pass = ["JAIPH_SERVE_TOKEN"];
+    for (const key of [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"]) if (env[key]) pass.push(key);
+    const uid = typeof process.getuid === "function" ? `${process.getuid()}:${process.getgid()}` : "10001:10001";
+    const args = [
+      "run", "--rm", "--init",
+      "--name", this.container,
+      "--read-only",
+      "--cap-drop", "ALL",
+      "--security-opt", "no-new-privileges",
+      "--pids-limit", "1024",
+      ...(config.workerMemory ? ["--memory", config.workerMemory] : []),
+      "--user", uid,
+      "--tmpfs", "/tmp:exec,mode=1777,size=2g",
+      "-p", `127.0.0.1:${this.port}:5247`,
+      // The clone and the handoff directory are read-only: agents can read
+      // the code and the patch they are given, and nothing else of ours.
+      "-v", `${config.cloneDir}:/repo:ro`,
+      "-v", `${config.handoffDir}:/handoff:ro`,
+      "-v", `${config.scratchDir}:/scratch`,
+      "-v", `${config.runsDir}:/runs`,
+      ...pass.flatMap((key) => ["-e", key]),
+      "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
+      "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
+      ...(config.demo ? ["-e", "FACTORY_DEMO=1"] : []),
+      config.workerImage,
+    ];
+    return { command: "docker", args, env, cwd: config.stateDir };
+  }
+
+  async start() {
+    this.stopping = false;
+    this.token = randomBytes(24).toString("hex");
+    const docker = this.role === "agent";
+    const { command, args, env, cwd } = docker ? await this.dockerCommand() : this.localCommand();
+
+    this.url = await new Promise((resolveUrl, reject) => {
+      const child = spawn(command, args, { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
+      this.child = child;
+      let resolved = false;
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk) => {
+        this.remember(chunk);
+        const match = /listening on (http:\/\/[^\s]+?)\s/.exec(chunk);
+        if (match && !resolved) {
+          resolved = true;
+          resolveUrl(docker ? `http://127.0.0.1:${this.port}` : match[1].replace(/\/+$/, ""));
+        }
+      });
+      child.on("error", (error) => {
+        if (!resolved) reject(new Error(`cannot start "${command}": ${error.message}`));
+      });
+      child.on("exit", (code) => {
+        this.child = null;
+        if (!resolved) {
+          reject(new Error(`${this.label} exited with code ${code} before listening:\n${this.lines.slice(-15).join("\n")}`));
+          return;
+        }
+        if (this.stopping) return;
+        this.restarts += 1;
+        this.log(`${this.label} exited with code ${code}; restarting`);
+        setTimeout(() => {
+          this.start().catch((error) => this.log(`${this.label} restart failed: ${error.message}`));
+        }, Math.min(30000, 1000 * this.restarts));
+      });
+    });
+    for (let attempt = 0; attempt < 60 && !(await this.health()); attempt += 1) {
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    this.log(`${this.label} listening on ${this.url}`);
+  }
+
+  async stop() {
+    this.stopping = true;
+    const child = this.child;
+    if (!child) return;
+    const container = this.container;
+    await new Promise((done) => {
+      // A second signal makes jaiph serve cancel in-flight runs.
+      const again = setTimeout(() => child.kill("SIGTERM"), 3000);
+      const force = setTimeout(() => {
+        if (container) exec("docker", ["rm", "-f", container]);
+        child.kill("SIGKILL");
+      }, 8000);
+      child.once("exit", () => {
+        clearTimeout(again);
+        clearTimeout(force);
+        done();
+      });
+      child.kill("SIGTERM");
+    });
+  }
+
+  // Used after the workflows change, so a container that cannot watch a
+  // read-only mount for edits still picks them up.
+  async restart() {
+    await this.stop();
+    await this.start();
+  }
+
+  async request(method, path, body, headers = {}) {
+    if (!this.url) throw new Error(`${this.label} is not running`);
+    const response = await fetch(`${this.url}${path}`, {
+      method,
+      headers: {
+        ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    const text = await response.text();
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      // Non-JSON error body; reported below.
+    }
+    if (response.status === 429) throw new WorkerBusy("worker is at its concurrency limit");
+    if (!response.ok) {
+      const message = json?.error?.message ?? text.slice(0, 300);
+      const error = new Error(`${this.label} ${method} ${path}: ${response.status} ${message}`);
+      error.status = response.status;
+      throw error;
+    }
+    return json;
+  }
+
+  // Starts a run of `def`. The idempotency key makes a retried request after
+  // a network error return the first run instead of starting a second one.
+  invoke(def, args, idempotencyKey) {
+    return this.request("POST", `/${def}`, args, { "idempotency-key": idempotencyKey });
+  }
+
+  async getRun(runId) {
+    try {
+      return await this.request("GET", `/runs/${runId}`);
+    } catch (error) {
+      if (error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  cancel(runId) {
+    return this.request("POST", `/runs/${runId}/cancel`);
+  }
+
+  async defs() {
+    return (await this.request("GET", "/defs")).defs;
+  }
+
+  async health() {
+    try {
+      const response = await fetch(`${this.url}/healthz`, { signal: AbortSignal.timeout(4000) });
+      return response.ok ? await response.json() : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+// Routes each def to the worker allowed to run it.
+export class Workers {
+  constructor(config, log = () => {}) {
+    this.config = config;
+    this.docker = config.isolation === "docker";
+    this.host = new Worker(config, this.docker ? "host" : "all", log);
+    this.agent = this.docker ? new Worker(config, "agent", log) : this.host;
+  }
+
+  for(def) {
+    return HOST_DEFS.includes(def) ? this.host : this.agent;
+  }
+
+  byRole(role) {
+    return role === "host" ? this.host : this.agent;
+  }
+
+  roleOf(def) {
+    return HOST_DEFS.includes(def) ? "host" : "agent";
+  }
+
+  async start() {
+    await this.host.start();
+    if (this.docker) await this.agent.start();
+  }
+
+  async stop() {
+    await Promise.all(this.docker ? [this.host.stop(), this.agent.stop()] : [this.host.stop()]);
+  }
+
+  get restarts() {
+    return this.host.restarts + (this.docker ? this.agent.restarts : 0);
+  }
+
+  get lines() {
+    return this.docker ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20)] : this.host.lines;
+  }
+}

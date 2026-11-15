@@ -1,0 +1,112 @@
+#
+# Shared deterministic helpers for the factory flows.
+# Import as: import "./lib/common.jh" as common
+#
+# Builds one JSON object from alternating key/value arguments.
+# Every factory def returns its result through this, so the control plane
+# parses one shape and never scrapes prose.
+export script to_json = python3'''
+  import json
+  import sys
+
+  args = sys.argv[1:]
+  if len(args) % 2:
+      sys.exit("to_json needs key/value pairs")
+  print(json.dumps(dict(zip(args[0::2], args[1::2]))))
+'''
+
+# Absolute path of this run's artifacts directory.
+export script artifacts_dir = 'printf "%s" "$JAIPH_ARTIFACTS_DIR"'
+
+# Creates a subdirectory of the artifacts directory and prints its path.
+export script artifacts_subdir = '''
+  mkdir -p "$JAIPH_ARTIFACTS_DIR/$1"
+  printf '%s' "$JAIPH_ARTIFACTS_DIR/$1"
+'''
+
+# Writes stdin to the path in $1.
+export script save_stdin = python3'''
+  import sys
+
+  with open(sys.argv[1], "w", encoding="utf-8") as out:
+      out.write(sys.stdin.read())
+'''
+
+# Prints the last $1 lines of stdin (default 120), so a failed check's log
+# fits in a prompt without hitting ARG_MAX.
+export script tail_lines = 'tail -n "${1:-120}"'
+
+export script file_nonempty = 'test -s "$1"'
+
+# Uncommitted state of the workspace (the factory's clone). Read-only flows
+# compare it before and after the agent runs. The commit is deliberately not
+# part of it: the factory lands and syncs commits while agents are reading.
+export script worktree_fingerprint = 'git status --porcelain | cksum'
+
+# Succeeds when the workspace still has fingerprint $1. A landing in
+# progress can make the tree look changed for a moment, so a difference is
+# checked a second time before it counts.
+script unchanged = '''
+  [ "$(git status --porcelain | cksum)" = "$1" ] && exit 0
+  sleep 2
+  [ "$(git status --porcelain | cksum)" = "$1" ]
+'''
+
+# Fails when the workspace has uncommitted changes it did not have before.
+export def assert_untouched(before, what) {
+  unchanged(before) catch (err) {
+    fail "${what} must not modify the workspace, but it now has uncommitted changes. Inspect the factory's clone before trusting this result."
+  }
+}
+
+# Normalizes a findings file written by an audit agent into the factory's
+# findings contract and prints it as one JSON object:
+#   { "source", "summary", "findings": [ { title, severity, location, body, fingerprint } ] }
+# $1 = findings.json path, $2 = source label. A missing or malformed file is
+# an error: an audit that cannot report must fail loudly, not look clean.
+export script collect_findings = python3'''
+  import hashlib
+  import json
+  import re
+  import sys
+
+  path, source = sys.argv[1], sys.argv[2]
+  levels = ("critical", "high", "medium", "low", "info")
+  try:
+      with open(path, encoding="utf-8") as handle:
+          data = json.load(handle)
+  except (OSError, ValueError) as error:
+      sys.exit(f"audit did not write a valid findings file at {path}: {error}")
+  if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+      sys.exit(f"{path} must be an object with a findings array")
+
+  findings = []
+  for item in data["findings"][:25]:
+      if not isinstance(item, dict):
+          continue
+      title = " ".join(str(item.get("title", "")).split())[:160]
+      if not title:
+          continue
+      severity = str(item.get("severity", "low")).lower()
+      if severity not in levels:
+          severity = "low"
+      location = str(item.get("location", ""))[:240]
+      fingerprint = str(item.get("fingerprint", "")).strip()
+      if not fingerprint:
+          basis = re.sub(r"[^a-z0-9]+", " ", f"{title} {location}".lower()).strip()
+          fingerprint = hashlib.sha256(basis.encode()).hexdigest()[:16]
+      findings.append({
+          "title": title,
+          "severity": severity,
+          "location": location,
+          "body": str(item.get("body", ""))[:6000],
+          "fingerprint": f"{source}:{fingerprint}"[:200],
+      })
+
+  findings.sort(key=lambda finding: levels.index(finding["severity"]))
+  print(json.dumps({
+      "source": source,
+      "summary": str(data.get("summary", ""))[:2000],
+      "findings": findings,
+  }))
+'''

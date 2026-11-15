@@ -1,0 +1,27 @@
+#
+# Prompt-mocked tests for the read-only flows. Build, merge and land need a real
+# git repository and are covered end to end by factory/server/e2e.test.mjs
+# with the demo agent.
+#
+import "./triage.jh" as triage_flow
+
+test "triage returns a normalized plan decision" {
+  mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"low\",\"title\":\"Fix typo in README\",\"summary\":\"One word is misspelled.\",\"plan\":\"### Goal\",\"question\":\"\"}"
+  const out = triage_flow.run("T-1", "typo", "readme has a typo", "")
+  expect_contain out "\"decision\": \"plan\""
+  expect_contain out "\"risk\": \"low\""
+  expect_contain out "Fix typo in README"
+}
+
+test "triage treats an unknown risk label as high" {
+  mock prompt "{\"decision\":\"plan\",\"kind\":\"feature\",\"risk\":\"trivial\",\"title\":\"Add a flag\",\"summary\":\"s\",\"plan\":\"p\",\"question\":\"\"}"
+  const out = triage_flow.run("T-2", "flag", "add a flag", "")
+  expect_contain out "\"risk\": \"high\""
+}
+
+test "triage maps a clarifying question to ask" {
+  mock prompt "{\"decision\":\"needs clarification\",\"kind\":\"feature\",\"risk\":\"medium\",\"title\":\"Unclear\",\"summary\":\"s\",\"plan\":\"\",\"question\":\"Which module?\"}"
+  const out = triage_flow.run("T-3", "thing", "do the thing", "")
+  expect_contain out "\"decision\": \"ask\""
+  expect_contain out "Which module?"
+}

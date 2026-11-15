@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+// Launcher for Jaiph Factory.
+//
+//   jaiph-factory init  [--workspace <repo>] [--check "<command>"] [--force]
+//   jaiph-factory start [--workspace <repo>] [--isolation docker|host] [--port <n>]
+//   jaiph-factory demo  [--isolation docker|host] [--port <n>]
+//
+// Everything else is configured through the environment; see README.md.
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const command = args[0] && !args[0].startsWith("-") ? args.shift() : "start";
+const COMMANDS = ["init", "start", "demo"];
+
+function flag(name) {
+  const index = args.indexOf(name);
+  if (index === -1) return undefined;
+  const value = args[index + 1];
+  if (value === undefined) fail(`${name} needs a value`);
+  args.splice(index, 2);
+  return value;
+}
+
+function toggle(name) {
+  const index = args.indexOf(name);
+  if (index === -1) return false;
+  args.splice(index, 1);
+  return true;
+}
+
+function fail(message) {
+  console.error(`jaiph-factory: ${message}`);
+  process.exit(2);
+}
+
+function git(cwd, ...argv) {
+  return execFileSync("git", argv, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function repositoryRoot(path) {
+  try {
+    return git(resolve(path), "rev-parse", "--show-toplevel");
+  } catch {
+    return fail(`${resolve(path)} is not inside a git repository`);
+  }
+}
+
+if (args.includes("-h") || args.includes("--help") || !COMMANDS.includes(command)) {
+  console.log(`Usage:
+  jaiph-factory init  [--workspace <repo>] [--check "<command>"] [--force]
+  jaiph-factory start [--workspace <repo>] [--isolation docker|host] [--port <n>]
+  jaiph-factory demo  [--isolation docker|host] [--port <n>]
+
+init    Adopt the factory in a git repository (default: the one containing
+        the current directory). Copies the default workflows into
+        .jaiph/factory and writes factory.json. Nothing is committed: review,
+        then commit. --check sets the command that must pass before a patch
+        is merged; without it init guesses from the project. --force
+        overwrites files that already exist.
+        On its first start the factory proposes one task: an agent adapts
+        the default workflows to the repository, for you to review.
+start   Run the factory on an initialised repository. The Claude credential
+        comes from the environment (CLAUDE_CODE_OAUTH_TOKEN) or from a stored
+        \`claude\` login.
+demo    Create a scratch repository and run the factory with a deterministic
+        stand-in agent. No key, no cost.
+
+--isolation docker  agents run in a container that sees the repository
+                    read-only and can only produce patches (default when
+                    Docker is running)
+--isolation host    agents run as you, on this machine, with no sandbox`);
+  process.exit(COMMANDS.includes(command) ? 0 : 2);
+}
+
+const { initRepository } = await import(join(home, "server", "init.mjs"));
+const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
+
+if (command === "init") {
+  const workspace = repositoryRoot(flag("--workspace") ?? process.env.FACTORY_WORKSPACE ?? ".");
+  const check = flag("--check");
+  const force = toggle("--force");
+  if (args.length) fail(`unexpected argument: ${args[0]}`);
+  if (spawnSync(jaiphCommand[0], [...jaiphCommand.slice(1), "--version"], { stdio: "ignore" }).status !== 0) {
+    console.error("jaiph-factory: warning: the `jaiph` command was not found; install Jaiph before starting the factory");
+  }
+
+  const result = initRepository(workspace, { check, force });
+  console.log(`Jaiph Factory is set up in ${result.target}`);
+  console.log(`  ${result.written.length} file(s) written${result.kept.length ? `, ${result.kept.length} already there and left alone (use --force to overwrite)` : ""}`);
+  if (result.ignored.length) console.log(`  added to .gitignore: ${result.ignored.join(", ")}`);
+  if (result.check) {
+    const guessed = result.detected.from && result.written.includes("factory.json");
+    console.log(`  check command: ${result.check}${guessed ? `   (from ${result.detected.from})` : ""}`);
+  } else {
+    console.log("  check command: none found. Set \"check\" in .jaiph/factory/factory.json; the factory builds nothing without it.");
+  }
+  console.log(`
+Next:
+  1. Review .jaiph/factory (the workflows are yours to change) and the check command.
+  2. git add .jaiph/factory .gitignore && git commit -m "Add Jaiph Factory"
+  3. jaiph-factory start
+     The factory then proposes one task: adapt the default workflows to this
+     repository. Accept it to have an agent do that; you review its patch.`);
+  process.exit(0);
+}
+
+const port = flag("--port");
+if (port !== undefined) process.env.FACTORY_PORT = port;
+const isolation = flag("--isolation");
+if (isolation !== undefined) process.env.FACTORY_ISOLATION = isolation;
+// Default to the sandbox when there is one: agents in a container that sees
+// the repository read-only. Without Docker, say so and run on the host.
+if (!process.env.FACTORY_ISOLATION) {
+  const docker = spawnSync("docker", ["version"], { stdio: "ignore" }).status === 0;
+  process.env.FACTORY_ISOLATION = docker ? "docker" : "host";
+  if (!docker) console.error("jaiph-factory: Docker is not available, so agents will run on this machine without a sandbox (--isolation host)");
+}
+
+if (command === "demo") {
+  const repo = mkdtempSync(join(tmpdir(), "jaiph-factory-demo-"));
+  git(repo, "init", "--quiet", "--initial-branch", "main");
+  writeFileSync(join(repo, "README.md"), "# Demo project\n\nA scratch repository for the Jaiph Factory demo.\n");
+  initRepository(repo, { check: "test -s README.md" });
+  git(repo, "add", "-A");
+  git(repo, "-c", "user.name=demo", "-c", "user.email=demo@example.invalid", "commit", "--quiet", "-m", "Initial commit with Jaiph Factory");
+  process.env.FACTORY_WORKSPACE = repo;
+  process.env.FACTORY_DEMO = "1";
+  // Stand-in for `claude -p /usage`. Write a number into the file to see
+  // the usage gate hold the line.
+  process.env.FACTORY_USAGE_CMD = `python3 ${join(home, "demo", "fake-usage")} ${join(repo, ".jaiph", "factory", "state", "demo-usage-percent")}`;
+  console.error(`jaiph-factory: demo repository at ${repo}`);
+} else {
+  process.env.FACTORY_WORKSPACE = repositoryRoot(flag("--workspace") ?? process.env.FACTORY_WORKSPACE ?? ".");
+}
+if (args.length) fail(`unexpected argument: ${args[0]}`);
+
+// Docker isolation needs the worker image. Build it once when it is missing.
+if (process.env.FACTORY_ISOLATION === "docker") {
+  const image = process.env.FACTORY_WORKER_IMAGE ?? "jaiph-factory/worker:latest";
+  if (spawnSync("docker", ["version"], { stdio: "ignore" }).status !== 0) fail("--isolation docker needs a running Docker daemon");
+  if (spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" }).status !== 0) {
+    console.error(`jaiph-factory: building the worker image ${image} (once)`);
+    const build = spawnSync("docker", [
+      "build", "-f", join(home, "docker", "Dockerfile"), "-t", image,
+      ...(process.env.JAIPH_RUNTIME ? ["--build-arg", `JAIPH_RUNTIME=${process.env.JAIPH_RUNTIME}`] : []),
+      home,
+    ], { stdio: "inherit" });
+    if (build.status !== 0) fail("could not build the worker image");
+  }
+}
+
+const { start } = await import(join(home, "server", "main.mjs"));
+try {
+  const { stop } = await start();
+  let stopping = false;
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, async () => {
+      if (stopping) process.exit(1);
+      stopping = true;
+      console.error("jaiph-factory: stopping");
+      await stop();
+      process.exit(0);
+    });
+  }
+} catch (error) {
+  console.error(`jaiph-factory: ${error.message}`);
+  process.exit(1);
+}

@@ -1,0 +1,19 @@
+{
+  "name": "jaiph-factory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A software factory run by Jaiph: inbox, connectors, scheduled audits, human gates, a patch pipeline, and a web UI over jaiph serve.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "jaiph-factory": "bin/factory"
+  },
+  "scripts": {
+    "start": "node bin/factory start",
+    "demo": "node bin/factory demo",
+    "test": "node --test server/*.test.mjs",
+    "vendor": "node bin/vendor-mermaid"
+  }
+}
