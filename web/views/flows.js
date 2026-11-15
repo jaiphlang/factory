@@ -217,7 +217,9 @@ export async function flowsView(arg) {
         h("section", { class: "panel", style: "min-width:0" },
           h("div", { class: "row", style: "justify-content:space-between;margin-bottom:10px" },
             h("h2", { class: "mono", style: "margin:0" }, flow.path),
-            h("span", { id: "file-state" })),
+            // Filled here, not only by the editor, so the header keeps its height on
+            // both tabs.
+            h("span", { id: "file-state" }, flow.loaded ? (flow.draft !== flow.content ? chip("unsaved changes", "you") : chip("saved", "ok")) : null)),
           defs.length ? h("div", { class: "tabs", role: "tablist" }, tab("edit", "Editor"), tab("graph", `Graph (${defs.length} defs)`)) : null,
           body)),
     ];
