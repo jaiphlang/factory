@@ -1,0 +1,112 @@
+// The rules that keep this code easy to change, enforced. Understanding one
+// file should need only that file and the public entries of what it
+// imports. See AGENT.md and docs/architecture.md.
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const MAX_LINES = 400;
+const MAX_IMPORTS = 8;
+// A file may exceed the import cap only with a reason.
+const IMPORT_EXCEPTIONS = {
+  "web/views/index.js": "the registry of pages: one import per page, nothing else",
+};
+// Lower layers never import higher ones.
+const LAYERS = [
+  ["server/core/", 0], ["server/ledger/", 1], ["server/workspace/", 1], ["server/workers/", 1],
+  ["server/factory/", 2], ["server/http/", 3], ["server/main.mjs", 4],
+  ["web/lib/", 0], ["web/views/", 1], ["web/app.js", 2], ["web/theme.js", 0],
+];
+// Packages reached only through their index.mjs.
+const PACKAGES = ["server/ledger/", "server/workspace/", "server/workers/", "server/factory/", "server/http/"];
+// What each package may reach, besides itself and core.
+const MAY_IMPORT = {
+  "server/core/": [],
+  "server/ledger/": [],
+  "server/workspace/": [],
+  "server/workers/": [],
+  "server/factory/": ["server/workers/", "server/workspace/"],
+  "server/http/": ["server/ledger/", "server/workspace/"],
+};
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(join(root, dir)).sort()) {
+    const path = `${dir}/${name}`;
+    if (name === "vendor" || name === "node_modules") continue;
+    if (statSync(join(root, path)).isDirectory()) walk(path, out);
+    else out.push(path);
+  }
+  return out;
+}
+
+const sources = [...walk("server"), ...walk("web")].filter((path) => /\.(mjs|js)$/.test(path) && !path.endsWith(".test.mjs"));
+const imports = new Map(sources.map((path) => {
+  const text = readFileSync(join(root, path), "utf8");
+  const found = [...text.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+"([^"]+)"/gm)].map((match) => match[1]);
+  return [path, { all: found, local: found.filter((spec) => spec.startsWith(".")).map((spec) => relative(root, resolve(root, dirname(path), spec))) }];
+}));
+const layerOf = (path) => LAYERS.find(([prefix]) => path.startsWith(prefix))?.[1];
+const packageOf = (path) => Object.keys(MAY_IMPORT).find((prefix) => path.startsWith(prefix));
+
+test("every source file is small and imports little", () => {
+  for (const path of sources) {
+    const lines = readFileSync(join(root, path), "utf8").split("\n").length;
+    assert.ok(lines <= MAX_LINES, `${path} has ${lines} lines; the cap is ${MAX_LINES}. Split it.`);
+    const count = imports.get(path).all.length;
+    if (!(path in IMPORT_EXCEPTIONS)) assert.ok(count <= MAX_IMPORTS, `${path} has ${count} imports; the cap is ${MAX_IMPORTS}.`);
+  }
+});
+
+test("imports point downward through the layers, through public entries", () => {
+  for (const [path, { local }] of imports) {
+    assert.notEqual(layerOf(path), undefined, `${path} is not in a known layer; add it to LAYERS and docs/architecture.md`);
+    for (const target of local) {
+      assert.ok(existsSync(join(root, target)), `${path} imports ${target}, which does not exist`);
+      if (!sources.includes(target)) continue;
+      assert.ok(layerOf(target) <= layerOf(path), `${path} (layer ${layerOf(path)}) imports ${target} (layer ${layerOf(target)})`);
+      const from = packageOf(path);
+      const to = packageOf(target);
+      if (!from || !to || from === to || to === "server/core/") continue;
+      assert.ok(MAY_IMPORT[from].includes(to), `${from} may not import ${to} (${path} imports ${target})`);
+      if (PACKAGES.includes(to)) assert.equal(target, `${to}index.mjs`, `${path} reaches into ${to}; import its index.mjs`);
+    }
+  }
+  const main = imports.get("server/main.mjs").local;
+  for (const target of main) {
+    const to = packageOf(target);
+    if (to && PACKAGES.includes(to)) assert.equal(target, `${to}index.mjs`, `main.mjs reaches into ${to}`);
+  }
+});
+
+test("there are no import cycles", () => {
+  const state = new Map();
+  const visit = (path, trail) => {
+    if (state.get(path) === "done") return;
+    assert.notEqual(state.get(path), "open", `import cycle: ${[...trail, path].join(" -> ")}`);
+    state.set(path, "open");
+    for (const target of imports.get(path)?.local ?? []) if (imports.has(target)) visit(target, [...trail, path]);
+    state.set(path, "done");
+  };
+  for (const path of sources) visit(path, []);
+});
+
+test("each docs page is one topic, summary first, with links that resolve", () => {
+  const pages = readdirSync(join(root, "docs")).filter((name) => name.endsWith(".md"));
+  assert.ok(pages.includes("architecture.md"));
+  for (const name of [...pages.map((page) => `docs/${page}`), "README.md", "AGENT.md"]) {
+    const text = readFileSync(join(root, name), "utf8");
+    const lines = text.split("\n");
+    assert.match(lines[0], /^# \S/, `${name} starts with a title`);
+    if (name.startsWith("docs/")) {
+      assert.ok(lines.length <= 200, `${name} has ${lines.length} lines; split it by topic`);
+      assert.match(lines[2] ?? "", /^\*\*Summary\.\*\* \S/, `${name} opens with a **Summary.** paragraph`);
+    }
+    for (const [, target] of text.matchAll(/\]\((?!https?:|#|mailto:)([^)#\s]+)/g)) {
+      assert.ok(existsSync(resolve(root, dirname(name), target)), `${name} links to ${target}, which does not exist`);
+    }
+  }
+});

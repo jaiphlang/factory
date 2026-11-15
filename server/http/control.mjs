@@ -1,0 +1,127 @@
+// Routes for the factory as a whole: its status and activity feed, the pause
+// switch, settings, schedules, connectors, and the clone.
+
+import { join } from "node:path";
+
+import { HttpError } from "../core/errors.mjs";
+import { HUMAN_STATES } from "../ledger/index.mjs";
+import { issueCard } from "./issues.mjs";
+
+function status({ config, store, factory, workers, runs, repo }) {
+  const issues = store.listIssues();
+  const counts = {};
+  for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
+  return {
+    project: config.project,
+    paused: factory.paused,
+    demo: config.demo,
+    auth: Boolean(config.token),
+    isolation: config.isolation,
+    worker: { restarts: workers.restarts, log: workers.lines.slice(-40) },
+    env: store.state.env,
+    agent: store.state.agent ?? null,
+    policy: factory.policy,
+    base_branch: factory.baseBranch,
+    check: factory.check,
+    setup: factory.setup(),
+    usage: factory.usage(),
+    clone: {
+      path: config.cloneDir,
+      workspace: config.workspace,
+      head: repo.head(),
+      ahead: repo.ahead(),
+      needs_sync: repo.needsSync(),
+      sync_error: factory.syncProblem(),
+      pull: store.state.pull ?? null,
+      busy: factory.laneBusy(),
+    },
+    config_file: config.configFile,
+    budget: factory.budget(),
+    counts,
+    needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map(issueCard),
+    in_flight: store.state.active.map((entry) => ({ ...entry, key: runs.keyForRunId(entry.run_id) })),
+    last_error: factory.lastError,
+    ledger: store.dir,
+    drop_folder: join(store.dir, "inbox"),
+  };
+}
+
+function activity({ store }) {
+  const events = [];
+  for (const issue of store.listIssues()) {
+    for (const entry of issue.history) {
+      events.push({ at: entry.at, issue: issue.id, title: issue.title, by: entry.by, text: entry.note || `${entry.from} → ${entry.to}`, state: entry.to });
+    }
+  }
+  for (const entry of store.dispatches().slice(-200)) {
+    if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
+    else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id });
+  }
+  return events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 80);
+}
+
+export async function controlRoutes(ctx, { method, head, id, sub, body, send }) {
+  const { factory, repo } = ctx;
+  if (head === "status" && method === "GET") return send(200, status(ctx));
+  if (head === "activity" && method === "GET") return send(200, { events: activity(ctx) });
+
+  if (head === "pause" && method === "POST") {
+    factory.setPaused(body.paused);
+    return send(200, { paused: factory.paused });
+  }
+  if (head === "settings" && method === "POST") {
+    factory.updateSettings(body);
+    return send(200, { policy: factory.policy, check: factory.check });
+  }
+  if (head === "selfcheck" && method === "POST") {
+    const run = await factory.dispatch("selfcheck", {}, { by: "human" });
+    return send(202, { run_id: run.run_id });
+  }
+  if (head === "usage-probe" && method === "POST") {
+    const run = await factory.dispatch("claude_usage", {}, { by: "human" });
+    return send(202, { run_id: run.run_id });
+  }
+  if (head === "clone" && method === "GET") return send(200, { commits: repo.recentCommits(12), branch: factory.baseBranch });
+  if (head === "clone" && id === "pull" && method === "POST") {
+    const run = await factory.pullIntoWorkspace();
+    return send(202, { run_id: run.run_id });
+  }
+  if (head === "clone" && id === "sync" && method === "POST") {
+    const run = await factory.retrySync();
+    return send(202, { run_id: run.run_id });
+  }
+
+  if (head === "agent-ping" && method === "POST") {
+    const run = await factory.dispatch("agent_ping", {}, { by: "human" });
+    return send(202, { run_id: run.run_id });
+  }
+
+  if (head === "schedules") {
+    if (!id && method === "GET") return send(200, { schedules: factory.schedules() });
+    if (id && !sub && method === "POST") {
+      factory.updateSchedule(id, body);
+      return send(200, { schedules: factory.schedules() });
+    }
+    if (id && sub === "run" && method === "POST") {
+      const schedule = factory.schedules().find((entry) => entry.id === id);
+      if (!schedule) throw new HttpError(404, `unknown schedule: ${id}`);
+      const run = await factory.runSchedule(schedule, "human");
+      return send(202, { run_id: run.run_id });
+    }
+  }
+
+  if (head === "connectors") {
+    if (!id && method === "GET") return send(200, { connectors: factory.connectors() });
+    if (id && !sub && method === "POST") {
+      factory.updateConnector(id, body);
+      return send(200, { connectors: factory.connectors() });
+    }
+    if (id && sub === "run" && method === "POST") {
+      const connector = factory.connectors().find((entry) => entry.id === id);
+      if (!connector) throw new HttpError(404, `unknown connector: ${id}`);
+      const run = await factory.runConnector(connector, "human");
+      return send(202, { run_id: run.run_id });
+    }
+  }
+  return false;
+}

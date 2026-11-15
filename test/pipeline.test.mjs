@@ -1,0 +1,184 @@
+// The patch pipeline: build, review & merge, the gates and guardrails,
+// replay after the base moves, landing, pulling, and undo.
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { start } from "../server/main.mjs";
+import { detectCheck, initRepository } from "../server/workspace/index.mjs";
+import {
+  act, api, app, base, cloneGit, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
+} from "./harness.mjs";
+
+useFactory();
+
+test("a low-risk patch the agent recommends is merged without a human", async () => {
+  const { id } = await newIssue("Record the first issue", "Add a line.");
+  const done = await waitForState(id, ["done"]);
+  assert.equal(done.risk, "low");
+  assert.equal(done.patch.check, "passed");
+  assert.equal(done.patch.files, 1);
+  assert.equal(done.review.recommendation, "merge");
+  assert.deepEqual(done.merge, { auto: true, reasons: [] });
+  assert.deepEqual(done.history.map((entry) => entry.to),
+    ["queued", "triaging", "ready", "building", "built", "merging", "approved", "landing", "done"]);
+
+  const patch = (await api(`/api/issues/${id}/patch`)).json;
+  assert.match(patch, /^From [0-9a-f]{40} /, "the artifact is a git patch");
+  assert.match(patch, /\+\+\+ b\/FACTORY_DEMO\.md/);
+  assert.equal(cloneGit("rev-parse", "HEAD"), done.commit);
+  assert.match(cloneGit("log", "-1", "--format=%an %s"), /jaiph-factory Record the first issue/);
+  assert.match(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /built: Record the first issue/);
+  assert.equal(existsSync(join(repo, "FACTORY_DEMO.md")), false, "your checkout is never written to");
+  assert.equal(existsSync(join(app.config.scratchDir, `build-${id}`)), false, "scratch clones are removed");
+});
+
+test("landed work reaches your checkout only when you pull it", async () => {
+  assert.ok((await api("/api/status")).json.clone.ahead >= 1);
+  assert.equal(existsSync(join(repo, "FACTORY_DEMO.md")), false);
+  assert.equal((await api("/api/clone/pull", {})).status, 202);
+  await waitFor("the pull", async () => (await api("/api/status")).json.clone.ahead === 0);
+  assert.match(readFileSync(join(repo, "FACTORY_DEMO.md"), "utf8"), /Record the first issue/);
+
+  writeFileSync(join(repo, "README.md"), "# e2e\n\nuncommitted\n");
+  const { id } = await newIssue("Another small issue");
+  await waitForState(id, ["done"]);
+  await api("/api/clone/pull", {});
+  const refused = await waitFor("the refusal", async () => {
+    const pull = (await api("/api/status")).json.clone.pull;
+    return pull && !pull.ok ? pull : null;
+  });
+  assert.match(refused.error, /uncommitted changes/);
+  git("checkout", "--", "README.md");
+});
+
+test("the clone takes your new commits before the next merge", async () => {
+  writeFileSync(join(repo, "NOTES.md"), "a commit made by a human\n");
+  git("add", "NOTES.md");
+  git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "human commit");
+  const { id } = await newIssue("After a human commit");
+  await waitForState(id, ["done"]);
+  assert.ok(existsSync(inClone("NOTES.md")));
+  assert.match(cloneGit("log", "--format=%s"), /human commit/);
+});
+
+test("a high-risk plan waits for approval, and its patch always comes to a human", async () => {
+  const created = await newIssue("Risky change", "DEMO_HIGH_RISK");
+  const planned = await waitForState(created.id, ["plan_review"]);
+  assert.equal(planned.risk, "high");
+  assert.equal((await act(created.id, "approve")).status, 409, "patch approval is not available yet");
+  await act(created.id, "approve_plan", { plan: `${planned.plan}\n\n(edited by a human)` });
+  const first = await waitForState(created.id, ["review"]);
+  assert.match(first.plan, /edited by a human/);
+  assert.equal(first.merge.auto, false);
+  assert.match(first.merge.reasons.join(";"), /risk is high/);
+  assert.equal(first.review.recommendation, "merge");
+  const head = cloneGit("rev-parse", "HEAD");
+
+  assert.equal((await act(created.id, "request_changes")).status, 409, "feedback is required");
+  await act(created.id, "request_changes", { text: "Also mention the reviewer." });
+  const second = await waitForState(created.id, ["review"]);
+  assert.equal(second.attempts, 2);
+  assert.equal(cloneGit("rev-parse", "HEAD"), head, "nothing lands while a human is deciding");
+
+  await act(created.id, "approve");
+  const done = await waitForState(created.id, ["done"]);
+  assert.equal(done.merge.auto, false);
+  assert.match(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /built: Risky change/);
+});
+
+test("with automatic merging off, every patch waits for a human", async () => {
+  await setPolicy({ auto_merge: "off" });
+  const { id } = await newIssue("Small but reviewed");
+  const waiting = await waitForState(id, ["review"]);
+  assert.match(waiting.merge.reasons.join(";"), /turned off/);
+  await act(id, "reject");
+  await setPolicy({ auto_merge: "low" });
+  assert.equal((await setPolicy({ auto_merge: "always" })).status, 409);
+});
+
+test("guardrails send large patches and sensitive paths to a human", async () => {
+  const sensitive = await newIssue("DEMO_SENSITIVE bump");
+  const held = await waitForState(sensitive.id, ["review"]);
+  assert.match(held.merge.reasons.join(";"), /package\.json \(a dependency manifest or lockfile\)/);
+  await act(sensitive.id, "reject");
+
+  await setPolicy({ auto_merge_max_lines: 1 });
+  const big = await newIssue("NEEDS_REPAIR two lines");
+  const tooBig = await waitForState(big.id, ["review"]);
+  assert.match(tooBig.merge.reasons.join(";"), /2 changed lines is over the limit of 1/);
+  await act(big.id, "reject");
+  await setPolicy({ auto_merge_max_lines: 200 });
+
+});
+
+test("a reviewing agent that says no sends the patch to a human", async () => {
+  const { id } = await newIssue("DEMO_REVIEW_REJECT polish");
+  const held = await waitForState(id, ["review"]);
+  assert.equal(held.review.recommendation, "reject");
+  assert.match(held.merge.reasons.join(";"), /reviewing agent says "reject"/);
+  await act(id, "reject");
+});
+
+test("a failing check is repaired by the agent before the merge step", async () => {
+  const { id } = await newIssue("NEEDS_REPAIR hardening");
+  const done = await waitForState(id, ["done"]);
+  assert.equal(done.patch.check, "passed");
+  assert.match((await api(`/api/issues/${id}/patch`)).json, /check repaired/);
+  const build = done.runs.find((run) => run.def === "build");
+  const run = (await api(`/api/runs/${encodeURIComponent(build.key)}`)).json;
+  const checks = run.steps.filter((step) => step.name.endsWith("run_check"));
+  assert.deepEqual(checks.map((step) => step.status === 0), [false, true], "first check fails, the retry passes");
+});
+
+test("an approval survives a clean replay, and a changed patch comes back", async () => {
+  await setPolicy({ auto_merge: "off" });
+  const first = await newIssue("Parallel one");
+  const second = await newIssue("Parallel two DEMO_OTHER_FILE");
+  const third = await newIssue("Parallel three");
+  await waitForState(first.id, ["review"]);
+  await waitForState(second.id, ["review"]);
+  const thirdReview = await waitForState(third.id, ["review"]);
+
+  await act(first.id, "approve");
+  await waitForState(first.id, ["done"]);
+
+  // Touches another file: the replay is clean, so the approval stands.
+  await act(second.id, "approve");
+  const clean = await waitForState(second.id, ["done"]);
+  assert.ok(clean.history.some((entry) => /base moved since review/.test(entry.note)));
+  assert.ok(clean.history.some((entry) => /your approval stands/.test(entry.note)));
+  assert.equal(clean.review.conflicts, "none");
+
+  // Touches the same lines as the first: an agent resolves the conflict,
+  // the content changes, and the human is asked again.
+  await act(third.id, "approve");
+  const back = await waitFor("the third issue to return", async () => {
+    const issue = (await api(`/api/issues/${third.id}`)).json;
+    return issue.state === "review" && issue.patch.id !== thirdReview.patch.id ? issue : null;
+  });
+  assert.equal(back.review.conflicts, "resolved");
+  assert.match(back.merge.reasons.join(";"), /changed while it was replayed/);
+  await act(third.id, "approve");
+  await waitForState(third.id, ["done"]);
+  const text = readFileSync(inClone("FACTORY_DEMO.md"), "utf8");
+  assert.match(text, /built: Parallel one/);
+  assert.match(text, /built: Parallel three/);
+  assert.doesNotMatch(text, /<<<<<<<|>>>>>>>/);
+  await setPolicy({ auto_merge: "low" });
+});
+
+test("a landed issue can be undone with a revert commit", async () => {
+  const { id } = await newIssue("To be undone");
+  const done = await waitForState(id, ["done"]);
+  assert.equal((await act(id, "undo")).status, 200);
+  const reverted = await waitForState(id, ["reverted"]);
+  assert.equal(cloneGit("rev-parse", "HEAD"), reverted.reverted_by);
+  assert.match(cloneGit("log", "-1", "--format=%s"), /^Revert "To be undone"/);
+  assert.doesNotMatch(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /To be undone/);
+  assert.ok(done.commit);
+});

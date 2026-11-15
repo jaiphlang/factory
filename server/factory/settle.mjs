@@ -1,0 +1,232 @@
+// Settling: what happens when a run finishes. Each stage's result is read,
+// checked, and turned into the issue's next state. This is where the gates
+// are: the rules about .jaiph, and the decision whether a patch may merge
+// without a human.
+
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { forbiddenForFlows, forbiddenForChange, inspectPatch, sensitivePaths } from "../core/patch.mjs";
+import { clip } from "../core/text.mjs";
+import { AUDIT_DEFS } from "./audits.mjs";
+import { STAGES } from "./stages.mjs";
+
+const USAGE_LIMIT = /usage limit|rate.?limit|limit reached|out of (extra )?usage|quota exceeded|credit balance is too low/i;
+
+export function needsAttention(factory, issue, from, message, note) {
+  issue.error = clip(message, 6000);
+  issue.failed_from = from;
+  factory.store.transition(issue, "attention", "factory", note);
+}
+
+export function failIssue(factory, issue, stage, message) {
+  const { from } = STAGES[stage];
+  if (stage !== "land" && USAGE_LIMIT.test(message) && issue.limit_retries < 3) {
+    // Not the issue's fault. Put it back in line and make the gate look
+    // at usage again before anything else starts.
+    issue.limit_retries += 1;
+    factory.store.state.usage = { at: new Date().toISOString(), ok: false, session: null, week: null, resets: "", detail: "A run stopped on a Claude usage limit." };
+    factory.store.saveState();
+    factory.store.transition(issue, from, "factory", `${stage} stopped on a Claude usage limit; back in line`);
+    return;
+  }
+  factory.needsAttention(issue, from, message, `${stage === "merge" ? "review & merge" : stage} failed`);
+}
+
+export function settleTriage(factory, issue, result) {
+  issue.kind = String(result.kind ?? "");
+  issue.risk = result.risk;
+  issue.summary = String(result.summary ?? "");
+  if (result.decision === "ask") {
+    issue.question = String(result.question ?? "");
+    factory.store.say(issue, "agent", "question", issue.question);
+    factory.store.transition(issue, "needs_info", "agent", "triage needs an answer");
+    return;
+  }
+  if (result.decision === "decline") {
+    factory.store.say(issue, "agent", "declined", issue.summary);
+    factory.store.transition(issue, "rejected", "agent", "declined at triage");
+    return;
+  }
+  if (result.title) issue.title = String(result.title).slice(0, 200);
+  issue.plan = String(result.plan ?? "");
+  issue.question = "";
+  const gate = factory.policy.plan_approval;
+  const needsHuman = gate === "always" || (gate === "risky" && issue.risk !== "low");
+  factory.store.transition(
+    issue,
+    needsHuman ? "plan_review" : "ready",
+    "agent",
+    needsHuman ? `plan needs approval (risk ${issue.risk})` : `plan auto-approved (risk ${issue.risk})`,
+  );
+}
+
+// Reads the patch a run produced and snapshots it into the ledger. The
+// runs directory is writable by later agent runs; the ledger is not.
+export function takePatch(factory, issue, run, result, stage) {
+  const key = factory.runs.keyForRunId(run.run_id);
+  const text = key ? factory.runs.readArtifact(key, "changes.patch") : null;
+  if (text === null) throw new Error("the run finished but its changes.patch artifact is missing or too large to review");
+  const facts = inspectPatch(text);
+  if (facts.paths.length === 0) throw new Error("the run produced a patch that changes no file");
+  factory.store.savePatch(issue.id, text);
+  issue.patch = {
+    stage,
+    base_sha: String(result.base_sha ?? ""),
+    files: facts.paths.length,
+    insertions: facts.insertions,
+    deletions: facts.deletions,
+    paths: facts.paths.slice(0, 200),
+    check: String(result.check ?? ""),
+    id: facts.id,
+    run_id: run.run_id,
+  };
+  return facts;
+}
+
+// The rule that keeps agents out of the factory's own workflows, and a
+// workflow edit out of the project. Returns true when the patch broke it.
+export function refusesPaths(factory, issue, facts, stage) {
+  const flows = issue.type === "flows";
+  const bad = flows ? forbiddenForFlows(facts.paths) : forbiddenForChange(facts.paths);
+  if (bad.length === 0) return false;
+  factory.needsAttention(
+    issue,
+    "ready",
+    `${flows
+      ? "A workflow edit may only change files under .jaiph/ (and not the run journal or the ledger)."
+      : "An issue may not change anything under .jaiph/: those are the factory's own workflows. Use \"Edit with a prompt\" on the Flows page for that."}\n\nThe patch touches:\n${bad.slice(0, 30).map((path) => `- ${path}`).join("\n")}`,
+    `patch refused after ${stage}: it touches ${flows ? "files outside .jaiph" : ".jaiph"}`,
+  );
+  return true;
+}
+
+export function settleBuild(factory, issue, result, run) {
+  const facts = factory.takePatch(issue, run, result, "built");
+  issue.feedback = "";
+  issue.fresh = false;
+  issue.review = null;
+  issue.merge = null;
+  issue.approved_patch_id = "";
+  if (factory.refusesPaths(issue, facts, "build")) return;
+  factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; check ${result.check}`);
+}
+
+// Decides whether a reviewed patch may land with no human. Every
+// condition here is computed by the control plane; none is agent output
+// except the recommendation itself, which can only say no.
+export function mergeDecision(factory, issue, facts) {
+  const policy = factory.policy;
+  const reasons = [];
+  if (issue.type === "flows") return { auto: false, reasons: ["workflow edits always need a human: these files define the factory's gates"] };
+  if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
+  if (issue.risk !== "low") reasons.push(`risk is ${issue.risk || "unrated"}`);
+  if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the connector's trusted_authors`);
+  if (issue.review.recommendation !== "merge") reasons.push(`the reviewing agent says "${issue.review.recommendation}"`);
+  if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
+  if (facts.lines > policy.auto_merge_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_merge_max_lines}`);
+  const sensitive = sensitivePaths(facts.paths, policy.sensitive_paths);
+  if (sensitive.length) reasons.push(`it touches ${sensitive.slice(0, 5).join(", ")}${sensitive.length > 5 ? ", …" : ""}`);
+  return { auto: reasons.length === 0, reasons };
+}
+
+export function settleMerge(factory, issue, result, run) {
+  const approved = issue.approved_patch_id;
+  const facts = factory.takePatch(issue, run, result, "merged");
+  issue.review = {
+    recommendation: String(result.recommendation ?? "unsure"),
+    summary: String(result.summary ?? ""),
+    notes: String(result.notes ?? ""),
+    conflicts: String(result.conflicts ?? "none"),
+    run_id: run.run_id,
+  };
+  if (factory.refusesPaths(issue, facts, "review & merge")) return;
+
+  if (approved) {
+    // A human approved this change before the base moved. If replaying it
+    // changed nothing but line numbers, that approval still stands.
+    if (approved === facts.id && issue.patch.check === "passed") {
+      factory.store.transition(issue, "approved", "factory", "replayed on the new base unchanged; your approval stands");
+      return;
+    }
+    issue.approved_patch_id = "";
+    issue.merge = { auto: false, reasons: [approved === facts.id ? "the check command fails on the new base" : "the patch changed while it was replayed on a newer base, so it needs your review again"] };
+    factory.store.transition(issue, "review", "factory", issue.merge.reasons[0]);
+    return;
+  }
+
+  issue.merge = factory.mergeDecision(issue, facts);
+  if (issue.merge.auto) {
+    issue.approved_patch_id = facts.id;
+    factory.store.transition(issue, "approved", "agent", "low risk, agent recommends merging, guardrails pass: merging without review");
+  } else {
+    factory.store.transition(issue, "review", "agent", `needs your review: ${issue.merge.reasons.join("; ")}`);
+  }
+}
+
+export function settleLand(factory, issue, result) {
+  issue.commit = String(result.commit ?? "");
+  issue.landed_at = new Date().toISOString();
+  rmSync(join(factory.config.handoffDir, `${issue.id}.patch`), { force: true });
+  if (issue.type === "flows") factory.flowsChanged = true;
+  factory.store.transition(issue, "done", "factory", `landed as ${issue.commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
+}
+
+export async function settle(factory, entry) {
+  const worker = factory.workers.byRole(entry.role ?? "agent");
+  const run = await worker.getRun(entry.run_id);
+  if (run && run.status === "running") return;
+  factory.store.removeActive(entry.run_id);
+  const status = run ? run.status : "interrupted";
+  const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
+
+  if (entry.def === "revert") return factory.settleRevert(entry, run, status, text);
+  if (entry.def === "pull_into") {
+    factory.store.state.pull = { at: new Date().toISOString(), ok: status === "succeeded", error: status === "succeeded" ? "" : clip(text, 1500) };
+    factory.store.saveState();
+    return;
+  }
+  if (entry.issue) {
+    const issue = factory.store.getIssue(entry.issue);
+    if (!issue || issue.state !== STAGES[entry.stage].during) return;
+    const record = issue.runs.find((item) => item.run_id === entry.run_id);
+    if (record) record.status = status;
+    if (status !== "succeeded") {
+      factory.failIssue(issue, entry.stage, text || `run ${status}`);
+      return;
+    }
+    try {
+      const result = factory.parseResult(run);
+      if (entry.stage === "triage") factory.settleTriage(issue, result);
+      else if (entry.stage === "build") factory.settleBuild(issue, result, run);
+      else if (entry.stage === "merge") factory.settleMerge(issue, result, run);
+      else factory.settleLand(issue, result);
+      issue.limit_retries = 0;
+    } catch (error) {
+      factory.failIssue(issue, entry.stage, error.message);
+    }
+  } else if (AUDIT_DEFS.includes(entry.def)) {
+    factory.settleAudit(entry, run ?? { run_id: entry.run_id, status, result_text: text });
+  } else if (entry.def === "import_issues") {
+    factory.settleImport(entry, run, status, text);
+  } else if (entry.def === "report_issue") {
+    const issue = factory.store.getIssue(entry.report_for);
+    if (issue && status !== "succeeded") factory.store.say(issue, "factory", "could not report to the tracker", clip(text, 800) || `report ${status}`);
+  } else if (entry.def === "claude_usage") {
+    factory.settleUsage(run, status, text);
+  } else if (entry.def === "sync") {
+    factory.settleSync(run, status, text);
+  } else if (entry.def === "save_files") {
+    factory.settleSave(entry, run, status, text);
+  } else if (entry.def === "selfcheck" && status === "succeeded") {
+    try {
+      factory.store.state.env = { ...factory.parseResult(run), checked_at: new Date().toISOString() };
+      factory.store.saveState();
+    } catch {
+      // A malformed selfcheck only costs the environment panel.
+    }
+  } else if (entry.def === "agent_ping") {
+    factory.store.state.agent = { at: new Date().toISOString(), ok: status === "succeeded", detail: clip(text, 400), run_id: entry.run_id };
+    factory.store.saveState();
+  }
+}

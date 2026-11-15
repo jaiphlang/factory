@@ -8,12 +8,13 @@ import { execFile } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { FileError } from "../core/errors.mjs";
+
 const MAX_BYTES = 512 * 1024;
 // Runtime directories: browsed elsewhere in the UI, never edited as files.
 const RUNTIME = [".jaiph/runs", ".jaiph/tmp", ".jaiph/factory/state"];
 const TEXT = /\.(jh|md|json|txt|ya?ml|sh|py|js|mjs|cjs|ts|toml|lock|gitignore)$|(^|\/)(LICENSE|NOTICE|README)[^/]*$/i;
 
-export class FileError extends Error {}
 
 export function checkPath(path) {
   const value = String(path ?? "");

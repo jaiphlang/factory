@@ -1,0 +1,71 @@
+# Architecture
+
+**Summary.** Jaiph Factory is a control plane (Node, no dependencies) that drives Jaiph workflows through `jaiph serve`. The workflows do the work; the control plane owns the clock, the ledger and the gates. This page is the map: the packages, which may import which, and the contracts between the parts. Read it before changing a boundary.
+
+For what the factory does, see [The pipeline and its gates](pipeline.md). For the rules that keep this code easy to change, see [AGENT.md](../AGENT.md).
+
+## The parts
+
+```
+bin/factory          launcher: init, start, demo
+server/              the control plane
+web/                 the UI: static files, ES modules, no build step
+flows/               the default workflows, copied into a repository by init
+skills/              the skills the audits ship with, copied by init
+contract.json        the defs the control plane calls, with their parameters
+demo/                a deterministic stand-in agent and usage command
+docker/              the agent worker image for Docker isolation
+test/                end-to-end tests and the architecture check
+```
+
+## Server packages and layers
+
+Imports point only downward. A file outside a package imports only that package's `index.mjs`; `core` has no index because each of its files is a small public leaf.
+
+| Layer | Package | What it is | May import |
+|---|---|---|---|
+| 4 | `server/main.mjs` | Composition root: builds everything and starts the tick. | everything below |
+| 3 | `server/http/` | The API and the static file server. One file per group of routes. | `core`, `ledger`, `workspace` |
+| 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
+| 1 | `server/ledger/` | The database: Markdown issues and CSV logs. | `core` |
+| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal, graphs, `init`. | `core` |
+| 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
+| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, errors, text. | `core` only |
+
+The HTTP layer never imports the factory: `main.mjs` hands it the objects it needs. The factory never imports the ledger: it receives the store.
+
+### Inside `server/factory`
+
+`index.mjs` holds the `Factory` object (settings, budget, `dispatch`, the tick). Each topic is a file of functions that take the factory as their first argument, attached as methods by `topics.mjs`. To find a method, search for `export function <name>`.
+
+| File | Topic |
+|---|---|
+| `stages.mjs` | The four stages and how each def is called. |
+| `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules; the auto-merge decision. |
+| `actions.mjs` | What a human can do to an issue, and in which states. |
+| `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except landing. |
+| `usage.mjs` | The Claude usage gate. |
+| `audits.mjs` | Scheduled audits and their proposals. |
+| `connectors.mjs` | Issues in from a tracker, outcomes back. |
+| `intake.mjs` | The drop folder, workflow edits by prompt, the first-start proposal. |
+
+## Web
+
+`web/app.js` is the router and the refresh loop. `web/views/` has one module per page; `web/lib/` has what they share. `lib` never imports `views`. The page polls and redraws only when what it shows has changed (`paint` in `lib/state.js`).
+
+## Contracts
+
+Change these deliberately, with their tests.
+
+- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`. A workflow edit that breaks the names or parameters is refused by `flows/host.jh`.
+- **Workflows to control plane.** A build, a merge and a workflow edit each leave `changes.patch` in the run's artifacts. The control plane reads the patch as data (`server/core/patch.mjs`); it does not trust what the def reports about it.
+- **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
+- **Ledger.** The file formats in [The ledger](ledger.md).
+- **HTTP guards.** Host allowlist, same-origin, JSON-only writes, the token (`server/http/index.mjs`).
+
+## Tests
+
+- Unit tests sit next to the file they test: `server/*/*.test.mjs`.
+- End-to-end tests are in `test/`, one file per topic, sharing `test/harness.mjs`: the real control plane, a real `jaiph serve` worker, a scratch repository, and the demo agent.
+- `test/architecture.test.mjs` enforces the layers, the import and size caps, and the shape of these docs.
+- `jaiph test flows` runs the prompt-mocked workflow tests.

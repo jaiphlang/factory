@@ -14,9 +14,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseCron } from "./cron.mjs";
+import { parseCron } from "../core/cron.mjs";
 
-export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const PLAN_APPROVAL = ["always", "risky", "never"];
 export const PROPOSAL_MODES = ["manual", "auto"];

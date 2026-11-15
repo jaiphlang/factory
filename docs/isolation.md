@@ -1,0 +1,18 @@
+# Isolation
+
+**Summary.** Agents run either in a Docker container that sees the repository read-only, or on the host with no sandbox. This page is the owner of what each mode does and does not protect.
+
+| Mode | Where agents run | What they can write |
+|---|---|---|
+| `--isolation docker` (default when Docker is running) | In a container, as your uid, read-only root filesystem, no capabilities, `no-new-privileges`. | Only a scratch directory, the run journal, and `/tmp`. The repository is mounted **read-only**. |
+| `--isolation host` (default without Docker) | As you, on this machine. | Anything you can. The patch rules below still apply, but there is no sandbox. |
+
+In Docker mode the scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
+
+The launcher builds the worker image `jaiph-factory/worker:latest` the first time, from [docker/Dockerfile](../docker/Dockerfile). It is the Jaiph runtime image plus Node. The base is `ghcr.io/jaiphlang/jaiph-runtime:latest`; set `JAIPH_RUNTIME` to pin another one (the Jaiph version in it must match the one on the host), or build your own image with the toolchain your check command needs and set `FACTORY_WORKER_IMAGE`.
+
+What Docker mode does not do:
+
+- **The container has outbound network access.** Agents need the model API, and check commands usually need a package registry. Put an egress proxy in front if you need an allowlist.
+- **The Claude credential is visible to the agents.** That is inherent.
+- **A prompt-injected agent can still write a bad patch.** The guardrails, the reviewing agent, and your review are the defence; none is a proof.

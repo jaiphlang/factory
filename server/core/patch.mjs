@@ -78,8 +78,8 @@ export function inspectPatch(text) {
   };
 }
 
-// Paths a task patch may not touch at all: the factory's own files.
-export function forbiddenForTask(paths) {
+// Paths the patch of an ordinary issue may not touch at all: the factory's own files.
+export function forbiddenForChange(paths) {
   return paths.filter((path) => path === ".jaiph" || path.startsWith(".jaiph/"));
 }
 

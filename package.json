@@ -13,7 +13,7 @@
   "scripts": {
     "start": "node bin/factory start",
     "demo": "node bin/factory demo",
-    "test": "node --test server/*.test.mjs",
+    "test": "node --test server/*/*.test.mjs test/*.test.mjs",
     "vendor": "node bin/vendor-mermaid"
   }
 }

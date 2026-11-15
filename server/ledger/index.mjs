@@ -1,0 +1,262 @@
+// The factory's ledger: its only database. Open files you can read, diff,
+// and edit with any tool.
+//
+//   issues/I-0007.md   one issue: header fields, request, plan, conversation
+//   history.csv        every state change of every issue (append-only)
+//   runs.csv           every run started for an issue, and how it ended (append-only)
+//   dispatch.csv       every run the factory started, and control events (append-only)
+//   patches/I-0007.patch   the issue's current patch
+//   state.json         small machine state: settings, runs in flight, last readings
+//   inbox/             drop folder for new issues
+//
+// The control plane is the only writer. Agents never see this directory, so
+// an agent cannot approve its own work.
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { csvLine, parseCsv } from "../core/csv.mjs";
+import { parseIssue, serializeIssue } from "./issue-file.mjs";
+
+export const STATES = [
+  "proposed", // filed by an audit or a connector; a human accepts or dismisses it
+  "queued", // waiting for triage
+  "triaging",
+  "needs_info", // triage asked the requester a question
+  "plan_review", // a human approves, revises, or rejects the plan
+  "ready", // approved plan, waiting for a build slot
+  "building",
+  "built", // has a patch; waiting for the review & merge step
+  "merging", // the review & merge step is running
+  "review", // a human decides on the patch
+  "approved", // waiting to land
+  "landing",
+  "done", // landed as a commit in the factory's clone
+  "reverted", // landed, then undone
+  "rejected",
+  "attention", // something went wrong; a human decides what happens next
+];
+
+// States in which a human, not the factory, has the next move.
+export const HUMAN_STATES = ["proposed", "needs_info", "plan_review", "review", "attention"];
+export const ACTIVE_STATES = ["triaging", "building", "merging", "landing"];
+
+const HISTORY = ["at", "issue", "from", "to", "by", "note"];
+const RUNS = ["at", "issue", "run_id", "def", "status"];
+const DISPATCH = ["at", "kind", "def", "run_id", "issue", "stage", "schedule", "connector", "by", "note"];
+const DEFAULT_STATE = {
+  paused: false,
+  policy: {},
+  check: null,
+  schedules: {},
+  connectors: {},
+  active: [],
+  env: null,
+  usage: null,
+  sync: null,
+  saves: {},
+};
+
+function writeAtomic(path, text) {
+  const temp = `${path}.${process.pid}.tmp`;
+  writeFileSync(temp, text);
+  renameSync(temp, path);
+}
+
+// An append-only CSV log with a fixed header.
+class Log {
+  constructor(file, columns) {
+    this.file = file;
+    this.columns = columns;
+    if (!existsSync(file)) writeFileSync(file, csvLine(columns));
+  }
+
+  read() {
+    return parseCsv(readFileSync(this.file, "utf8"));
+  }
+
+  append(record) {
+    appendFileSync(this.file, csvLine(this.columns.map((column) => record[column])));
+  }
+}
+
+export class Store {
+  constructor(dir) {
+    this.dir = dir;
+    for (const sub of ["", "issues", "patches", "inbox", "inbox/processed"]) {
+      mkdirSync(join(dir, sub), { recursive: true });
+    }
+    this.history = new Log(join(dir, "history.csv"), HISTORY);
+    this.runs = new Log(join(dir, "runs.csv"), RUNS);
+    this.dispatch = new Log(join(dir, "dispatch.csv"), DISPATCH);
+    this.dispatched = this.dispatch.read();
+    // How much of each issue's history and runs is already in the logs.
+    this.logged = new Map();
+
+    this.issues = new Map();
+    for (const name of readdirSync(join(dir, "issues"))) {
+      if (!name.endsWith(".md")) continue;
+      const issue = parseIssue(readFileSync(join(dir, "issues", name), "utf8"));
+      this.issues.set(issue.id, issue);
+    }
+    for (const row of this.history.read()) {
+      this.issues.get(row.issue)?.history.push({ at: row.at, from: row.from, to: row.to, by: row.by, note: row.note });
+    }
+    // A run has a row when it starts and another when its status changes;
+    // the last row wins.
+    for (const row of this.runs.read()) {
+      const issue = this.issues.get(row.issue);
+      if (!issue) continue;
+      const known = issue.runs.find((run) => run.run_id === row.run_id);
+      if (known) known.status = row.status;
+      else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status });
+    }
+    for (const issue of this.issues.values()) this.markLogged(issue);
+
+    const stateFile = join(dir, "state.json");
+    this.state = { ...DEFAULT_STATE, ...(existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : {}) };
+  }
+
+  saveState() {
+    writeAtomic(join(this.dir, "state.json"), `${JSON.stringify(this.state, null, 2)}\n`);
+  }
+
+  // ---- issues -------------------------------------------------------------
+
+  markLogged(issue) {
+    this.logged.set(issue.id, { history: issue.history.length, runs: new Map(issue.runs.map((run) => [run.run_id, run.status])) });
+  }
+
+  nextId() {
+    let highest = 0;
+    for (const id of this.issues.keys()) highest = Math.max(highest, Number(id.slice(2)) || 0);
+    return `I-${String(highest + 1).padStart(4, "0")}`;
+  }
+
+  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", external = null }) {
+    const id = this.nextId();
+    const now = new Date().toISOString();
+    const issue = {
+      id,
+      // "change" changes the project; "flows" changes the factory's workflows.
+      type,
+      title: String(title).replace(/\s+/g, " ").trim().slice(0, 200) || "Untitled",
+      body: String(body),
+      source,
+      severity,
+      fingerprint,
+      state,
+      kind: "",
+      risk,
+      summary: "",
+      plan,
+      question: "",
+      feedback: "",
+      fresh: false,
+      attempts: 0,
+      patch: null, // the current patch: stage, base, size, check, content id
+      review: null, // the agent's recommendation from the merge step
+      merge: null, // why it was merged automatically or sent to a human
+      external, // the tracker issue this was imported from
+      approved_patch_id: "",
+      commit: "",
+      landed_at: null,
+      reverted_by: "",
+      limit_retries: 0,
+      error: "",
+      failed_from: "",
+      runs: [],
+      thread: [],
+      history: [{ at: now, from: "", to: state, by, note: `created from ${source}` }],
+      created_at: now,
+      updated_at: now,
+    };
+    this.issues.set(id, issue);
+    this.logged.set(id, { history: 0, runs: new Map() });
+    this.saveIssue(issue);
+    return issue;
+  }
+
+  getIssue(id) {
+    return this.issues.get(id) ?? null;
+  }
+
+  listIssues() {
+    return [...this.issues.values()].sort((a, b) => (a.id < b.id ? 1 : -1));
+  }
+
+  findIssue(test) {
+    for (const issue of this.issues.values()) if (test(issue)) return issue;
+    return null;
+  }
+
+  // Writes the issue's file and appends whatever is new to the logs.
+  saveIssue(issue) {
+    issue.updated_at = new Date().toISOString();
+    writeAtomic(join(this.dir, "issues", `${issue.id}.md`), serializeIssue(issue));
+    const logged = this.logged.get(issue.id);
+    for (const entry of issue.history.slice(logged.history)) this.history.append({ ...entry, issue: issue.id });
+    for (const run of issue.runs) {
+      if (logged.runs.get(run.run_id) === run.status) continue;
+      this.runs.append({ at: logged.runs.has(run.run_id) ? new Date().toISOString() : run.started_at, issue: issue.id, run_id: run.run_id, def: run.def, status: run.status });
+    }
+    this.markLogged(issue);
+  }
+
+  // Moves an issue to a new state and records who did it and why.
+  transition(issue, to, by, note = "") {
+    if (!STATES.includes(to)) throw new Error(`unknown issue state: ${to}`);
+    issue.history.push({ at: new Date().toISOString(), from: issue.state, to, by, note });
+    issue.state = to;
+    this.saveIssue(issue);
+    return issue;
+  }
+
+  say(issue, by, kind, text) {
+    issue.thread.push({ at: new Date().toISOString(), by, kind, text: String(text) });
+    this.saveIssue(issue);
+  }
+
+  // ---- patches (the factory's artifact; one current patch per issue) --------
+
+  patchPath(id) {
+    return join(this.dir, "patches", `${id}.patch`);
+  }
+
+  savePatch(id, text) {
+    writeFileSync(this.patchPath(id), text);
+  }
+
+  readPatch(id) {
+    const path = this.patchPath(id);
+    return existsSync(path) ? readFileSync(path, "utf8") : null;
+  }
+
+  // ---- runs in flight ---------------------------------------------------
+
+  addActive(entry) {
+    this.state.active.push(entry);
+    this.saveState();
+  }
+
+  removeActive(runId) {
+    this.state.active = this.state.active.filter((entry) => entry.run_id !== runId);
+    this.saveState();
+  }
+
+  // ---- dispatch log (activity feed and the daily run budget) -------------
+
+  logDispatch(entry) {
+    const record = Object.fromEntries(DISPATCH.map((column) => [column, entry[column] === undefined || entry[column] === null ? "" : String(entry[column])]));
+    this.dispatch.append(record);
+    this.dispatched.push(record);
+  }
+
+  dispatches() {
+    return this.dispatched;
+  }
+
+  dispatchesSince(sinceMs) {
+    return this.dispatched.filter((entry) => Date.parse(entry.at) >= sinceMs);
+  }
+}

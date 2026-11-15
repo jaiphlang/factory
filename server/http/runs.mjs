@@ -1,0 +1,58 @@
+// Routes for the run journal: the list, one run with its steps, step
+// output, artifacts, cancelling, the defs the factory exposes, and graphs.
+
+import { HttpError } from "../core/errors.mjs";
+import { graphOf, resolveSource } from "../workspace/index.mjs";
+
+export async function runRoutes({ config, store, workers, runs, repo }, { method, head, id, sub, rest, url, send, download }) {
+  if (head === "runs") {
+    if (!id && method === "GET") {
+      const limit = Math.min(200, Number(url.searchParams.get("limit")) || 50);
+      const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+      return send(200, runs.list({ limit, offset }));
+    }
+    if (id === "by-id" && sub && method === "GET") {
+      const key = runs.keyForRunId(sub);
+      if (!key) throw new HttpError(404, "run not on disk yet");
+      return send(200, { key });
+    }
+    if (id && !sub && method === "GET") {
+      const detail = runs.detail(id);
+      if (!detail) throw new HttpError(404, "no such run");
+      const active = store.state.active.find((entry) => entry.run_id === detail.run_id);
+      return send(200, { ...detail, cancellable: Boolean(active), graphable: Boolean(resolveSource(config, detail.source)) });
+    }
+    if (id && sub === "steps" && rest.length === 2 && method === "GET") {
+      const output = runs.stepOutput(id, rest[0], rest[1]);
+      if (!output) throw new HttpError(404, "no such step output");
+      return send(200, output);
+    }
+    if (id && sub === "artifacts" && rest.length && method === "GET") {
+      const found = runs.artifactFile(id, rest.join("/"));
+      if (!found) throw new HttpError(404, "no such artifact");
+      return download(runs.stream(found.file), found.size, rest.at(-1));
+    }
+    if (id && sub === "cancel" && method === "POST") {
+      const detail = runs.summarize(id);
+      if (!detail) throw new HttpError(404, "no such run");
+      const active = store.state.active.find((entry) => entry.run_id === detail.run_id);
+      await workers.byRole(active?.role ?? "agent").cancel(detail.run_id);
+      return send(202, { ok: true });
+    }
+  }
+
+  if (head === "defs" && method === "GET") return send(200, { defs: await workers.host.defs() });
+
+  if (head === "graph" && method === "GET") {
+    const source = url.searchParams.get("source") ?? "factory.jh";
+    const file = resolveSource(config, source);
+    if (!file) throw new HttpError(404, `cannot find ${source} to graph`);
+    try {
+      const graph = await graphOf(config, { file, def: url.searchParams.get("def") ?? "main", depth: url.searchParams.get("depth") ?? "2", head: repo.head() });
+      return send(200, graph);
+    } catch (error) {
+      throw new HttpError(422, error.message);
+    }
+  }
+  return false;
+}

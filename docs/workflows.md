@@ -1,0 +1,45 @@
+# Workflows and skills
+
+**Summary.** The factory's workflows are Jaiph files in the repository's `.jaiph/factory/flows`. `init` copies the defaults, an agent can adapt them to the project, and you edit them from the UI. Any set of workflows works if it keeps the convention described here. Skills are instructions assigned to steps.
+
+## Adopting the factory
+
+```bash
+cd /path/to/repo
+jaiph-factory init                 # copies the default workflows into .jaiph/factory
+git add .jaiph/factory .gitignore && git commit -m "Add Jaiph Factory"
+export CLAUDE_CODE_OAUTH_TOKEN=...       # or rely on a stored `claude` login
+jaiph-factory start
+```
+
+`init` runs no agent and commits nothing. It copies the default workflows and the audit skills, guesses the **check command** from the project (override with `--check "<command>"`), writes `.jaiph/factory/factory.json`, and adds the run journal to `.gitignore`. You review what you are adopting and commit it. The factory runs the workflows that are committed on your branch and refuses to start without them.
+
+**The first start proposes one issue: adapt the default workflows to this repository.** Accept it and an agent reads your agent instructions, build and test setup, CI, docs layout, and any Jaiph workflows you already have under `.jaiph/`, then adjusts the factory's prompts and scripts to fit, reusing your existing workflows where they already do a step well. It may change only `.jaiph/`, it must keep the factory's convention (below), and its patch comes to you for review like any workflow edit. Dismiss the proposal to keep the defaults.
+
+The factory supports Claude only for now. The token is read from the environment and is never stored or shown in the UI.
+
+## The convention a workflow set must keep
+
+The engine is the product; the workflows are free to change. Any set of workflows in `.jaiph/factory/flows` works as long as:
+
+- `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields;
+- agent defs do their work in a scratch clone and leave `changes.patch`; they never write to the workspace;
+- only the host defs commit.
+
+The first rule is checked every time a workflow changes. The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
+
+## Editing workflows
+
+The **Flows** page browses the whole `.jaiph` directory. Files open in an editor with Jaiph syntax highlighting and compile errors as you type; each `.jh` file also has a graph of its defs. Runs and the ledger are linked to their own pages instead of shown as files.
+
+- **Agents doing issues cannot change workflows.** An issue patch that touches `.jaiph/` is refused.
+- **You can, by hand or with a prompt.** "Edit with a prompt" starts an agent that may read the whole repository and change only `.jaiph/`. Its patch is refused if it touches anything else, and it always needs your approval.
+- **An edit goes live only if it is valid:** the files compile, `factory.jh` still has every def in [contract.json](../contract.json) with the same parameters, and the flow tests pass. Otherwise the clone is left as it was and the running version stays.
+
+**Upgrading the factory does not change your copies.** When a newer factory ships a changed workflow file, the Flows page says so and lets you load the shipped version into the editor to review and save. Nothing is overwritten for you.
+
+## Skills
+
+A skill is a folder under `.jaiph/factory/skills` with a `SKILL.md` (a name, a one-line "when to use this", and instructions) plus any supporting files. On the **Skills** page you write one, or import a folder from a GitHub repository: it is fetched for you to read first and added only when you confirm.
+
+Each skill is assigned to steps (triage, build, review & merge, workflow edits, audits) in `.jaiph/factory/skills.json`. A step's prompts list the skills assigned to it, and the agent reads one when it applies. Every change on that page is a validated commit, like a workflow edit; agents working on issues cannot make one.

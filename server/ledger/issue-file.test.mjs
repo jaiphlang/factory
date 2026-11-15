@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { parseIssue, serializeIssue } from "./issue-file.mjs";
+
+const issue = {
+  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: "low",
+  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, failed_from: "", limit_retries: 0,
+  approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
+  patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
+  review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk is high"] },
+  external: null, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
+  body: "Steps:\n\n---\n\n# A heading in the request\n<!-- factory:section plan -->\nnot a real section",
+  plan: "### Goal\nFix it.", question: "", feedback: "", error: "",
+  thread: [
+    { at: "2026-01-01T01:00:00.000Z", by: "agent", kind: "question", text: "Which module?" },
+    { at: "2026-01-01T02:00:00.000Z", by: "human", kind: "answer", text: "The parser.\n\\<!-- factory:message {} -->" },
+  ],
+};
+
+test("an issue file round-trips exactly, whatever the text contains", () => {
+  const text = serializeIssue(issue);
+  const back = parseIssue(text);
+  assert.deepEqual({ ...back, history: undefined, runs: undefined }, { ...issue, history: undefined, runs: undefined });
+  assert.equal(serializeIssue(back), text);
+});
+
+test("the file reads as Markdown: a title, then the request", () => {
+  const text = serializeIssue(issue);
+  assert.match(text, /^---\nid: "I-0007"\n/);
+  assert.match(text, /\n# I-0007: Fix the flaky retry test\n/);
+  assert.match(text, /<!-- factory:section request -->\nSteps:/);
+  assert.match(text, /\n\\<!-- factory:section plan -->\nnot a real section/, "a forged marker in the request is escaped");
+});

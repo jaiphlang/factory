@@ -1,0 +1,70 @@
+// State shared by the views, and the one function that puts a view on screen.
+
+export const view = document.getElementById("view");
+
+export const ui = {
+  status: null,
+  inboxFilter: "open",
+  newIssue: false,
+  runTab: "steps",
+  step: null,
+  zoom: 1,
+  skills: { form: "", draft: null, saving: false },
+  flow: { path: "", loaded: false, content: "", draft: "", head: "", version: 0, diagnostics: null, save: null, tab: "edit", def: "build", depth: "2", error: "", prompting: false },
+  openRuns: {},
+};
+
+// Set by app.js, so a view can ask for a redraw or the login form without
+// importing the router.
+export const hooks = {
+  refresh: () => {},
+  login: () => {},
+};
+
+export function route() {
+  const [name = "", ...rest] = location.hash.replace(/^#\/?/, "").split("/");
+  return { name: name || "floor", arg: rest.map(decodeURIComponent).join("/") };
+}
+
+let lastSignature = "";
+
+export function forgetSignature() {
+  lastSignature = "";
+}
+
+export function painted() {
+  return lastSignature !== "";
+}
+
+// Re-rendering replaces the DOM, so carry over whatever the human is typing.
+function keepInputs(render) {
+  const kept = new Map();
+  let focused = null;
+  for (const node of view.querySelectorAll("[data-keep]")) {
+    kept.set(node.dataset.keep, node.value);
+    if (node === document.activeElement) focused = { key: node.dataset.keep, start: node.selectionStart, end: node.selectionEnd };
+  }
+  const scroll = window.scrollY;
+  render();
+  for (const node of view.querySelectorAll("[data-keep]")) {
+    if (kept.has(node.dataset.keep)) node.value = kept.get(node.dataset.keep);
+    if (focused && focused.key === node.dataset.keep) {
+      node.focus();
+      try {
+        node.setSelectionRange(focused.start, focused.end);
+      } catch {
+        // Not a text control.
+      }
+    }
+  }
+  window.scrollTo(0, scroll);
+}
+
+// Draws a view, but only when what it shows has changed: the page polls,
+// and redrawing identical content would drop selections and scroll.
+export function paint(signatureSource, build) {
+  const signature = JSON.stringify(signatureSource);
+  if (signature === lastSignature) return;
+  lastSignature = signature;
+  keepInputs(() => view.replaceChildren(...[build()].flat(Infinity).filter((node) => node !== null && node !== undefined && node !== false)));
+}

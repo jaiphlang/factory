@@ -78,7 +78,7 @@ demo    Create a scratch repository and run the factory with a deterministic
   process.exit(COMMANDS.includes(command) ? 0 : 2);
 }
 
-const { initRepository } = await import(join(home, "server", "init.mjs"));
+const { initRepository } = await import(join(home, "server", "workspace", "index.mjs"));
 const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
 
 if (command === "init") {
