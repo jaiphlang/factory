@@ -256,7 +256,7 @@ A connector is two scripts in `.jaiph/factory/flows/connectors.jh` returning one
 ## Look inside
 
 - **Runs** lists every run in the runs directory. It reads Jaiph's journal (`run_summary.jsonl`) from disk: the step tree, each step's output, logs, and artifacts, including every `changes.patch`.
-- **Graph** on a run draws the def with `jaiph graph` and outlines the steps that ran, are running, or failed. The depth control and the coloured node kinds need a Jaiph newer than 0.16.0; with 0.16.0 the whole graph is drawn plainly.
+- **Graph** on a run draws the def with `jaiph graph` and outlines the steps that ran, are running, or failed. With a Jaiph build that has no graph depth option, the whole graph is drawn and the depth control is hidden.
 - **Help** in the UI explains the gates with this factory's current settings.
 
 ## Develop
