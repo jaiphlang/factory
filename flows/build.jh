@@ -137,7 +137,8 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch) {
     Implement the approved plan in the task directory. When the previous
     attempt is "applied", the directory already holds your earlier work:
     keep what was right and address every requested change. Otherwise start
-    from the plan.
+    from the plan. Images linked in the plan are files: open them with
+    your file-reading tool when the plan refers to them.
 
     The project's check command is:
       ${check_cmd}

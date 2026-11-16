@@ -10,7 +10,7 @@ export function issueItem(issue) {
     h("span", { class: "id" }, issue.id),
     h("span", {},
       h("div", { class: "title" }, issue.title),
-      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, stats].filter(Boolean).join(" · "))),
+      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, issue.parent ? `part of ${issue.parent}` : "", issue.after && issue.state === "ready" ? `waits for ${issue.after}` : "", stats].filter(Boolean).join(" · "))),
     h("span", { class: "row" },
       issue.type === "flows" ? chip("workflow edit", "agent") : null,
       issue.external ? chip(`${issue.external.type} #${issue.external.id}`) : null,

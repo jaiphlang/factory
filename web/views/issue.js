@@ -3,17 +3,19 @@
 // run, each of which opens to show its steps.
 
 import { api, attempt } from "../lib/api.js";
+import { imageField } from "../lib/attach.js";
 import { h } from "../lib/dom.js";
 import { ago, chip, clock, diffView, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { issueItem } from "./parts.js";
 
 // Steps of the runs a human opened, by run key.
 const stepsOf = new Map();
 
 function decision(issue) {
   const act = (action, extra = {}, done) => attempt(() => api(`/issues/${issue.id}/action`, { action, ...extra }), done);
-  const note = (key, placeholder) => h("textarea", { "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder });
+  const note = (key, placeholder) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder });
   const read = (key) => view.querySelector(`#note-${key}`)?.value ?? "";
   const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), h("p", {}, lead), body);
   const buttons = (...list) => h("div", { class: "row", style: "margin-top:10px" }, list);
@@ -79,6 +81,14 @@ function decision(issue) {
           h("button", { class: "danger small", title: "Adds a revert commit; history is kept", onclick: () => act("undo", {}, "Reverting") }, "Undo")));
     case "reverted":
       return h("section", { class: "panel" }, chip("reverted"), " Landed as ", h("code", {}, String(issue.commit).slice(0, 12)), ", then reverted by ", h("code", {}, String(issue.reverted_by).slice(0, 12)), ".");
+    case "split": {
+      const children = issue.related.children;
+      const folded = children.filter((child) => child.parent !== issue.id);
+      return h("section", { class: "panel decision" },
+        h("h2", {}, folded.length === children.length ? "Folded into other work" : "Split into separate issues"),
+        h("p", {}, "Triage read this request against the backlog and placed it in these issues. Each plan goes through the plan gate on its own."),
+        h("div", { class: "list" }, children.map(issueItem)));
+    }
     case "rejected":
       return h("section", { class: "panel" }, h("div", { class: "row between" }, h("span", { class: "muted" }, "This issue was rejected."),
         h("button", { class: "small", onclick: () => act("reopen", {}, "Reopened") }, "Reopen")));
@@ -122,6 +132,19 @@ function runCard(run) {
       href ? h("p", { style: "margin:6px 6px 0" }, h("a", { href }, "Open the run: output, graph, log and artifacts")) : null));
 }
 
+// Links to the issues triage connected this one to.
+function related(issue) {
+  const { parent, after, blocks } = issue.related;
+  const link = (other) => h("a", { href: `#/issue/${other.id}` }, other.id, " ", other.title);
+  const parts = [
+    parent ? h("span", {}, h("span", { class: "muted" }, "Split from "), link(parent)) : null,
+    after ? h("span", {}, h("span", { class: "muted" }, "Built after "), link(after), " ", stateChip(after.state)) : null,
+    blocks.length ? h("span", {}, h("span", { class: "muted" }, "Then "), blocks.map((other, index) => [index ? ", " : "", link(other)])) : null,
+    issue.untrusted ? h("span", {}, chip(`includes untrusted input from ${issue.untrusted}`, "you")) : null,
+  ].filter(Boolean);
+  return parts.length ? h("div", { class: "related" }, parts) : null;
+}
+
 // State changes, messages and runs, oldest first.
 function timeline(issue) {
   const entries = [
@@ -161,7 +184,8 @@ export async function issueView(id) {
             riskChip(issue.risk),
             issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null,
             issue.external?.url ? h("a", { href: issue.external.url, target: "_blank", rel: "noopener noreferrer" }, `${issue.external.type} #${issue.external.id}`) : chip(issue.source),
-            h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`)))),
+            h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`)),
+          related(issue))),
       banners(),
       decision(issue),
       h("div", { class: "grid cols-2" },
@@ -182,7 +206,7 @@ export async function issueView(id) {
         h("section", { class: "panel" }, h("h2", {}, `History (${issue.runs.length} run${issue.runs.length === 1 ? "" : "s"})`),
           timeline(issue),
           h("div", { class: "field" },
-            h("textarea", { id: "note-comment", "data-keep": `${issue.id}-comment`, style: "min-height:60px", placeholder: "Add a note. Triage reads your notes the next time it plans this issue." }),
+            imageField({ id: "note-comment", "data-keep": `${issue.id}-comment`, style: "min-height:60px", placeholder: "Add a note. Triage reads your notes the next time it plans this issue." }),
             h("div", { style: "margin-top:8px" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
     ];
   });

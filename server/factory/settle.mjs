@@ -33,34 +33,6 @@ export function failIssue(factory, issue, stage, message) {
   factory.needsAttention(issue, from, message, `${stage === "merge" ? "review & merge" : stage} failed`);
 }
 
-export function settleTriage(factory, issue, result) {
-  issue.kind = String(result.kind ?? "");
-  issue.risk = result.risk;
-  issue.summary = String(result.summary ?? "");
-  if (result.decision === "ask") {
-    issue.question = String(result.question ?? "");
-    factory.store.say(issue, "agent", "question", issue.question);
-    factory.store.transition(issue, "needs_info", "agent", "triage needs an answer");
-    return;
-  }
-  if (result.decision === "decline") {
-    factory.store.say(issue, "agent", "declined", issue.summary);
-    factory.store.transition(issue, "rejected", "agent", "declined at triage");
-    return;
-  }
-  if (result.title) issue.title = String(result.title).slice(0, 200);
-  issue.plan = String(result.plan ?? "");
-  issue.question = "";
-  const gate = factory.policy.plan_approval;
-  const needsHuman = gate === "always" || (gate === "risky" && issue.risk !== "low");
-  factory.store.transition(
-    issue,
-    needsHuman ? "plan_review" : "ready",
-    "agent",
-    needsHuman ? `plan needs approval (risk ${issue.risk})` : `plan auto-approved (risk ${issue.risk})`,
-  );
-}
-
 // Reads the patch a run produced and snapshots it into the ledger. The
 // runs directory is writable by later agent runs; the ledger is not.
 export function takePatch(factory, issue, run, result, stage) {
@@ -122,6 +94,7 @@ export function mergeDecision(factory, issue, facts) {
   if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
   if (issue.risk !== "low") reasons.push(`risk is ${issue.risk || "unrated"}`);
   if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the connector's trusted_authors`);
+  if (issue.untrusted) reasons.push(`triage folded in ${issue.untrusted}, which came from an author who is not trusted`);
   if (issue.review.recommendation !== "merge") reasons.push(`the reviewing agent says "${issue.review.recommendation}"`);
   if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
   if (facts.lines > policy.auto_merge_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_merge_max_lines}`);

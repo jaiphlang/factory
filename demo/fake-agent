@@ -9,7 +9,10 @@ used by FACTORY_DEMO=1 and by the end-to-end test.
 
 Steer it from the task text: a body containing DEMO_ASK makes triage ask a
 question, DEMO_DECLINE makes it decline, DEMO_HIGH_RISK makes the plan high
-risk. In the task title, DEMO_REVIEW_REJECT makes the reviewing agent
+risk, DEMO_SPLIT makes it split the item into two ordered issues, and
+DEMO_COMBINE folds it into the oldest open issue that is not built yet
+(DEMO_COMBINE:I-0007 names the issue).
+In the task title, DEMO_REVIEW_REJECT makes the reviewing agent
 recommend against merging, DEMO_OTHER_FILE makes the build write
 OTHER_DEMO.md instead of FACTORY_DEMO.md, DEMO_SENSITIVE makes it touch
 package.json, and DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
@@ -51,22 +54,42 @@ def title():
 
 if "- decision:" in prompt:  # triage
     answered = "Human (answer)" in prompt
-    if "DEMO_DECLINE" in prompt:
-        result = {"decision": "decline", "risk": "low", "plan": "", "question": "",
+    item = prompt.split("<context>")[0]
+    if "DEMO_DECLINE" in item:
+        result = {"decision": "decline", "risk": "low", "tasks": "", "question": "",
                   "summary": "This is outside what this repository does."}
-    elif "DEMO_ASK" in prompt and not answered:
-        result = {"decision": "ask", "risk": "medium", "plan": "",
+    elif "DEMO_ASK" in item and not answered:
+        result = {"decision": "ask", "risk": "medium", "tasks": "",
                   "question": "Which module should this change live in?",
                   "summary": "The request does not say where the change belongs."}
     else:
-        risk = "high" if "DEMO_HIGH_RISK" in prompt else "low"
-        result = {"decision": "plan", "risk": risk, "question": "",
-                  "summary": f"Demo plan for: {title()}",
-                  "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
-                           "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
-                           "### Tests\n- The project's check command still passes.\n\n"
-                           "### Acceptance criteria\n- FACTORY_DEMO.md names this task.\n\n"
-                           "### Out of scope\n- Everything else.")}
+        risk = "high" if "DEMO_HIGH_RISK" in item else "low"
+
+        def task(name, **extra):
+            return {"title": name[:70], "kind": "chore", "risk": risk, "summary": f"Demo plan for: {name}",
+                    "existing": "", "after": "",
+                    "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
+                             "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
+                             "### Tests\n- The project's check command still passes.\n\n"
+                             "### Acceptance criteria\n- FACTORY_DEMO.md names this task.\n\n"
+                             "### Out of scope\n- Everything else."), **extra}
+
+        tasks = [task(title())]
+        summary = f"Demo plan for: {title()}"
+        if "DEMO_SPLIT" in item:
+            tasks = [task(f"{title()} (part 1)"), task(f"{title()} (part 2)", after="1")]
+            summary = "Two independent parts; the second builds on the first."
+        elif "DEMO_COMBINE" in item:
+            backlog = prompt.split("Open:")[-1].split("Recently done:")[0]
+            match = re.findall(r"^- (I-\d+) \[(?:queued|needs_info|plan_review|ready)\] (.*)$", backlog, re.M)
+            named = re.search(r"DEMO_COMBINE:(I-\d+)", item)
+            if named:
+                match = [(named.group(1), "the named issue")]
+            if match:
+                target, name = match[-1]
+                tasks = [task(f"{name} and {title()}", existing=target)]
+                summary = f"Belongs with {target}, so it was folded in."
+        result = {"decision": "plan", "risk": risk, "question": "", "summary": summary, "tasks": json.dumps(tasks)}
     print(json.dumps({"kind": "chore", "title": title()[:70], **result}))
 elif "- recommendation:" in prompt:  # review & merge step
     if "DEMO_REVIEW_REJECT" in prompt:

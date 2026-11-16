@@ -1,10 +1,15 @@
 // How issues enter besides the UI, the API and connectors: the drop folder,
-// workflow edits by prompt, and the first-start proposal.
+// workflow edits by prompt, and the first-start proposal. And what triage
+// makes of a request once it has read it against the backlog.
 
 import { readFileSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
+import { clip } from "../core/text.mjs";
+
+// States after which nothing more happens to an issue.
+export const CLOSED_STATES = ["done", "reverted", "rejected", "split"];
 
 // What the factory proposes on its first start in a repository.
 const ADAPT_TITLE = "Adapt the factory workflows to this repository";
@@ -60,4 +65,168 @@ export function proposeAdaptation(factory) {
   if (factory.store.state.adapt_proposed || factory.store.listIssues().length) return;
   factory.store.state.adapt_proposed = true;
   factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "proposed", type: "flows", plan: ADAPT_INSTRUCTION, risk: "high", by: "factory" });
+}
+
+// ---- triage --------------------------------------------------------------
+//
+// Triage works like a product owner who knows the backlog: one request can
+// become one plan (the usual case), several issues, or a new plan for an
+// issue that has not been built yet. Every plan still goes through the plan
+// gate, and nothing here can make a patch merge with less review than its
+// own request would have had.
+
+// An issue triage may give a new plan: one nobody has started building.
+export const FOLDABLE = ["queued", "needs_info", "plan_review", "ready"];
+export const MAX_TASKS = 8;
+
+const normalizeRisk = (risk) => (["low", "medium"].includes(risk) ? risk : "high");
+
+// The tasks a triage result asks for. A result with no task list is one
+// task made of its own fields, which is what older workflows return.
+export function triageTasks(factory, result) {
+  let tasks = result.tasks;
+  if (typeof tasks === "string") {
+    try {
+      tasks = tasks.trim() ? JSON.parse(tasks) : [];
+    } catch {
+      throw new Error(`triage returned a task list that is not JSON:\n${clip(tasks, 1500)}`);
+    }
+  }
+  if (!Array.isArray(tasks) || tasks.length === 0) tasks = [result];
+  if (tasks.length > MAX_TASKS) throw new Error(`triage asked for ${tasks.length} tasks; at most ${MAX_TASKS} are allowed at once`);
+  return tasks.map((task, index) => {
+    const plan = String(task?.plan ?? "").trim();
+    if (!plan) throw new Error(`triage task ${index + 1} has no plan`);
+    return {
+      title: String(task.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || `Part ${index + 1}`,
+      kind: String(task.kind ?? result.kind ?? ""),
+      risk: normalizeRisk(String(task.risk ?? "")),
+      summary: String(task.summary ?? ""),
+      plan,
+      existing: String(task.existing ?? "").trim().toUpperCase(),
+      after: String(task.after ?? "").trim().toUpperCase(),
+      note: "",
+    };
+  });
+}
+
+// The state a planned issue goes to: plan review, or straight to building.
+export function planGate(factory, risk) {
+  const gate = factory.policy.plan_approval;
+  return gate === "always" || (gate === "risky" && risk !== "low") ? "plan_review" : "ready";
+}
+
+function applyPlan(factory, issue, task, by, note) {
+  issue.title = task.title;
+  issue.kind = task.kind;
+  issue.risk = task.risk;
+  issue.summary = task.summary || issue.summary;
+  issue.plan = task.plan;
+  issue.question = "";
+  const to = factory.planGate(task.risk);
+  factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : "plan auto-approved"} (risk ${task.risk})`);
+}
+
+export function settleTriage(factory, issue, result) {
+  issue.kind = String(result.kind ?? "");
+  issue.risk = normalizeRisk(String(result.risk ?? ""));
+  issue.summary = String(result.summary ?? "");
+  if (result.decision === "ask") {
+    issue.question = String(result.question ?? "");
+    factory.store.say(issue, "agent", "question", issue.question);
+    factory.store.transition(issue, "needs_info", "agent", "triage needs an answer");
+    return;
+  }
+  if (result.decision === "decline") {
+    factory.store.say(issue, "agent", "declined", issue.summary);
+    factory.store.transition(issue, "rejected", "agent", "declined at triage");
+    return;
+  }
+
+  const tasks = factory.triageTasks(result);
+  const taken = new Set();
+  for (const task of tasks) {
+    if (!task.existing) continue;
+    const target = factory.store.getIssue(task.existing);
+    const fits = target && target.id !== issue.id && target.type !== "flows" && FOLDABLE.includes(target.state) && !taken.has(target.id);
+    if (fits) {
+      taken.add(target.id);
+    } else {
+      task.note = `${task.existing} could not take it (${target ? target.state : "no such issue"}), so it is a new issue`;
+      task.existing = "";
+    }
+  }
+
+  if (tasks.length === 1 && !tasks[0].existing) {
+    issue.after = factory.dependency(tasks[0].after, issue.id);
+    applyPlan(factory, issue, tasks[0], "agent", "planned");
+    return;
+  }
+  factory.splitIssue(issue, tasks);
+}
+
+// An issue id this one may wait for, or "".
+export function dependency(factory, id, self) {
+  const target = id && id !== self ? factory.store.getIssue(id) : null;
+  return target && !["rejected", "reverted", "split"].includes(target.state) ? target.id : "";
+}
+
+// Turns one request into several issues, some of them existing ones.
+export function splitIssue(factory, issue, tasks) {
+  // Untrusted input stays marked wherever it goes, so it never merges
+  // without a human.
+  const untrusted = issue.external && !issue.external.trusted ? issue.id : issue.untrusted;
+  const placed = tasks.map((task) => {
+    if (task.existing) {
+      const target = factory.store.getIssue(task.existing);
+      target.body = `${target.body}\n\n---\nAdded by triage from ${issue.id} (${issue.title}):\n\n${issue.body}`.trim();
+      if (untrusted) target.untrusted = untrusted;
+      factory.store.say(target, "agent", "combined", `Triage folded ${issue.id} into this issue and rewrote the plan. ${task.summary}`.trim());
+      applyPlan(factory, target, task, "agent", `plan rewritten to include ${issue.id}`);
+      return target;
+    }
+    return factory.store.createIssue({
+      title: task.title,
+      body: `${task.summary}\n\n---\nSplit by triage from ${issue.id} (${issue.title}). The original request:\n\n${issue.body}`.trim(),
+      source: issue.source,
+      state: "queued",
+      by: "agent",
+      note: `split from ${issue.id} by triage`,
+      kind: task.kind,
+      risk: task.risk,
+      summary: task.summary,
+      parent: issue.id,
+      external: issue.external ? { ...issue.external, reported: "" } : null,
+      untrusted,
+    });
+  });
+
+  // `after` may name another task by its number in the list.
+  tasks.forEach((task, index) => {
+    const target = placed[index];
+    const sibling = /^\d+$/.test(task.after) ? placed[Number(task.after) - 1] : null;
+    target.after = sibling ? (sibling.id === target.id ? "" : sibling.id) : factory.dependency(task.after, target.id);
+    if (!task.existing) applyPlan(factory, target, task, "agent", task.note || `planned as part of ${issue.id}`);
+    else factory.store.saveIssue(target);
+  });
+
+  issue.children = placed.map((target) => target.id);
+  const lines = tasks.map((task, index) => `- ${placed[index].id}: ${task.title}${task.existing ? " (an existing issue, plan rewritten)" : ""}${placed[index].after ? `, after ${placed[index].after}` : ""}`);
+  factory.store.say(issue, "agent", "split", `${issue.summary}\n\n${lines.join("\n")}`.trim());
+  factory.store.transition(issue, "split", "agent", `split into ${issue.children.join(", ")}`);
+}
+
+// The issue a ready issue still waits for, or null. A dependency that will
+// never be done sends the issue to a human.
+export function waitingFor(factory, issue) {
+  if (!issue.after) return null;
+  const target = factory.store.getIssue(issue.after);
+  if (target?.state === "done") return null;
+  if (!target || CLOSED_STATES.includes(target.state)) {
+    const why = target ? `is ${target.state}` : "does not exist";
+    issue.after = "";
+    factory.needsAttention(issue, "ready", `This issue was to be built after ${target?.id ?? "another issue"}, which ${why}. Retry to build it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
+    return null;
+  }
+  return target;
 }

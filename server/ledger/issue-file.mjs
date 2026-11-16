@@ -30,7 +30,7 @@ const SECTIONS = [
 const HEADER_FIELDS = [
   "id", "type", "title", "state", "source", "kind", "risk", "severity", "fingerprint", "summary",
   "attempts", "fresh", "failed_from", "limit_retries", "approved_patch_id", "commit", "landed_at", "reverted_by",
-  "patch", "review", "merge", "external", "created_at", "updated_at",
+  "patch", "review", "merge", "external", "parent", "children", "after", "untrusted", "created_at", "updated_at",
 ];
 const MARK = "<!-- factory:";
 

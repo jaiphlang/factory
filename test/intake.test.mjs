@@ -110,3 +110,52 @@ test("triage can ask a question, and can decline", async () => {
   const declined = await newIssue("Off topic", "DEMO_DECLINE");
   assert.equal((await waitForState(declined.id, ["rejected"])).history.at(-1).by, "agent");
 });
+
+// A 1×1 PNG.
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+test("an image can be attached, and triage can split a request into ordered issues", async () => {
+  assert.equal((await api("/api/attachments", { data: Buffer.from("<svg onload=alert(1)>").toString("base64") })).status, 400, "only raster images are accepted");
+  const uploaded = await api("/api/attachments", { data: PIXEL });
+  assert.equal(uploaded.status, 201);
+  const { name, ref } = uploaded.json;
+  assert.match(ref, /^attachments\/[0-9a-f]{16}\.png$/);
+  assert.equal((await api("/api/attachments", { data: PIXEL })).json.name, name, "the same image is stored once");
+  const served = await fetch(`${base}/api/attachments/${name}`);
+  assert.equal(served.headers.get("content-type"), "image/png");
+  assert.equal((await fetch(`${base}/api/attachments/..%2Fstate.json`)).status, 404);
+
+  const request = await newIssue("Two things at once", `DEMO_SPLIT\n\n![mockup](${ref})`);
+  const split = await waitForState(request.id, ["split"]);
+  assert.equal(split.children.length, 2);
+  const [first, second] = split.children;
+  assert.equal(existsSync(join(app.config.handoffDir, "attachments", name)), true, "triage got the image as a file");
+
+  const later = await waitForState(second, ["done"]);
+  const earlier = await waitForState(first, ["done"]);
+  assert.equal(later.after, first);
+  assert.equal(later.parent, request.id);
+  assert.ok(later.body.includes(ref), "the image stays in the split issue's request");
+  assert.ok(earlier.landed_at < later.landed_at, "the second part is built after the first is done");
+  assert.deepEqual(split.related.children.map((child) => child.id), [first, second]);
+});
+
+test("triage can fold a request into an issue that is not built yet", async () => {
+  const target = await newIssue("Add a retry flag", "DEMO_HIGH_RISK");
+  await waitForState(target.id, ["plan_review"]);
+  const extra = await newIssue("Also log each retry", `DEMO_COMBINE:${target.id}`);
+  const folded = await waitForState(extra.id, ["split"]);
+  assert.deepEqual(folded.children, [target.id]);
+
+  const combined = (await api(`/api/issues/${target.id}`)).json;
+  assert.match(combined.body, new RegExp(`Added by triage from ${extra.id}`));
+  assert.ok(combined.thread.some((entry) => entry.kind === "combined"));
+  assert.notEqual(combined.state, "plan_review", "the combined plan went through the gate again (low risk now)");
+  await waitForState(target.id, ["done"]);
+
+  // An issue that is already done cannot take more work: the request is
+  // planned on its own instead.
+  const late = await newIssue("And one more thing", `DEMO_COMBINE:${target.id}`);
+  const alone = await waitForState(late.id, ["done"]);
+  assert.deepEqual(alone.children, []);
+});

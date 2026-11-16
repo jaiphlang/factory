@@ -6,6 +6,7 @@
 //   runs.csv           every run started for an issue, and how it ended (append-only)
 //   dispatch.csv       every run the factory started, and control events (append-only)
 //   patches/I-0007.patch   the issue's current patch
+//   attachments/        images issues refer to, named by their content
 //   state.json         small machine state: settings, runs in flight, last readings
 //   inbox/             drop folder for new issues
 //
@@ -15,6 +16,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
 import { csvLine, parseCsv } from "../core/csv.mjs";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
@@ -34,6 +36,7 @@ export const STATES = [
   "done", // landed as a commit in the factory's clone
   "reverted", // landed, then undone
   "rejected",
+  "split", // triage turned the request into other issues: new ones, or plans of existing ones
   "attention", // something went wrong; a human decides what happens next
 ];
 
@@ -83,7 +86,7 @@ class Log {
 export class Store {
   constructor(dir) {
     this.dir = dir;
-    for (const sub of ["", "issues", "patches", "inbox", "inbox/processed"]) {
+    for (const sub of ["", "issues", "patches", "attachments", "inbox", "inbox/processed"]) {
       mkdirSync(join(dir, sub), { recursive: true });
     }
     this.history = new Log(join(dir, "history.csv"), HISTORY);
@@ -97,6 +100,9 @@ export class Store {
     for (const name of readdirSync(join(dir, "issues"))) {
       if (!name.endsWith(".md")) continue;
       const issue = parseIssue(readFileSync(join(dir, "issues", name), "utf8"));
+      // Files written before a field existed do not have it.
+      for (const field of ["parent", "after", "untrusted"]) issue[field] ??= "";
+      issue.children ??= [];
       this.issues.set(issue.id, issue);
     }
     for (const row of this.history.read()) {
@@ -133,7 +139,7 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", external = null }) {
+  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", note = "" }) {
     const id = this.nextId();
     const now = new Date().toISOString();
     const issue = {
@@ -146,9 +152,9 @@ export class Store {
       severity,
       fingerprint,
       state,
-      kind: "",
+      kind,
       risk,
-      summary: "",
+      summary,
       plan,
       question: "",
       feedback: "",
@@ -158,6 +164,10 @@ export class Store {
       review: null, // the agent's recommendation from the merge step
       merge: null, // why it was merged automatically or sent to a human
       external, // the tracker issue this was imported from
+      parent, // the issue triage split this one out of
+      children: [], // when split: the issues the request went to
+      after, // an issue that must be done before this one is built
+      untrusted, // set when untrusted input was folded into this issue: it never merges without a human
       approved_patch_id: "",
       commit: "",
       landed_at: null,
@@ -167,7 +177,7 @@ export class Store {
       failed_from: "",
       runs: [],
       thread: [],
-      history: [{ at: now, from: "", to: state, by, note: `created from ${source}` }],
+      history: [{ at: now, from: "", to: state, by, note: note || `created from ${source}` }],
       created_at: now,
       updated_at: now,
     };
@@ -230,6 +240,27 @@ export class Store {
   readPatch(id) {
     const path = this.patchPath(id);
     return existsSync(path) ? readFileSync(path, "utf8") : null;
+  }
+
+  // ---- attachments (images issues refer to) -------------------------------
+
+  // Stores an image and returns its name. The same bytes get the same name.
+  saveAttachment(bytes) {
+    if (bytes.length === 0) throw new Error("the file is empty");
+    if (bytes.length > MAX_ATTACHMENT_BYTES) throw new Error(`an image may be at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`);
+    const kind = imageKind(bytes);
+    if (!kind) throw new Error("only PNG, JPEG, GIF and WebP images can be attached");
+    const name = attachmentName(bytes, kind);
+    const path = join(this.dir, "attachments", name);
+    if (!existsSync(path)) writeAtomic(path, bytes);
+    return name;
+  }
+
+  // The file of a stored attachment, or null.
+  attachmentPath(name) {
+    if (!ATTACHMENT_NAME.test(name)) return null;
+    const path = join(this.dir, "attachments", name);
+    return existsSync(path) ? path : null;
   }
 
   // ---- runs in flight ---------------------------------------------------

@@ -1,6 +1,10 @@
 // Routes for issues: the inbox list, one issue with its history and runs,
-// its patch, and the actions a human can take on it.
+// its patch, the actions a human can take on it, and the images issues
+// refer to.
 
+import { createReadStream, statSync } from "node:fs";
+
+import { contentTypeOf } from "../core/attachments.mjs";
 import { HttpError } from "../core/errors.mjs";
 import { ACTIVE_STATES } from "../ledger/index.mjs";
 
@@ -16,6 +20,8 @@ export function issueCard(issue) {
     risk: issue.risk,
     summary: issue.summary,
     attempts: issue.attempts,
+    parent: issue.parent,
+    after: issue.after,
     type: issue.type ?? "change",
     external: issue.external && { type: issue.external.type, id: issue.external.id, url: issue.external.url, trusted: issue.external.trusted },
     patch: issue.patch && {
@@ -31,7 +37,29 @@ export function issueCard(issue) {
   };
 }
 
-export async function issueRoutes({ store, factory, runs }, { method, head, id, sub, body, send }) {
+function card(store, id) {
+  const issue = store.getIssue(id);
+  return issue ? issueCard(issue) : null;
+}
+
+export async function issueRoutes({ store, factory, runs }, { method, head, id, sub, body, send, image }) {
+  if (head === "attachments") {
+    if (!id && method === "POST") {
+      const bytes = Buffer.from(String(body.data ?? ""), "base64");
+      let name;
+      try {
+        name = store.saveAttachment(bytes);
+      } catch (error) {
+        throw new HttpError(400, error.message);
+      }
+      return send(201, { name, ref: `attachments/${name}` });
+    }
+    if (id && method === "GET") {
+      const path = store.attachmentPath(id);
+      if (!path) throw new HttpError(404, `no such attachment: ${id}`);
+      return image(createReadStream(path), statSync(path).size, contentTypeOf(id));
+    }
+  }
   if (head === "issues") {
     if (!id && method === "GET") return send(200, { issues: store.listIssues().map(issueCard) });
     if (!id && method === "POST") {
@@ -52,6 +80,13 @@ export async function issueRoutes({ store, factory, runs }, { method, head, id, 
           return { ...run, key, summary: key ? runs.summarize(key) : null };
         }),
         cancellable: ACTIVE_STATES.includes(issue.state),
+        // The issues triage connected this one to.
+        related: {
+          parent: issue.parent ? card(store, issue.parent) : null,
+          after: issue.after ? card(store, issue.after) : null,
+          children: (issue.children ?? []).map((child) => card(store, child)).filter(Boolean),
+          blocks: store.listIssues().filter((other) => other.after === issue.id && other.id !== issue.id).map(issueCard),
+        },
       });
     }
     if (sub === "patch" && method === "GET") {

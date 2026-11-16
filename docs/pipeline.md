@@ -23,7 +23,7 @@
 
 | Def | Agent? | What it does |
 |---|---|---|
-| `triage` | yes, read-only | Decides plan / ask / decline, rates risk, writes the plan. |
+| `triage` | yes, read-only | Reads the request against the backlog. Decides plan / ask / decline, cuts the work into tasks, rates risk, writes each plan. |
 | `build` | yes | Implements the plan in a scratch clone, runs the check command with up to three repair attempts, and leaves `changes.patch`. |
 | `review_merge` | yes | Replays the patch on the newest commit, resolves conflicts, reruns the check, and a reviewing agent recommends merge, reject, or unsure. One issue at a time. |
 | `edit_flows` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
@@ -36,11 +36,25 @@
 
 ```
 proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
-                      ▲   └─ask─▶ needs_info ─answer─┘   (low risk skips plan review)
+                      ▲   ├─ask─▶ needs_info ─answer─┘   (low risk skips plan review)
+                      │   └─▶ split: the request went to other issues
 
 built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
                 └─ low risk, agent says merge, guardrails pass ─┘
 ```
+
+### How triage cuts the work
+
+Triage works like a product owner who knows what everyone is doing. With the request it gets the backlog: every open issue with its state, and the request or plan of each one not built yet, plus what was done recently. It returns a list of tasks, and the control plane applies it:
+
+- **One new task** (the usual case): the issue gets the plan.
+- **Several tasks**: each becomes its own issue, linked to the request. The request moves to **Split**.
+- **A task naming an existing issue**: that issue's plan is rewritten to cover both requests, and the request's text is appended to it. Only an issue in `queued`, `needs_info`, `plan_review` or `ready` can take it; anything else gets a new issue instead.
+- **`after`**: a task can wait for another one. It is not built until that issue is done; if that issue is rejected, the task goes to **Needs attention**.
+
+Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither merges without you.
+
+Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.
 
 A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. The factory never retries on its own, except for a run that stopped on a Claude usage limit: that one goes back in line.
 
@@ -61,6 +75,7 @@ Only when **all** of these hold. The control plane computes them from the patch 
 
 - automatic merging is on (`policy.auto_merge: "low"`),
 - triage rated the issue low risk,
+- it came from no untrusted tracker author, directly or folded in by triage,
 - the reviewing agent recommends merge,
 - the check command passes on the patch replayed on the newest commit,
 - the patch changes at most `policy.auto_merge_max_lines` lines (default 200),

@@ -4,8 +4,9 @@
 // factory. Steps that belong to a human wait until the human acts.
 //
 //   proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready
-//                        ▲                  │ (low risk skips plan review)
-//      needs_info ◀──────┘                  ▼
+//                        ▲         │        │ (low risk skips plan review)
+//      needs_info ◀──────┘         │        ▼
+//                                  └─▶ split: the request became other issues
 //   ready ─build─▶ built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done
 //                                 └─ low risk, agent says merge, guardrails pass ─┘
 //
@@ -251,6 +252,8 @@ export class Factory {
           if (this.budget().exhausted) break;
           if (issue.state === "queued") await this.startStage("triage", issue);
           else if (issue.state === "ready" && slots > 0 && ready) {
+            // Triage can order the issues it splits a request into.
+            if (this.waitingFor(issue) || issue.state !== "ready") continue;
             slots -= 1;
             await this.startStage("build", issue);
           }

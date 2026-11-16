@@ -10,6 +10,7 @@ history.csv            every state change of every issue (append-only)
 runs.csv               every run started for an issue, and how it ended (append-only)
 dispatch.csv           every run the factory started, and control events (append-only)
 patches/I-0007.patch   the issue's current patch
+attachments/           images issues refer to, named by a hash of their content
 state.json             settings changed in the UI, runs in flight, last readings
 inbox/                 drop folder: a .md or .txt file becomes an issue
 ```
@@ -42,6 +43,8 @@ The parser.
 - **Header.** Every short field is `key: <JSON value>`, so the file is readable and exact. The fields are listed in [issue-file.mjs](../server/ledger/issue-file.mjs).
 - **Sections.** The long texts (request, plan, question, requested changes, error) follow, each introduced by an HTML comment that does not show when the file is rendered.
 - **Messages.** The conversation, in order, each with who said it and when.
+- **Links.** `parent` is the request triage split this issue from, `children` where a split request went, `after` the issue this one waits for, and `untrusted` the untrusted request that was folded in.
+- **Images.** Text refers to an image with an ordinary Markdown image whose target is `attachments/<hash>.png`. Only PNG, JPEG, GIF and WebP are kept, judged by their content, up to 10 MB each.
 - **Forgery.** A line of free text that looks like one of these markers is written with a leading backslash, so no request or agent answer can add a section.
 
 ## The logs

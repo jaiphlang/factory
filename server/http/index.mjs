@@ -44,7 +44,7 @@ function sameToken(given, expected) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-async function readBody(request) {
+async function readBody(request, limit = 1_000_000) {
   if (!/^application\/json\b/i.test(request.headers["content-type"] ?? "")) {
     throw new HttpError(415, "send application/json");
   }
@@ -52,7 +52,7 @@ async function readBody(request) {
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 1_000_000) throw new HttpError(413, "request body too large");
+    if (size > limit) throw new HttpError(413, "request body too large");
     chunks.push(chunk);
   }
   try {
@@ -128,8 +128,20 @@ export function createHandler(context, { webDir, mermaid }) {
       sub,
       rest,
       url,
-      body: method === "POST" ? await readBody(request) : null,
+      // An image upload is base64 in JSON, so it may be larger.
+      body: method === "POST" ? await readBody(request, head === "attachments" ? 15_000_000 : 1_000_000) : null,
       send: (status, body, headers) => send(response, status, body, headers),
+      image: (stream, size, type) => {
+        response.writeHead(200, {
+          "content-type": type,
+          "content-length": size,
+          "cache-control": "private, max-age=31536000, immutable",
+          "content-security-policy": "default-src 'none'",
+          "x-content-type-options": "nosniff",
+        });
+        stream.pipe(response);
+        return true;
+      },
       download: (stream, size, name) => {
         response.writeHead(200, {
           "content-type": "application/octet-stream",

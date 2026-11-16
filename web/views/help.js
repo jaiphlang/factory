@@ -26,6 +26,11 @@ export async function helpView() {
           "",
           "You can download any issue's patch from its page.",
         ]),
+        section("How triage cuts the work", [
+          "Triage reads each request against the backlog, like a product owner. It can plan it as one issue, **split** it into several (optionally ordered: one waits until another is done), or **fold** it into an issue that has not been built yet by rewriting that issue's plan. Every resulting plan goes through the plan gate by its own risk.",
+          "",
+          "Drop or paste images into a request, an answer or a note. Agents get them as read-only files.",
+        ]),
         section("When a patch merges without you", [
           "Only when **all** of these hold. None is decided by an agent except the recommendation, which can only say no.",
           "",
@@ -35,7 +40,7 @@ export async function helpView() {
           "- The check command **passes** on the patch replayed on the newest commit.",
           `- The patch changes at most **${policy.auto_merge_max_lines}** lines.`,
           `- It touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, ${code(".env")} files, anything under ${code(".jaiph/")}${extra}.`,
-          "- The issue did not come from a tracker author who is not on the connector's trusted list.",
+          "- The issue did not come from a tracker author who is not on the connector's trusted list, directly or folded in by triage.",
           "",
           "Anything else waits for you, with the reasons listed on the issue. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
         ]),
