@@ -871,12 +871,15 @@ pre,
 
 .diff-body {
   font: 12.5px/1.5 var(--mono);
-  overflow-x: auto;
 }
 
+/* Long lines wrap. The hanging indent keeps a wrapped line's continuation
+   under its text, clear of the +/- column. */
 .diff-body div {
-  padding: 0 12px;
-  white-space: pre;
+  padding: 0 12px 0 calc(12px + 1ch);
+  text-indent: -1ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff-body .add {
