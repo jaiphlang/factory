@@ -139,7 +139,7 @@ export async function flowsView(arg) {
     : [];
   if (!defs.some((def) => def.name === flow.def)) flow.def = defs.find((def) => def.name === "build")?.name ?? defs[0]?.name ?? "";
 
-  paint([listing.files.length, listing.head, listing.drift, flow.path, flow.version, flow.tab, flow.def, flow.depth, flow.save, flow.error, flow.prompting, status.clone.busy, status.setup, status.usage.state], () => {
+  paint([listing.files.length, listing.head, listing.drift, flow.path, flow.version, flow.tab, flow.def, flow.depth, flow.save, flow.error, flow.prompting, status.clone.busy, status.setup, status.usage.state, status.usage.probing], () => {
     flow.onChange = () => {
       flow.diagnostics = null;
       renderDiagnostics();

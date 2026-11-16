@@ -65,7 +65,9 @@ export function banners() {
   if (status.usage.state === "holding") {
     out.push(h("div", { class: "banner" }, `Waiting for Claude capacity: ${status.usage.last.detail}. Runs in flight finish; no new agent work starts.`,
       status.usage.next_check_at ? ` Next check ${until(status.usage.next_check_at)}.` : "",
-      status.usage.last.resets ? ` Session resets ${status.usage.last.resets}.` : ""));
+      status.usage.last.resets ? ` Session resets ${status.usage.last.resets}.` : "", " ",
+      h("button", { class: "small", disabled: status.usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking Claude usage") },
+        status.usage.probing ? "Checking…" : "Check now")));
   }
   if (status.budget.exhausted) out.push(h("div", { class: "banner" }, `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));
   if (status.clone.sync_error) {

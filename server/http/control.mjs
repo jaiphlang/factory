@@ -78,6 +78,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
     return send(202, { run_id: run.run_id });
   }
   if (head === "usage-probe" && method === "POST") {
+    if (factory.usage().probing) return send(202, { already: true });
     const run = await factory.dispatch("claude_usage", {}, { by: "human" });
     return send(202, { run_id: run.run_id });
   }

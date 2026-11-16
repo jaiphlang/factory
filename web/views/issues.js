@@ -19,7 +19,7 @@ const FILTERS = {
 export async function issuesView() {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
-  paint([issues, ui.inboxFilter, ui.newIssue, status.paused, status.setup, status.usage.state], () => {
+  paint([issues, ui.inboxFilter, ui.newIssue, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
     const shown = issues.filter(FILTERS[ui.inboxFilter][1]);
     const submit = (event) => {
       event.preventDefault();

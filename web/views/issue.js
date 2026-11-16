@@ -169,7 +169,7 @@ export async function issueView(id) {
   const issue = await api(`/issues/${id}`);
   const patch = issue.has_patch ? await api(`/issues/${id}/patch`) : null;
   ui.status = await api("/status");
-  paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], ui.status.setup, ui.status.usage.state, ui.status.paused], () => {
+  paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused], () => {
     const facts = issue.patch;
     const comment = () => attempt(() => api(`/issues/${issue.id}/action`, { action: "comment", text: view.querySelector("#note-comment").value })
       .then(() => { view.querySelector("#note-comment").value = ""; }), "Note added");
