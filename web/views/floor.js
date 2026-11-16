@@ -93,7 +93,10 @@ export function usageLine(usage) {
   if (!usage.enabled) return chip("gate off");
   const last = usage.last;
   if (!last) return "not read yet";
-  if (last.session === null) return chip(last.detail || "unknown", "bad");
+  if (last.session === null) {
+    return [chip("unreadable", "bad"), h("span", { class: "muted" }, ` read ${ago(last.at)}`),
+      h("div", { class: "muted", style: "margin-top:4px;font-size:12px;overflow-wrap:anywhere" }, last.detail || "The usage probe failed.")];
+  }
   return [chip(`session ${last.session}%`, last.ok ? "ok" : "bad"), " ",
     last.week !== null ? chip(`week ${last.week}%`, last.week > usage.threshold ? "bad" : "") : null,
     h("span", { class: "muted" }, ` read ${ago(last.at)}`)];

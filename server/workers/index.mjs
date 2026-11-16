@@ -19,7 +19,10 @@ export class WorkerBusy extends Error {}
 
 // Defs that write to the clone or hold a tracker token. They never run
 // where agents run.
-export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue"];
+// claude_usage runs here too: a `claude setup-token` token can run agents
+// but cannot see the plan's usage, so the probe reads it with the stored
+// `claude` login on this machine.
+export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue", "claude_usage"];
 const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
 
 function freePort() {

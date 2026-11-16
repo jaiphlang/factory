@@ -44,7 +44,7 @@ Environment:
 | `FACTORY_RUNS` | Runs directory. Default `<workspace>/.jaiph/runs`. |
 | `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image, the base image to build it from, and a memory limit. |
 | `FACTORY_JAIPH` | Jaiph command. Default `jaiph`. |
-| `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. |
+| `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the usage gate off. |
 | `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | GitHub connector: token (else a logged-in `gh` is used) and API address. |
 
 The UI and API are guarded even on loopback: the `Host` header must match (stops DNS rebinding), cross-origin requests are refused, and writes must be JSON. A non-loopback bind requires `FACTORY_TOKEN`.
