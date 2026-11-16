@@ -109,6 +109,7 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch) {
   const prior = git.apply_prior(dir, prior_patch)
   const out = common.artifacts_dir()
   const skills = common.skills_index("build")
+  const related = common.context_index()
   log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
 
   prompt """
@@ -119,6 +120,8 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch) {
     ${builder_rules}
 
     ${skills}
+
+    ${related}
 
     <task id="${id}">
     Task directory: ${dir}

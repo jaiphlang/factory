@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { start } from "../server/main.mjs";
-import { detectCheck, initRepository } from "../server/workspace/index.mjs";
+import { detectCheck, initRepository, validateContext } from "../server/workspace/index.mjs";
 import {
-  act, api, app, base, cloneGit, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
+  act, api, app, base, cloneGit, git, github, home, inClone, newIssue, related, relatedGit, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
 } from "./harness.mjs";
 
 useFactory();
@@ -230,4 +230,31 @@ test("skills are added from the UI, assigned to steps, and offered to those step
   }
   assert.equal((await api("/api/skills/house-style/stages", { stages: ["deploy"] })).status, 400);
   assert.equal((await api("/api/skills/install", { name: "evil", files: [{ path: "SKILL.md", content: "x" }, { path: "../../flows/factory.jh", content: "x" }], stages: [] })).status, 400);
+});
+
+test("related repositories are checked out read-only, refreshed, and offered to agents", async () => {
+  const first = await waitFor("the related checkout", async () => (await api("/api/status")).json.context.find((entry) => entry.commit));
+  assert.equal(first.name, "lib");
+  assert.equal(first.branch, "main");
+  assert.equal(readFileSync(join(app.config.contextDir, "lib", "API.md"), "utf8"), "The shared API, version 1.\n");
+  const index = readFileSync(join(app.config.handoffDir, "context.md"), "utf8");
+  assert.match(index, new RegExp(`^- lib: ${join(app.config.contextDir, "lib")}, from ${related}, main at ${first.commit.slice(0, 10)}`));
+
+  // A new commit there shows up after a refresh. Uncommitted work does not.
+  writeFileSync(join(related, "API.md"), "The shared API, version 2.\n");
+  relatedGit("commit", "--quiet", "-am", "v2");
+  writeFileSync(join(related, "WIP.md"), "not committed\n");
+  assert.equal((await api("/api/context/sync", {})).status, 202);
+  await waitFor("the refresh", async () => (await api("/api/status")).json.context.find((entry) => entry.commit && entry.commit !== first.commit));
+  assert.match(readFileSync(join(app.config.contextDir, "lib", "API.md"), "utf8"), /version 2/);
+  assert.equal(existsSync(join(app.config.contextDir, "lib", "WIP.md")), false);
+
+  const issue = await newIssue("Use the shared API DEMO_RELATED");
+  await waitForState(issue.id, ["done"]);
+  assert.match(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /related repositories: lib/);
+
+  assert.throws(() => validateContext({ name: "x", url: "ext::sh -c touch% /tmp/pwned" }, repo), /plain git URL/);
+  assert.throws(() => validateContext({ name: "x", path: "a", url: "b" }, repo), /exactly one/);
+  assert.throws(() => validateContext({ name: "x", path: repo }, repo), /the repository the factory works on/);
+  assert.equal(validateContext({ name: "x", path: "~/code/lib" }, repo).source.endsWith("/code/lib"), true);
 });

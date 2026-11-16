@@ -7,7 +7,7 @@
 //   .jaiph/factory/flows/        the factory's workflows (versioned)
 //   .jaiph/factory/skills/       skills the audits use (versioned)
 //   .jaiph/factory/factory.json  behaviour (versioned)
-//   .jaiph/factory/state/        ledger, the factory's clone, scratch (ignored)
+//   .jaiph/factory/state/        ledger, the factory's clone, scratch, related repositories (ignored)
 //   .jaiph/runs/                 Jaiph's run journal
 
 import { existsSync, readFileSync } from "node:fs";
@@ -15,6 +15,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseCron } from "../core/cron.mjs";
+import { validateContext } from "./context.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -144,6 +145,8 @@ export function loadConfig(env = process.env) {
     cloneDir,
     scratchDir: join(stateDir, "scratch"),
     handoffDir: join(stateDir, "handoff"),
+    contextDir: join(stateDir, "context"),
+    context: [],
     runsDir: resolve(env.FACTORY_RUNS ?? join(workspace, ".jaiph", "runs")),
     flowsDir: join(cloneDir, ".jaiph", "factory", "flows"),
     entry: join(cloneDir, ".jaiph", "factory", "flows", "factory.jh"),
@@ -186,6 +189,10 @@ export function loadBehaviour(config) {
   config.connectors = (raw.connectors ?? []).map(validateConnector);
   if (new Set(config.connectors.map((connector) => connector.id)).size !== config.connectors.length) {
     throw new Error("connector ids must be unique");
+  }
+  config.context = (raw.context ?? []).map((entry) => validateContext(entry, config.workspace));
+  if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) {
+    throw new Error("context names must be unique");
   }
   if (raw.project && !config.env.FACTORY_PROJECT) config.project = raw.project;
   const ids = config.schedules.map((schedule) => schedule.id);

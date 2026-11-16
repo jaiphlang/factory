@@ -62,6 +62,7 @@ export def run(id, title, body, context) {
   const before = common.worktree_fingerprint()
 
   const skills = common.skills_index("triage")
+  const related = common.context_index()
 
   const result = prompt """
     <role>
@@ -69,6 +70,8 @@ export def run(id, title, body, context) {
     </role>
 
     ${skills}
+
+    ${related}
 
     <risk>
     ${risk_rubric}
@@ -105,7 +108,9 @@ export def run(id, title, body, context) {
       precise question. Do not ask what the code or the backlog can tell
       you.
     - "decline": the item is out of scope, harmful, not actionable, or
-      already done or in progress (name the issue). Explain in the summary.
+      already done or in progress (name the issue). When the change belongs
+      in one of the related repositories, decline and say which repository
+      and what should change there. Explain in the summary.
 
     For "plan", cut the work into tasks the way a good product owner would:
     - One task when the item is one change. This is the usual case.

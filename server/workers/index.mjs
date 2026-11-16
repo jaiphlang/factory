@@ -139,6 +139,8 @@ export class Worker {
       "-v", `${config.handoffDir}:/handoff:ro`,
       "-v", `${config.scratchDir}:/scratch`,
       "-v", `${config.runsDir}:/runs`,
+      // Related repositories: read-only, like the clone.
+      ...(config.context.length ? ["-v", `${config.contextDir}:/context:ro`] : []),
       ...pass.flatMap((key) => ["-e", key]),
       "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
       "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,

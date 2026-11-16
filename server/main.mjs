@@ -10,7 +10,7 @@ import { Factory, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
-import { Files, Repo, RunsReader, Skills, loadBehaviour, loadConfig } from "./workspace/index.mjs";
+import { ContextRepos, Files, Repo, RunsReader, Skills, loadBehaviour, loadConfig } from "./workspace/index.mjs";
 
 function log(message) {
   console.error(`${new Date().toISOString()} factory: ${message}`);
@@ -39,8 +39,14 @@ export async function start(env = process.env) {
   const files = new Files(config);
   const skills = new Skills(config);
   const factory = new Factory({ config, store, workers, runs, repo, log });
+  const context = new ContextRepos(config, log);
 
+  // Docker mounts the related repositories' directories, so they must exist
+  // first; their checkouts fill in afterwards.
+  context.prepare();
   await workers.start();
+  context.syncAll();
+  const contextTimer = config.context.length ? setInterval(() => context.syncAll(), 15 * 60 * 1000) : null;
   const defs = (await workers.host.defs()).map((def) => def.name);
   for (const schedule of config.schedules) {
     if (!defs.includes(schedule.def)) throw new Error(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
@@ -56,7 +62,7 @@ export async function start(env = process.env) {
 
   const vendored = join(config.home, "web", "vendor", "mermaid.min.js");
   const handler = createHandler(
-    { config, store, factory, workers, runs, repo, files, skills },
+    { config, store, factory, workers, runs, repo, files, skills, context },
     { webDir: join(config.home, "web"), mermaid: existsSync(vendored) ? vendored : null },
   );
   const server = createServer(handler);
@@ -71,15 +77,17 @@ export async function start(env = process.env) {
 
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);
+  if (config.context.length) log(`related repositories (read-only): ${config.context.map((entry) => entry.name).join(", ")}`);
   log(`isolation "${config.isolation}", ${config.schedules.length} schedule(s), ${config.connectors.length} connector(s), plan approval "${factory.policy.plan_approval}", auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
   log(`open http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}${config.token ? " (token required)" : ""}`);
 
   const stop = async () => {
     clearInterval(timer);
+    clearInterval(contextTimer);
     server.close();
     server.closeAllConnections?.();
     await workers.stop();
   };
-  return { config, store, factory, workers, runs, repo, files, skills, server, stop };
+  return { config, store, factory, workers, runs, repo, files, skills, context, server, stop };
 }

@@ -20,6 +20,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const home = resolve(here, "..");
 export const repo = mkdtempSync(join(tmpdir(), "factory-e2e-"));
 export const usageFile = join(repo, "usage-percent");
+// A second repository the agents may read: a related repository.
+export const related = mkdtempSync(join(tmpdir(), "factory-related-"));
+export const relatedGit = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: related, encoding: "utf8" }).trim();
 export const git = (...argv) => execFileSync("git", argv, { cwd: repo, encoding: "utf8" }).trim();
 export const cloneGit = (...argv) => execFileSync("git", argv, { cwd: app.config.cloneDir, encoding: "utf8" }).trim();
 export const inClone = (path) => join(app.config.cloneDir, path);
@@ -128,6 +131,10 @@ export async function save(files) {
 export function useFactory() {
   before(async () => {
     await new Promise((done) => githubServer.listen(0, "127.0.0.1", done));
+    relatedGit("init", "--quiet", "--initial-branch", "main");
+    writeFileSync(join(related, "API.md"), "The shared API, version 1.\n");
+    relatedGit("add", "-A");
+    relatedGit("commit", "--quiet", "-m", "v1");
     git("init", "--quiet", "--initial-branch", "main");
     writeFileSync(join(repo, "README.md"), "# e2e\n");
     writeFileSync(join(repo, ".gitignore"), "usage-percent\n");
@@ -145,6 +152,7 @@ export function useFactory() {
         { id: "security", def: "security_audit", cron: "0 0 1 1 *", args: { profile: "quick", budget: "4", scope: "whole repository" } },
         { id: "docs", def: "docs_parity", cron: "0 0 1 1 *", args: { docs_paths: "README.md" } },
       ],
+      context: [{ name: "lib", path: related }],
       connectors: [
         { id: "issues", type: "github", project: "acme/widgets", label: "factory", cron: "0 0 1 1 *", trusted_authors: ["maintainer"] },
       ],
@@ -164,5 +172,6 @@ export function useFactory() {
     await app?.stop();
     githubServer.close();
     rmSync(repo, { recursive: true, force: true });
+    rmSync(related, { recursive: true, force: true });
   });
 }

@@ -3,6 +3,7 @@
 // graphs. This file is the package's only public entry; import from here,
 // not from the files next to it.
 
+export { ContextRepos, validateContext } from "./context.mjs";
 export { FACTORY_HOME, loadBehaviour, loadConfig, validatePolicy } from "./config.mjs";
 export { Files, checkPath } from "./files.mjs";
 export { graphOf, resolveSource } from "./graph.mjs";

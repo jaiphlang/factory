@@ -22,6 +22,10 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   "schedules": [
     { "id": "security", "def": "security_audit", "cron": "0 2 * * *",
       "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } }
+  ],
+  "context": [
+    { "name": "chaincode", "path": "~/work/chaincode" },
+    { "name": "sdk", "url": "git@gitlab.com:acme/sdk.git", "branch": "main" }
   ]
 }
 ```
@@ -29,6 +33,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 - `check` is required. It can also be set on the Settings page; that setting is stored in the ledger and overrides the file, as do the gates and each schedule's cron and on/off switch.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `cron` uses five fields in the server's local time zone.
+- `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.
 
 Environment:
 

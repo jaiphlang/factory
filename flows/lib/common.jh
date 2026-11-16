@@ -15,6 +15,30 @@ export script to_json = python3'''
   print(json.dumps(dict(zip(args[0::2], args[1::2]))))
 '''
 
+# Related repositories agents may read but not change, as a prompt block,
+# or "" when there are none. The control plane writes the list to
+# handoff/context.md next to the clone it serves the workflows from: the
+# handoff directory is <state>/handoff on the host and /handoff in Docker,
+# and the workspace is <state>/clone and /repo, so ../handoff finds it both
+# ways.
+export script context_index = python3'''
+  import os
+
+  path = os.path.join(os.environ["JAIPH_WORKSPACE"], "..", "handoff", "context.md")
+  try:
+      with open(path, encoding="utf-8") as handle:
+          text = handle.read().strip()
+  except OSError:
+      text = ""
+  if text:
+      print("<related_repositories>")
+      print("Read-only checkouts of other repositories this one works with. Read")
+      print("them when the work involves them (APIs, contracts, callers, shared")
+      print("types). You cannot change them: only this repository's files count.")
+      print(text)
+      print("</related_repositories>")
+'''
+
 # Absolute path of this run's artifacts directory.
 export script artifacts_dir = 'printf "%s" "$JAIPH_ARTIFACTS_DIR"'
 

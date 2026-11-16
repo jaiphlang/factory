@@ -1,5 +1,6 @@
 // Routes for the factory as a whole: its status and activity feed, the pause
-// switch, settings, schedules, connectors, and the clone.
+// switch, settings, schedules, connectors, the clone, and the related
+// repositories.
 
 import { join } from "node:path";
 
@@ -7,7 +8,7 @@ import { HttpError } from "../core/errors.mjs";
 import { HUMAN_STATES } from "../ledger/index.mjs";
 import { issueCard } from "./issues.mjs";
 
-function status({ config, store, factory, workers, runs, repo }) {
+function status({ config, store, factory, workers, runs, repo, context }) {
   const issues = store.listIssues();
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
@@ -35,6 +36,7 @@ function status({ config, store, factory, workers, runs, repo }) {
       pull: store.state.pull ?? null,
       busy: factory.laneBusy(),
     },
+    context: context ? context.list() : [],
     config_file: config.configFile,
     budget: factory.budget(),
     counts,
@@ -61,7 +63,7 @@ function activity({ store }) {
 }
 
 export async function controlRoutes(ctx, { method, head, id, sub, body, send }) {
-  const { factory, repo } = ctx;
+  const { factory, repo, context } = ctx;
   if (head === "status" && method === "GET") return send(200, status(ctx));
   if (head === "activity" && method === "GET") return send(200, { events: activity(ctx) });
 
@@ -76,6 +78,10 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
   if (head === "selfcheck" && method === "POST") {
     const run = await factory.dispatch("selfcheck", {}, { by: "human" });
     return send(202, { run_id: run.run_id });
+  }
+  if (head === "context" && id === "sync" && method === "POST") {
+    context.syncAll();
+    return send(202, { syncing: context.list().map((entry) => entry.name) });
   }
   if (head === "usage-probe" && method === "POST") {
     if (factory.usage().probing) return send(202, { already: true });

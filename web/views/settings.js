@@ -1,4 +1,5 @@
-// Settings: the check command, the gates, and where the factory runs.
+// Settings: the check command, the gates, where the factory runs, and the
+// related repositories agents can read.
 
 import { api, attempt } from "../lib/api.js";
 import { h } from "../lib/dom.js";
@@ -11,7 +12,7 @@ import { select } from "./parts.js";
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.isolation, status.setup, status.paused], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.isolation, status.setup, status.paused, status.context], () => {
     const save = (patch) => attempt(() => api("/settings", patch), "Saved");
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted", style: "margin:4px 0 0;font-size:13px" }, note) : null);
@@ -53,6 +54,7 @@ export async function settingsView() {
               status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null,
               h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage), " ",
                 h("button", { class: "small", onclick: () => attempt(() => api("/usage-probe", {}), "Reading usage") }, "Check now")))),
+          relatedPanel(status),
           h("section", { class: "panel" }, h("h2", {}, "Where things are"),
             h("dl", { class: "facts" },
               h("dt", {}, "Repository"), h("dd", { class: "mono" }, status.clone.workspace),
@@ -63,4 +65,25 @@ export async function settingsView() {
               h("dt", {}, "Config"), h("dd", { class: "mono" }, status.config_file))))),
     ];
   });
+}
+
+// Other repositories agents may read but never change.
+function relatedPanel(status) {
+  const repos = status.context;
+  return h("section", { class: "panel" },
+    h("div", { class: "row between", style: "margin-bottom:8px" }, h("h2", {}, "Related repositories"),
+      repos.length ? h("button", { class: "small", disabled: repos.some((entry) => entry.syncing), onclick: () => attempt(() => api("/context/sync", {}), "Refreshing") },
+        repos.some((entry) => entry.syncing) ? "Refreshing…" : "Refresh now") : null),
+    repos.length
+      ? h("dl", { class: "facts" }, repos.map((entry) => [
+          h("dt", {}, entry.name),
+          h("dd", {},
+            entry.error ? chip("failed", "bad") : entry.commit ? chip(`${entry.branch} ${entry.commit.slice(0, 8)}`, "ok") : chip(entry.syncing ? "cloning" : "not checked out", entry.syncing ? "run" : ""),
+            entry.synced_at ? h("span", { class: "muted" }, ` refreshed ${ago(entry.synced_at)}`) : null,
+            h("div", { class: "mono muted", style: "font-size:12px;overflow-wrap:anywhere" }, entry.source, " → ", entry.seen_at),
+            entry.error ? h("div", { class: "muted", style: "font-size:12px;overflow-wrap:anywhere" }, entry.error) : null),
+        ]))
+      : null,
+    h("p", { class: "muted", style: `margin:${repos.length ? "10px" : "0"} 0 0;font-size:13px` },
+      "Agents can read these while they triage, build and review, but cannot change them. List them under \"context\" in .jaiph/factory/factory.json (a local \"path\" or a git \"url\", optional \"branch\") and restart. They refresh every 15 minutes."));
 }

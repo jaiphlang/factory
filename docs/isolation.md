@@ -7,6 +7,8 @@
 | `--isolation docker` (default when Docker is running) | In a container, as your uid, read-only root filesystem, no capabilities, `no-new-privileges`. | Only a scratch directory, the run journal, and `/tmp`. The repository is mounted **read-only**. |
 | `--isolation host` (default without Docker) | As you, on this machine. | Anything you can. The patch rules below still apply, but there is no sandbox. |
 
+Related repositories (`context` in [configuration](configuration.md)) are mounted read-only at `/context/<name>` in Docker mode. In host mode agents read them from the factory's checkouts and nothing stops a write, but a patch still only carries changes to this repository.
+
 In Docker mode the scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
 
 The launcher builds the worker image `jaiph-factory/worker:latest` the first time, from [docker/Dockerfile](../docker/Dockerfile). It is the Jaiph runtime image plus Node. The base is `ghcr.io/jaiphlang/jaiph-runtime:latest`; set `JAIPH_RUNTIME` to pin another one (the Jaiph version in it must match the one on the host), or build your own image with the toolchain your check command needs and set `FACTORY_WORKER_IMAGE`.
