@@ -199,7 +199,7 @@ export async function issueView(id) {
               issue.review ? chip(`agent: ${issue.review.recommendation}`, issue.review.recommendation === "merge" ? "ok" : "you") : chip("not reviewed yet"),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`)),
             issue.review && issue.state !== "review" ? h("div", { style: "margin-top:10px" }, prose(issue.review.summary)) : null,
-            patch !== null ? diffView(patch) : null) : null,
+            patch !== null ? diffView(patch, { key: `${issue.id}:${facts.id}`, load: (path) => api(`/issues/${issue.id}/file?path=${encodeURIComponent(path)}`) }) : null) : null,
           issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
           h("section", { class: "panel" }, h("h2", {}, issue.type === "flows" ? "Instruction" : "Request"),
             issue.body ? prose(issue.body) : h("p", { class: "muted", style: "margin:0" }, "No details given."))),

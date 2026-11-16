@@ -863,6 +863,10 @@ pre,
 }
 
 .diff-file summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 12px;
   font: 600 12.5px var(--mono);
   background: var(--sunken);
@@ -880,6 +884,22 @@ pre,
   text-indent: -1ch;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A whole file: line numbers in a gutter, the patch's added lines marked. */
+.diff-body div.full {
+  padding-left: calc(12px + 6ch);
+  text-indent: -6ch;
+}
+
+.diff-body .ln {
+  display: inline-block;
+  width: 5ch;
+  margin-right: 1ch;
+  text-indent: 0;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
 }
 
 .diff-body .add {

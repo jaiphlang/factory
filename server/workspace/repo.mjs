@@ -8,7 +8,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 
 // What `jaiph-factory init` copies into a repository.
@@ -159,5 +160,33 @@ export class Repo {
       });
     }
     return drift;
+  }
+
+  // ---- whole files, for reading a patch in context -------------------------
+
+  // A file's bytes at `commit` in the clone, or null when it is not there.
+  fileAt(commit, path) {
+    try {
+      return execFileSync("git", ["show", `${commit}:${path}`], { cwd: this.config.cloneDir, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 32 * 1024 * 1024 });
+    } catch {
+      return null;
+    }
+  }
+
+  // A file's bytes after `patch` is applied on `commit`, or null when the
+  // patch deletes it. Works in a throwaway index, so the clone's files and
+  // index are never touched.
+  fileAfter(commit, patch, path) {
+    const dir = mkdtempSync(join(tmpdir(), "factory-index-"));
+    const options = { cwd: this.config.cloneDir, env: { ...process.env, GIT_INDEX_FILE: join(dir, "index") }, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 };
+    try {
+      execFileSync("git", ["read-tree", commit], options);
+      execFileSync("git", ["apply", "--cached", "--whitespace=nowarn"], { ...options, input: patch });
+      const entry = execFileSync("git", ["ls-files", "-s", "--", path], { ...options, encoding: "utf8" }).trim();
+      if (!entry) return null;
+      return execFileSync("git", ["cat-file", "blob", entry.split(/\s+/)[1]], options);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 }

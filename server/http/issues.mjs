@@ -42,7 +42,25 @@ function card(store, id) {
   return issue ? issueCard(issue) : null;
 }
 
-export async function issueRoutes({ store, factory, runs }, { method, head, id, sub, body, send, image }) {
+// One file of an issue's patch in full: as it was on the patch's base
+// ("before") or with the patch applied ("after").
+function fullFile(repo, store, issue, path, side) {
+  if (!issue.patch || !issue.patch.paths.includes(path)) throw new HttpError(404, `the patch does not change ${path}`);
+  const base = String(issue.patch.base_sha);
+  if (!/^[0-9a-f]{7,64}$/.test(base)) throw new HttpError(409, "the patch has no base commit to read the file from");
+  let bytes;
+  try {
+    bytes = side === "before" ? repo.fileAt(base, path) : repo.fileAfter(base, store.readPatch(issue.id) ?? "", path);
+  } catch (error) {
+    throw new HttpError(409, `the patch no longer applies on its base: ${String(error.stderr || error.message).trim().split("\n")[0]}`);
+  }
+  if (bytes === null) return { path, side, missing: true };
+  if (bytes.subarray(0, 8000).includes(0)) return { path, side, binary: true, size: bytes.length };
+  if (bytes.length > 2_000_000) return { path, side, too_large: true, size: bytes.length };
+  return { path, side, text: bytes.toString("utf8") };
+}
+
+export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url }) {
   if (head === "attachments") {
     if (!id && method === "POST") {
       const bytes = Buffer.from(String(body.data ?? ""), "base64");
@@ -93,6 +111,9 @@ export async function issueRoutes({ store, factory, runs }, { method, head, id, 
       const patch = store.readPatch(issue.id);
       if (patch === null) throw new HttpError(404, "no patch for this issue yet");
       return send(200, patch);
+    }
+    if (sub === "file" && method === "GET") {
+      return send(200, fullFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after"));
     }
     if (sub === "action" && method === "POST") {
       if (body.action === "cancel") await factory.cancelIssue(issue.id);

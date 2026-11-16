@@ -133,26 +133,70 @@ export function prose(text) {
   return root;
 }
 
-export function diffView(text) {
+// Full files a human opened from a diff, by issue and path, so they stay
+// open when the page redraws.
+const fullFiles = new Map();
+
+function fullFileView(file, added) {
+  if (file.error) return h("p", { class: "muted", style: "margin:8px 12px" }, file.error);
+  if (file.missing) return h("p", { class: "muted", style: "margin:8px 12px" }, "The patch deletes this file.");
+  if (file.binary || file.too_large) return h("p", { class: "muted", style: "margin:8px 12px" }, `${file.binary ? "A binary file" : "Too large to show"} (${file.size} bytes).`);
+  const lines = file.text.replace(/\n$/, "").split("\n");
+  return lines.map((line, index) => h("div", { class: `${added.has(index + 1) ? "add " : ""}full` },
+    h("span", { class: "ln" }, String(index + 1)), line || " "));
+}
+
+// A patch as files you can open, each showing its hunks or, on request, the
+// whole file after the change with the changed lines marked. `load(path)`
+// fetches the whole file; without it there is no full view.
+export function diffView(text, { key = "", load = null } = {}) {
   const root = h("div");
   const lines = text.split("\n");
   if (lines.length > 6000) root.append(h("p", { class: "muted" }, `Showing the first 6000 of ${lines.length} lines.`));
-  let body = null;
-  for (const line of lines.slice(0, 6000)) {
-    if (line.startsWith("diff --git")) {
-      const name = / b\/(.*)$/.exec(line)?.[1] ?? line;
-      body = h("div", { class: "diff-body" });
-      root.append(h("details", { class: "diff-file", open: true }, h("summary", {}, name), body));
+  let current = null;
+  let line = 0;
+  const files = [];
+  for (const raw of lines.slice(0, 6000)) {
+    if (raw.startsWith("diff --git")) {
+      current = { path: / b\/(.*)$/.exec(raw)?.[1] ?? raw, rows: [], added: new Set(), deleted: false };
+      files.push(current);
       continue;
     }
-    if (!body) continue;
+    if (!current) continue;
     // `git format-patch` ends the mail with "-- " and a version line.
-    if (line === "-- ") break;
-    if (/^(index |--- |\+\+\+ |new file|deleted file|similarity|rename )/.test(line)) continue;
-    const kind = line.startsWith("@@") ? "hunk" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "";
-    body.append(h("div", { class: kind }, line || " "));
+    if (raw === "-- ") break;
+    if (raw.startsWith("deleted file")) current.deleted = true;
+    if (/^(index |--- |\+\+\+ |new file|deleted file|similarity|rename )/.test(raw)) continue;
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(raw);
+    if (hunk) line = Number(hunk[1]);
+    else if (raw.startsWith("+")) current.added.add(line++);
+    else if (!raw.startsWith("-") && !raw.startsWith("\\")) line += 1;
+    const kind = hunk ? "hunk" : raw.startsWith("+") ? "add" : raw.startsWith("-") ? "del" : "";
+    current.rows.push(h("div", { class: kind }, raw || " "));
   }
-  if (!root.querySelector(".diff-file")) root.append(h("div", { class: "empty" }, "The diff is empty."));
+  for (const file of files) {
+    const id = `${key}:${file.path}`;
+    const body = h("div", { class: "diff-body" });
+    const show = () => {
+      const full = fullFiles.get(id);
+      body.replaceChildren(...(full?.open ? (full.file ? fullFileView(full.file, file.added) : [h("p", { class: "muted", style: "margin:8px 12px" }, "Loading…")]) : file.rows));
+      toggle.textContent = full?.open ? "Changes only" : "Full file";
+    };
+    const toggle = h("button", { class: "small", type: "button", onclick: (event) => {
+      event.preventDefault();
+      const full = fullFiles.get(id) ?? { open: false, file: null };
+      full.open = !full.open;
+      fullFiles.set(id, full);
+      if (full.open && !full.file) {
+        load(file.path).then((loaded) => { full.file = loaded; }, (error) => { full.file = { error: error.message }; }).then(show);
+      }
+      show();
+    } });
+    root.append(h("details", { class: "diff-file", open: true },
+      h("summary", {}, h("span", {}, file.path), load && !file.deleted ? toggle : null), body));
+    show();
+  }
+  if (files.length === 0) root.append(h("div", { class: "empty" }, "The diff is empty."));
   return root;
 }
 

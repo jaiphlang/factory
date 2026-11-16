@@ -182,3 +182,15 @@ test("a landed issue can be undone with a revert commit", async () => {
   assert.doesNotMatch(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /To be undone/);
   assert.ok(done.commit);
 });
+
+test("a patched file can be read whole, before and after the patch", async () => {
+  const issue = await newIssue("Show the whole file");
+  const done = await waitForState(issue.id, ["done"]);
+  const read = async (query) => (await api(`/api/issues/${issue.id}/file?${query}`));
+  const after = (await read("path=FACTORY_DEMO.md")).json;
+  assert.match(after.text, /built: Show the whole file/);
+  const before = (await read("path=FACTORY_DEMO.md&side=before")).json;
+  assert.ok(before.missing || !/Show the whole file/.test(before.text), "before the patch the line is not there");
+  assert.equal((await read("path=README.md")).status, 404, "only files the patch changes can be read");
+  assert.equal(done.patch.paths.includes("FACTORY_DEMO.md"), true);
+});
