@@ -16,14 +16,14 @@ export const STATIONS = [
   ["review", "Review", ["review"], "you decide"],
   ["land", "Land", ["approved", "landing"], "scripts, 1 at a time"],
   ["done", "Done", ["done"], "committed"],
-  ["rejected", "Rejected", ["rejected"], ""],
+  ["closed", "Closed", ["rejected", "reverted", "split"], ""],
 ].map(([key, label, states, caption]) => ({ key, label, states, caption }));
 
-// Done and Rejected only count what changed in the last 7 days.
+// Done and Closed only count what changed in the last 7 days.
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
-const RECENT_ONLY = ["done", "rejected"];
+const RECENT_ONLY = ["done", "closed"];
 
-// The issues at one station; Done and Rejected keep only the recent ones.
+// The issues at one station; Done and Closed keep only the recent ones.
 export function issuesAt(station, issues, now = Date.now()) {
   const here = issues.filter((issue) => station.states.includes(issue.state));
   return RECENT_ONLY.includes(station.key) ? here.filter((issue) => now - Date.parse(issue.updated_at) <= RECENT_MS) : here;
@@ -100,13 +100,13 @@ export function line(issues, policy, active = "") {
   const place = positions(issues);
   return h("div", { class: "line" }, STATIONS.map((station) => {
     const here = issuesAt(station, issues);
-    // Done and Rejected have no dots; they would only say the same thing many times.
+    // Done and Closed have no dots; they would only say the same thing many times.
     const dotted = RECENT_ONLY.includes(station.key) ? [] : here;
     const tones = here.map((issue) => place.get(issue.id)?.tone);
     // A station whose issues all wait on other issues is idle, and looks it.
     const tone = tones.includes("running") ? "running" : tones.includes("yours") ? "waiting"
       : station.key === "done" && here.length ? "finished"
-      : station.key === "rejected" ? "gone"
+      : station.key === "closed" ? "closed"
       : here.length && tones.every((t) => t === "blocked") ? "blocked" : here.length ? "busy" : "";
     const building = here.filter((issue) => issue.state === "building").length;
     const blocked = here.filter((issue) => place.get(issue.id)?.tone === "blocked");

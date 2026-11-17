@@ -727,7 +727,7 @@ dl.facts dd {
   border-style: dashed;
 }
 
-.station.gone .lamp {
+.station.closed .lamp {
   color: var(--muted);
   border-color: var(--faint);
   background: color-mix(in oklch, var(--faint) var(--tint), var(--surface));

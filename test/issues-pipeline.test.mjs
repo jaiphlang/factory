@@ -40,6 +40,8 @@ const issues = [
   { id: "I-0004", title: "Four", state: "done", created_at: "4", updated_at: "2020-01-01T00:00:00.000Z" },
   { id: "I-0005", title: "Five", state: "rejected", created_at: "5", updated_at: new Date().toISOString() },
   { id: "I-0006", title: "Six", state: "rejected", created_at: "6", updated_at: "2020-01-01T00:00:00.000Z" },
+  { id: "I-0007", title: "Seven", state: "reverted", created_at: "7", updated_at: new Date().toISOString() },
+  { id: "I-0008", title: "Eight", state: "split", created_at: "8", updated_at: new Date().toISOString() },
 ];
 const status = { policy: { max_parallel_builds: 2 }, counts: {}, needs_you: [], in_flight: [], paused: false, setup: [], usage: { state: "", probing: false }, budget: { exhausted: false }, clone: {} };
 globalThis.fetch = async (path) => {
@@ -62,13 +64,13 @@ test("Needs you is the default filter", () => {
 test("the list is headed by the pipeline, then tabs in order", async () => {
   await issuesView("");
   assert.equal(stations().length, 9);
-  assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 2", "All 6"]);
+  assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 4", "All 8"]);
   assert.deepEqual(tabs().map((tab) => tab.attrs["aria-selected"]), ["true", "false", "false", "false"]);
 });
 
 test("a station route adds one selected tab named like the station", async () => {
   await issuesView("build");
-  assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 2", "All 6", "Build 1"]);
+  assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 4", "All 8", "Build 1"]);
   assert.deepEqual(tabs().map((tab) => tab.attrs["aria-selected"]), ["false", "false", "false", "false", "true"]);
   const active = stations().filter((node) => node.className.includes("active"));
   assert.equal(active.length, 1);
@@ -83,13 +85,14 @@ test("the floor and Issues share the same line", () => {
   assert.equal(first.children[3].attrs.href, "#/issues/build");
 });
 
-test("Done and Rejected count only the last 7 days; Rejected has no caption", () => {
-  const [done, rejected] = line(issues, status.policy).children.slice(7);
+test("Done and Closed count only the last 7 days; Closed has no caption", () => {
+  const [done, closed] = line(issues, status.policy).children.slice(7);
   const lamp = (node) => node.all((child) => child.className === "lamp")[0].textContent;
   assert.equal(lamp(done), "1");
-  assert.equal(lamp(rejected), "1");
-  assert.equal(rejected.all((child) => child.tag === "small")[0].textContent, "");
-  assert.equal(rejected.attrs.href, "#/issues/rejected");
+  assert.equal(lamp(closed), "3");
+  assert.equal(closed.all((child) => child.tag === "small")[0].textContent, "");
+  assert.equal(closed.attrs.href, "#/issues/closed");
+  assert.equal(closed.all((child) => child.tag === "b")[0]?.textContent ?? "Closed", "Closed");
 });
 
 test("every station has a unique chord letter inside its label", () => {
