@@ -44,8 +44,16 @@ export async function floorView() {
       h("section", { class: "panel" }, line(issues, status.policy), legend(),
         other.length ? h("p", { class: "muted gap-top center" }, other.join(" · ")) : null),
       h("div", { class: "grid cols-2" },
-        h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
-          status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
+        h("div", { class: "stack" },
+          h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
+            status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
+          h("section", { class: "panel" }, h("h2", {}, "Activity"),
+            activity.events.length
+              ? h("ul", { class: "feed" }, activity.events.slice(0, 10).map((event) =>
+                  h("li", {}, h("span", { class: "pin" }),
+                    h("span", { class: "what" }, event.issue ? [h("a", { href: `#/issue/${event.issue}` }, event.issue), " "] : null, event.text,
+                      h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)))))
+              : emptyState("No activity yet."))),
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Running now (${status.in_flight.length})`),
             status.in_flight.length
@@ -55,17 +63,8 @@ export async function floorView() {
                     h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, `started ${ago(entry.started_at)}`)),
                     chip("running", "run", true))))
               : emptyState("Nothing is running.")),
-          landed(status))),
-      h("details", { class: "more-floor" }, h("summary", {}, "Activity and usage"),
-        h("div", { class: "grid cols-2" },
-          h("section", { class: "panel" }, h("h2", {}, "Activity"),
-            activity.events.length
-              ? h("ul", { class: "feed" }, activity.events.slice(0, 25).map((event) =>
-                  h("li", {}, h("span", { class: "pin" }),
-                    h("span", { class: "what" }, event.issue ? [h("a", { href: `#/issue/${event.issue}` }, event.issue), " "] : null, event.text,
-                      h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)))))
-              : emptyState("No activity yet.")),
-          h("section", { class: "panel" }, h("h2", {}, "Today"),
+          landed(status),
+          h("section", { class: "panel" }, h("h2", {}, "Usage"),
             h("dl", { class: "facts" },
               h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
               h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage))))))];

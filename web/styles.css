@@ -1500,12 +1500,10 @@ a.tree-file:hover {
   overflow-wrap: anywhere;
 }
 
-.more-floor,
 .more-notices {
   margin-bottom: var(--space-16);
 }
 
-.more-floor > summary,
 .more-notices > summary {
   margin-bottom: var(--space-12);
   cursor: pointer;
