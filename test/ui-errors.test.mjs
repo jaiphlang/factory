@@ -126,3 +126,12 @@ test("the issues screen keeps spacing in the scale, one banner and a page of row
   assert.match(source, /oneBanner\(banners\(\)\)/);
   assert.match(source, /const PAGE = 25/);
 });
+
+test("the schedules screen keeps spacing in the scale, has no disabled buttons and shows cron errors inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../web/views/schedules.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /style: "/);
+  assert.doesNotMatch(source, /disabled:/);
+  assert.doesNotMatch(source, /class: "small primary"/);
+  assert.match(source, /fieldError\(input/);
+});

@@ -1481,3 +1481,11 @@ a.tree-file:hover {
   cursor: pointer;
   color: var(--muted);
 }
+
+input.cron {
+  width: 128px;
+}
+
+.clip {
+  max-width: 44ch;
+}
