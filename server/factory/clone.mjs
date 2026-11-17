@@ -79,9 +79,33 @@ export async function saveFiles(factory, files, message, remove = []) {
   }
 }
 
-export async function pullIntoWorkspace(factory) {
-  if (factory.laneBusy()) throw new ActionError("the factory is writing to its clone right now; try again in a moment");
-  return factory.dispatch("pull_into", { target: factory.config.workspace, branch: factory.baseBranch }, { by: "human", lane: true });
+// Pulling is queued: the clone first takes your new commits (a fast-forward
+// fails while your branch has commits the clone has not merged), then your
+// checkout is fast-forwarded. The tick starts each step (`drivePull`) when
+// the lane is free, also while the factory is paused, because a human asked
+// for it. Only the tick starts lane runs: two at once would both write to
+// the clone.
+export function pullIntoWorkspace(factory) {
+  factory.store.state.pull = { at: new Date().toISOString(), ok: true, error: "", pending: true };
+  factory.store.saveState();
+}
+
+export async function drivePull(factory) {
+  const pull = factory.store.state.pull;
+  if (!pull?.pending || factory.laneBusy()) return;
+  if (factory.repo.needsSync()) {
+    const problem = factory.syncProblem();
+    if (problem) {
+      factory.store.state.pull = { at: new Date().toISOString(), ok: false, error: `the factory's clone cannot take your new commits: ${problem}` };
+      factory.store.saveState();
+    } else {
+      await factory.dispatch("sync", { upstream: factory.config.workspace, branch: factory.baseBranch }, { by: "human", lane: true });
+    }
+    return;
+  }
+  pull.pending = false;
+  factory.store.saveState();
+  await factory.dispatch("pull_into", { target: factory.config.workspace, branch: factory.baseBranch }, { by: "human", lane: true });
 }
 
 export async function retrySync(factory) {

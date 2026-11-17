@@ -90,8 +90,8 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
   }
   if (head === "clone" && method === "GET") return send(200, { commits: repo.recentCommits(12), branch: factory.baseBranch });
   if (head === "clone" && id === "pull" && method === "POST") {
-    const run = await factory.pullIntoWorkspace();
-    return send(202, { run_id: run.run_id });
+    factory.pullIntoWorkspace();
+    return send(202, { queued: true });
   }
   if (head === "clone" && id === "sync" && method === "POST") {
     const run = await factory.retrySync();

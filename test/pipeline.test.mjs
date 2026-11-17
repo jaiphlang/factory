@@ -56,6 +56,22 @@ test("landed work reaches your checkout only when you pull it", async () => {
   git("checkout", "--", "README.md");
 });
 
+test("pulling right after your own commit takes your commit into the clone first", async () => {
+  const { id } = await newIssue("Landed before a human commit");
+  await waitForState(id, ["done"]);
+  writeFileSync(join(repo, "MINE.md"), "a human commit the clone has not taken\n");
+  git("add", "MINE.md");
+  git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "human commit before pull");
+  assert.equal((await api("/api/clone/pull", {})).status, 202);
+  const pull = await waitFor("the pull", async () => {
+    const clone = (await api("/api/status")).json.clone;
+    return clone.pull && !clone.pull.pending && !clone.busy && (clone.ahead === 0 || !clone.pull.ok) ? clone.pull : null;
+  });
+  assert.equal(pull.ok, true, pull.error);
+  assert.ok(existsSync(join(repo, "MINE.md")));
+  assert.match(git("log", "--format=%s"), /Landed before a human commit/);
+});
+
 test("the clone takes your new commits before the next merge", async () => {
   writeFileSync(join(repo, "NOTES.md"), "a commit made by a human\n");
   git("add", "NOTES.md");
