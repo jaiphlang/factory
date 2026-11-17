@@ -98,3 +98,23 @@ export function filterItems(items, query) {
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map((entry) => entry.item);
 }
+
+// The top navigation: [route, label].
+export const LINKS = [
+  ["floor", "Floor"],
+  ["issues", "Issues"],
+  ["schedules", "Schedules"],
+  ["runs", "Runs"],
+  ["flows", "Flows"],
+  ["skills", "Skills"],
+  ["settings", "Settings"],
+  ["help", "Help"],
+];
+// The go-to letter of each page (`g` then the letter); each sits inside its label.
+export const GO_KEYS = { floor: "f", issues: "i", schedules: "s", runs: "r", flows: "l", skills: "k", settings: "e", help: "h" };
+
+// Splits a label around the first occurrence of `key`: [before, letter, after].
+export function underlineKey(label, key) {
+  const at = label.toLowerCase().indexOf(key);
+  return at < 0 ? [label, "", ""] : [label.slice(0, at), label[at], label.slice(at + 1)];
+}

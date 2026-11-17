@@ -102,3 +102,16 @@ test("ariaKeys names single keys only", () => {
   assert.equal(ariaKeys(commands, "issues"), null);
   assert.equal(ariaKeys(commands, "nope"), null);
 });
+
+test("go-to letters are unique and sit inside each tab label", async () => {
+  const { GO_KEYS, LINKS, underlineKey } = await import("../web/lib/shortcuts.js");
+  const keys = LINKS.map(([name]) => GO_KEYS[name]);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(GO_KEYS.floor, "f");
+  assert.equal(GO_KEYS.flows, "l");
+  for (const [name, label] of LINKS) {
+    const [before, letter, after] = underlineKey(label, GO_KEYS[name]);
+    assert.equal(letter.toLowerCase(), GO_KEYS[name]);
+    assert.equal(before + letter + after, label);
+  }
+});

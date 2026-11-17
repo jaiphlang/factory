@@ -219,6 +219,11 @@ code {
   border-radius: 6px 6px 0 0;
 }
 
+.nav-key {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .count {
   min-width: 18px;
   padding: 0 var(--space-4);

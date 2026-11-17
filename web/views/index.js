@@ -1,6 +1,6 @@
 // The pages, by the first segment of the address (#/issue/I-0001 is "issue").
 // To add a page: write its module here in views/, add it to this map, and
-// link it from LINKS in chrome.js.
+// link it from LINKS in lib/shortcuts.js.
 
 import { floorView } from "./floor.js";
 import { flowsView } from "./flows.js";

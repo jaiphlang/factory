@@ -5,18 +5,9 @@ import { api, attempt, Unauthorized } from "../lib/api.js";
 import { h, toast } from "../lib/dom.js";
 import { chip, until } from "../lib/format.js";
 import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
-import { commandButton, keyAttrs, keyHint } from "./parts.js";
+import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
+import { commandButton, keyAttrs } from "./parts.js";
 
-export const LINKS = [
-  ["floor", "Floor"],
-  ["issues", "Issues"],
-  ["schedules", "Schedules"],
-  ["runs", "Runs"],
-  ["flows", "Flows"],
-  ["skills", "Skills"],
-  ["settings", "Settings"],
-  ["help", "Help"],
-];
 // Pages that belong under another entry in the navigation.
 const PARENT = { issue: "issues", run: "runs" };
 
@@ -32,6 +23,11 @@ function toggleTheme() {
   hooks.refresh(true);
 }
 
+function navLabel(label, key) {
+  const [before, letter, after] = underlineKey(label, key);
+  return letter ? [before, h("u", { class: "nav-key" }, letter), after] : [label];
+}
+
 export function renderChrome() {
   const status = ui.status;
   if (!status) return;
@@ -44,7 +40,7 @@ export function renderChrome() {
     return null;
   };
   document.getElementById("nav").replaceChildren(...LINKS.map(([name, label]) =>
-    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) }, label, badge(name), keyHint(`go-${name}`))));
+    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) }, ...navLabel(label, GO_KEYS[name]), badge(name))));
 
   const dark = document.documentElement.getAttribute("data-theme") === "dark";
   document.getElementById("top-side").replaceChildren(...[

@@ -3,12 +3,9 @@
 // shows the button for it, so it is valid for the issue's state, and it
 // clicks that button: the keyboard and the mouse run the same handler.
 
-import { LINKS } from "./chrome.js";
 import { closeDialog, openCheatSheet, openPalette, paletteOpen } from "./palette.js";
+import { GO_KEYS, LINKS } from "../lib/shortcuts.js";
 import { view } from "../lib/state.js";
-
-// Second key of "g <key>", by page.
-const GO_KEYS = { floor: "t", issues: "i", schedules: "s", runs: "r", flows: "f", skills: "k", settings: "e", help: "h" };
 
 // [button, label, second key of "a <key>"]
 const ACTIONS = [
