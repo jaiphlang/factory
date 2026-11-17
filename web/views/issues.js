@@ -4,10 +4,10 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, h } from "../lib/dom.js";
-import { hooks, paint, ui } from "../lib/state.js";
+import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { issueItem, issuesAt, line, positions, STATIONS } from "./parts.js";
+import { commandButton, issueItem, issuesAt, line, positions, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -42,6 +42,11 @@ function atStation(station, issues, policy) {
   ];
 }
 
+const toggleForm = () => {
+  ui.newIssue = !ui.newIssue;
+  hooks.refresh(true);
+};
+
 export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
@@ -61,7 +66,7 @@ export async function issuesView(arg = "") {
     return [
       h("div", { class: "head" },
         h("h1", {}, "Issues"),
-        h("button", { class: "primary", onclick: () => { ui.newIssue = !ui.newIssue; hooks.refresh(true); } }, ui.newIssue ? "Close" : "New issue")),
+        commandButton({ class: "primary", onclick: toggleForm }, ui.newIssue ? "Close" : "New issue", ui.newIssue ? "" : "new-issue")),
       oneBanner(banners()),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
         h("div", { class: "field" }, h("label", { for: "title" }, "Title"),
@@ -89,4 +94,8 @@ export async function issuesView(arg = "") {
           ] : emptyState("No issues here.")),
     ];
   });
+  if (ui.focusNewIssue) {
+    ui.focusNewIssue = false;
+    view.querySelector("#title")?.focus();
+  }
 }

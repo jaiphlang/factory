@@ -11,12 +11,22 @@ const commands = [
   { id: "palette", label: "Open palette", keys: "mod+k" },
   { id: "close", label: "Close", keys: "Escape" },
   { id: "approve", label: "Approve", keys: ["a", "a"], when: () => false },
+  { id: "new-issue", label: "New issue", keys: "n" },
 ];
 const key = (k, extra = {}) => ({ key: k, target: { tagName: "BODY" }, ...extra });
 
 test("a single key matches its command", () => {
   assert.equal(matchKey(commands, key("?")).command.id, "help");
   assert.equal(matchKey(commands, key("x")).handled, false);
+});
+
+test("n opens a new issue, except while typing in a field", () => {
+  assert.equal(matchKey(commands, key("n")).command.id, "new-issue");
+  for (const tagName of ["INPUT", "TEXTAREA"]) {
+    const typed = matchKey(commands, { key: "n", target: { tagName } });
+    assert.equal(typed.command, null);
+    assert.equal(typed.handled, false);
+  }
 });
 
 test("a chord matches on its second key", () => {

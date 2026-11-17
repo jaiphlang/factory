@@ -5,7 +5,7 @@
 
 import { closeDialog, openCheatSheet, openPalette, paletteOpen } from "./palette.js";
 import { GO_KEYS, LINKS, STATION_KEYS } from "../lib/shortcuts.js";
-import { view } from "../lib/state.js";
+import { hooks, ui, view } from "../lib/state.js";
 import { STATIONS } from "./parts.js";
 
 // [button, label, second key of "a <key>"]
@@ -24,6 +24,14 @@ const ACTIONS = [
 
 const button = (name) => view.querySelector(`[data-cmd="${name}"]`);
 
+// Opens the New issue form on the Issues screen and focuses its title; it never closes the form.
+function openNewIssue() {
+  ui.newIssue = true;
+  ui.focusNewIssue = true;
+  if (/^#\/issues(\/|$)/.test(location.hash)) hooks.refresh(true);
+  else location.hash = "#/issues";
+}
+
 export function buildCommands() {
   const commands = [];
   commands.push(
@@ -31,6 +39,7 @@ export function buildCommands() {
     { id: "search", label: "Search", keys: "/", run: () => openPalette(commands) },
     { id: "help", label: "Show shortcuts", keys: "?", run: () => openCheatSheet(commands) },
     { id: "close", label: "Close", keys: "Escape", when: paletteOpen, run: closeDialog });
+  commands.push({ id: "new-issue", label: "New issue", keys: "n", run: openNewIssue });
   for (const [name, label] of LINKS) {
     if (GO_KEYS[name]) commands.push({ id: `go-${name}`, label: `Go to ${label}`, keys: ["g", GO_KEYS[name]], run: () => { location.hash = `#/${name === "floor" ? "" : name}`; } });
   }
