@@ -669,6 +669,68 @@ dl.facts dd {
   color: var(--muted);
 }
 
+.station .dots {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 10px;
+  font: 600 11px var(--mono);
+  color: var(--muted);
+}
+
+.dots i,
+.line-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  box-sizing: border-box;
+}
+
+.dots i.running,
+.line-legend i.running {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+
+.dots i.yours,
+.line-legend i.yours {
+  background: var(--amber);
+  border-color: var(--amber);
+}
+
+.dots i.blocked,
+.line-legend i.blocked {
+  border-style: dotted;
+  border-width: 2px;
+  opacity: 0.7;
+}
+
+.line-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 16px 0 0;
+  font-size: 12px;
+}
+
+.line-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.station-bar {
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.station-bar .muted {
+  flex: 1;
+}
+
 /* ---- issue page ----------------------------------------------------------------------- */
 
 .decision {

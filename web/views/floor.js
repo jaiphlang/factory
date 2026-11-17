@@ -6,31 +6,36 @@ import { h } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { issueItem } from "./parts.js";
+import { issueItem, positions, STATIONS } from "./parts.js";
 
-const STATIONS = [
-  ["Inbox", ["proposed", "queued", "needs_info"], "arrives"],
-  ["Triage", ["triaging"], "agent plans"],
-  ["Plan", ["plan_review"], "you approve"],
-  ["Build", ["ready", "building"], "agent writes a patch"],
-  ["Merge", ["built", "merging"], "agent reviews"],
-  ["Review", ["review"], "you decide"],
-  ["Land", ["approved", "landing"], "scripts only"],
-  ["Done", ["done"], "committed"],
-];
-const WAITING = ["proposed", "needs_info", "plan_review", "review"];
-const RUNNING = ["triaging", "building", "merging", "landing"];
+const DOTS = 6;
+const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting its turn" };
 
-function line(counts) {
-  return h("div", { class: "line" }, STATIONS.map(([label, states, caption]) => {
-    const total = states.reduce((sum, state) => sum + (counts[state] ?? 0), 0);
-    const tone = states.some((state) => RUNNING.includes(state) && counts[state]) ? "running"
-      : states.some((state) => WAITING.includes(state) && counts[state]) ? "waiting"
-      : label === "Done" && total ? "finished"
-      : total ? "busy" : "";
-    return h("a", { class: `station ${tone}`, href: "#/issues" }, h("span", { class: "lamp" }, total), h("b", {}, label), h("small", {}, caption));
+// The line: one station per stage, each a link to the issues there. Under
+// the count, a dot per issue says why it is there; Build shows its slots.
+function line(issues, policy) {
+  const place = positions(issues);
+  return h("div", { class: "line" }, STATIONS.map((station) => {
+    const here = issues.filter((issue) => station.states.includes(issue.state));
+    // Done keeps everything; its dots would only say "done" many times.
+    const dotted = station.key === "done" ? [] : here;
+    const tones = here.map((issue) => place.get(issue.id)?.tone);
+    const tone = tones.includes("running") ? "running" : tones.includes("yours") ? "waiting"
+      : station.key === "done" && here.length ? "finished" : here.length ? "busy" : "";
+    const building = here.filter((issue) => issue.state === "building").length;
+    const caption = station.key === "build" && here.length ? `${building} of ${policy.max_parallel_builds} building` : station.caption;
+    const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
+    return h("a", { class: `station ${tone}`, href: `#/issues/${station.key}`, title: breakdown.join(", ") || `Nothing at ${station.label}` },
+      h("span", { class: "lamp" }, here.length), h("b", {}, station.label),
+      h("span", { class: "dots", "aria-hidden": "true" },
+        dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
+        dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null),
+      h("small", {}, caption));
   }));
 }
+
+const legend = () => h("p", { class: "line-legend muted" },
+  Object.entries(TONE_LABEL).map(([key, label]) => h("span", {}, h("i", { class: key }), label)));
 
 // Where landed work is, and how it gets to your checkout.
 function landed(status) {
@@ -49,18 +54,18 @@ function landed(status) {
 }
 
 export async function floorView() {
-  const [status, activity] = await Promise.all([api("/status"), api("/activity")]);
+  const [status, activity, { issues }] = await Promise.all([api("/status"), api("/activity"), api("/issues")]);
   ui.status = status;
-  paint([status, activity], () => {
+  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after])], () => {
     const other = [["attention", "need attention"], ["rejected", "rejected"], ["reverted", "reverted"]]
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
       h("div", { class: "head" },
-        h("div", {}, h("h1", {}, "Floor"), h("p", {}, "Issues move left to right. Amber is waiting for you; blue has an agent working.")),
+        h("div", {}, h("h1", {}, "Floor"), h("p", {}, "Issues move left to right. Select a station to see its issues.")),
         h("a", { class: "button primary", href: "#/issues", onclick: () => { ui.newIssue = true; } }, "New issue")),
       banners(),
-      h("section", { class: "panel" }, line(status.counts),
-        other.length ? h("p", { class: "muted", style: "margin:12px 0 0;text-align:center" }, other.join(" · ")) : null),
+      h("section", { class: "panel" }, line(issues, status.policy), legend(),
+        other.length ? h("p", { class: "muted", style: "margin:8px 0 0;text-align:center" }, other.join(" · ")) : null),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),

@@ -56,6 +56,14 @@ Every resulting plan goes through the plan gate on its own, by its own risk. Unt
 
 Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.
 
+### What runs at once
+
+- **Triage** runs for every new issue at once.
+- **Builds** run side by side, up to `policy.max_parallel_builds` (default 1). Issues waiting for review or approval do not take a slot. A queued issue is built against the newest code.
+- **Merging and landing** share one lane, because both write to the clone: one patch at a time, oldest first.
+
+Waiting happens in line order, oldest first. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
+
 A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. The factory never retries on its own, except for a run that stopped on a Claude usage limit: that one goes back in line.
 
 ## Where a human decides
