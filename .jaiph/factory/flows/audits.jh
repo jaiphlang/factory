@@ -1,0 +1,282 @@
+#
+# Audits: scheduled, read-only passes over the repository. An audit never
+# fixes anything. It writes a report into the run's artifacts and returns
+# findings; the control plane files each new finding in the inbox as a
+# proposal a human accepts or dismisses. Fixes then go through the same
+# triage, build, review, and merge gates as any other task.
+#
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+
+const auditor_role = """
+  You are an auditor in an autonomous software factory. You inspect; you do
+  not repair. Each finding you report may become a task for another agent
+  and a review for a human, so report only what is real, specific, and
+  worth fixing. Zero findings is a good result when it is true.
+
+  Do not modify, create, or delete any file in the repository. Write only
+  to the output directory you are given.
+"""
+
+const findings_contract = """
+  Write two files into the output directory.
+
+  1. report.md: the full audit report for humans. Start with a one
+     paragraph verdict, then one section per finding with evidence
+     (file paths and line numbers), then what you checked and found clean.
+
+  2. findings.json: one JSON object, nothing else:
+     {
+       "summary": "<one or two sentences: verdict and counts>",
+       "findings": [
+         {
+           "title": "<imperative fix title, under 100 characters>",
+           "severity": "critical" | "high" | "medium" | "low" | "info",
+           "location": "<path:line, or the narrowest path that applies>",
+           "fingerprint": "<short stable id: kebab-case, derived from the
+                           root cause and location, not from wording>",
+           "body": "<markdown: what is wrong, the evidence, the smallest
+                    fix, and how to verify the fix>"
+         }
+       ]
+     }
+     Each finding must stand alone: the person fixing it will not see the
+     other findings or this conversation. Merge duplicates. Report at most
+     ten findings, most severe first. When there is nothing to report,
+     write an empty findings array and say what you verified.
+"""
+
+# Shared shape of a report-style audit: one read-only prompt, a fingerprint
+# guard, then deterministic normalization of the findings file.
+def report_audit(source, brief) {
+  git.in_repo()
+  const before = common.worktree_fingerprint()
+  const out = common.artifacts_dir()
+  const skills = common.skills_index("audit")
+
+  prompt """
+    <role>
+    ${auditor_role}
+    </role>
+
+    ${skills}
+
+    <audit>
+    ${brief}
+    </audit>
+
+    <output>
+    Output directory: ${out}
+
+    ${findings_contract}
+    </output>
+  """
+
+  common.assert_untouched(before, "An audit")
+  common.file_nonempty("${out}/findings.json") catch (err) {
+    fail "The ${source} audit did not write ${out}/findings.json."
+  }
+  return common.collect_findings("${out}/findings.json", source)
+}
+
+# Converts the security-audit skill's findings.json into the factory's
+# findings contract. Confirmed records keep their overall severity;
+# needs_validation records have no severity by the skill's rules, so they
+# are filed as low and labelled. Rejected records are dropped.
+script collect_security = python3'''
+  import json
+  import os
+  import sys
+
+  out_dir = sys.argv[1]
+  path = os.path.join(out_dir, "findings.json")
+  try:
+      with open(path, encoding="utf-8") as handle:
+          records = json.load(handle)
+  except (OSError, ValueError) as error:
+      sys.exit(f"security audit did not write a valid {path}: {error}")
+  if not isinstance(records, list):
+      sys.exit(f"{path} must be a JSON array (security-audit report schema)")
+
+  def where(record):
+      trace = record.get("trace") or []
+      first = trace[0] if trace and isinstance(trace[0], dict) else {}
+      return f"{first.get('file', '')}:{first.get('line', '')}".strip(":")
+
+  findings = []
+  counts = {"confirmed": 0, "needs_validation": 0, "rejected": 0}
+  for record in records:
+      if not isinstance(record, dict):
+          continue
+      verdict = record.get("verdict")
+      if verdict in counts:
+          counts[verdict] += 1
+      if verdict == "confirmed":
+          severity = (record.get("severity") or {}).get("overall_severity", "low")
+          severity = "info" if severity == "informational" else severity
+          fix = (record.get("remediation") or {}).get("strategy", "")
+          body = "\n\n".join(part for part in (
+              record.get("description", ""),
+              f"**Root cause.** {record.get('root_cause', '')}",
+              f"**Intended behaviour.** {record.get('intended_behavior', '')}",
+              f"**Fix.** {fix}",
+          ) if part)
+          title = record.get("title", "")
+      elif verdict == "needs_validation":
+          severity = "low"
+          blockers = record.get("blockers", "")
+          plan = record.get("validation_plan", "")
+          body = "\n\n".join(str(part) for part in (
+              record.get("description", ""),
+              f"**Not confirmed.** Blocked by: {json.dumps(blockers)}",
+              f"**Validation plan.** {json.dumps(plan)}",
+          ) if part)
+          title = f"Validate: {record.get('title', '')}"
+      else:
+          continue
+      findings.append({
+          "title": title,
+          "severity": severity,
+          "location": where(record),
+          "fingerprint": record.get("fingerprint", ""),
+          "body": body,
+      })
+
+  summary = (f"{counts['confirmed']} confirmed, {counts['needs_validation']} "
+             f"needing validation, {counts['rejected']} rejected candidates. "
+             "Full report: REPORT.md in this run's artifacts.")
+  with open(os.path.join(out_dir, "factory-findings.json"), "w", encoding="utf-8") as handle:
+      json.dump({"summary": summary, "findings": findings}, handle)
+'''
+
+# Security audit driven by the vendored security-audit skill (Cloudflare,
+# MIT; see skills/security-audit/LICENSE). The skill's own validators and
+# report files are kept as run artifacts.
+export def security(profile, budget, scope, skills_dir) {
+  git.in_repo()
+  const before = common.worktree_fingerprint()
+  const out = common.artifacts_subdir("security-audit")
+  const skill = "${skills_dir}/security-audit"
+
+  prompt """
+    Read ${skill}/SKILL.md and follow it in FULL AUDIT MODE. This is an
+    unattended scheduled run: do not ask questions; every setup value is
+    resolved here.
+
+    - Skill directory: ${skill}
+    - Target: the repository in the current working directory
+    - Output directory: ${out}
+      (selected explicitly by the operator; it is outside version control)
+    - Profile: ${profile}
+    - Budget: ${budget} agent invocations in total
+    - Scope: ${scope}
+    - Prior runs: none are available to this run; say so in the coverage
+      statement.
+
+    Follow the skill's execution-safety rules exactly. If you cannot
+    provide the sandbox it requires for running target-controlled code,
+    do not run that code: stay with source evidence and record
+    needs_validation where execution would have been decisive.
+
+    Finish in one of the skill's two terminal states. Do not modify any
+    file in the repository; write only under the output directory.
+  """
+
+  common.assert_untouched(before, "A security audit")
+  collect_security(out)
+  return common.collect_findings("${out}/factory-findings.json", "security")
+}
+
+# Documentation parity: does the documentation still describe what the code
+# does? `docs_paths` names where the docs live, for example "README.md docs/".
+export def docs_parity(docs_paths, skills_dir) {
+  const brief = """
+    Documentation parity audit. Follow the method in
+    ${skills_dir}/docs-parity/SKILL.md.
+
+    Documentation in scope: ${docs_paths}
+
+    The source code is the truth. Find places where the documentation
+    disagrees with it: flags, commands, defaults, environment variables,
+    file paths, error codes, configuration keys, and examples that no
+    longer run, plus user-facing behaviour that has no documentation at
+    all. Verify every claim against the code before you report it.
+  """
+  return report_audit("docs", brief)
+}
+
+# Gathers what the installed package managers can say about dependency
+# health into one file. Every tool is optional; a missing tool is recorded,
+# not an error.
+script dependency_signals = '''
+  out="$1"
+  section() { printf '\n## %s\n' "$1"; }
+  {
+    section "npm audit"
+    if [ -f package-lock.json ] && command -v npm >/dev/null 2>&1; then
+      npm audit --json 2>/dev/null | head -c 150000 || true
+    else
+      echo "not applicable (no package-lock.json or no npm)"
+    fi
+    section "npm outdated"
+    if [ -f package.json ] && command -v npm >/dev/null 2>&1; then
+      npm outdated --json 2>/dev/null | head -c 50000 || true
+    else
+      echo "not applicable"
+    fi
+    section "pip-audit"
+    if command -v pip-audit >/dev/null 2>&1 && ls requirements*.txt pyproject.toml >/dev/null 2>&1; then
+      pip-audit --format json 2>/dev/null | head -c 100000 || true
+    else
+      echo "not applicable"
+    fi
+    section "cargo audit"
+    if [ -f Cargo.lock ] && command -v cargo-audit >/dev/null 2>&1; then
+      cargo audit --json 2>/dev/null | head -c 100000 || true
+    else
+      echo "not applicable"
+    fi
+    section "govulncheck"
+    if [ -f go.mod ] && command -v govulncheck >/dev/null 2>&1; then
+      govulncheck -json ./... 2>/dev/null | head -c 100000 || true
+    else
+      echo "not applicable"
+    fi
+  } > "$out"
+  printf '%s' "$out"
+'''
+
+# Dependency audit: known vulnerabilities and risky drift in dependencies.
+export def dependencies() {
+  const out = common.artifacts_dir()
+  const signals = dependency_signals("${out}/dependency-signals.txt")
+  const brief = """
+    Dependency audit. Tool output was collected for you in ${signals}.
+    Read it, then read the manifests and lockfiles in the repository.
+
+    Report a finding only when a human should act: a known vulnerability
+    in a dependency this project actually ships or runs, a dependency that
+    is abandoned or more than one major version behind with a known
+    reason to move, an unpinned dependency fetched at build or run time,
+    or a lockfile that disagrees with its manifest. Check whether the
+    vulnerable code path is reachable before you call something high.
+    Group advisories that one upgrade fixes into one finding.
+  """
+  return report_audit("deps", brief)
+}
+
+# Code health: the small debts that make the next change harder.
+export def code_health(focus) {
+  const brief = """
+    Code health audit. Focus: ${focus}
+
+    Look for concrete, fixable maintenance problems: failing or skipped
+    tests, behaviour with no test at all, dead code, duplicated logic that
+    has already drifted apart, TODO/FIXME notes that describe a real bug,
+    error handling that swallows failures, and build or lint warnings.
+    Do not report style, naming, or anything you would call a preference.
+    Prefer five findings a maintainer will thank you for over ten they
+    will dismiss.
+  """
+  return report_audit("health", brief)
+}

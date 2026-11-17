@@ -1,0 +1,211 @@
+#!/usr/bin/env jaiph
+
+#
+# Jaiph Factory: the work the factory does.
+#
+# Every unit of work is one exported def in this file, and one call is one
+# run under the runs directory. The control plane (the factory server) owns
+# the clock, the inbox, and the approvals; it calls these defs over
+# `jaiph serve` and reads their JSON result. Nothing here knows about task
+# states or schedules, so each def is also usable by hand or as an MCP tool.
+#
+# The control plane depends on the names, parameters, and result fields of
+# these defs. Change what a def does, not its signature: an edit that breaks
+# the contract is refused before it goes live.
+#
+# Two groups of defs:
+# - Agent defs (triage, build, review_merge, edit_flows, the audits,
+#   claude_usage, agent_ping) read the factory's clone and write only to a
+#   scratch directory and the run's artifacts. Their product is a git patch
+#   or a list of findings.
+# - Host defs (sync, land, revert, pull_into, save_files) are scripts only
+#   and are the only code that writes to the clone. The connector defs
+#   (import_issues, report_issue) also run there, with the tracker token.
+#
+# Skills assigned to a step are listed in its prompts (see
+# common.skills_index).
+#
+# Operator grants (--env): FACTORY_SCRATCH is the directory for scratch
+# clones. FACTORY_JAIPH and FACTORY_CONTRACT are used by flow validation.
+# CLAUDE_CODE_OAUTH_TOKEN and FACTORY_USAGE_CMD are used by claude_usage.
+# GITHUB_TOKEN and FACTORY_GITHUB_API are used by the GitHub connector.
+#
+import "./triage.jh" as triage_flow
+import "./build.jh" as build_flow
+import "./merge.jh" as merge_flow
+import "./flow_edit.jh" as flow_edit
+import "./audits.jh" as audits
+import "./host.jh" as host
+import "./usage.jh" as usage
+import "./connectors.jh" as connectors
+import "./lib/git.jh" as git
+
+config {
+  agent.backend = "claude"
+  agent.claude_flags = "--permission-mode bypassPermissions"
+  module.name = "jaiph-factory"
+  module.description = "Work plane of the Jaiph software factory"
+}
+
+# Read one inbox item and decide: plan it, ask the requester a question, or
+# decline it. Read-only. Returns JSON {decision, kind, risk, title, summary,
+# plan, question}. `context` holds earlier answers or feedback, or "".
+export def triage(id, title, body, context) {
+  return triage_flow.run(id, title, body, context)
+}
+
+# Implement an approved plan in a scratch clone and run the check command
+# with repair attempts. Returns JSON {base_sha, files, insertions, deletions,
+# check}; the change is published as the artifact changes.patch. `feedback`
+# is requested changes or ""; `prior_patch` is the path of the previous
+# attempt's patch or "".
+export def build(id, title, plan, feedback, check_cmd, prior_patch) {
+  return build_flow.run(id, title, plan, feedback, check_cmd, prior_patch)
+}
+
+# Review & merge step: replay a patch on the current commit, resolve
+# conflicts, rerun the check, and recommend whether to merge. Returns JSON
+# {base_sha, files, insertions, deletions, check, conflicts, recommendation,
+# summary, notes} and publishes the rebased changes.patch. mode: "review",
+# or "rebase" when a human already approved the content.
+export def review_merge(id, title, plan, patch, check_cmd, mode) {
+  return merge_flow.run(id, title, plan, patch, check_cmd, mode)
+}
+
+# Change the factory's own workflows from a written instruction. The agent
+# may read the whole repository and change only .jaiph/. Returns the same
+# shape as build.
+export def edit_flows(id, instruction, feedback, prior_patch) {
+  return flow_edit.run(id, instruction, feedback, prior_patch)
+}
+
+# Host def. Bring the factory's clone up to date with the user's checkout.
+# Prints "status|head|upstream".
+export def sync(upstream, branch) {
+  return host.sync(upstream, branch)
+}
+
+# Host def. Commit a reviewed patch onto the clone, which must still be at
+# base_sha. kind "flows" validates the workflows and rolls back when they
+# are invalid. Returns JSON {commit}.
+export def land(id, patch, base_sha, kind) {
+  return host.land(id, patch, base_sha, kind)
+}
+
+# Host def. Revert a landed commit with a new commit. Returns JSON {commit}.
+export def revert(id, commit) {
+  return host.revert(id, commit)
+}
+
+# Host def. Fast-forward the user's checkout to the clone. Refuses unless
+# the checkout is clean and on `branch`. Returns JSON {head}.
+export def pull_into(target, branch) {
+  return host.pull_into(target, branch)
+}
+
+# Host def. Commit files edited in the UI (under .jaiph/ only) after
+# validating the workflows. Returns JSON {commit, files}.
+export def save_files(source_dir, message) {
+  return host.save_files(source_dir, message)
+}
+
+# Host def. List the open issues of a tracker for the inbox. connector:
+# "github". project: "owner/repo". filter: a label, or "". Returns JSON
+# {source, project, items[{id, url, title, body, labels, author}]}.
+export def import_issues(connector, project, filter) {
+  return connectors.import_issues(connector, project, filter)
+}
+
+# Host def. Post a message on the issue a task came from.
+export def report_issue(connector, project, external_id, message) {
+  return connectors.report_issue(connector, project, external_id, message)
+}
+
+# Usage of the Claude subscription: JSON {session, week, session_resets}.
+export def claude_usage() {
+  return usage.probe()
+}
+
+# Scheduled security audit using the vendored security-audit skill.
+# profile: quick | standard | deep. budget: maximum agent invocations.
+# scope: "whole repository", or paths, or a git range. Read-only; returns
+# JSON {source, summary, findings[]} and publishes the skill's report files.
+export def security_audit(profile, budget, scope) {
+  return audits.security(profile, budget, scope, "${module.dir}/../skills")
+}
+
+# Scheduled documentation parity audit: where do the docs disagree with the
+# code? docs_paths example: "README.md docs/". Read-only; returns findings.
+export def docs_parity(docs_paths) {
+  return audits.docs_parity(docs_paths, "${module.dir}/../skills")
+}
+
+# Scheduled dependency audit: known vulnerabilities and risky drift.
+# Read-only; returns findings.
+export def dependency_audit() {
+  return audits.dependencies()
+}
+
+# Scheduled code health audit: untested behaviour, dead code, swallowed
+# errors. focus example: "src/". Read-only; returns findings.
+export def code_health(focus) {
+  return audits.code_health(focus)
+}
+
+script environment_report use FACTORY_SCRATCH = python3'''
+  import json
+  import os
+  import shutil
+  import subprocess
+
+  def run(*argv):
+      try:
+          return subprocess.run(argv, capture_output=True, text=True, timeout=20).stdout.strip()
+      except Exception:
+          return ""
+
+  scratch = os.environ.get("FACTORY_SCRATCH", "")
+  writable = False
+  if scratch:
+      try:
+          os.makedirs(scratch, exist_ok=True)
+          writable = os.access(scratch, os.W_OK)
+      except OSError:
+          writable = False
+  print(json.dumps({
+      "workspace": os.getcwd(),
+      "git": run("git", "--version"),
+      "branch": run("git", "symbolic-ref", "--short", "HEAD"),
+      "head": run("git", "rev-parse", "--short", "HEAD"),
+      "dirty": bool(run("git", "status", "--porcelain", "--untracked-files=no")),
+      "origin": bool(run("git", "remote", "get-url", "origin")),
+      "scratch_dir": scratch,
+      "scratch_writable": writable,
+      "workspace_writable": os.access(os.getcwd(), os.W_OK),
+      "tools": {name: bool(shutil.which(name)) for name in ("node", "npm", "python3", "claude", "cursor-agent", "gh")},
+      "container": any(os.path.exists(marker) for marker in (
+          "/.dockerenv", "/run/.containerenv", "/var/run/secrets/kubernetes.io")),
+      "uid": os.getuid(),
+  }))
+'''
+
+# Report the work plane's environment without calling an agent: workspace,
+# git state, scratch directory, installed tools, and whether it runs in a
+# container. Returns JSON.
+export def selfcheck() {
+  git.in_repo()
+  return environment_report()
+}
+
+# Prove the agent backend is reachable and authenticated with one tiny
+# prompt. Returns the agent's one-word answer.
+export def agent_ping() {
+  const answer = prompt "Reply with the single word: pong"
+  return answer
+}
+
+# Print the factory's def surface. The factory is driven through
+# `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
+export def main() {
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, claude_usage, selfcheck, agent_ping."
+}

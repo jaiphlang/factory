@@ -1,0 +1,158 @@
+#
+# Build: implement one approved plan in a scratch clone, prove it with the
+# project's check command, and leave one git patch.
+#
+# The builder never touches the factory's clone. It works in a throwaway
+# clone, and the only thing that survives the run is changes.patch in the
+# run's artifacts. Review happens in the separate merge step.
+#
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+
+const builder_role = """
+  You are a senior engineer in an autonomous software factory. You implement
+  exactly the approved plan: no more, no less. You follow the conventions the
+  repository already has, and you leave unrelated code alone.
+
+  Your change is reviewed before it is merged. Small, obviously correct
+  changes get merged; sprawling ones get rejected.
+"""
+
+const builder_rules = """
+  Rules:
+  - Work only inside the task directory given below. It is a private clone
+    of the repository. Change into it first. Never modify any other
+    directory.
+  - Read the repository's agent instructions (AGENTS.md, AGENT.md, CLAUDE.md,
+    CONTRIBUTING.md) if they exist, and follow them.
+  - Add or update tests for every behaviour you change.
+  - Do not run git commit, git push, git merge, git rebase, or git checkout.
+    Leave your work as uncommitted changes; the factory turns it into a
+    patch.
+  - Do not change anything under .jaiph/. Those are the factory's own
+    workflows, and a patch that touches them is refused.
+  - Do not change CI configuration, release tooling, lockfiles, or
+    dependencies unless the plan names them.
+  - Do not add secrets, and do not read or print environment variables.
+"""
+
+# Assembles a patch-producing def's JSON result from the
+# "base|files|insertions|deletions" record that git.write_patch prints.
+export script patch_result = python3'''
+  import json
+  import sys
+
+  stats = sys.argv[1]
+  extra = sys.argv[2:]
+  base, files, insertions, deletions = (stats.split("|") + [""] * 4)[:4]
+  result = {
+      "base_sha": base,
+      "files": files or "0",
+      "insertions": insertions or "0",
+      "deletions": deletions or "0",
+  }
+  result.update(dict(zip(extra[0::2], extra[1::2])))
+  print(json.dumps(result))
+'''
+
+# Runs the project's check command inside a scratch clone.
+export script run_check = '''
+  cd "$1"
+  bash -c "$2" 2>&1
+'''
+
+# Runs the check command and lets the builder repair failures, up to
+# run.recover_limit attempts.
+def verify(dir, check_cmd, title) {
+  if check_cmd == "" {
+    fail "no check command is configured; the factory does not build without one"
+  }
+  run_check(dir, check_cmd) recover (failure) {
+    const tail = stdin failure -> common.tail_lines("150")
+    logerr "Check failed; asking the builder to repair."
+    prompt """
+      <role>
+      ${builder_role}
+      </role>
+
+      ${builder_rules}
+
+      <task>
+      You are working on: ${title}
+      Task directory: ${dir}
+
+      The project's check command failed:
+        ${check_cmd}
+
+      Last lines of its output:
+      ${tail}
+
+      Find the root cause and fix it in the task directory. Fix the code,
+      not the test, unless the test itself encodes a wrong expectation.
+      Rerun the command yourself to confirm before you finish.
+      </task>
+    """
+  }
+  return "passed"
+}
+
+# Build one task. `feedback` carries requested changes ("" on the first
+# attempt). `prior_patch` is the path of the previous attempt's patch, or ""
+# to start from the base.
+export def run(id, title, plan, feedback, check_cmd, prior_patch) {
+  config {
+    run.recover_limit = 3
+  }
+  const before = common.worktree_fingerprint()
+  const dir = git.open_scratch("build-${id}")
+  const base = git.head(dir)
+  const prior = git.apply_prior(dir, prior_patch)
+  const out = common.artifacts_dir()
+  const skills = common.skills_index("build")
+  const related = common.context_index()
+  log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
+
+  prompt """
+    <role>
+    ${builder_role}
+    </role>
+
+    ${builder_rules}
+
+    ${skills}
+
+    ${related}
+
+    <task id="${id}">
+    Task directory: ${dir}
+    Title: ${title}
+
+    <approved_plan>
+    ${plan}
+    </approved_plan>
+
+    <requested_changes>
+    ${feedback}
+    </requested_changes>
+
+    Previous attempt in the task directory: ${prior}
+
+    Implement the approved plan in the task directory. When the previous
+    attempt is "applied", the directory already holds your earlier work:
+    keep what was right and address every requested change. Otherwise start
+    from the plan. Images linked in the plan are files: open them with
+    your file-reading tool when the plan refers to them.
+
+    The project's check command is:
+      ${check_cmd}
+    Run it yourself and fix what it reports before you finish.
+    </task>
+  """
+  common.assert_untouched(before, "A build")
+
+  const check = verify(dir, check_cmd, title)
+  const stats = git.write_patch(dir, base, title, id, out, "")
+  git.drop_scratch("build-${id}")
+  log "Task ${id} built: check ${check}"
+  return patch_result(stats, "check", check)
+}

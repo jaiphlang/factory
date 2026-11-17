@@ -1,0 +1,55 @@
+{
+  "base_branch": "",
+  "check": "npm test && jaiph test flows",
+  "docs_paths": "README.md docs/",
+  "policy": {
+    "plan_approval": "risky",
+    "proposals": "manual",
+    "auto_merge": "low",
+    "auto_merge_max_lines": 200,
+    "sensitive_paths": [],
+    "usage_gate": true,
+    "usage_threshold": 90,
+    "max_parallel_builds": 1,
+    "max_runs_per_day": 40
+  },
+  "schedules": [
+    {
+      "id": "security",
+      "title": "Security audit",
+      "def": "security_audit",
+      "cron": "0 2 * * *",
+      "args": {
+        "profile": "quick",
+        "budget": "12",
+        "scope": "whole repository"
+      }
+    },
+    {
+      "id": "docs-parity",
+      "title": "Docs parity",
+      "def": "docs_parity",
+      "cron": "30 3 * * 1-5",
+      "args": {
+        "docs_paths": "README.md docs/"
+      }
+    },
+    {
+      "id": "dependencies",
+      "title": "Dependency audit",
+      "def": "dependency_audit",
+      "cron": "0 4 * * 1",
+      "args": {}
+    },
+    {
+      "id": "code-health",
+      "title": "Code health",
+      "def": "code_health",
+      "cron": "0 5 * * 6",
+      "args": {
+        "focus": "the whole repository"
+      },
+      "enabled": false
+    }
+  ]
+}

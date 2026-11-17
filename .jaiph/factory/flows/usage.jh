@@ -1,0 +1,54 @@
+#
+# Claude capacity probe. The control plane calls this before it starts agent
+# work and holds the line while usage is above the threshold, so the factory
+# stops starting runs it could not finish. Runs already in flight are left
+# to end.
+#
+# Reads the text of `claude -p "/usage"`. FACTORY_USAGE_CMD overrides the
+# command (the demo and the tests use a stand-in). The control plane runs
+# this on the host worker, with the stored `claude` login: a token from
+# `claude setup-token` can run agents but cannot see the plan's usage.
+#
+script read_usage use CLAUDE_CODE_OAUTH_TOKEN FACTORY_USAGE_CMD = python3'''
+  import json
+  import os
+  import re
+  import subprocess
+  import sys
+
+  env = dict(os.environ)
+  if not env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+      env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+  command = env.get("FACTORY_USAGE_CMD") or 'claude -p "/usage"'
+  try:
+      done = subprocess.run(["bash", "-c", command], capture_output=True, text=True,
+                            timeout=120, env=env)
+  except subprocess.TimeoutExpired:
+      sys.exit("reading Claude usage timed out")
+  if done.returncode != 0:
+      sys.exit("could not read Claude usage: " + (done.stderr or done.stdout).strip()[:400])
+
+  def percent(label):
+      match = re.search(label + r"[^:\n]*:\s*(\d+)% used", done.stdout)
+      return int(match.group(1)) if match else None
+
+  session = percent("Current session")
+  if session is None:
+      shown = " | ".join(line.strip() for line in done.stdout.strip().splitlines()[:4])
+      sys.exit("no 'Current session: N% used' line in `" + command + "` (is `claude` logged in on this machine with a subscription? a setup-token token cannot see plan usage). It printed: " + shown[:300])
+  week = percent(r"Current week \(all models\)")
+  reset = re.search(r"Current session:[^\n]*resets ([^\n]+)", done.stdout)
+  print(json.dumps({
+      "session": session,
+      "week": week,
+      "session_resets": reset.group(1).strip() if reset else "",
+  }))
+'''
+
+# Returns JSON {session, week, session_resets}: percentages of the current
+# five-hour session and of the week that are used.
+export def probe() {
+  const usage = read_usage()
+  log "Claude usage: ${usage}"
+  return usage
+}

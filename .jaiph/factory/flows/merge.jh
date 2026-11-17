@@ -1,0 +1,182 @@
+#
+# Review & merge: the single step every patch passes before it can land.
+#
+# It replays the patch on the factory clone's current commit, has an agent
+# finish the job when the replay conflicts, runs the check command on the
+# result, and asks a reviewing agent whether the change should be merged.
+# The control plane runs this step for one task at a time, so each patch is
+# judged against a base that already contains the ones before it.
+#
+# This def recommends; it does not land anything. Its output is the rebased
+# patch and a recommendation. Whether that is enough to merge without a
+# human is decided by the control plane's guardrails, which no agent sets.
+#
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+import "./build.jh" as build_flow
+
+const reviewer_role = """
+  You are the merge gate of an autonomous software factory. You did not
+  write this change. A positive recommendation from you can merge a
+  low-risk change with no human looking at it, so recommend "merge" only
+  when you would sign your name under it.
+
+  Recommend "reject" for something a careful maintainer would block: the
+  plan's acceptance criteria are not met, behaviour changed without a
+  test, an obvious bug, a security regression, files outside the plan, or
+  leftover debugging code. Style preferences are not reasons to reject.
+  Recommend "unsure" when you cannot tell: a human will decide.
+"""
+
+const resolver_role = """
+  You are a senior engineer in an autonomous software factory. You finish
+  replaying an already-written change on newer code. You add nothing of
+  your own.
+
+  Rules:
+  - Work only inside the task directory given below. Change into it first.
+    Never modify any other directory.
+  - Do not run git commit, git push, git merge, git rebase, or git checkout.
+  - Do not change anything under .jaiph/ unless the patch itself does.
+"""
+
+def normalize(recommendation) {
+  return match recommendation {
+    /^merge$/ => "merge"
+    /reject|block|fail/ => "reject"
+    _ => "unsure"
+  }
+}
+
+def resolve_conflicts(id, title, plan, dir, patch) {
+  logwarn "Patch for ${id} does not apply cleanly; asking an agent to resolve."
+  prompt """
+    <role>
+    ${resolver_role}
+    </role>
+
+    <task id="${id}">
+    Task directory: ${dir}
+    Title: ${title}
+
+    <approved_plan>
+    ${plan}
+    </approved_plan>
+
+    The change for this task was written against an older commit. The
+    patch is in the file ${patch}. Replaying it on the current commit
+    produced conflicts: the task directory holds the parts that applied,
+    with conflict markers where they did not.
+
+    Make the task directory contain the patch's change on top of the
+    current code. Keep both sides' intent: the newer code that landed
+    first, and this task's change. Remove every conflict marker. Do not
+    add anything the patch did not contain.
+    </task>
+  """
+  git.conflicts_gone(dir) catch (err) {
+    fail "the conflicts could not be resolved automatically: ${err}"
+  }
+  return "resolved"
+}
+
+# Runs the check on the rebased tree. A failure here is an integration
+# problem, not something to patch over: it is reported, not repaired.
+def check_rebased(dir, check_cmd) {
+  if check_cmd == "" {
+    fail "no check command is configured; the factory does not merge without one"
+  }
+  build_flow.run_check(dir, check_cmd) catch (failure) {
+    const tail = stdin failure -> common.tail_lines("60")
+    logerr "Check failed on the rebased patch:"
+    logerr tail
+    return "failed"
+  }
+  return "passed"
+}
+
+def review(id, title, plan, dir, out, conflicts, check) {
+  const skills = common.skills_index("merge")
+  const related = common.context_index()
+  const verdict = prompt """
+    <role>
+    ${reviewer_role}
+    </role>
+
+    ${skills}
+
+    ${related}
+
+    <task id="${id}">
+    Title: ${title}
+
+    <approved_plan>
+    ${plan}
+    </approved_plan>
+
+    The complete change is the git patch in the file ${out}/changes.patch.
+    The changed tree is checked out at ${dir}; read surrounding code there
+    when the patch alone is not enough. Do not modify any file.
+
+    Facts established by the factory, not by the author:
+    - check command result on this exact tree: ${check}
+    - conflicts while replaying on the current commit: ${conflicts}
+
+    Respond with JSON fields:
+    - recommendation: "merge", "reject", or "unsure"
+    - summary: two to four sentences telling a human what this change does
+      and how it was verified. Plain language, no praise.
+    - notes: for "reject" or "unsure", the specific problems, one per line.
+      For "merge", anything a human should still look at closely, or "".
+    </task>
+  """
+  returns "{ recommendation: string, summary: string, notes: string }"
+  return common.to_json("recommendation", normalize(verdict.recommendation), "summary", verdict.summary, "notes", verdict.notes)
+}
+
+script field = python3'''
+  import json
+  import sys
+
+  print(json.loads(sys.argv[1]).get(sys.argv[2], ""), end="")
+'''
+
+# Review and rebase one patch. `patch` is the path of the patch file.
+# `mode` is "review" for a first pass, or "rebase" when a human already
+# approved the content and the base only moved: the reviewing agent is then
+# skipped unless conflicts had to be resolved.
+export def run(id, title, plan, patch, check_cmd, mode) {
+  const before = common.worktree_fingerprint()
+  const dir = git.open_scratch("merge-${id}")
+  const base = git.head(dir)
+  const out = common.artifacts_dir()
+
+  const applied = git.apply_patch(dir, patch)
+  const conflicts = match applied {
+    "clean" => "none"
+    _ => resolve_conflicts(id, title, plan, dir, patch)
+  }
+  const check = check_rebased(dir, check_cmd)
+  const stats = git.write_patch(dir, base, title, id, out, ".jaiph/factory")
+  common.assert_untouched(before, "The merge step")
+
+  if check == "failed" {
+    git.drop_scratch("merge-${id}")
+    return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.")
+  }
+  if mode == "rebase" {
+    if conflicts == "none" {
+      git.drop_scratch("merge-${id}")
+      return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "merge", "summary", "Replayed on the new base without conflicts; the check command passes.", "notes", "")
+    }
+  }
+
+  const verdict = review(id, title, plan, dir, out, conflicts, check)
+  common.assert_untouched(before, "The merge step")
+  git.drop_scratch("merge-${id}")
+  const recommendation = field(verdict, "recommendation")
+  const summary = field(verdict, "summary")
+  const notes = field(verdict, "notes")
+  log "Task ${id}: check ${check}, conflicts ${conflicts}, agent recommends ${recommendation}"
+  return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "summary", summary, "notes", notes)
+}

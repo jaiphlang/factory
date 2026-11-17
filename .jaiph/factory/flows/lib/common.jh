@@ -1,0 +1,180 @@
+#
+# Shared deterministic helpers for the factory flows.
+# Import as: import "./lib/common.jh" as common
+#
+# Builds one JSON object from alternating key/value arguments.
+# Every factory def returns its result through this, so the control plane
+# parses one shape and never scrapes prose.
+export script to_json = python3'''
+  import json
+  import sys
+
+  args = sys.argv[1:]
+  if len(args) % 2:
+      sys.exit("to_json needs key/value pairs")
+  print(json.dumps(dict(zip(args[0::2], args[1::2]))))
+'''
+
+# Related repositories agents may read but not change, as a prompt block,
+# or "" when there are none. The control plane writes the list to
+# handoff/context.md next to the clone it serves the workflows from: the
+# handoff directory is <state>/handoff on the host and /handoff in Docker,
+# and the workspace is <state>/clone and /repo, so ../handoff finds it both
+# ways.
+export script context_index = python3'''
+  import os
+
+  path = os.path.join(os.environ["JAIPH_WORKSPACE"], "..", "handoff", "context.md")
+  try:
+      with open(path, encoding="utf-8") as handle:
+          text = handle.read().strip()
+  except OSError:
+      text = ""
+  if text:
+      print("<related_repositories>")
+      print("Read-only checkouts of other repositories this one works with. Read")
+      print("them when the work involves them (APIs, contracts, callers, shared")
+      print("types). You cannot change them: only this repository's files count.")
+      print(text)
+      print("</related_repositories>")
+'''
+
+# Absolute path of this run's artifacts directory.
+export script artifacts_dir = 'printf "%s" "$JAIPH_ARTIFACTS_DIR"'
+
+# Creates a subdirectory of the artifacts directory and prints its path.
+export script artifacts_subdir = '''
+  mkdir -p "$JAIPH_ARTIFACTS_DIR/$1"
+  printf '%s' "$JAIPH_ARTIFACTS_DIR/$1"
+'''
+
+# Writes stdin to the path in $1.
+export script save_stdin = python3'''
+  import sys
+
+  with open(sys.argv[1], "w", encoding="utf-8") as out:
+      out.write(sys.stdin.read())
+'''
+
+# Prints the last $1 lines of stdin (default 120), so a failed check's log
+# fits in a prompt without hitting ARG_MAX.
+export script tail_lines = 'tail -n "${1:-120}"'
+
+export script file_nonempty = 'test -s "$1"'
+
+# Uncommitted state of the workspace (the factory's clone). Read-only flows
+# compare it before and after the agent runs. The commit is deliberately not
+# part of it: the factory lands and syncs commits while agents are reading.
+export script worktree_fingerprint = 'git status --porcelain | cksum'
+
+# Succeeds when the workspace still has fingerprint $1. A landing in
+# progress can make the tree look changed for a moment, so a difference is
+# checked a second time before it counts.
+script unchanged = '''
+  [ "$(git status --porcelain | cksum)" = "$1" ] && exit 0
+  sleep 2
+  [ "$(git status --porcelain | cksum)" = "$1" ]
+'''
+
+# Fails when the workspace has uncommitted changes it did not have before.
+export def assert_untouched(before, what) {
+  unchanged(before) catch (err) {
+    fail "${what} must not modify the workspace, but it now has uncommitted changes. Inspect the factory's clone before trusting this result."
+  }
+}
+
+# Lists the skills a human assigned to step $1 (triage, build, merge, flows,
+# audit) as a block of text for a prompt, or prints nothing when there are
+# none. A skill is a folder under .jaiph/factory/skills with a SKILL.md;
+# which steps see it is recorded in .jaiph/factory/skills.json. Agents cannot
+# change either: both live under .jaiph.
+export script skills_index = python3'''
+  import json
+  import os
+  import re
+  import sys
+
+  stage = sys.argv[1]
+  root = os.path.join(os.environ["JAIPH_WORKSPACE"], ".jaiph", "factory")
+  try:
+      with open(os.path.join(root, "skills.json"), encoding="utf-8") as handle:
+          assigned = json.load(handle).get("stages", {})
+  except (OSError, ValueError):
+      assigned = {}
+
+  lines = []
+  for name in sorted(assigned):
+      if stage not in (assigned.get(name) or []):
+          continue
+      path = os.path.join(root, "skills", name, "SKILL.md")
+      try:
+          with open(path, encoding="utf-8") as handle:
+              text = handle.read()
+      except OSError:
+          continue
+      description = ""
+      # The header may follow a leading comment (vendored skills carry one).
+      header = re.search(r"(?:^|\n)---\n(.*?)\n---", text, re.S)
+      if header:
+          for line in header.group(1).splitlines():
+              key, _, value = line.partition(":")
+              if key.strip() == "description":
+                  description = value.strip().strip("\"\'")[:300]
+      lines.append(f"- {name}: {description or 'no description'}\n  Read {path} before you use it.")
+  if lines:
+      print("<skills>\nThe maintainers of this repository gave you these skills for this step. "
+            "A skill is a folder of instructions and supporting files. When one fits what you "
+            "are doing, read its SKILL.md first and follow it.\n" + "\n".join(lines) + "\n</skills>")
+'''
+
+# Normalizes a findings file written by an audit agent into the factory's
+# findings contract and prints it as one JSON object:
+#   { "source", "summary", "findings": [ { title, severity, location, body, fingerprint } ] }
+# $1 = findings.json path, $2 = source label. A missing or malformed file is
+# an error: an audit that cannot report must fail loudly, not look clean.
+export script collect_findings = python3'''
+  import hashlib
+  import json
+  import re
+  import sys
+
+  path, source = sys.argv[1], sys.argv[2]
+  levels = ("critical", "high", "medium", "low", "info")
+  try:
+      with open(path, encoding="utf-8") as handle:
+          data = json.load(handle)
+  except (OSError, ValueError) as error:
+      sys.exit(f"audit did not write a valid findings file at {path}: {error}")
+  if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+      sys.exit(f"{path} must be an object with a findings array")
+
+  findings = []
+  for item in data["findings"][:25]:
+      if not isinstance(item, dict):
+          continue
+      title = " ".join(str(item.get("title", "")).split())[:160]
+      if not title:
+          continue
+      severity = str(item.get("severity", "low")).lower()
+      if severity not in levels:
+          severity = "low"
+      location = str(item.get("location", ""))[:240]
+      fingerprint = str(item.get("fingerprint", "")).strip()
+      if not fingerprint:
+          basis = re.sub(r"[^a-z0-9]+", " ", f"{title} {location}".lower()).strip()
+          fingerprint = hashlib.sha256(basis.encode()).hexdigest()[:16]
+      findings.append({
+          "title": title,
+          "severity": severity,
+          "location": location,
+          "body": str(item.get("body", ""))[:6000],
+          "fingerprint": f"{source}:{fingerprint}"[:200],
+      })
+
+  findings.sort(key=lambda finding: levels.index(finding["severity"]))
+  print(json.dumps({
+      "source": source,
+      "summary": str(data.get("summary", ""))[:2000],
+      "findings": findings,
+  }))
+'''

@@ -1,0 +1,147 @@
+#
+# Host-side defs: the only code that writes to the factory's clone. They run
+# no agent. In Docker isolation they run on the host, outside the container
+# that holds the agents and the agent key; the container sees the clone
+# read-only.
+#
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+
+# Checks the workflows in the clone before they go live: they must compile,
+# factory.jh must still expose every def the control plane calls with the
+# parameters it passes, and the prompt-mocked flow tests must pass.
+# FACTORY_JAIPH is the jaiph command; FACTORY_CONTRACT is the control
+# plane's contract file. Both are granted by the operator.
+script validate_script use FACTORY_JAIPH FACTORY_CONTRACT = python3'''
+  import json
+  import os
+  import re
+  import shlex
+  import subprocess
+  import sys
+
+  jaiph = shlex.split(os.environ.get("FACTORY_JAIPH") or "jaiph")
+  flows = os.path.join(".jaiph", "factory", "flows")
+  entry = os.path.join(flows, "factory.jh")
+  if not os.path.isfile(entry):
+      sys.exit(f"{entry} is missing")
+
+  def run(*argv, stdin=None, timeout=300):
+      return subprocess.run([*jaiph, *argv], input=stdin, capture_output=True,
+                            text=True, timeout=timeout)
+
+  compiled = run("compile", flows)
+  if compiled.returncode != 0:
+      sys.exit("the flows do not compile:\n" + (compiled.stdout + compiled.stderr).strip()[:4000])
+
+  with open(os.environ["FACTORY_CONTRACT"], encoding="utf-8") as handle:
+      contract = json.load(handle)["defs"]
+  requests = "\n".join(json.dumps(message) for message in (
+      {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+          "protocolVersion": "2025-06-18", "capabilities": {},
+          "clientInfo": {"name": "factory-validate", "version": "1"}}},
+      {"jsonrpc": "2.0", "method": "notifications/initialized"},
+      {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+  )) + "\n"
+  # Listing the defs starts no script, but jaiph still wants every `use`
+  # key granted. Grant each one an empty value.
+  keys = set()
+  for root, _dirs, files in os.walk(flows):
+      for name in files:
+          if name.endswith(".jh"):
+              with open(os.path.join(root, name), encoding="utf-8") as handle:
+                  for clause in re.findall(r"\buse((?:\s+[A-Za-z_][A-Za-z0-9_]*)+)\s*=", handle.read()):
+                      keys.update(clause.split())
+  grants = [part for key in sorted(keys) for part in ("--env", f"{key}=")]
+  listed = run("mcp", *grants, entry, stdin=requests, timeout=60)
+  tools = None
+  for line in listed.stdout.splitlines():
+      try:
+          message = json.loads(line)
+      except ValueError:
+          continue
+      if message.get("id") == 2:
+          tools = {tool["name"]: list((tool.get("inputSchema") or {}).get("properties") or {})
+                   for tool in message.get("result", {}).get("tools", [])}
+  if tools is None:
+      sys.exit("could not list the defs of factory.jh:\n" + listed.stderr.strip()[:2000])
+  problems = []
+  for name, params in contract.items():
+      if name not in tools:
+          problems.append(f"def {name} is missing or no longer exported")
+      elif tools[name] != params:
+          problems.append(f"def {name} must take ({', '.join(params)}), not ({', '.join(tools[name])})")
+  if problems:
+      sys.exit("factory.jh breaks the control plane's contract:\n- " + "\n- ".join(problems))
+
+  tested = run("test", flows, timeout=600)
+  if tested.returncode != 0:
+      sys.exit("the flow tests fail:\n" + (tested.stdout + tested.stderr).strip()[-4000:])
+  print(f"{len(contract)} defs match the contract; flows compile; tests pass", end="")
+'''
+
+export def validate() {
+  return validate_script()
+}
+
+# Bring the clone up to date with the user's checkout.
+export def sync(upstream, branch) {
+  git.in_repo()
+  const record = git.sync(upstream, branch)
+  log "Sync with ${upstream} ${branch}: ${record}"
+  return record
+}
+
+def validated_or_rollback(expected) {
+  validate() catch (problem) {
+    git.rollback(expected)
+    fail "the patch was not landed because the workflows would be invalid: ${problem}"
+  }
+}
+
+# Commit a reviewed patch onto the clone. `kind` "flows" validates the
+# workflows first and rolls the clone back when they are invalid.
+export def land(id, patch, base_sha, kind) {
+  git.in_repo()
+  const commit = git.land(patch, base_sha)
+  if kind == "flows" {
+    validated_or_rollback(base_sha)
+  }
+  log "Landed ${id} as ${commit}"
+  return common.to_json("commit", commit)
+}
+
+export def revert(id, commit) {
+  git.in_repo()
+  const reverted = git.revert(commit)
+  log "Reverted ${id} (${commit}) with ${reverted}"
+  return common.to_json("commit", reverted)
+}
+
+export def pull_into(target, branch) {
+  git.in_repo()
+  const head = git.pull_into(target, branch)
+  log "Fast-forwarded ${target} to ${head}"
+  return common.to_json("head", head)
+}
+
+# Save files a human edited in the UI. `source_dir` holds them at their
+# repository-relative paths. Workflow changes are validated before the
+# commit; an invalid edit leaves the clone as it was.
+export def save_files(source_dir, message) {
+  git.in_repo()
+  const base = git.head(".")
+  git.stage_files(source_dir) catch (problem) {
+    git.rollback(base)
+    fail "${problem}"
+  }
+  validated_or_rollback(base)
+  git.commit_staged(message) catch (problem) {
+    git.rollback(base)
+    fail "${problem}"
+  }
+  const commit = git.head(".")
+  const files = git.committed_files()
+  log "Saved ${files} as ${commit}"
+  return common.to_json("commit", commit, "files", files)
+}

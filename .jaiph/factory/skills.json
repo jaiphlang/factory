@@ -1,0 +1,11 @@
+{
+  "note": "Which steps of the factory see which skill. Edited from the Skills & tools page.",
+  "stages": {
+    "docs-parity": [
+      "audit"
+    ],
+    "security-audit": [
+      "audit"
+    ]
+  }
+}
