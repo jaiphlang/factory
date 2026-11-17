@@ -6,7 +6,10 @@ import { imageField } from "../lib/attach.js";
 import { emptyState, h } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { oneBanner } from "./floor.js";
 import { issueItem, positions, STATIONS } from "./parts.js";
+
+const PAGE = 25;
 
 const FILTERS = {
   open: ["Open", (issue) => !["done", "rejected", "reverted", "split"].includes(issue.state)],
@@ -27,9 +30,9 @@ function atStation(station, issues, policy) {
     .sort((a, b) => (RANK[place.get(a.id)?.tone] ?? 4) - (RANK[place.get(b.id)?.tone] ?? 4) || String(a.created_at).localeCompare(String(b.created_at)));
   const building = here.filter((issue) => issue.state === "building").length;
   const how = {
-    build: `${building} of ${policy.max_parallel_builds} building at once (max_parallel_builds); the rest wait their turn or for the issue they come after.`,
-    merge: "Merging and landing share one lane: one patch at a time, merged against the newest code.",
-    land: "Merging and landing share one lane. A patch whose base moved since review goes back to merge to be replayed.",
+    build: `${building} of ${policy.max_parallel_builds} building at once`,
+    merge: "One patch at a time",
+    land: "One patch at a time; a moved base goes back to merge",
   }[station.key];
   return [
     h("div", { class: "row station-bar" }, h("b", {}, station.label), h("span", { class: "muted" }, how ?? station.caption),
@@ -44,7 +47,7 @@ export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
   const station = STATIONS.find((entry) => entry.key === arg);
-  paint([issues, arg, ui.inboxFilter, ui.newIssue, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
+  paint([issues, arg, ui.inboxFilter, ui.issueLimit, ui.newIssue, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
     const shown = issues.filter(FILTERS[ui.inboxFilter][1]);
     const submit = (event) => {
       event.preventDefault();
@@ -58,26 +61,31 @@ export async function issuesView(arg = "") {
     };
     return [
       h("div", { class: "head" },
-        h("div", {}, h("h1", {}, "Issues"),
-          h("p", {}, "Everything the factory is asked to do: what you add, what connectors import, files from the drop folder, and audit findings.")),
+        h("h1", {}, "Issues"),
         h("button", { class: "primary", onclick: () => { ui.newIssue = !ui.newIssue; hooks.refresh(true); } }, ui.newIssue ? "Close" : "New issue")),
-      banners(),
+      oneBanner(banners()),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
         h("div", { class: "field" }, h("label", { for: "title" }, "Title"),
-          h("input", { type: "text", id: "title", name: "title", required: true, maxlength: 200, "data-keep": "new-title", placeholder: "Fix the flaky retry test" })),
+          h("input", { type: "text", id: "title", name: "title", required: true, maxlength: 200, "data-keep": "new-title", })),
         h("div", { class: "field" }, h("label", { for: "body" }, "Details"),
-          imageField({ id: "body", name: "body", "data-keep": "new-body", style: "min-height:140px", placeholder: "What should change, and how will we know it worked? Paste or drop screenshots and mockups here." })),
-        h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "primary", type: "submit" }, "Add issue"),
-          h("span", { class: "muted" }, "Triage reads it against the backlog: it may plan it, split it into several issues, or fold it into one not built yet."))) : null,
+          imageField({ id: "body", name: "body", "data-keep": "new-body", class: "tall" })),
+        h("div", { class: "row gap-top" }, h("button", { type: "submit" }, "Add issue"))) : null,
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
           h("button", { role: "tab", "aria-selected": String(!station && ui.inboxFilter === key), onclick: () => {
             ui.inboxFilter = key;
+            ui.issueLimit = PAGE;
             if (station) location.hash = "#/issues";
             else hooks.refresh(true);
           } }, `${label} ${issues.filter(test).length}`))),
         station ? atStation(station, issues, status.policy)
-          : shown.length ? h("div", { class: "list" }, shown.map((issue) => issueItem(issue))) : emptyState("No issues here.")),
+          : shown.length ? [
+            h("div", { class: "list" }, shown.slice(0, ui.issueLimit ?? PAGE).map((issue) => issueItem(issue))),
+            shown.length > (ui.issueLimit ?? PAGE)
+              ? h("div", { class: "row gap-top" }, h("span", { class: "muted" }, `Showing ${ui.issueLimit ?? PAGE} of ${shown.length}`),
+                h("button", { class: "small", onclick: () => { ui.issueLimit = (ui.issueLimit ?? PAGE) + PAGE; hooks.refresh(true); } }, "Load more"))
+              : null,
+          ] : emptyState("No issues here.")),
     ];
   });
 }

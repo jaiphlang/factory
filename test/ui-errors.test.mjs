@@ -118,3 +118,11 @@ test("the issue screen keeps spacing in the scale and no disabled action buttons
   assert.doesNotMatch(source, /disabled:/);
   assert.doesNotMatch(source, /\.catch\(\(\) => \{\}\)/);
 });
+
+test("the issues screen keeps spacing in the scale, one banner and a page of rows", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../web/views/issues.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /style: "[^"]*\d+px/);
+  assert.match(source, /oneBanner\(banners\(\)\)/);
+  assert.match(source, /const PAGE = 25/);
+});
