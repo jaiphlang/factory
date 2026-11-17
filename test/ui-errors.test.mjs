@@ -154,3 +154,13 @@ test("the runs screen keeps spacing in the scale and shows an unreadable output 
   assert.doesNotMatch(source, /style: "[^"]*\d+px/);
   assert.match(source, /Output could not be read/);
 });
+
+test("the flows screens keep spacing in the scale and show save errors inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const flows = await readFile(new URL("../web/views/flows.js", import.meta.url), "utf8");
+  const editor = await readFile(new URL("../web/views/editor.js", import.meta.url), "utf8");
+  for (const source of [flows, editor]) assert.doesNotMatch(source, /style: "[^"]*\d+px/);
+  assert.doesNotMatch(flows, /toast\([^)]*true\)/);
+  assert.match(flows, /flow\.saveError = error\.message/);
+  assert.equal((flows.match(/class: "primary"/g) ?? []).length, 1);
+});

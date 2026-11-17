@@ -1620,3 +1620,36 @@ details.help-section > summary {
   font-family: var(--mono);
   color: var(--muted);
 }
+
+/* ---- flows and editor: layout helpers ------------------------------------------------------- */
+
+.flows-grid .pane {
+  min-width: 0;
+}
+
+.flows-grid .top {
+  align-items: flex-start;
+}
+
+.flows-grid .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.flows-grid .actions {
+  margin-top: var(--space-12);
+}
+
+.flows-grid label.inline,
+.flows-grid .flat {
+  margin: 0;
+}
+
+details.banner summary {
+  cursor: pointer;
+}
+
+.tree .tree-dir,
+.tree .tree-file {
+  padding-left: calc(var(--space-8) + var(--depth, 0) * var(--space-12));
+}

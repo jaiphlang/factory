@@ -2,7 +2,7 @@
 // you type, see its graph, and ask an agent to change the workflows.
 
 import { api, attempt, Unauthorized } from "../lib/api.js";
-import { emptyState, h, toast } from "../lib/dom.js";
+import { emptyState, h, pageError, toast } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
@@ -19,6 +19,7 @@ async function openFile(path) {
   flow.error = "";
   flow.diagnostics = null;
   flow.save = null;
+  flow.saveError = "";
   try {
     const file = await api(`/files?path=${encodeURIComponent(path)}`);
     flow.content = file.content;
@@ -66,13 +67,18 @@ function renderDiagnostics() {
 async function saveFile() {
   const flow = ui.flow;
   if (flow.draft === flow.content || flow.save?.status === "running") return;
+  flow.saveError = "";
   try {
     const { run_id: runId } = await api("/files/save", { files: [{ path: flow.path, content: flow.draft }] });
     flow.save = { run_id: runId, status: "running", saved: flow.draft };
     hooks.refresh(true);
   } catch (error) {
     if (error instanceof Unauthorized) hooks.login();
-    else toast(error.message, true);
+    else {
+      // The error stays next to Save and the draft is untouched.
+      flow.saveError = error.message;
+      hooks.refresh(true);
+    }
   }
 }
 
@@ -93,14 +99,14 @@ function fileTree(files, current) {
   for (const entry of files) {
     const depth = entry.path.split("/").length - 2;
     const name = entry.path.split("/").pop();
-    const pad = `padding-left:${8 + depth * 14}px`;
+    const pad = `--depth:${depth}`;
     if (entry.dir) rows.push(h("div", { class: "tree-dir", style: pad }, `${name}/`));
     else if (entry.editable) rows.push(h("a", { class: "tree-file", style: pad, href: `#/flows/${entry.path}`, "aria-current": entry.path === current ? "page" : null }, name));
     else rows.push(h("span", { class: "tree-file muted", style: pad, title: "Binary or too large to edit here" }, name));
   }
-  rows.push(h("a", { class: "tree-file link", style: "padding-left:8px", href: "#/runs" }, "runs/ → Runs page"));
-  rows.push(h("a", { class: "tree-file link", style: "padding-left:8px", href: "#/issues" }, "factory/state/ → Issues page"));
-  return h("nav", { class: "tree", "aria-label": "Files under .jaiph" }, h("div", { class: "tree-dir", style: "padding-left:8px" }, ".jaiph/"), rows);
+  rows.push(h("a", { class: "tree-file link", href: "#/runs" }, "runs/ → Runs page"));
+  rows.push(h("a", { class: "tree-file link", href: "#/issues" }, "factory/state/ → Issues page"));
+  return h("nav", { class: "tree", "aria-label": "Files under .jaiph" }, h("div", { class: "tree-dir" }, ".jaiph/"), rows);
 }
 
 async function loadShipped(item) {
@@ -120,7 +126,7 @@ async function loadShipped(item) {
     if (location.hash !== `#/flows/${item.path}`) location.hash = `#/flows/${item.path}`;
     else hooks.refresh(true);
   } catch (error) {
-    toast(error.message, true);
+    pageError(error.message);
   }
 }
 
@@ -139,9 +145,11 @@ export async function flowsView(arg) {
     : [];
   if (!defs.some((def) => def.name === flow.def)) flow.def = defs.find((def) => def.name === "build")?.name ?? defs[0]?.name ?? "";
 
-  paint([listing.files.length, listing.head, listing.drift, flow.path, flow.version, flow.tab, flow.def, flow.depth, flow.save, flow.error, flow.prompting, status.clone.busy, status.setup, status.usage.state, status.usage.probing], () => {
+  paint([listing.files.length, listing.head, listing.drift, flow.path, flow.version, flow.tab, flow.def, flow.depth, flow.save, flow.saveError, flow.error, flow.prompting, status.clone.busy, status.setup, status.usage.state, status.usage.probing], () => {
     flow.onChange = () => {
       flow.diagnostics = null;
+      view.querySelector("#save-error")?.replaceChildren();
+      flow.saveError = "";
       renderDiagnostics();
       clearTimeout(flow.timer);
       flow.timer = setTimeout(checkDraft, 500);
@@ -156,30 +164,32 @@ export async function flowsView(arg) {
       drawGraph(holder, { source: flow.path, def: flow.def, depth: flow.depth }, null);
       const chosen = defs.find((def) => def.name === flow.def);
       body = [
-        h("div", { class: "row", style: "margin-bottom:10px;justify-content:space-between" },
+        h("div", { class: "row between heading" },
           h("span", { class: "row" },
-            h("label", { style: "margin:0" }, "Def ", h("select", { onchange: (event) => { flow.def = event.target.value; hooks.refresh(true); } }, defs.map((def) => h("option", { value: def.name, selected: def.name === flow.def }, def.name)))),
+            h("label", { class: "inline" }, "Def ", h("select", { onchange: (event) => { flow.def = event.target.value; hooks.refresh(true); } }, defs.map((def) => h("option", { value: def.name, selected: def.name === flow.def }, def.name)))),
             h("span", { class: "mono muted" }, `(${chosen?.params ?? ""})`)),
           h("span", { class: "row" },
-            h("label", { class: "depth-control", style: "margin:0" }, "Depth ", h("select", { onchange: (event) => { flow.depth = event.target.value; hooks.refresh(true); } }, ["1", "2", "3", "all"].map((depth) => h("option", { value: depth, selected: depth === flow.depth }, depth)))),
+            h("label", { class: "depth-control inline" }, "Depth ", h("select", { onchange: (event) => { flow.depth = event.target.value; hooks.refresh(true); } }, ["1", "2", "3", "all"].map((depth) => h("option", { value: depth, selected: depth === flow.depth }, depth)))),
             zoomButtons())),
         graphLegend(false),
         holder,
-        flow.draft !== flow.content ? h("p", { class: "muted" }, "The graph shows the saved file, not your unsaved changes.") : null,
+        flow.draft !== flow.content ? h("p", { class: "note" }, "The graph shows the saved file.") : null,
       ];
     } else {
       const failed = flow.save && flow.save.status !== "running" && flow.save.status !== "succeeded";
+      const saveFailure = flow.saveError || (failed ? "Not saved. The clone is unchanged." : "");
       body = [
         editor(flow),
-        h("div", { class: "row", style: "margin-top:10px;justify-content:space-between;align-items:flex-start" },
-          h("div", { id: "diagnostics", style: "flex:1;min-width:0" }),
+        h("div", { class: "row between top actions" },
+          h("div", { id: "diagnostics", class: "grow" }),
           h("span", { class: "row" },
             flow.save?.status === "running" ? chip("validating and committing", "run", true) : null,
-            h("button", { class: "small", onclick: () => { flow.draft = flow.content; flow.version += 1; flow.save = null; flow.diagnostics = null; hooks.refresh(true); } }, "Discard changes"),
+            h("button", { class: "small", onclick: () => { flow.draft = flow.content; flow.version += 1; flow.save = null; flow.saveError = ""; flow.diagnostics = null; hooks.refresh(true); } }, "Discard"),
             h("button", { class: "primary", id: "save-file", onclick: saveFile }, "Save"))),
-        failed ? h("div", { class: "banner bad", style: "margin-top:10px" }, "Not saved. The clone is unchanged.", h("pre", { class: "out" }, flow.save.error)) : null,
-        h("p", { class: "muted", style: "margin-bottom:0" }, flow.path.startsWith(".jaiph/factory/flows/")
-          ? "Saving validates the workflows (they compile, factory.jh keeps the defs the factory calls, the flow tests pass) and then commits to the factory's clone. An invalid edit is refused and the running version stays."
+        h("div", { id: "save-error" }, saveFailure ? h("div", { class: "field-error", role: "alert" }, saveFailure,
+          failed && !flow.saveError ? h("pre", { class: "out" }, flow.save.error) : flow.saveError ? " Your edits are kept." : null) : null),
+        h("p", { class: "note" }, flow.path.startsWith(".jaiph/factory/flows/")
+          ? "Saving checks the workflows, then commits. An invalid edit is refused."
           : "Saving commits this file to the factory's clone."),
       ];
       queueMicrotask(() => {
@@ -195,28 +205,28 @@ export async function flowsView(arg) {
         location.hash = `#/issue/${issue.id}`;
       }, "An agent is editing the workflows");
     } },
-      h("h2", {}, "Edit the workflows with a prompt"),
-      h("p", { class: "muted", style: "margin-top:0" }, "An agent reads the whole repository but may change only files under .jaiph/. Its patch is refused if it touches anything else, and it always comes to you for review before it lands."),
-      h("textarea", { name: "instruction", required: true, "data-keep": "flow-prompt", placeholder: "For example: make the reviewing agent also reject patches that add a TODO comment." }),
-      h("div", { class: "row", style: "margin-top:10px" }, h("button", { class: "primary", type: "submit" }, "Start"),
+      h("h2", {}, "Edit with a prompt"),
+      h("p", { class: "note" }, "An agent may change only .jaiph/. Its patch comes to you for review."),
+      h("textarea", { name: "instruction", required: true, "data-keep": "flow-prompt", placeholder: "What should the workflows do differently?" }),
+      h("div", { class: "row actions" }, h("button", { type: "submit" }, "Start"),
         h("button", { type: "button", onclick: () => { flow.prompting = false; hooks.refresh(true); } }, "Cancel"))) : null;
 
     return [
       h("div", { class: "head" },
         h("div", {}, h("h1", {}, "Flows"),
-          h("p", {}, "The factory's work is written in Jaiph and lives in this repository's .jaiph directory. Edit it here; agents working on issues cannot.")),
-        h("button", { class: "primary", onclick: () => { flow.prompting = true; hooks.refresh(true); } }, "Edit with a prompt")),
+          h("p", {}, "The factory's workflows, in .jaiph. Agents working on issues cannot edit them.")),
+        h("button", { onclick: () => { flow.prompting = true; hooks.refresh(true); } }, "Edit with a prompt")),
       banners(),
-      listing.drift.length ? h("div", { class: "banner" },
-        `This factory version ships ${listing.drift.length} workflow file(s) that differ from the ones copied into this repository. Nothing is overwritten for you. Load one into the editor, review it, and save: `,
-        listing.drift.map((item) => h("button", { class: "small", style: "margin:2px 4px 2px 0", onclick: () => loadShipped(item) },
-          `${item.shipped}${item.edited_here ? " (you edited this one)" : ""}`))) : null,
+      listing.drift.length ? h("details", { class: "banner" },
+        h("summary", {}, `${listing.drift.length} shipped workflow file(s) differ from yours`),
+        h("div", { class: "row actions" }, listing.drift.map((item) => h("button", { class: "small", onclick: () => loadShipped(item) },
+          `${item.shipped}${item.edited_here ? " (you edited this one)" : ""}`)))) : null,
       promptForm,
       h("div", { class: "grid flows-grid" },
         h("section", { class: "panel" }, h("h2", {}, "Files"), fileTree(listing.files, flow.path)),
-        h("section", { class: "panel", style: "min-width:0" },
-          h("div", { class: "row", style: "justify-content:space-between;margin-bottom:10px" },
-            h("h2", { class: "mono", style: "margin:0" }, flow.path),
+        h("section", { class: "panel pane" },
+          h("div", { class: "row between heading" },
+            h("h2", { class: "mono flat" }, flow.path),
             // Filled here, not only by the editor, so the header keeps its height on
             // both tabs.
             h("span", { id: "file-state" }, flow.loaded ? (flow.draft !== flow.content ? chip("unsaved changes", "you") : chip("saved", "ok")) : null)),
