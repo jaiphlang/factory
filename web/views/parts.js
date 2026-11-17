@@ -90,7 +90,7 @@ const DOTS = 6;
 // The label with its chord letter underlined, as in the top nav.
 function stationLabel(station) {
   const [before, letter, after] = underlineKey(station.label, STATION_KEYS[station.key]);
-  return letter ? [before, h("u", { class: "nav-key" }, letter), after] : [station.label];
+  return letter ? [h("span", {}, before, h("u", { class: "nav-key" }, letter), after)] : [station.label];
 }
 const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting its turn" };
 

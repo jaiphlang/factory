@@ -222,19 +222,17 @@ code {
 .nav-key {
   font-weight: 700;
   text-decoration: underline;
+  color: var(--amber);
 }
 
 body[data-chord="g"] #nav,
 body[data-chord="f"] .line {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--brand) 18%, transparent);
+  background: color-mix(in oklab, var(--blue) 10%, transparent);
 }
 
 body[data-chord="g"] #nav .nav-key,
 body[data-chord="f"] .line .nav-key {
-  color: var(--navy);
   font-weight: 800;
 }
 
