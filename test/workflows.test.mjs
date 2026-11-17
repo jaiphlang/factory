@@ -30,6 +30,13 @@ test("init copies the workflows, guesses a check command, and commits nothing", 
     assert.match(readFileSync(join(fresh, ".gitignore"), "utf8"), /^\.jaiph\/runs\/$/m);
     assert.equal(execFileSync("git", ["log", "--oneline", "--all"], { cwd: fresh, encoding: "utf8" }), "", "init does not commit");
 
+    // The human-read prompts carry the lead-then-explanation rule.
+    const flows = join(fresh, ".jaiph", "factory", "flows");
+    assert.match(readFileSync(join(flows, "lib", "common.jh"), "utf8"), /Open with a single\s+sentence/);
+    assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /common\.writing_style\(\)/);
+    assert.match(readFileSync(join(flows, "merge.jh"), "utf8"), /common\.writing_style\(\)/);
+    assert.match(readFileSync(join(flows, "audits.jh"), "utf8"), /one-sentence\s+lead stating the main finding/);
+
     // A second init leaves your edits alone unless forced.
     const flow = join(fresh, ".jaiph", "factory", "flows", "triage.jh");
     writeFileSync(flow, "# mine\n");

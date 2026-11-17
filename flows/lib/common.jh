@@ -2,6 +2,16 @@
 # Shared deterministic helpers for the factory flows.
 # Import as: import "./lib/common.jh" as common
 #
+# How agents write text a human reads. Interpolated into those prompts so the
+# rule has one wording.
+export script writing_style = '''
+  cat <<'TEXT'
+  Text a human reads is written like a press release. Open with a single
+  sentence that says what the matter is and the outcome. Then explain, in
+  order of importance: what, why, how, and the details.
+  TEXT
+'''
+
 # Builds one JSON object from alternating key/value arguments.
 # Every factory def returns its result through this, so the control plane
 # parses one shape and never scrapes prose.

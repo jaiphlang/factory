@@ -21,8 +21,8 @@ const auditor_role = """
 const findings_contract = """
   Write two files into the output directory.
 
-  1. report.md: the full audit report for humans. Start with a one
-     paragraph verdict, then one section per finding with evidence
+  1. report.md: the full audit report for humans. Open with a one-sentence
+     lead stating the main finding, then a one paragraph verdict, then one section per finding with evidence
      (file paths and line numbers), then what you checked and found clean.
 
   2. findings.json: one JSON object, nothing else:

@@ -98,6 +98,7 @@ def check_rebased(dir, check_cmd) {
 def review(id, title, plan, dir, out, conflicts, check) {
   const skills = common.skills_index("merge")
   const related = common.context_index()
+  const style = common.writing_style()
   const verdict = prompt """
     <role>
     ${reviewer_role}
@@ -125,7 +126,10 @@ def review(id, title, plan, dir, out, conflicts, check) {
     Respond with JSON fields:
     - recommendation: "merge", "reject", or "unsure"
     - summary: two to four sentences telling a human what this change does
-      and how it was verified. Plain language, no praise.
+      and how it was verified. Open with a one-sentence lead saying what
+      the change does, then how it was verified.
+      ${style}
+      Plain language, no praise.
     - notes: for "reject" or "unsure", the specific problems, one per line.
       For "merge", anything a human should still look at closely, or "".
     </task>

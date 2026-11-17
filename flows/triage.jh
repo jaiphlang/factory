@@ -63,6 +63,7 @@ export def run(id, title, body, context) {
 
   const skills = common.skills_index("triage")
   const related = common.context_index()
+  const style = common.writing_style()
 
   const result = prompt """
     <role>
@@ -76,6 +77,12 @@ export def run(id, title, body, context) {
     <risk>
     ${risk_rubric}
     </risk>
+
+    <style>
+    ${style}
+    This applies to the summary and question fields, each task summary, and
+    the Goal section of each plan.
+    </style>
 
     <inbox_item id="${id}">
     <title>${title}</title>
