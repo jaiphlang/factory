@@ -7,14 +7,13 @@ import { emptyState, h } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { issueItem, positions, STATIONS } from "./parts.js";
+import { issueItem, line, positions, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
 const FILTERS = {
-  open: ["Open", (issue) => !["done", "rejected", "reverted", "split"].includes(issue.state)],
   you: ["Needs you", (issue) => ["proposed", "needs_info", "plan_review", "review", "attention"].includes(issue.state)],
-  done: ["Done", (issue) => issue.state === "done"],
+  open: ["Open", (issue) => !["done", "rejected", "reverted", "split"].includes(issue.state)],
   closed: ["Closed", (issue) => ["rejected", "reverted", "split"].includes(issue.state)],
   all: ["All", () => true],
 };
@@ -70,6 +69,7 @@ export async function issuesView(arg = "") {
         h("div", { class: "field" }, h("label", { for: "body" }, "Details"),
           imageField({ id: "body", name: "body", "data-keep": "new-body", class: "tall" })),
         h("div", { class: "row gap-top" }, h("button", { type: "submit" }, "Add issue"))) : null,
+      h("section", { class: "panel" }, line(issues, status.policy, station?.key)),
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
           h("button", { role: "tab", "aria-selected": String(!station && ui.inboxFilter === key), onclick: () => {
@@ -77,7 +77,8 @@ export async function issuesView(arg = "") {
             ui.issueLimit = PAGE;
             if (station) location.hash = "#/issues";
             else hooks.refresh(true);
-          } }, `${label} ${issues.filter(test).length}`))),
+          } }, `${label} ${issues.filter(test).length}`)),
+          station ? h("button", { role: "tab", "aria-selected": "true" }, `${station.label} ${issues.filter((issue) => station.states.includes(issue.state)).length}`) : null),
         station ? atStation(station, issues, status.policy)
           : shown.length ? [
             h("div", { class: "list" }, shown.slice(0, ui.issueLimit ?? PAGE).map((issue) => issueItem(issue))),

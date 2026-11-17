@@ -71,3 +71,37 @@ export function select(value, options, onchange) {
   return h("select", { onchange: (event) => onchange(event.target.value, event.target) },
     options.map(([key, label]) => h("option", { value: key, selected: key === String(value) }, label)));
 }
+
+const DOTS = 6;
+const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting its turn" };
+
+// The line: one station per stage, each a link to the issues there. Under
+// the count, a dot per issue says why it is there; Build shows its slots.
+export function line(issues, policy, active = "") {
+  const place = positions(issues);
+  return h("div", { class: "line" }, STATIONS.map((station) => {
+    const here = issues.filter((issue) => station.states.includes(issue.state));
+    // Done keeps everything; its dots would only say "done" many times.
+    const dotted = station.key === "done" ? [] : here;
+    const tones = here.map((issue) => place.get(issue.id)?.tone);
+    // A station whose issues all wait on other issues is idle, and looks it.
+    const tone = tones.includes("running") ? "running" : tones.includes("yours") ? "waiting"
+      : station.key === "done" && here.length ? "finished"
+      : here.length && tones.every((t) => t === "blocked") ? "blocked" : here.length ? "busy" : "";
+    const building = here.filter((issue) => issue.state === "building").length;
+    const blocked = here.filter((issue) => place.get(issue.id)?.tone === "blocked");
+    const waits = blocked.length === 1 ? `, 1 waits for ${blocked[0].after}` : blocked.length ? `, ${blocked.length} wait for others` : "";
+    const caption = station.key === "build" && here.length ? `${building} of ${policy.max_parallel_builds} building${waits}` : station.caption;
+    const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
+    const current = station.key === active;
+    return h("a", { class: `station ${tone}${current ? " active" : ""}`, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false, title: breakdown.join(", ") || `Nothing at ${station.label}` },
+      h("span", { class: "lamp" }, here.length), h("b", {}, station.label),
+      h("span", { class: "dots", "aria-hidden": "true" },
+        dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
+        dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null),
+      h("small", {}, caption));
+  }));
+}
+
+export const legend = () => h("p", { class: "line-legend muted" },
+  Object.entries(TONE_LABEL).map(([key, label]) => h("span", {}, h("i", { class: key }), label)));

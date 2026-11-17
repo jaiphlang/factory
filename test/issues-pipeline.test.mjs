@@ -1,0 +1,80 @@
+// The Issues screen: the shared pipeline chart, the tabs, and the station tab,
+// run on a small fake DOM (there is no browser in the test suite).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+class FakeNode {}
+class Text extends FakeNode {
+  constructor(text) { super(); this.text = text; }
+  get textContent() { return this.text; }
+}
+class Element extends FakeNode {
+  constructor(tag) { super(); this.tag = tag; this.children = []; this.attrs = {}; this.className = ""; }
+  get textContent() { return this.children.map((child) => child.textContent).join(""); }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  addEventListener() {}
+  all(test, out = []) {
+    for (const child of this.children) if (child instanceof Element) { if (test(child)) out.push(child); child.all(test, out); }
+    return out;
+  }
+  querySelectorAll() { return []; }
+}
+
+const root = new Element("main");
+globalThis.Node = FakeNode;
+globalThis.window = { scrollY: 0, scrollTo() {} };
+globalThis.location = { hash: "" };
+globalThis.document = {
+  createElement: (tag) => new Element(tag),
+  createTextNode: (text) => new Text(text),
+  getElementById: () => root,
+};
+
+const issues = [
+  { id: "I-0001", title: "One", state: "proposed", created_at: "1" },
+  { id: "I-0002", title: "Two", state: "building", created_at: "2" },
+  { id: "I-0003", title: "Three", state: "done", created_at: "3" },
+];
+const status = { policy: { max_parallel_builds: 2 }, counts: {}, needs_you: [], in_flight: [], paused: false, setup: [], usage: { state: "", probing: false }, budget: { exhausted: false }, clone: {} };
+globalThis.fetch = async (path) => {
+  const body = path === "/api/status" ? status : { issues };
+  return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+};
+
+const { ui } = await import("../web/lib/state.js");
+const { issuesView } = await import("../web/views/issues.js");
+const { line } = await import("../web/views/parts.js");
+
+const tabs = () => root.all((node) => node.attrs.role === "tab");
+const stations = () => root.all((node) => node.className.split(" ").includes("station"));
+
+test("Needs you is the default filter", () => {
+  assert.equal(ui.inboxFilter, "you");
+});
+
+test("the list is headed by the pipeline, then tabs in order", async () => {
+  await issuesView("");
+  assert.equal(stations().length, 8);
+  assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 0", "All 3"]);
+  assert.deepEqual(tabs().map((tab) => tab.attrs["aria-selected"]), ["true", "false", "false", "false"]);
+});
+
+test("a station route adds one selected tab named like the station", async () => {
+  await issuesView("build");
+  assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 0", "All 3", "Build 1"]);
+  assert.deepEqual(tabs().map((tab) => tab.attrs["aria-selected"]), ["false", "false", "false", "false", "true"]);
+  const active = stations().filter((node) => node.className.includes("active"));
+  assert.equal(active.length, 1);
+  assert.equal(active[0].attrs.href, "#/issues", "the active station links back");
+  assert.equal(active[0].attrs["aria-current"], "true");
+});
+
+test("the floor and Issues share the same line", () => {
+  const first = line(issues, status.policy);
+  const second = line(issues, status.policy, "plan");
+  assert.equal(first.children.length, second.children.length);
+  assert.equal(first.children[3].attrs.href, "#/issues/build");
+});

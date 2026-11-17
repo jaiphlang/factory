@@ -671,6 +671,10 @@ dl.facts dd {
   text-align: center;
 }
 
+.station.active b {
+  text-decoration: underline;
+}
+
 .station:hover {
   text-decoration: none;
 }
