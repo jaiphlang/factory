@@ -4,7 +4,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { h } from "../lib/dom.js";
+import { emptyState, h } from "../lib/dom.js";
 import { ago, chip, clock, diffView, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
@@ -12,23 +12,25 @@ import { issueItem } from "./parts.js";
 
 // Steps of the runs a human opened, by run key.
 const stepsOf = new Map();
+// Runs whose steps could not be loaded, by run key, with the reason.
+const stepErrors = new Map();
 
 function decision(issue) {
   const act = (action, extra = {}, done) => attempt(() => api(`/issues/${issue.id}/action`, { action, ...extra }), done);
   const note = (key, placeholder) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder });
   const read = (key) => view.querySelector(`#note-${key}`)?.value ?? "";
   const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), h("p", {}, lead), body);
-  const buttons = (...list) => h("div", { class: "row", style: "margin-top:10px" }, list);
+  const buttons = (...list) => h("div", { class: "row actions" }, list);
 
   switch (issue.state) {
     case "proposed":
       return card(
         issue.type === "flows" ? "Let an agent adapt the workflows?" : issue.external ? "Take this issue?" : "Accept this finding?",
         issue.type === "flows"
-          ? "The workflows in .jaiph/factory are the defaults. Accept to have an agent adjust them to this repository; it may change only .jaiph/, and its patch comes back to you. Dismiss to keep the defaults."
+          ? "An agent adjusts the default workflows to this repository and sends you the patch."
           : issue.external
-            ? "This was imported from a tracker and its author is not on the connector's trusted list. Accept it to have an agent plan it, or dismiss it."
-            : "An audit filed this. Accept it to have an agent plan a fix, or dismiss it so the same finding is not filed again.",
+            ? "Imported from a tracker; its author is not trusted."
+            : "An audit filed this. Dismissing stops it being filed again.",
         note("dismiss", "Optional: why it is dismissed"),
         buttons(h("button", { class: "go", onclick: () => act("accept", {}, "Accepted") }, "Accept"),
           h("button", { class: "danger", onclick: () => act("dismiss", { text: read("dismiss") }, "Dismissed") }, "Dismiss")));
@@ -38,9 +40,9 @@ function decision(issue) {
         buttons(h("button", { class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer"),
           h("button", { class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue")));
     case "plan_review":
-      return card("Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan if you want, then approve it; or send it back with feedback.`,
+      return card("Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan, or send it back.`,
         h("label", { for: "plan-edit" }, "Plan"),
-        h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, style: "min-height:260px", value: issue.plan }),
+        h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan }),
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), note("revise", "What should the plan do differently?")),
         buttons(h("button", { class: "go", onclick: () => act("approve_plan", { plan: view.querySelector("#plan-edit").value }, "Plan approved") }, "Approve plan"),
           h("button", { onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send back with feedback"),
@@ -51,15 +53,16 @@ function decision(issue) {
       const checkOk = issue.patch?.check === "passed" || flows;
       return card("Merge this patch?",
         flows
-          ? "This patch changes the factory's own workflows, so it always comes to you. It is validated when it lands, and refused if it fails."
-          : `Approving commits this exact patch to ${issue.base_branch} in the factory's clone. If it has to be replayed on newer code and comes out different, it returns to you.`,
-        issue.merge?.reasons?.length ? h("div", { class: "bubble" }, h("header", {}, "Why it was not merged automatically"), h("ul", { style: "margin:0;padding-left:18px" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null,
+          ? "A workflow edit always needs you. It is validated when it lands."
+          : `Approving commits this exact patch to ${issue.base_branch}. If replaying it on newer code changes it, it returns to you.`,
+        issue.merge?.reasons?.length ? h("div", { class: "bubble" }, h("header", {}, "Why it was not merged automatically"), h("ul", { class: "plain-list" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null,
         review.recommendation ? h("div", { class: "bubble agent" },
           h("header", {}, "The reviewing agent recommends ", chip(review.recommendation, review.recommendation === "merge" ? "ok" : review.recommendation === "reject" ? "bad" : "you")),
           prose(review.summary), review.notes ? prose(review.notes) : null,
-          review.conflicts === "resolved" ? h("p", { style: "margin:8px 0 0" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
+          review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
         h("div", { class: "field" }, note("changes", "Requested changes (needed to send it back)")),
-        buttons(h("button", { class: "go", disabled: !checkOk, title: checkOk ? null : "The check command does not pass on this patch", onclick: () => act("approve", {}, "Approved") }, "Approve and merge"),
+        checkOk ? null : h("p", { class: "note" }, "The check command does not pass on this patch."),
+        buttons(h("button", { class: "go", onclick: () => act("approve", {}, "Approved") }, "Approve and merge"),
           h("button", { onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes"),
           h("button", { class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject")));
     }
@@ -67,17 +70,17 @@ function decision(issue) {
       const stage = { queued: "Triage", ready: "The build", built: "Review & merge", approved: "Landing" }[issue.failed_from] ?? "A run";
       return h("section", { class: "panel decision" }, h("h2", {}, `${stage} did not finish`),
         h("pre", { class: "out" }, issue.error),
-        issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Or send it back to the builder with instructions"), note("changes", "What should the builder do differently?")) : null,
+        issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
         buttons(h("button", { class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
           issue.patch ? h("button", { onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
-          issue.failed_from === "ready" ? h("button", { onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry from a clean base") : null,
-          h("button", { class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue")));
+          h("button", { class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue"),
+          issue.failed_from === "ready" ? h("button", { class: "small", onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry on clean base") : null));
     }
     case "done":
       return h("section", { class: "panel" },
         h("div", { class: "row between" },
-          h("span", {}, chip("landed", "ok"), " Commit ", h("code", {}, String(issue.commit).slice(0, 12)), ` on ${issue.base_branch} in the factory's clone, `,
-            issue.merge?.auto ? "merged without review (low risk, agent recommended it, guardrails passed)." : "after your approval."),
+          h("span", {}, chip("landed", "ok"), " Commit ", h("code", {}, String(issue.commit).slice(0, 12)), ` on ${issue.base_branch}, `,
+            issue.merge?.auto ? "merged without review." : "after your approval."),
           h("button", { class: "danger small", title: "Adds a revert commit; history is kept", onclick: () => act("undo", {}, "Reverting") }, "Undo")));
     case "reverted":
       return h("section", { class: "panel" }, chip("reverted"), " Landed as ", h("code", {}, String(issue.commit).slice(0, 12)), ", then reverted by ", h("code", {}, String(issue.reverted_by).slice(0, 12)), ".");
@@ -86,7 +89,7 @@ function decision(issue) {
       const folded = children.filter((child) => child.parent !== issue.id);
       return h("section", { class: "panel decision" },
         h("h2", {}, folded.length === children.length ? "Folded into other work" : "Split into separate issues"),
-        h("p", {}, "Triage read this request against the backlog and placed it in these issues. Each plan goes through the plan gate on its own."),
+        h("p", {}, "Each issue has its own plan review."),
         h("div", { class: "list" }, children.map(issueItem)));
     }
     case "rejected":
@@ -113,10 +116,15 @@ function runCard(run) {
     if (Boolean(ui.openRuns[run.run_id]) === open) return;
     ui.openRuns[run.run_id] = open;
     if (open && run.key && !stepsOf.has(run.key)) {
+      stepErrors.delete(run.key);
       api(`/runs/${encodeURIComponent(run.key)}`).then((detail) => {
+        stepErrors.delete(run.key);
         stepsOf.set(run.key, detail.steps);
         hooks.refresh(true);
-      }).catch(() => {});
+      }).catch((error) => {
+        stepErrors.set(run.key, error.message);
+        hooks.refresh(true);
+      });
     }
   } },
     h("summary", {}, h("strong", { class: "mono" }, run.def), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
@@ -128,8 +136,10 @@ function runCard(run) {
               h("span", { class: `mark ${tone}` }, { ok: "✓", bad: "✗", run: "●" }[tone]), h("span", { class: `kind ${step.kind}` }, step.kind),
               h("span", { class: "name" }, step.name), h("span", { class: "took" }, took(step.elapsed_ms)));
           })
-        : h("p", { class: "muted", style: "margin:6px" }, run.key ? "Loading steps…" : "The run's journal is not on disk yet."),
-      href ? h("p", { style: "margin:6px 6px 0" }, h("a", { href }, "Open the run: output, graph, log and artifacts")) : null));
+        : stepErrors.has(run.key)
+          ? h("p", { class: "field-error", role: "alert" }, `Steps did not load: ${stepErrors.get(run.key)}. Close and reopen the run to retry.`)
+          : h("p", { class: "muted tight" }, run.key ? "Loading steps…" : "The run's journal is not on disk yet."),
+      href ? h("p", { class: "tight" }, h("a", { href }, "Open the run")) : null));
 }
 
 // Links to the issues triage connected this one to.
@@ -169,7 +179,7 @@ export async function issueView(id) {
   const issue = await api(`/issues/${id}`);
   const patch = issue.has_patch ? await api(`/issues/${id}/patch`) : null;
   ui.status = await api("/status");
-  paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused], () => {
+  paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused], () => {
     const facts = issue.patch;
     const comment = () => attempt(() => api(`/issues/${issue.id}/action`, { action: "comment", text: view.querySelector("#note-comment").value })
       .then(() => { view.querySelector("#note-comment").value = ""; }), "Note added");
@@ -178,7 +188,7 @@ export async function issueView(id) {
         h("div", {},
           h("div", { class: "crumbs" }, h("a", { href: "#/issues" }, "Issues"), "/", h("span", { class: "mono" }, issue.id)),
           h("h1", {}, issue.title),
-          h("div", { class: "row", style: "margin-top:8px" }, stateChip(issue.state),
+          h("div", { class: "row meta" }, stateChip(issue.state),
             issue.type === "flows" ? chip("workflow edit", "agent") : null,
             issue.kind ? chip(issue.kind) : null,
             riskChip(issue.risk),
@@ -191,23 +201,23 @@ export async function issueView(id) {
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
           facts ? h("section", { class: "panel" },
-            h("div", { class: "row between", style: "margin-bottom:8px" }, h("h2", {}, "Patch"),
+            h("div", { class: "row between heading" }, h("h2", {}, "Patch"),
               h("a", { class: "button small", href: `/api/issues/${issue.id}/patch`, download: `${issue.id}.patch` }, "Download .patch")),
             h("div", { class: "row" },
               chip(`${facts.files} file(s)`), chip(`+${facts.insertions}`, "ok"), chip(`−${facts.deletions}`, "bad"),
               chip(`check ${facts.check}`, facts.check === "passed" ? "ok" : "you"),
               issue.review ? chip(`agent: ${issue.review.recommendation}`, issue.review.recommendation === "merge" ? "ok" : "you") : chip("not reviewed yet"),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`)),
-            issue.review && issue.state !== "review" ? h("div", { style: "margin-top:10px" }, prose(issue.review.summary)) : null,
+            issue.review && issue.state !== "review" ? h("div", { class: "after" }, prose(issue.review.summary)) : null,
             patch !== null ? diffView(patch, { key: `${issue.id}:${facts.id}`, load: (path) => api(`/issues/${issue.id}/file?path=${encodeURIComponent(path)}`) }) : null) : null,
           issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
           h("section", { class: "panel" }, h("h2", {}, issue.type === "flows" ? "Instruction" : "Request"),
-            issue.body ? prose(issue.body) : h("p", { class: "muted", style: "margin:0" }, "No details given."))),
+            issue.body ? prose(issue.body) : emptyState("No details given."))),
         h("section", { class: "panel" }, h("h2", {}, `History (${issue.runs.length} run${issue.runs.length === 1 ? "" : "s"})`),
           timeline(issue),
           h("div", { class: "field" },
-            imageField({ id: "note-comment", "data-keep": `${issue.id}-comment`, style: "min-height:60px", placeholder: "Add a note. Triage reads your notes the next time it plans this issue." }),
-            h("div", { style: "margin-top:8px" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
+            imageField({ id: "note-comment", "data-keep": `${issue.id}-comment`, class: "short", placeholder: "Add a note for triage" }),
+            h("div", { class: "after" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
     ];
   });
 }

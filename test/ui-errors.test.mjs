@@ -110,3 +110,11 @@ test("the floor opens one banner and keeps the rest behind it", async () => {
   assert.equal(out[1].tag, "details");
   assert.equal(oneBanner([warn]).length, 1);
 });
+
+test("the issue screen keeps spacing in the scale and no disabled action buttons", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../web/views/issue.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /style: "[^"]*\d+px/);
+  assert.doesNotMatch(source, /disabled:/);
+  assert.doesNotMatch(source, /\.catch\(\(\) => \{\}\)/);
+});
