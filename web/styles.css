@@ -650,15 +650,15 @@ dl.facts dd {
 
 .line {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   position: relative;
 }
 
 .line::before {
   content: "";
   position: absolute;
-  left: 6.25%;
-  right: 6.25%;
+  left: 5.56%;
+  right: 16.67%;
   top: 19px;
   border-top: 1px solid var(--line);
 }
@@ -708,6 +708,12 @@ dl.facts dd {
 .station.blocked .lamp {
   color: var(--muted);
   border-style: dashed;
+}
+
+.station.gone .lamp {
+  color: var(--muted);
+  border-color: var(--faint);
+  background: color-mix(in oklch, var(--faint) var(--tint), var(--surface));
 }
 
 .station.running { --hue: var(--blue); }
@@ -1448,7 +1454,7 @@ a.tree-file:hover {
   }
 
   .line {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     row-gap: var(--space-16);
   }
 

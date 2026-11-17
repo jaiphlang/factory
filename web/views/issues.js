@@ -7,7 +7,7 @@ import { emptyState, h } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { issueItem, line, positions, STATIONS } from "./parts.js";
+import { issueItem, issuesAt, line, positions, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -25,7 +25,7 @@ const RANK = { running: 0, queued: 1, blocked: 2, yours: 3 };
 // The issues at one station of the line (#/issues/build), in line order.
 function atStation(station, issues, policy) {
   const place = positions(issues);
-  const here = issues.filter((issue) => station.states.includes(issue.state))
+  const here = issuesAt(station, issues)
     .sort((a, b) => (RANK[place.get(a.id)?.tone] ?? 4) - (RANK[place.get(b.id)?.tone] ?? 4) || String(a.created_at).localeCompare(String(b.created_at)));
   const building = here.filter((issue) => issue.state === "building").length;
   const how = {
@@ -78,7 +78,7 @@ export async function issuesView(arg = "") {
             if (station) location.hash = "#/issues";
             else hooks.refresh(true);
           } }, `${label} ${issues.filter(test).length}`)),
-          station ? h("button", { role: "tab", "aria-selected": "true" }, `${station.label} ${issues.filter((issue) => station.states.includes(issue.state)).length}`) : null),
+          station ? h("button", { role: "tab", "aria-selected": "true" }, `${station.label} ${issuesAt(station, issues).length}`) : null),
         station ? atStation(station, issues, status.policy)
           : shown.length ? [
             h("div", { class: "list" }, shown.slice(0, ui.issueLimit ?? PAGE).map((issue) => issueItem(issue))),
