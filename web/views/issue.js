@@ -4,7 +4,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { emptyState, h } from "../lib/dom.js";
+import { emptyState, h, toast } from "../lib/dom.js";
 import { ago, chip, clock, diffView, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
@@ -51,7 +51,13 @@ function decision(issue) {
   const andNext = (action, extra, done) => async () => {
     const target = nextNeedsYou(ui.status?.needs_you, issue.id);
     const ok = await act(action, extra(), done);
-    if (ok && target && wantsNext()) location.hash = `#/issue/${encodeURIComponent(target)}`;
+    if (!ok || !wantsNext()) return;
+    if (target) location.hash = `#/issue/${encodeURIComponent(target)}`;
+    else {
+      // Nothing else waits: say so instead of staying put silently.
+      toast(`${done}. Nothing else needs you.`);
+      location.hash = "#/floor";
+    }
   };
 
   switch (issue.state) {
