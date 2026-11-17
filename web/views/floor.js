@@ -20,10 +20,14 @@ function line(issues, policy) {
     // Done keeps everything; its dots would only say "done" many times.
     const dotted = station.key === "done" ? [] : here;
     const tones = here.map((issue) => place.get(issue.id)?.tone);
+    // A station whose issues all wait on other issues is idle, and looks it.
     const tone = tones.includes("running") ? "running" : tones.includes("yours") ? "waiting"
-      : station.key === "done" && here.length ? "finished" : here.length ? "busy" : "";
+      : station.key === "done" && here.length ? "finished"
+      : here.length && tones.every((t) => t === "blocked") ? "blocked" : here.length ? "busy" : "";
     const building = here.filter((issue) => issue.state === "building").length;
-    const caption = station.key === "build" && here.length ? `${building} of ${policy.max_parallel_builds} building` : station.caption;
+    const blocked = here.filter((issue) => place.get(issue.id)?.tone === "blocked");
+    const waits = blocked.length === 1 ? `, 1 waits for ${blocked[0].after}` : blocked.length ? `, ${blocked.length} wait for others` : "";
+    const caption = station.key === "build" && here.length ? `${building} of ${policy.max_parallel_builds} building${waits}` : station.caption;
     const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
     return h("a", { class: `station ${tone}`, href: `#/issues/${station.key}`, title: breakdown.join(", ") || `Nothing at ${station.label}` },
       h("span", { class: "lamp" }, here.length), h("b", {}, station.label),

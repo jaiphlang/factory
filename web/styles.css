@@ -693,6 +693,11 @@ dl.facts dd {
   background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
 }
 
+.station.blocked .lamp {
+  color: var(--muted);
+  border-style: dashed;
+}
+
 .station.running { --hue: var(--blue); }
 .station.waiting { --hue: var(--amber); }
 .station.finished { --hue: var(--green); }
