@@ -11,7 +11,7 @@ bin/factory          launcher: init, start, demo
 server/              the control plane
 web/                 the UI: static files, ES modules, no build step
 flows/               the default workflows, copied into a repository by init
-skills/              the skills the audits ship with, copied by init
+skills/              the skills copied by init: the audits' and ui-density
 contract.json        the defs the control plane calls, with their parameters
 demo/                a deterministic stand-in agent and usage command
 docker/              the agent worker image for Docker isolation

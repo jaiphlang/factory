@@ -43,3 +43,5 @@ The **Flows** page browses the whole `.jaiph` directory. Files open in an editor
 A skill is a folder under `.jaiph/factory/skills` with a `SKILL.md` (a name, a one-line "when to use this", and instructions) plus any supporting files. On the **Skills** page you write one, or import a folder from a GitHub repository: it is fetched for you to read first and added only when you confirm.
 
 Each skill is assigned to steps (triage, build, review & merge, workflow edits, audits) in `.jaiph/factory/skills.json`. A step's prompts list the skills assigned to it, and the agent reads one when it applies. Every change on that page is a validated commit, like a workflow edit; agents working on issues cannot make one.
+
+`init` copies three skills. **docs-parity** and **security-audit** come assigned to the audits. **ui-density** sets caps on what a web-app screen shows by default: groups, buttons, prose, errors, help. It comes unassigned. In a repository with a UI, assign it to build and review & merge, and add a line `UI audience: expert` or `UI audience: general` to the repository's AGENT.md, so agents know which caps apply.

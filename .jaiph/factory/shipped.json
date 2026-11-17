@@ -32,6 +32,15 @@
     "skills/security-audit/WEB-PROTOCOL-AND-AUTH.md": "4f3066dffa23c5635859187be9b96c32f2aff29a688186b91ff0c63e47d62b5c",
     "skills/security-audit/report-schema.json": "6575c9de4a62255699ea052ebf9a49ebfb373a32891bcd89af6f55cc84b35519",
     "skills/security-audit/validate-coverage-ledger.cjs": "2eb280bd2e33c002916f86db9b29f9edfedb6454e5db973c766290465b868ac8",
-    "skills/security-audit/validate-findings.cjs": "e85f232e36bfac0f866f244da50376692d6b45c690beadcb00608b0e6c8b5283"
+    "skills/security-audit/validate-findings.cjs": "e85f232e36bfac0f866f244da50376692d6b45c690beadcb00608b0e6c8b5283",
+    "skills/ui-density/EVIDENCE.md": "39e404cffe8574510523040074a49f5962274c640b9870a913d766d9c78871ed",
+    "skills/ui-density/SKILL.md": "a377ad7e07ac414b76bf325590ea37d99cc6d3be587d02c5f6c55faf78b6fd70",
+    "skills/ui-density/agent-ui.md": "42a06ee75864605043774b2e3e0268a79dcbf174cb1f9ab422949c89f6c68310",
+    "skills/ui-density/boards.md": "01e3ce949cdafdfc3c3d4a846dbfeefec7bd9c96b2928f73acca7ccbd66fc6aa",
+    "skills/ui-density/charts.md": "6b1bdf4803a2e50e3c889300ff137e3d42af008f6bb8b81e20ccee5a41d3ae0a",
+    "skills/ui-density/history.md": "8e9f485e182ad15544e8341e9d32586c9b7c3196379057e0be0c7f8302d862d0",
+    "skills/ui-density/mobile.md": "b3dd93846b4f34ee9bfd52ff6b296484565bcbf0c50f9652e4d22d51003cd1c0",
+    "skills/ui-density/navigation.md": "65e0c6b4eac351bfcdf539d3d0ef9f2fc4c46b667cf92dacd34e805c0af627ec",
+    "skills/ui-density/tables.md": "d78178326fee4e7acc25ac5d3ba2c82f0006fe8c8e45d43b162eac7b93f87117"
   }
 }

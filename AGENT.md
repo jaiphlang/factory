@@ -25,6 +25,7 @@ How coding agents should work in this repository.
 - **Run the narrowest test first**, for example `node --test test/pipeline.test.mjs`, then `npm test`.
 - **Workflows.** After editing anything in `flows/`: `jaiph format flows/*.jh flows/lib/*.jh`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together.
 - **No dependencies, no build step.** Node 20 or later, plain ES modules. Do not add a package or a bundler.
+- **UI audience: expert.** The people using the factory are maintainers who use it daily. When you change the UI, follow the ui-density skill with its expert profile.
 - **The UI inserts text as text.** Build DOM with `h()` from `web/lib/dom.js`; never assign HTML that came from an issue, an agent or a run.
 - **Names.** The work item is an *issue* everywhere: UI, API, code, ledger. The workflows say "task" only when they talk to an agent about its job.
 - **Do not modify unrelated files.** If you find an unrelated failing test, say so instead of fixing it in passing.

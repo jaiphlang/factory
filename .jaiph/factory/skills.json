@@ -6,6 +6,10 @@
     ],
     "security-audit": [
       "audit"
+    ],
+    "ui-density": [
+      "build",
+      "merge"
     ]
   }
 }
