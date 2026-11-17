@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHORD_TIMEOUT_MS, filterItems, fuzzyScore, keyLabel, matchKey } from "../web/lib/shortcuts.js";
+import { ariaKeys, CHORD_TIMEOUT_MS, filterItems, fuzzyScore, hintFor, keyLabel, matchKey } from "../web/lib/shortcuts.js";
 
 const commands = [
   { id: "issues", label: "Go to Issues", keys: ["g", "i"] },
@@ -87,4 +87,18 @@ test("a match at a word start beats one in the middle", () => {
   const items = [{ text: "Undo the merge" }, { text: "Reject issue" }];
   assert.equal(filterItems(items, "iss")[0].text, "Reject issue");
   assert.equal(filterItems([{ text: "xxreject" }, { text: "reject" }], "rej")[0].text, "reject");
+});
+
+test("hintFor reads a command's keys, and is null for an unknown id", () => {
+  assert.equal(hintFor(commands, "issues"), "g i");
+  assert.equal(hintFor(commands, "palette"), "Ctrl K");
+  assert.equal(hintFor(commands, "palette", true), "⌘ K");
+  assert.equal(hintFor(commands, "nope"), null);
+});
+
+test("ariaKeys names single keys only", () => {
+  assert.equal(ariaKeys(commands, "palette"), "Control+K Meta+K");
+  assert.equal(ariaKeys(commands, "help"), "?");
+  assert.equal(ariaKeys(commands, "issues"), null);
+  assert.equal(ariaKeys(commands, "nope"), null);
 });

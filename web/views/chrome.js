@@ -5,6 +5,7 @@ import { api, attempt, Unauthorized } from "../lib/api.js";
 import { h, toast } from "../lib/dom.js";
 import { chip, until } from "../lib/format.js";
 import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
+import { commandButton, keyAttrs, keyHint } from "./parts.js";
 
 export const LINKS = [
   ["floor", "Floor"],
@@ -43,13 +44,14 @@ export function renderChrome() {
     return null;
   };
   document.getElementById("nav").replaceChildren(...LINKS.map(([name, label]) =>
-    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null }, label, badge(name))));
+    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) }, label, badge(name), keyHint(`go-${name}`))));
 
   const dark = document.documentElement.getAttribute("data-theme") === "dark";
   document.getElementById("top-side").replaceChildren(...[
     status.demo ? chip("demo agent", "agent") : null,
     h("a", { href: "#/settings", title: status.isolation === "docker" ? "Agents run in a container that sees the repository read-only" : "Agents run on this machine with no sandbox" },
       chip(status.isolation === "docker" ? "sandboxed" : "no sandbox", status.isolation === "docker" ? "ok" : "you")),
+    commandButton({ class: "small", onclick: () => hooks.commands.find((command) => command.id === "palette")?.run() }, "Search", "palette"),
     h("button", { class: "small icon-button", title: dark ? "Switch to light mode" : "Switch to dark mode", "aria-label": "Switch colour theme", onclick: toggleTheme }, dark ? "☀" : "☾"),
     h("button", { class: `small ${status.paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !status.paused }), status.paused ? "Factory resumed" : "Factory paused") },
       status.paused ? "Resume" : "Pause"),

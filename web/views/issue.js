@@ -8,7 +8,7 @@ import { emptyState, h } from "../lib/dom.js";
 import { ago, chip, clock, diffView, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { issueItem } from "./parts.js";
+import { commandButton, issueItem } from "./parts.js";
 
 // Steps of the runs a human opened, by run key.
 const stepsOf = new Map();
@@ -67,16 +67,16 @@ function decision(issue) {
       return card("The agent has a question", issue.question,
         note("answer", "Your answer"),
         buttons(h("button", { "data-cmd": "answer", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer"),
-          h("button", { "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue")));
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
     case "plan_review": {
       return card("Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan, or send it back.`,
         h("label", { for: "plan-edit" }, "Plan"),
         h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan }),
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), note("revise", "What should the plan do differently?")),
-        buttons(h("button", { "data-cmd": "approve", class: "go", onclick: andNext("approve_plan", () => ({ plan: view.querySelector("#plan-edit").value }), "Plan approved") }, "Approve plan"),
+        buttons(commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve_plan", () => ({ plan: view.querySelector("#plan-edit").value }), "Plan approved") }, "Approve plan", "issue-approve"),
           nextToggle(),
           h("button", { "data-cmd": "send-back", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send back with feedback"),
-          h("button", { "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue")));
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue", "issue-reject")));
     }
     case "review": {
       const flows = issue.type === "flows";
@@ -93,19 +93,19 @@ function decision(issue) {
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
         h("div", { class: "field" }, note("changes", "Requested changes (needed to send it back)")),
         checkOk ? null : h("p", { class: "note" }, "The check command does not pass on this patch."),
-        buttons(h("button", { "data-cmd": "approve", class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge"),
+        buttons(commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve"),
           nextToggle(),
           h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes"),
-          h("button", { "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject")));
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject", "issue-reject")));
     }
     case "attention": {
       const stage = { queued: "Triage", ready: "The build", built: "Review & merge", approved: "Landing" }[issue.failed_from] ?? "A run";
       return h("section", { class: "panel decision" }, h("h2", {}, `${stage} did not finish`),
         h("pre", { class: "out" }, issue.error),
         issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
-        buttons(h("button", { "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
+        buttons(commandButton({ "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry", "issue-retry"),
           issue.patch ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
-          h("button", { "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue"),
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject"),
           issue.failed_from === "ready" ? h("button", { class: "small", onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry on clean base") : null));
     }
     case "done":

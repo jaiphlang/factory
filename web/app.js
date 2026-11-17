@@ -42,6 +42,7 @@ hooks.login = showLogin;
 
 // One listener for every shortcut; the registry lives in views/commands.js.
 const commands = buildCommands();
+hooks.commands = commands;
 let keyState = { pending: null };
 window.addEventListener("keydown", (event) => {
   const result = matchKey(commands, event, keyState);

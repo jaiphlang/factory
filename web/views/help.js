@@ -3,7 +3,8 @@
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
 import { prose } from "../lib/format.js";
-import { paint, ui } from "../lib/state.js";
+import { keyLabel, isMac } from "../lib/shortcuts.js";
+import { hooks, paint, ui } from "../lib/state.js";
 
 export async function helpView() {
   const status = await api("/status");
@@ -83,6 +84,9 @@ export async function helpView() {
           "",
           `Before starting agent work the factory reads your Claude usage. Above **${policy.usage_threshold}%** of the session or the week it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. A run that stops on a usage limit goes back in line instead of failing.${policy.usage_gate ? "" : " **The gate is currently off.**"}`,
         ])),
+      h("details", { class: "panel help-section" }, h("summary", {}, "Shortcuts"),
+        h("ul", { class: "plain-list keys" }, hooks.commands.filter((command) => command.id !== "close")
+          .map((command) => h("li", {}, h("span", {}, command.label), h("kbd", { class: "key-hint" }, keyLabel(command, isMac)))))),
     ];
   });
 }

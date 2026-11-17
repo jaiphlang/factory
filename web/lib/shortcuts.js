@@ -49,6 +49,25 @@ export function keyLabel(command, mac = false) {
   return sequence(command).map((key) => (key.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl"} ${key.slice(4).toUpperCase()}` : key === "Escape" ? "Esc" : key)).join(" ");
 }
 
+export const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+
+// The label of the command with this id, or null when there is none.
+export function hintFor(commands, id, mac = false) {
+  const command = commands.find((item) => item.id === id);
+  return command ? keyLabel(command, mac) : null;
+}
+
+// The same for aria-keyshortcuts, which can name one key but not a chord:
+// "Control+K Meta+K", "?". Null for a chord or an unknown id.
+export function ariaKeys(commands, id) {
+  const command = commands.find((item) => item.id === id);
+  if (!command || sequence(command).length !== 1) return null;
+  const [key] = sequence(command);
+  if (!key.startsWith("mod+")) return key;
+  const letter = key.slice(4).toUpperCase();
+  return `Control+${letter} Meta+${letter}`;
+}
+
 // Subsequence match, case-insensitive. Null when `query` is not in `text`;
 // otherwise a score, higher is better: runs of consecutive letters and
 // matches at the start of a word count most, shorter text wins ties.

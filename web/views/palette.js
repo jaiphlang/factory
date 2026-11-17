@@ -3,10 +3,9 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { filterItems, keyLabel } from "../lib/shortcuts.js";
+import { filterItems, isMac as MAC, keyLabel } from "../lib/shortcuts.js";
 import { ui } from "../lib/state.js";
 
-const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 const MAX_SHOWN = 8;
 
 let dialog = null;

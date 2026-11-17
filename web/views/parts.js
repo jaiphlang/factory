@@ -2,6 +2,8 @@
 
 import { h } from "../lib/dom.js";
 import { chip, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
+import { ariaKeys, hintFor, isMac } from "../lib/shortcuts.js";
+import { hooks } from "../lib/state.js";
 
 // The stations of the line, left to right: a key for the address, a label,
 // the states an issue is in while it is there, and what happens there.
@@ -105,3 +107,20 @@ export function line(issues, policy, active = "") {
 
 export const legend = () => h("p", { class: "line-legend muted" },
   Object.entries(TONE_LABEL).map(([key, label]) => h("span", {}, h("i", { class: key }), label)));
+
+// The small key hint of a command, or null when the id has no command.
+export function keyHint(command) {
+  const label = hintFor(hooks.commands, command, isMac);
+  return label ? h("kbd", { class: "key-hint" }, label) : null;
+}
+
+// Attributes that go with a hint: a title that names the keys, and aria-keyshortcuts.
+export function keyAttrs(command, label) {
+  const keys = hintFor(hooks.commands, command, isMac);
+  return keys ? { title: `${label} (${keys})`, "aria-keyshortcuts": ariaKeys(hooks.commands, command) } : {};
+}
+
+// A button, with the shortcut of `command` (a registry id) when it has one.
+export function commandButton(attrs, label, command) {
+  return h("button", { ...keyAttrs(command, label), ...attrs }, label, keyHint(command));
+}

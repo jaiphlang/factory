@@ -19,6 +19,7 @@ export const ui = {
 export const hooks = {
   refresh: () => {},
   login: () => {},
+  commands: [],
 };
 
 export function route() {
