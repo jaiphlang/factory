@@ -97,7 +97,7 @@ Also: a **Pause** switch, a **daily budget** of agent runs (default 40 per 24 ho
 
 ### Claude usage gate
 
-Before starting agent work the factory reads your Claude usage. Above the threshold (default 90% of the session or of the week) it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. If usage cannot be read, it holds too; you can turn the gate off on the Settings page.
+Before starting agent work the factory reads your Claude usage. Above the threshold (default 90% of the session or of the week) it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. While agents work or wait to start, it re-reads usage in the background every five minutes, so the reading on the page is never more than a few minutes old. If usage cannot be read, it holds too; you can turn the gate off on the Settings page.
 
 ## Where the work lands
 

@@ -6,6 +6,9 @@ import { clip } from "../core/text.mjs";
 
 const PROBE_EVERY_MS = 10 * 60 * 1000;
 const PROBE_FRESH_MS = 15 * 60 * 1000;
+// While agents work or wait to start, a reading older than this is refreshed
+// in the background, so the gate and the page never run on a stale one.
+const REFRESH_MS = 5 * 60 * 1000;
 
 export function usage(factory, now = Date.now()) {
   const { usage_gate: enabled, usage_threshold: threshold } = factory.policy;
@@ -26,10 +29,28 @@ export function usage(factory, now = Date.now()) {
   };
 }
 
+// Starts a probe when the gate is on, none is running, and the reading is
+// older than REFRESH_MS. Does not wait for the result.
+export async function refreshUsage(factory, now = Date.now()) {
+  const usage = factory.usage(now);
+  if (usage.state === "off" || usage.probing) return;
+  if (usage.last && now - Date.parse(usage.last.at) < REFRESH_MS) return;
+  try {
+    await factory.dispatch("claude_usage", {}, { by: "factory" });
+  } catch (error) {
+    // A busy worker is not a reason to hold other work; the next tick retries.
+    if (error.constructor.name !== "WorkerBusy") factory.log(`usage refresh: ${error.message}`);
+  }
+}
+
 // True when agent work may start. Otherwise starts a probe when one is due.
 export async function usageAllows(factory, now = Date.now()) {
   const usage = factory.usage(now);
-  if (usage.state === "off" || usage.state === "open") return true;
+  if (usage.state === "off") return true;
+  if (usage.state === "open") {
+    await factory.refreshUsage(now);
+    return true;
+  }
   const due = !usage.last || now - Date.parse(usage.last.at) >= PROBE_EVERY_MS;
   if (due && !usage.probing) await factory.dispatch("claude_usage", {}, { by: "factory" });
   return false;
