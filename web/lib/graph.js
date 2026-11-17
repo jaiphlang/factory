@@ -1,7 +1,7 @@
 // Mermaid graphs of a def, with run status painted on.
 
 import { api } from "./api.js";
-import { h } from "./dom.js";
+import { emptyState, h } from "./dom.js";
 import { ui, view } from "./state.js";
 
 const MERMAID_CDN = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
@@ -66,7 +66,7 @@ export async function drawGraph(holder, query, steps) {
     holder.innerHTML = svg; // Mermaid output in strict mode; the source is our own .jh files.
     applyZoom(holder);
   } catch (error) {
-    holder.replaceChildren(h("div", { class: "empty" }, error.message));
+    holder.replaceChildren(emptyState(error.message));
   }
 }
 

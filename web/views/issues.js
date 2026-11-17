@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { h } from "../lib/dom.js";
+import { emptyState, h } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, positions, STATIONS } from "./parts.js";
@@ -36,7 +36,7 @@ function atStation(station, issues, policy) {
       h("a", { class: "button small", href: "#/issues" }, "Show all")),
     here.length
       ? h("div", { class: "list" }, here.map((issue) => issueItem(issue, { note: place.get(issue.id)?.note })))
-      : h("div", { class: "empty" }, `No issues at ${station.label}.`),
+      : emptyState(`No issues at ${station.label}.`),
   ];
 }
 
@@ -77,7 +77,7 @@ export async function issuesView(arg = "") {
             else hooks.refresh(true);
           } }, `${label} ${issues.filter(test).length}`))),
         station ? atStation(station, issues, status.policy)
-          : shown.length ? h("div", { class: "list" }, shown.map((issue) => issueItem(issue))) : h("div", { class: "empty" }, "No issues here.")),
+          : shown.length ? h("div", { class: "list" }, shown.map((issue) => issueItem(issue))) : emptyState("No issues here.")),
     ];
   });
 }

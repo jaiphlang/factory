@@ -1,7 +1,7 @@
 // Schedules and connectors: what the factory starts by itself.
 
 import { api, attempt } from "../lib/api.js";
-import { h } from "../lib/dom.js";
+import { emptyState, h } from "../lib/dom.js";
 import { ago, chip, clock, RUN_TONE, until } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
@@ -34,7 +34,7 @@ export async function schedulesView() {
             h("td", {}, h("button", { class: "small primary", disabled: schedule.running, onclick: () => attempt(() => api(`/schedules/${schedule.id}/run`, {}), "Audit started") }, "Run now")),
           );
         })))
-        : h("div", { class: "empty" }, `No schedules. Add some to ${status.config_file}.`)),
+        : emptyState(`No schedules. Add some to ${status.config_file}.`)),
     h("section", { class: "panel" }, h("h2", {}, "Connectors"),
       h("p", { class: "muted", style: "margin-top:0" }, "A connector brings issues in from a tracker and comments on them when their task ends. Issues arrive as proposals unless their author is on the connector's trusted list, and they never merge without you unless the author is trusted."),
       connectors.length ? h("table", {},
@@ -53,6 +53,6 @@ export async function schedulesView() {
             h("td", {}, h("button", { class: "small", onclick: () => attempt(() => api(`/connectors/${connector.id}`, { enabled: !connector.enabled }), connector.enabled ? "Disabled" : "Enabled") }, connector.enabled ? "Disable" : "Enable")),
             h("td", {}, h("button", { class: "small primary", disabled: connector.running || !connector.project, onclick: () => attempt(() => api(`/connectors/${connector.id}/run`, {}), "Import started") }, "Import now")));
         })))
-        : h("div", { class: "empty" }, "No connectors. Add one to factory.json, for example: ", h("code", {}, '"connectors": [{ "id": "issues", "type": "github", "label": "factory" }]'))),
+        : emptyState(["No connectors. Add one to factory.json, for example: ", h("code", {}, '"connectors": [{ "id": "issues", "type": "github", "label": "factory" }]')])),
   ]);
 }

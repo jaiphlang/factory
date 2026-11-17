@@ -2,7 +2,7 @@
 // steps that get them.
 
 import { api, attempt, commitChange } from "../lib/api.js";
-import { h } from "../lib/dom.js";
+import { emptyState, h } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 
@@ -92,7 +92,7 @@ export async function skillsView() {
             h("td", {}, h("button", { class: "small danger", disabled: busy, onclick: () => {
               if (confirm(`Remove the ${skill.name} skill and its files?`)) commitChange(`/skills/${skill.name}/remove`, {}, "Skill removed", busyNow);
             } }, "Remove")))))))
-          : h("div", { class: "empty" }, "No skills yet.")),
+          : emptyState("No skills yet.")),
       h("p", { class: "muted" }, "A skill is a folder in .jaiph/factory/skills with a SKILL.md and any supporting files. A step's agents are told which skills they have and read one when it applies. Click a skill to edit it."),
     ];
   });

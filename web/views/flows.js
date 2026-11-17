@@ -2,7 +2,7 @@
 // you type, see its graph, and ask an agent to change the workflows.
 
 import { api, attempt, Unauthorized } from "../lib/api.js";
-import { h, toast } from "../lib/dom.js";
+import { emptyState, h, toast } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
@@ -149,8 +149,8 @@ export async function flowsView(arg) {
     flow.onSave = saveFile;
     const tab = (key, label) => h("button", { role: "tab", "aria-selected": String(flow.tab === key), onclick: () => { flow.tab = key; hooks.refresh(true); } }, label);
     let body;
-    if (flow.error) body = h("div", { class: "empty" }, flow.error);
-    else if (!flow.loaded) body = h("div", { class: "empty" }, "Loading…");
+    if (flow.error) body = emptyState(flow.error);
+    else if (!flow.loaded) body = emptyState("Loading…");
     else if (flow.tab === "graph" && defs.length) {
       const holder = h("div", { class: "graph" }, "Drawing…");
       drawGraph(holder, { source: flow.path, def: flow.def, depth: flow.depth }, null);
