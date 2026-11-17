@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ariaKeys, CHORD_TIMEOUT_MS, filterItems, fuzzyScore, hintFor, keyLabel, matchKey } from "../web/lib/shortcuts.js";
+import { ariaKeys, CHORD_TIMEOUT_MS, filterItems, fuzzyScore, hintFor, keyLabel, matchKey, pendingScope } from "../web/lib/shortcuts.js";
 
 const commands = [
   { id: "issues", label: "Go to Issues", keys: ["g", "i"] },
@@ -133,4 +133,14 @@ test("f chords open a station", () => {
   assert.equal(matchKey(flow, key("z"), first.state, 10).command, null);
   assert.equal(matchKey(flow, key("t"), first.state, CHORD_TIMEOUT_MS + 1).command, null);
   assert.equal(matchKey([...flow, ...commands], key("i"), matchKey([...flow, ...commands], key("g"), { pending: null }, 0).state, 10).command.id, "issues");
+});
+
+test("pendingScope names the chord's first key while it is live", () => {
+  const commands = [{ id: "a", keys: ["f", "x"] }, { id: "b", keys: ["g", "i"] }];
+  const press = (key, state, now) => matchKey(commands, { key, target: {} }, state, now).state;
+  assert.equal(pendingScope(press("f", undefined, 0), 10), "f");
+  assert.equal(pendingScope(press("g", undefined, 0), 10), "g");
+  assert.equal(pendingScope(press("f", undefined, 0), CHORD_TIMEOUT_MS + 1), "");
+  assert.equal(pendingScope({ pending: null }), "");
+  assert.equal(pendingScope(press("x", press("f", undefined, 0), 10), 20), "");
 });

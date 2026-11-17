@@ -5,7 +5,7 @@
 import { Unauthorized } from "./lib/api.js";
 import { h } from "./lib/dom.js";
 import { forgetSignature, hooks, painted, route, ui, view } from "./lib/state.js";
-import { matchKey } from "./lib/shortcuts.js";
+import { CHORD_TIMEOUT_MS, matchKey, pendingScope } from "./lib/shortcuts.js";
 import { renderChrome, showLogin } from "./views/chrome.js";
 import { buildCommands } from "./views/commands.js";
 import { VIEWS } from "./views/index.js";
@@ -44,9 +44,22 @@ hooks.login = showLogin;
 const commands = buildCommands();
 hooks.commands = commands;
 let keyState = { pending: null };
+let chordTimer = 0;
+// Marks the body while a chord is pending so the CSS can highlight its area.
+function showChord() {
+  clearTimeout(chordTimer);
+  const scope = pendingScope(keyState);
+  if (scope) {
+    document.body.dataset.chord = scope;
+    chordTimer = setTimeout(showChord, CHORD_TIMEOUT_MS + 1);
+  } else {
+    delete document.body.dataset.chord;
+  }
+}
 window.addEventListener("keydown", (event) => {
   const result = matchKey(commands, event, keyState);
   keyState = result.state;
+  showChord();
   if (result.handled) event.preventDefault();
   result.command?.run();
 });

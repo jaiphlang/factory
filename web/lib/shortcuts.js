@@ -44,6 +44,13 @@ export function matchKey(commands, event, state = { pending: null }, now = Date.
   return idle;
 }
 
+// The first key of a chord that is still waiting for its second ("f" or "g"),
+// or "" when none is pending or it has expired.
+export function pendingScope(state, now = Date.now()) {
+  const pending = state?.pending;
+  return pending && now - pending.at <= CHORD_TIMEOUT_MS ? pending.key : "";
+}
+
 // How the keys read to a person: "g i", "Ctrl K".
 export function keyLabel(command, mac = false) {
   return sequence(command).map((key) => (key.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl"} ${key.slice(4).toUpperCase()}` : key === "Escape" ? "Esc" : key)).join(" ");
