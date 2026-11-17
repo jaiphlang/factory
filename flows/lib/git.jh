@@ -263,7 +263,7 @@ script pull_into_script = '''
     echo "your checkout has uncommitted changes" >&2; exit 1
   fi
   git pull --quiet --ff-only "$clone" "$branch" >&2 || {
-    echo "your $branch has commits the factory does not; wait for the next sync" >&2; exit 1;
+    echo "your $branch has commits the factory's clone has not taken yet; pull again" >&2; exit 1;
   }
   git rev-parse HEAD
 '''

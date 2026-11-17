@@ -106,5 +106,5 @@ Before starting agent work the factory reads your Claude usage. Above the thresh
 
 The factory never writes to the checkout you work in. It keeps its own clone under `.jaiph/factory/state/clone` and commits there, on your base branch.
 
-- Get the commits with `git pull <clone path> <branch>`, or the **Pull into my checkout** button (fast-forward only, and only when your checkout is clean and on that branch).
+- Get the commits with `git pull <clone path> <branch>`, or the **Pull into my checkout** button (fast-forward only, and only when your checkout is clean and on that branch). If your branch has commits the clone has not taken yet, the button makes the clone take them first, then fast-forwards your checkout.
 - The clone takes your new commits by itself before each merge. If both sides changed the same lines, merging stops and the Floor page tells you.

@@ -16,10 +16,13 @@ function landed(status) {
       ? [h("p", { class: "tight" }, chip(`${clone.ahead} commit(s) ahead of your ${status.base_branch}`, "you")),
           h("pre", {}, `git pull ${clone.path} ${status.base_branch}`),
           h("div", { class: "row gap-top" },
-            h("button", { class: "small", disabled: clone.busy, title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Fast-forwarding your checkout") }, "Pull into my checkout"))]
+            h("button", { class: "small", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
+              clone.pull?.pending ? "Pulling…" : "Pull into my checkout"))]
       : h("p", { class: "muted tight" }, "Your checkout has everything the factory has landed."),
     clone.pull && !clone.pull.ok ? h("p", { class: "gap-top", role: "status" }, chip("pull refused", "bad"), " ", clone.pull.error) : null,
-    clone.needs_sync && !clone.sync_error ? h("p", { class: "muted gap-top" }, "Your branch has new commits; the clone takes them before the next merge.") : null);
+    clone.needs_sync && !clone.sync_error ? h("p", { class: "muted gap-top" }, clone.pull?.pending
+      ? "Your branch has new commits; the clone takes them first, then your checkout is pulled."
+      : "Your branch has new commits; the clone takes them before the next merge or pull.") : null);
 }
 
 // At most one banner is open; the rest wait behind it.

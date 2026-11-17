@@ -65,15 +65,19 @@ export script file_nonempty = 'test -s "$1"'
 # Uncommitted state of the workspace (the factory's clone). Read-only flows
 # compare it before and after the agent runs. The commit is deliberately not
 # part of it: the factory lands and syncs commits while agents are reading.
-export script worktree_fingerprint = 'git status --porcelain | cksum'
+# --no-optional-locks: a plain status takes the index lock to refresh it, and
+# a sync or landing that runs at that moment then fails.
+export script worktree_fingerprint = 'git --no-optional-locks status --porcelain | cksum'
 
-# Succeeds when the workspace still has fingerprint $1. A landing in
-# progress can make the tree look changed for a moment, so a difference is
-# checked a second time before it counts.
+# Succeeds when the workspace is clean or still has fingerprint $1. A clean
+# tree passes even when $1 differs: $1 may have been taken while a sync or
+# landing was half done. A landing in progress can also make the tree look
+# changed for a moment, so a difference is checked a second time.
 script unchanged = '''
-  [ "$(git status --porcelain | cksum)" = "$1" ] && exit 0
+  [ -z "$(git --no-optional-locks status --porcelain)" ] && exit 0
+  [ "$(git --no-optional-locks status --porcelain | cksum)" = "$1" ] && exit 0
   sleep 2
-  [ "$(git status --porcelain | cksum)" = "$1" ]
+  [ "$(git --no-optional-locks status --porcelain | cksum)" = "$1" ]
 '''
 
 # Fails when the workspace has uncommitted changes it did not have before.

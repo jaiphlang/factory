@@ -216,6 +216,7 @@ export class Factory {
       this.ingestDropFolder();
       for (const entry of [...this.store.state.active]) await this.settle(entry);
       await this.applyFlowChanges();
+      await this.drivePull();
       if (this.paused) return;
 
       const minute = now.toISOString().slice(0, 16);
