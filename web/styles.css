@@ -316,6 +316,12 @@ code {
   gap: var(--space-8);
 }
 
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
 .between {
   justify-content: space-between;
 }

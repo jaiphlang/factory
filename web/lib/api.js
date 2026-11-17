@@ -30,9 +30,11 @@ export async function attempt(work, done) {
     await work();
     if (done) toast(done);
     await hooks.refresh(true);
+    return true;
   } catch (error) {
     if (error instanceof Unauthorized) hooks.login();
     else pageError(error.message);
+    return false;
   }
 }
 

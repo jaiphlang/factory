@@ -203,3 +203,8 @@ export function diffView(text, { key = "", load = null } = {}) {
 export function riskChip(risk) {
   return risk ? chip(`${risk} risk`, risk === "high" ? "bad" : risk === "medium" ? "you" : "") : null;
 }
+
+// The id of the first issue waiting for the human other than `currentId`, or null.
+export function nextNeedsYou(needsYou, currentId) {
+  return (needsYou ?? []).find((item) => item.id !== currentId)?.id ?? null;
+}

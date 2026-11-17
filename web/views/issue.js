@@ -5,7 +5,7 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, chip, clock, diffView, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
+import { ago, chip, clock, diffView, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem } from "./parts.js";
@@ -39,14 +39,24 @@ function decision(issue) {
         note("answer", "Your answer"),
         buttons(h("button", { class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer"),
           h("button", { class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue")));
-    case "plan_review":
+    case "plan_review": {
+      const nextKey = "jaiph-next-after-approve";
+      const approve = async () => {
+        const target = nextNeedsYou(ui.status?.needs_you, issue.id);
+        const ok = await act("approve_plan", { plan: view.querySelector("#plan-edit").value }, "Plan approved");
+        if (ok && target && localStorage.getItem(nextKey) === "1") location.hash = `#/issue/${encodeURIComponent(target)}`;
+      };
       return card("Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan, or send it back.`,
         h("label", { for: "plan-edit" }, "Plan"),
         h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan }),
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), note("revise", "What should the plan do differently?")),
-        buttons(h("button", { class: "go", onclick: () => act("approve_plan", { plan: view.querySelector("#plan-edit").value }, "Plan approved") }, "Approve plan"),
+        buttons(h("button", { class: "go", onclick: approve }, "Approve plan"),
+          h("label", { class: "check" },
+            h("input", { type: "checkbox", checked: localStorage.getItem(nextKey) === "1", onchange: (event) => localStorage.setItem(nextKey, event.target.checked ? "1" : "0") }),
+            "Open next issue that needs me"),
           h("button", { onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send back with feedback"),
           h("button", { class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue")));
+    }
     case "review": {
       const flows = issue.type === "flows";
       const review = issue.review ?? {};
