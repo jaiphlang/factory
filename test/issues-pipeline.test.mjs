@@ -49,7 +49,8 @@ globalThis.fetch = async (path) => {
 
 const { ui } = await import("../web/lib/state.js");
 const { issuesView } = await import("../web/views/issues.js");
-const { line } = await import("../web/views/parts.js");
+const { line, STATIONS } = await import("../web/views/parts.js");
+const { STATION_KEYS } = await import("../web/lib/shortcuts.js");
 
 const tabs = () => root.all((node) => node.attrs.role === "tab");
 const stations = () => root.all((node) => node.className.split(" ").includes("station"));
@@ -89,4 +90,10 @@ test("Done and Rejected count only the last 7 days; Rejected has no caption", ()
   assert.equal(lamp(rejected), "1");
   assert.equal(rejected.all((child) => child.tag === "small")[0].textContent, "");
   assert.equal(rejected.attrs.href, "#/issues/rejected");
+});
+
+test("every station has a unique chord letter inside its label", () => {
+  const letters = STATIONS.map((station) => STATION_KEYS[station.key]);
+  assert.equal(new Set(letters).size, STATIONS.length);
+  for (const station of STATIONS) assert.ok(station.label.toLowerCase().includes(STATION_KEYS[station.key]));
 });

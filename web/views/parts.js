@@ -2,7 +2,7 @@
 
 import { h } from "../lib/dom.js";
 import { chip, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
-import { ariaKeys, hintFor, isMac } from "../lib/shortcuts.js";
+import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks } from "../lib/state.js";
 
 // The stations of the line, left to right: a key for the address, a label,
@@ -86,6 +86,12 @@ export function select(value, options, onchange) {
 }
 
 const DOTS = 6;
+
+// The label with its chord letter underlined, as in the top nav.
+function stationLabel(station) {
+  const [before, letter, after] = underlineKey(station.label, STATION_KEYS[station.key]);
+  return letter ? [before, h("u", { class: "nav-key" }, letter), after] : [station.label];
+}
 const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting its turn" };
 
 // The line: one station per stage, each a link to the issues there. Under
@@ -109,7 +115,7 @@ export function line(issues, policy, active = "") {
     const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
     const current = station.key === active;
     return h("a", { class: `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false, title: breakdown.join(", ") || `Nothing at ${station.label}` },
-      h("span", { class: "lamp" }, here.length), h("b", {}, station.label),
+      h("span", { class: "lamp" }, here.length), h("b", {}, ...stationLabel(station)),
       h("span", { class: "dots", "aria-hidden": "true" },
         dotted.slice(0, DOTS).map((issue) => h("i", { class: `${place.get(issue.id)?.tone ?? ""}${issue.state === "plan_review" ? " plan" : ""}` })),
         dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null),

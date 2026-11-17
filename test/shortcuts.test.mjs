@@ -115,3 +115,12 @@ test("go-to letters are unique and sit inside each tab label", async () => {
     assert.equal(before + letter + after, label);
   }
 });
+
+test("f chords open a station", () => {
+  const flow = [{ id: "flow-triage", label: "Open Triage", keys: ["f", "t"] }];
+  const first = matchKey(flow, key("f"), { pending: null }, 0);
+  assert.equal(matchKey(flow, key("t"), first.state, 10).command.id, "flow-triage");
+  assert.equal(matchKey(flow, key("z"), first.state, 10).command, null);
+  assert.equal(matchKey(flow, key("t"), first.state, CHORD_TIMEOUT_MS + 1).command, null);
+  assert.equal(matchKey([...flow, ...commands], key("i"), matchKey([...flow, ...commands], key("g"), { pending: null }, 0).state, 10).command.id, "issues");
+});

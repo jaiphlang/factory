@@ -113,6 +113,9 @@ export const LINKS = [
 // The go-to letter of each page (`g` then the letter); each sits inside its label.
 export const GO_KEYS = { floor: "f", issues: "i", schedules: "s", runs: "r", flows: "l", skills: "k", settings: "e", help: "h" };
 
+// The chord letter of each pipeline station (`f` then the letter); each sits inside its label.
+export const STATION_KEYS = { inbox: "i", triage: "t", plan: "p", build: "b", merge: "m", review: "v", land: "l", done: "d", rejected: "r" };
+
 // Splits a label around the first occurrence of `key`: [before, letter, after].
 export function underlineKey(label, key) {
   const at = label.toLowerCase().indexOf(key);
