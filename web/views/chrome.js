@@ -40,7 +40,7 @@ export function renderChrome() {
     return null;
   };
   document.getElementById("nav").replaceChildren(...LINKS.map(([name, label]) =>
-    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) }, ...navLabel(label, GO_KEYS[name]), badge(name))));
+    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) }, h("span", {}, ...navLabel(label, GO_KEYS[name])), badge(name))));
 
   const dark = document.documentElement.getAttribute("data-theme") === "dark";
   document.getElementById("top-side").replaceChildren(...[
