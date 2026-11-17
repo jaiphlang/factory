@@ -53,6 +53,8 @@ The HTTP layer never imports the factory: `main.mjs` hands it the objects it nee
 
 `web/app.js` is the router and the refresh loop. `web/views/` has one module per page; `web/lib/` has what they share. `lib` never imports `views`. The page polls and redraws only when what it shows has changed (`paint` in `lib/state.js`).
 
+Keyboard: `lib/shortcuts.js` has the pure matching (single keys, two-key chords with a 1 s timeout, typing targets ignored except Esc) and the palette's fuzzy filter. `views/commands.js` is the registry: `g` + a letter goes to a page, `a` + a letter clicks the issue view's button tagged `data-cmd`, so an action is on only when its button is. `app.js` installs the one keydown listener; `views/palette.js` is the Ctrl/Cmd+K palette (also `/`) and the `?` cheat-sheet.
+
 ## Contracts
 
 Change these deliberately, with their tests.

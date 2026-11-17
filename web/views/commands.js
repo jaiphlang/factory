@@ -1,0 +1,43 @@
+// The registry of keyboard commands: go-to chords for each page, and one
+// command per issue action. An issue action is on only while the issue view
+// shows the button for it, so it is valid for the issue's state, and it
+// clicks that button: the keyboard and the mouse run the same handler.
+
+import { LINKS } from "./chrome.js";
+import { closeDialog, openCheatSheet, openPalette, paletteOpen } from "./palette.js";
+import { view } from "../lib/state.js";
+
+// Second key of "g <key>", by page.
+const GO_KEYS = { floor: "t", issues: "i", schedules: "s", runs: "r", flows: "f", skills: "k", settings: "e", help: "h" };
+
+// [button, label, second key of "a <key>"]
+const ACTIONS = [
+  ["approve", "Approve", "a"],
+  ["reject", "Reject", "r"],
+  ["send-back", "Send back", "b"],
+  ["retry", "Retry", "t"],
+  ["accept", "Accept", "c"],
+  ["dismiss", "Dismiss", "d"],
+  ["answer", "Send answer", "s"],
+  ["undo", "Undo", "u"],
+  ["reopen", "Reopen", "o"],
+  ["cancel", "Cancel run", "x"],
+];
+
+const button = (name) => view.querySelector(`[data-cmd="${name}"]`);
+
+export function buildCommands() {
+  const commands = [];
+  commands.push(
+    { id: "palette", label: "Open command palette", keys: "mod+k", run: () => openPalette(commands) },
+    { id: "search", label: "Search", keys: "/", run: () => openPalette(commands) },
+    { id: "help", label: "Show shortcuts", keys: "?", run: () => openCheatSheet(commands) },
+    { id: "close", label: "Close", keys: "Escape", when: paletteOpen, run: closeDialog });
+  for (const [name, label] of LINKS) {
+    if (GO_KEYS[name]) commands.push({ id: `go-${name}`, label: `Go to ${label}`, keys: ["g", GO_KEYS[name]], run: () => { location.hash = `#/${name === "floor" ? "" : name}`; } });
+  }
+  for (const [name, label, key] of ACTIONS) {
+    commands.push({ id: `issue-${name}`, label, keys: ["a", key], when: () => Boolean(button(name)), run: () => button(name)?.click() });
+  }
+  return commands;
+}

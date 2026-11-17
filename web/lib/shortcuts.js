@@ -1,0 +1,81 @@
+// The keyboard layer, as pure functions. A command is
+// { id, label, keys, when, run }: `keys` is one key ("?"), a chord of two
+// (["g", "i"]), or "mod+k" for Ctrl or Cmd. `when` (optional) says whether
+// the command is available right now.
+
+export const CHORD_TIMEOUT_MS = 1000;
+
+const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+
+export function isTyping(target) {
+  return Boolean(target) && (TYPING.has(target.tagName) || target.isContentEditable === true);
+}
+
+const sequence = (command) => [command.keys].flat();
+const available = (command) => !command.when || command.when();
+
+// Matches one keydown against the commands.
+// `state` is { pending: { key, at } | null }; pass the returned state back in.
+// Returns { command, state, handled }: `command` is what to run, `handled`
+// says whether the caller should preventDefault.
+export function matchKey(commands, event, state = { pending: null }, now = Date.now()) {
+  const idle = { command: null, state: { pending: null }, handled: false };
+  if (event.key === "Shift" || event.key === "Control" || event.key === "Meta" || event.key === "Alt") return { ...idle, state };
+  if (isTyping(event.target) && event.key !== "Escape") return idle;
+  const live = commands.filter(available);
+
+  if (event.ctrlKey || event.metaKey) {
+    if (event.altKey) return idle;
+    const command = live.find((item) => sequence(item).length === 1 && sequence(item)[0] === `mod+${event.key.toLowerCase()}`);
+    return command ? { command, state: idle.state, handled: true } : idle;
+  }
+  if (event.altKey) return idle;
+
+  const key = event.key;
+  if (state.pending && now - state.pending.at <= CHORD_TIMEOUT_MS) {
+    const command = live.find((item) => sequence(item).length === 2 && sequence(item)[0] === state.pending.key && sequence(item)[1] === key);
+    if (command) return { command, state: idle.state, handled: true };
+  }
+  const single = live.find((item) => sequence(item).length === 1 && sequence(item)[0] === key);
+  if (single) return { command: single, state: idle.state, handled: true };
+  if (live.some((item) => sequence(item).length === 2 && sequence(item)[0] === key)) {
+    return { command: null, state: { pending: { key, at: now } }, handled: true };
+  }
+  return idle;
+}
+
+// How the keys read to a person: "g i", "Ctrl K".
+export function keyLabel(command, mac = false) {
+  return sequence(command).map((key) => (key.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl"} ${key.slice(4).toUpperCase()}` : key === "Escape" ? "Esc" : key)).join(" ");
+}
+
+// Subsequence match, case-insensitive. Null when `query` is not in `text`;
+// otherwise a score, higher is better: runs of consecutive letters and
+// matches at the start of a word count most, shorter text wins ties.
+export function fuzzyScore(query, text) {
+  const needle = query.trim().toLowerCase();
+  const hay = text.toLowerCase();
+  if (!needle) return 0;
+  let score = 0;
+  let at = -1;
+  let run = 0;
+  for (const letter of needle) {
+    const found = hay.indexOf(letter, at + 1);
+    if (found === -1) return null;
+    run = found === at + 1 ? run + 1 : 0;
+    const wordStart = found === 0 || /[^a-z0-9]/.test(hay[found - 1]);
+    score += 1 + run * 2 + (wordStart ? 3 : 0);
+    at = found;
+  }
+  return score - hay.length / 100;
+}
+
+// Items ({ text, ... }) that match the query, best first; ties keep their order.
+export function filterItems(items, query) {
+  if (!query.trim()) return [...items];
+  return items
+    .map((item, index) => ({ item, index, score: fuzzyScore(query, item.text) }))
+    .filter((entry) => entry.score !== null)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((entry) => entry.item);
+}

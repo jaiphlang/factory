@@ -5,7 +5,9 @@
 import { Unauthorized } from "./lib/api.js";
 import { h } from "./lib/dom.js";
 import { forgetSignature, hooks, painted, route, ui, view } from "./lib/state.js";
+import { matchKey } from "./lib/shortcuts.js";
 import { renderChrome, showLogin } from "./views/chrome.js";
+import { buildCommands } from "./views/commands.js";
 import { VIEWS } from "./views/index.js";
 
 let refreshing = false;
@@ -37,6 +39,16 @@ async function refresh(force = false) {
 
 hooks.refresh = refresh;
 hooks.login = showLogin;
+
+// One listener for every shortcut; the registry lives in views/commands.js.
+const commands = buildCommands();
+let keyState = { pending: null };
+window.addEventListener("keydown", (event) => {
+  const result = matchKey(commands, event, keyState);
+  keyState = result.state;
+  if (result.handled) event.preventDefault();
+  result.command?.run();
+});
 
 window.addEventListener("hashchange", () => refresh(true));
 setInterval(() => {

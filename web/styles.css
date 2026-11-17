@@ -1570,3 +1570,49 @@ details.help-section > summary {
   font-size: 15px;
   font-weight: 600;
 }
+
+/* ---- command palette, shortcut cheat-sheet ------------------------------------------------------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.dialog {
+  width: min(90vw, 520px);
+  max-height: 70vh;
+  overflow: auto;
+  padding: var(--space-16);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.dialog input {
+  width: 100%;
+  margin-bottom: var(--space-8);
+}
+
+.dialog li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-8);
+  border-radius: var(--radius);
+}
+
+.dialog li.selected {
+  background: var(--sunken);
+  outline: 1px solid var(--link);
+}
+
+.dialog kbd {
+  font-family: var(--mono);
+  color: var(--muted);
+}

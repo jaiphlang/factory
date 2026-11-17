@@ -6,7 +6,7 @@ import { h, toast } from "../lib/dom.js";
 import { chip, until } from "../lib/format.js";
 import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
 
-const LINKS = [
+export const LINKS = [
   ["floor", "Floor"],
   ["issues", "Issues"],
   ["schedules", "Schedules"],

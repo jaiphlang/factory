@@ -1,0 +1,90 @@
+// The keyboard layer: single keys, chords, typing targets, palette ranking.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CHORD_TIMEOUT_MS, filterItems, fuzzyScore, keyLabel, matchKey } from "../web/lib/shortcuts.js";
+
+const commands = [
+  { id: "issues", label: "Go to Issues", keys: ["g", "i"] },
+  { id: "runs", label: "Go to Runs", keys: ["g", "r"] },
+  { id: "help", label: "Show shortcuts", keys: "?" },
+  { id: "palette", label: "Open palette", keys: "mod+k" },
+  { id: "close", label: "Close", keys: "Escape" },
+  { id: "approve", label: "Approve", keys: ["a", "a"], when: () => false },
+];
+const key = (k, extra = {}) => ({ key: k, target: { tagName: "BODY" }, ...extra });
+
+test("a single key matches its command", () => {
+  assert.equal(matchKey(commands, key("?")).command.id, "help");
+  assert.equal(matchKey(commands, key("x")).handled, false);
+});
+
+test("a chord matches on its second key", () => {
+  const first = matchKey(commands, key("g"), { pending: null }, 0);
+  assert.equal(first.command, null);
+  assert.equal(first.handled, true);
+  const second = matchKey(commands, key("i"), first.state, 500);
+  assert.equal(second.command.id, "issues");
+  assert.equal(second.state.pending, null);
+});
+
+test("a chord expires after the timeout", () => {
+  const first = matchKey(commands, key("g"), { pending: null }, 0);
+  assert.equal(matchKey(commands, key("i"), first.state, CHORD_TIMEOUT_MS + 1).command, null);
+  assert.equal(matchKey(commands, key("i"), first.state, CHORD_TIMEOUT_MS).command.id, "issues");
+});
+
+test("a wrong second key drops the chord", () => {
+  const first = matchKey(commands, key("g"), { pending: null }, 0);
+  const wrong = matchKey(commands, key("z"), first.state, 100);
+  assert.equal(wrong.command, null);
+  assert.equal(wrong.state.pending, null);
+});
+
+test("typing targets are ignored, except Esc", () => {
+  for (const target of [{ tagName: "INPUT" }, { tagName: "TEXTAREA" }, { tagName: "SELECT" }, { tagName: "DIV", isContentEditable: true }]) {
+    assert.equal(matchKey(commands, { key: "?", target }).handled, false);
+    assert.equal(matchKey(commands, { key: "g", target }).state.pending, null);
+    assert.equal(matchKey(commands, { key: "Escape", target }).command.id, "close");
+  }
+});
+
+test("modifiers that are not declared cancel the match", () => {
+  assert.equal(matchKey(commands, key("?", { ctrlKey: true })).command, null);
+  assert.equal(matchKey(commands, key("g", { altKey: true })).state.pending, null);
+  assert.equal(matchKey(commands, key("?", { shiftKey: true })).command.id, "help");
+});
+
+test("mod+k works with Ctrl or Cmd, not with Alt", () => {
+  assert.equal(matchKey(commands, key("k", { ctrlKey: true })).command.id, "palette");
+  assert.equal(matchKey(commands, key("K", { metaKey: true })).command.id, "palette");
+  assert.equal(matchKey(commands, key("k", { ctrlKey: true, altKey: true })).command, null);
+  assert.equal(matchKey(commands, key("k")).command, null);
+});
+
+test("commands whose `when` is false do not match", () => {
+  const first = matchKey(commands, key("a"), { pending: null }, 0);
+  assert.equal(first.handled, false);
+});
+
+test("key labels", () => {
+  assert.equal(keyLabel(commands[0]), "g i");
+  assert.equal(keyLabel(commands[3]), "Ctrl K");
+  assert.equal(keyLabel(commands[3], true), "⌘ K");
+  assert.equal(keyLabel(commands[4]), "Esc");
+});
+
+test("fuzzy filter matches subsequences and ranks tighter matches first", () => {
+  assert.equal(fuzzyScore("xyz", "Go to Issues"), null);
+  assert.ok(fuzzyScore("gti", "Go to Issues") !== null);
+  const items = [{ text: "Show shortcuts" }, { text: "Go to Runs" }, { text: "Runs the schedule" }, { text: "Reject" }];
+  assert.equal(filterItems(items, "run")[0].text, "Runs the schedule");
+  assert.equal(filterItems(items, "").length, 4);
+  assert.equal(filterItems(items, "zzz").length, 0);
+});
+
+test("a match at a word start beats one in the middle", () => {
+  const items = [{ text: "Undo the merge" }, { text: "Reject issue" }];
+  assert.equal(filterItems(items, "iss")[0].text, "Reject issue");
+  assert.equal(filterItems([{ text: "xxreject" }, { text: "reject" }], "rej")[0].text, "reject");
+});
