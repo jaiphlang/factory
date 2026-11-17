@@ -42,6 +42,9 @@ function decision(issue) {
   const note = (key, placeholder) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder });
   const read = (key) => view.querySelector(`#note-${key}`)?.value ?? "";
   const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), h("p", {}, lead), body);
+  // A decision that comes before the build or before the merge says which.
+  const kindCard = (kind, kicker, title, lead, ...body) => h("section", { class: `panel decision ${kind}` },
+    h("div", { class: "kicker" }, chip(kicker, kind === "plan" ? "plan" : "you")), h("h2", {}, title), h("p", {}, lead), body);
   const buttons = (...list) => h("div", { class: "row actions" }, list);
   // After approving, optionally go straight to the next issue that needs you.
   // The choice is remembered in this browser.
@@ -69,7 +72,7 @@ function decision(issue) {
         buttons(h("button", { "data-cmd": "answer", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
     case "plan_review": {
-      return card("Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan, or send it back.`,
+      return kindCard("plan", "Plan approval · before build", "Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan, or send it back.`,
         h("label", { for: "plan-edit" }, "Plan"),
         h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan }),
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), note("revise", "What should the plan do differently?")),
@@ -82,7 +85,7 @@ function decision(issue) {
       const flows = issue.type === "flows";
       const review = issue.review ?? {};
       const checkOk = issue.patch?.check === "passed" || flows;
-      return card("Merge this patch?",
+      return kindCard("merge", "Patch review · before merge", "Merge this patch?",
         flows
           ? "A workflow edit always needs you. It is validated when it lands."
           : `Approving commits this exact patch to ${issue.base_branch}. If replaying it on newer code changes it, it returns to you.`,

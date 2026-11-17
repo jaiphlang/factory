@@ -43,7 +43,7 @@ export const STATE = {
   queued: ["Queued", ""],
   triaging: ["Triaging", "run"],
   needs_info: ["Needs your answer", "you"],
-  plan_review: ["Plan review", "you"],
+  plan_review: ["Plan review", "plan"],
   ready: ["Ready to build", ""],
   building: ["Building", "run"],
   built: ["Waiting to merge", ""],

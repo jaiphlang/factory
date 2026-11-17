@@ -392,6 +392,7 @@ code {
 }
 
 .chip.you,
+.chip.plan,
 .chip.run,
 .chip.ok,
 .chip.bad,
@@ -402,6 +403,7 @@ code {
 }
 
 .you { --hue: var(--amber); }
+.plan { --hue: var(--purple); }
 .run { --hue: var(--blue); }
 .ok { --hue: var(--green); }
 .bad { --hue: var(--red); }
@@ -711,6 +713,7 @@ dl.facts dd {
 .station.running { --hue: var(--blue); }
 .station.waiting { --hue: var(--amber); }
 .station.finished { --hue: var(--green); }
+.station.plan.waiting { --hue: var(--purple); }
 
 .station b {
   font-size: 13px;
@@ -752,6 +755,11 @@ dl.facts dd {
   border-color: var(--amber);
 }
 
+.dots i.plan {
+  background: var(--purple);
+  border-color: var(--purple);
+}
+
 .dots i.blocked,
 .line-legend i.blocked {
   border-style: dotted;
@@ -788,6 +796,15 @@ dl.facts dd {
 .decision {
   border-color: color-mix(in oklch, var(--amber) 55%, var(--line));
   box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.decision.plan {
+  border-color: color-mix(in oklch, var(--purple) 55%, var(--line));
+  box-shadow: inset 3px 0 0 var(--purple);
+}
+
+.decision .kicker {
+  margin-bottom: var(--space-8);
 }
 
 .decision > p {

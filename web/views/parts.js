@@ -96,10 +96,10 @@ export function line(issues, policy, active = "") {
     const caption = station.key === "build" && here.length ? `${building} of ${policy.max_parallel_builds} building${waits}` : station.caption;
     const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
     const current = station.key === active;
-    return h("a", { class: `station ${tone}${current ? " active" : ""}`, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false, title: breakdown.join(", ") || `Nothing at ${station.label}` },
+    return h("a", { class: `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false, title: breakdown.join(", ") || `Nothing at ${station.label}` },
       h("span", { class: "lamp" }, here.length), h("b", {}, station.label),
       h("span", { class: "dots", "aria-hidden": "true" },
-        dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
+        dotted.slice(0, DOTS).map((issue) => h("i", { class: `${place.get(issue.id)?.tone ?? ""}${issue.state === "plan_review" ? " plan" : ""}` })),
         dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null),
       h("small", {}, caption));
   }));
