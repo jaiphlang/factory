@@ -15,12 +15,41 @@ const stepsOf = new Map();
 // Runs whose steps could not be loaded, by run key, with the reason.
 const stepErrors = new Map();
 
+const NEXT_KEY = "jaiph-next-after-approve";
+
+function wantsNext() {
+  try {
+    return localStorage.getItem(NEXT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function nextToggle() {
+  return h("label", { class: "check" },
+    h("input", { type: "checkbox", checked: wantsNext(), onchange: (event) => {
+      try {
+        localStorage.setItem(NEXT_KEY, event.target.checked ? "1" : "0");
+      } catch {
+        // Storage is blocked; the box works for this page only.
+      }
+    } }),
+    "Open next issue that needs me");
+}
+
 function decision(issue) {
   const act = (action, extra = {}, done) => attempt(() => api(`/issues/${issue.id}/action`, { action, ...extra }), done);
   const note = (key, placeholder) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder });
   const read = (key) => view.querySelector(`#note-${key}`)?.value ?? "";
   const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), h("p", {}, lead), body);
   const buttons = (...list) => h("div", { class: "row actions" }, list);
+  // After approving, optionally go straight to the next issue that needs you.
+  // The choice is remembered in this browser.
+  const andNext = (action, extra, done) => async () => {
+    const target = nextNeedsYou(ui.status?.needs_you, issue.id);
+    const ok = await act(action, extra(), done);
+    if (ok && target && wantsNext()) location.hash = `#/issue/${encodeURIComponent(target)}`;
+  };
 
   switch (issue.state) {
     case "proposed":
@@ -40,20 +69,12 @@ function decision(issue) {
         buttons(h("button", { class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer"),
           h("button", { class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue")));
     case "plan_review": {
-      const nextKey = "jaiph-next-after-approve";
-      const approve = async () => {
-        const target = nextNeedsYou(ui.status?.needs_you, issue.id);
-        const ok = await act("approve_plan", { plan: view.querySelector("#plan-edit").value }, "Plan approved");
-        if (ok && target && localStorage.getItem(nextKey) === "1") location.hash = `#/issue/${encodeURIComponent(target)}`;
-      };
       return card("Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan, or send it back.`,
         h("label", { for: "plan-edit" }, "Plan"),
         h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan }),
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), note("revise", "What should the plan do differently?")),
-        buttons(h("button", { class: "go", onclick: approve }, "Approve plan"),
-          h("label", { class: "check" },
-            h("input", { type: "checkbox", checked: localStorage.getItem(nextKey) === "1", onchange: (event) => localStorage.setItem(nextKey, event.target.checked ? "1" : "0") }),
-            "Open next issue that needs me"),
+        buttons(h("button", { class: "go", onclick: andNext("approve_plan", () => ({ plan: view.querySelector("#plan-edit").value }), "Plan approved") }, "Approve plan"),
+          nextToggle(),
           h("button", { onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send back with feedback"),
           h("button", { class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue")));
     }
@@ -72,7 +93,8 @@ function decision(issue) {
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
         h("div", { class: "field" }, note("changes", "Requested changes (needed to send it back)")),
         checkOk ? null : h("p", { class: "note" }, "The check command does not pass on this patch."),
-        buttons(h("button", { class: "go", onclick: () => act("approve", {}, "Approved") }, "Approve and merge"),
+        buttons(h("button", { class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge"),
+          nextToggle(),
           h("button", { onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes"),
           h("button", { class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject")));
     }
