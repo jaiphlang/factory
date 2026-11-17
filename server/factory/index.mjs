@@ -237,6 +237,8 @@ export class Factory {
       const ready = this.setup().length === 0;
       const wantsAgent = due.length > 0 || issues.some((issue) => ["queued", "ready", "built"].includes(issue.state));
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await this.usageAllows(now.getTime()) : false;
+      // Keep the reading fresh while agents work, even with nothing new to start.
+      if (!wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
 
       if (agentsAllowed) {
         for (const schedule of due) {
