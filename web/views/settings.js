@@ -57,6 +57,8 @@ export async function settingsView() {
               gate("Builds at the same time",
                 select(policy.max_parallel_builds, [1, 2, 3, 4].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { max_parallel_builds: Number(value) } }, field)),
                 "Merging stays one at a time."),
+              gate("Times a rejected patch goes back to build",
+                select(policy.max_review_fixes, [0, 1, 2, 3, 5].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { max_review_fixes: Number(value) } }, field))),
               gate("Agent runs per 24 hours",
                 select(policy.max_runs_per_day, [10, 20, 40, 80, 160].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { max_runs_per_day: Number(value) } }, field)))))),
         h("div", { class: "stack" },

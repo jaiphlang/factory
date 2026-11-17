@@ -116,12 +116,48 @@ test("guardrails send large patches and sensitive paths to a human", async () =>
 
 });
 
-test("a reviewing agent that says no sends the patch to a human", async () => {
+test("a reviewing agent that says no sends the patch back to build, then to a human", async () => {
   const { id } = await newIssue("DEMO_REVIEW_REJECT polish");
   const held = await waitForState(id, ["review"]);
   assert.equal(held.review.recommendation, "reject");
   assert.match(held.merge.reasons.join(";"), /reviewing agent says "reject"/);
+  assert.equal(held.review_fixes, 2, "the default budget is two rounds");
+  assert.equal(held.runs.filter((run) => run.def === "build").length, 3);
+  assert.equal(held.runs.filter((run) => run.def === "review_merge").length, 3, "every rebuilt patch is reviewed again");
+  const sent = held.history.filter((entry) => /sent back to build/.test(entry.note));
+  assert.match(sent.map((entry) => entry.note).join(";"), /round 1 of 2.*round 2 of 2/);
+  assert.equal(held.thread.filter((item) => item.kind === "review rejected").length, 2);
+  assert.match(held.thread.find((item) => item.kind === "review rejected").text, /demo asked for a rejected review/);
+
+  await act(id, "request_changes", { text: "Try again." });
+  const again = await waitFor("two more rounds", async () => {
+    const issue = (await api(`/api/issues/${id}`)).json;
+    return issue.state === "review" && issue.runs.filter((run) => run.def === "build").length === 6 ? issue : null;
+  });
+  assert.equal(again.review_fixes, 2, "a human decision starts a fresh budget of two more rounds");
   await act(id, "reject");
+});
+
+test("max_review_fixes of 0 keeps rejected patches with the human", async () => {
+  await setPolicy({ max_review_fixes: 0 });
+  try {
+    const { id } = await newIssue("DEMO_REVIEW_REJECT tidy");
+    const held = await waitForState(id, ["review"]);
+    assert.equal(held.review_fixes, 0);
+    assert.equal(held.runs.filter((run) => run.def === "build").length, 1);
+    await act(id, "reject");
+  } finally {
+    await setPolicy({ max_review_fixes: 2 });
+  }
+});
+
+test("a rejected workflow edit goes to a human without looping", async () => {
+  const edit = (await api("/api/files/prompt", { instruction: "DEMO_REVIEW_REJECT Add a note to triage." })).json;
+  const held = await waitForState(edit.id, ["review"]);
+  assert.equal(held.review_fixes, 0);
+  assert.equal(held.review.recommendation, "reject");
+  assert.equal(held.thread.filter((item) => item.kind === "review rejected").length, 0);
+  await act(edit.id, "reject");
 });
 
 test("a failing check is repaired by the agent before the merge step", async () => {

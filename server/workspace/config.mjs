@@ -40,6 +40,7 @@ const DEFAULTS = {
     usage_threshold: 90,
     max_parallel_builds: 1,
     max_runs_per_day: 40,
+    max_review_fixes: 2,
   },
   schedules: [],
 };
@@ -67,6 +68,9 @@ export function validatePolicy(policy) {
     if (!Number.isInteger(policy[key]) || policy[key] < 1) {
       throw new Error(`policy.${key} must be a positive integer`);
     }
+  }
+  if (!Number.isInteger(policy.max_review_fixes) || policy.max_review_fixes < 0) {
+    throw new Error("policy.max_review_fixes must be zero or a positive integer");
   }
   if (!Number.isInteger(policy.usage_threshold) || policy.usage_threshold < 1 || policy.usage_threshold > 100) {
     throw new Error("policy.usage_threshold must be a whole number from 1 to 100");

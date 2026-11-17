@@ -128,6 +128,20 @@ export function settleMerge(factory, issue, result, run) {
     return;
   }
 
+  const fixes = issue.review_fixes ?? 0;
+  const limit = factory.policy.max_review_fixes;
+  if (issue.review.recommendation === "reject" && issue.type !== "flows" && fixes < limit) {
+    // The reviewer's notes go to the builder; the rebuilt patch is reviewed from scratch.
+    const notes = issue.review.notes.trim() || issue.review.summary;
+    issue.review_fixes = fixes + 1;
+    issue.feedback = notes;
+    issue.fresh = false;
+    issue.approved_patch_id = "";
+    factory.store.say(issue, "agent", "review rejected", notes);
+    factory.store.transition(issue, "ready", "agent", `reviewer rejected; sent back to build (round ${issue.review_fixes} of ${limit})`);
+    return;
+  }
+
   issue.merge = factory.mergeDecision(issue, facts);
   if (issue.merge.auto) {
     issue.approved_patch_id = facts.id;

@@ -74,7 +74,7 @@ export class Factory {
       for (const key of ["plan_approval", "proposals", "auto_merge"]) {
         if (policy[key] !== undefined) next[key] = policy[key];
       }
-      for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "usage_threshold"]) {
+      for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "usage_threshold"]) {
         if (policy[key] !== undefined) next[key] = Number(policy[key]);
       }
       if (policy.usage_gate !== undefined) next.usage_gate = Boolean(policy.usage_gate);

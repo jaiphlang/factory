@@ -67,6 +67,7 @@ export function act(factory, id, action, { text = "", plan, fresh = false } = {}
       issue.fresh = Boolean(fresh) || !issue.patch;
       issue.error = "";
       issue.approved_patch_id = "";
+      issue.review_fixes = 0;
       factory.store.say(issue, "human", "requested changes", note);
       factory.store.transition(issue, "ready", "human", "changes requested");
       break;
@@ -80,10 +81,12 @@ export function act(factory, id, action, { text = "", plan, fresh = false } = {}
       issue.error = "";
       issue.fresh = Boolean(fresh);
       issue.limit_retries = 0;
+      issue.review_fixes = 0;
       factory.store.transition(issue, issue.failed_from || "queued", "human", fresh ? "retry from a clean base" : "retry");
       break;
     case "reopen":
       expect("rejected");
+      issue.review_fixes = 0;
       if (note) factory.store.say(issue, "human", "reopened", note);
       factory.store.transition(issue, issue.type === "flows" ? "ready" : "queued", "human", "reopened");
       break;

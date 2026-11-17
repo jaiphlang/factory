@@ -40,6 +40,7 @@ proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ rea
                       │   └─▶ split: the request went to other issues
 
 built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
+                │                         └─ agent says reject ─▶ ready (to build, with notes)
                 └─ low risk, agent says merge, guardrails pass ─┘
 ```
 
@@ -90,6 +91,8 @@ Only when **all** of these hold. The control plane computes them from the patch 
 - it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`.
 
 Anything else waits for you, with the reasons shown on the issue.
+
+**A rejected patch goes back to build first.** When the reviewing agent says reject, the issue returns to `ready` with the reviewer's notes as feedback and a comment, and the rebuilt patch gets a full new review. This repeats up to `policy.max_review_fixes` times (default 2, 0 turns it off); after that the issue waits in Review for you. Workflow edits never loop, and a human request for changes, retry or reopen starts the count again.
 
 **What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content comes back to you. A landed issue has an **Undo** button that adds a revert commit.
 

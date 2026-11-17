@@ -158,6 +158,7 @@ export class Store {
       plan,
       question: "",
       feedback: "",
+      review_fixes: 0, // rounds the reviewing agent has sent this back to build
       fresh: false,
       attempts: 0,
       patch: null, // the current patch: stage, base, size, check, content id
