@@ -43,13 +43,13 @@ export async function skillsView() {
       h("div", { class: "field" }, h("label", { for: "skill-description" }, "When should an agent use it? One line; this is what the agent sees first."),
         h("input", { type: "text", id: "skill-description", name: "description", required: true, "data-keep": "skill-description", placeholder: "Use when a change is user-visible and needs a changelog entry." })),
       h("div", { class: "field" }, h("label", { for: "skill-body" }, "Instructions (Markdown)"),
-        h("textarea", { id: "skill-body", name: "body", required: true, style: "min-height:180px", "data-keep": "skill-body", placeholder: "# Release notes\n\n1. Add one line under \"Unreleased\" in CHANGELOG.md …" })),
+        h("textarea", { id: "skill-body", name: "body", required: true, class: "tall", "data-keep": "skill-body", placeholder: "# Release notes\n\n1. Add one line under \"Unreleased\" in CHANGELOG.md …" })),
       h("div", { class: "field" }, h("label", {}, "Steps that get this skill"), stepChoices(data.steps, ["build"])),
-      h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "primary", type: "submit", disabled: busy }, "Add skill"), h("button", { type: "button", onclick: open("new") }, "Cancel"))) : null;
+      h("div", { class: "row actions" }, h("button", { class: "primary", type: "submit", disabled: busy }, "Add skill"), h("button", { type: "button", onclick: open("new") }, "Cancel"))) : null;
 
     const importForm = state.form === "import" ? h("section", { class: "panel" },
       h("h2", {}, "Import a skill from GitHub"),
-      h("p", { class: "muted" }, "A skill is instructions your agents will follow. It is fetched for you to read, and nothing is added until you confirm."),
+      h("p", { class: "muted" }, "Nothing is added until you have read the skill and confirmed."),
       h("form", { class: "row", onsubmit: (event) => {
         event.preventDefault();
         const form = event.target;
@@ -57,27 +57,27 @@ export async function skillsView() {
           state.draft = await api("/skills/fetch", { source: form.source.value.trim(), path: form.path.value.trim(), ref: form.ref.value.trim() });
         });
       } },
-        h("input", { type: "text", name: "source", required: true, "data-keep": "import-source", placeholder: "owner/repo", "aria-label": "Repository", style: "flex:1;min-width:140px" }),
-        h("input", { type: "text", name: "path", "data-keep": "import-path", placeholder: "skills/my-skill", "aria-label": "Folder in the repository", style: "flex:1;min-width:140px" }),
-        h("input", { type: "text", name: "ref", "data-keep": "import-ref", placeholder: "branch or tag (optional)", "aria-label": "Branch or tag", style: "flex:1;min-width:140px" }),
+        h("input", { type: "text", name: "source", required: true, "data-keep": "import-source", placeholder: "owner/repo", "aria-label": "Repository", class: "grow" }),
+        h("input", { type: "text", name: "path", "data-keep": "import-path", placeholder: "skills/my-skill", "aria-label": "Folder in the repository", class: "grow" }),
+        h("input", { type: "text", name: "ref", "data-keep": "import-ref", placeholder: "branch or tag (optional)", "aria-label": "Branch or tag", class: "grow" }),
         h("button", { type: "submit" }, "Fetch for review"), h("button", { type: "button", onclick: open("import") }, "Cancel")),
-      state.draft ? h("form", { style: "margin-top:14px", onsubmit: (event) => {
+      state.draft ? h("form", { class: "after", onsubmit: (event) => {
         event.preventDefault();
         const form = event.target;
         commitChange("/skills/install", { name: form.name.value.trim(), files: state.draft.files, source: state.draft.source, stages: checkedSteps(form) }, "Skill added", busyNow).then(close);
       } },
         h("p", {}, h("strong", {}, state.draft.source), ` · ${state.draft.files.length} file(s)`, state.draft.description ? ` · ${state.draft.description}` : ""),
-        state.draft.files.map((file) => h("details", { class: "diff-file", open: file.path === "SKILL.md" }, h("summary", {}, file.path), h("pre", { class: "out", style: "border:0;border-radius:0" }, file.content))),
+        state.draft.files.map((file) => h("details", { class: "diff-file", open: file.path === "SKILL.md" }, h("summary", {}, file.path), h("pre", { class: "out flush" }, file.content))),
         h("div", { class: "field" }, h("label", { for: "import-name" }, "Name in this repository"),
           h("input", { type: "text", id: "import-name", name: "name", required: true, pattern: "[a-z0-9][a-z0-9_-]*", value: state.draft.name })),
         h("div", { class: "field" }, h("label", {}, "Steps that get this skill"), stepChoices(data.steps, [])),
-        h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "primary", type: "submit", disabled: busy }, "I have read it: add this skill"))) : null) : null;
+        h("div", { class: "row actions" }, h("button", { class: "primary", type: "submit", disabled: busy }, "I have read it: add this skill"))) : null) : null;
 
     return [
       h("div", { class: "head" },
         h("div", {}, h("h1", {}, "Skills"),
-          h("p", {}, "Instructions you give the agents beyond the workflows. Each skill is assigned to the steps that may use it; agents working on issues cannot change this page.")),
-        h("span", { class: "row" }, h("button", { onclick: open("import") }, "Import from GitHub"), h("button", { class: "primary", onclick: open("new") }, "New skill"))),
+          h("p", {}, "Instructions for the agents, assigned to the steps that may use them.")),
+        h("span", { class: "row" }, h("button", { onclick: open("import") }, "Import from GitHub"), h("button", { class: state.form ? "" : "primary", onclick: open("new") }, "New skill"))),
       banners(),
       state.saving ? h("div", { class: "banner" }, "Validating and committing…") : null,
       newForm,
@@ -87,13 +87,14 @@ export async function skillsView() {
           h("thead", {}, h("tr", {}, ["Skill", "Steps that get it", ""].map((label) => h("th", {}, label)))),
           h("tbody", {}, data.skills.map((skill) => h("tr", {},
             h("td", {}, h("a", { href: `#/flows/${skill.path}` }, h("strong", {}, skill.name)), h("span", { class: "muted" }, ` · ${skill.files} file(s)`),
-              h("div", { class: "muted", style: "max-width:62ch" }, skill.description || "No description: agents will not know when to use it.")),
+              h("div", { class: "muted measure" }, skill.description || "No description: agents will not know when to use it.")),
             h("td", {}, stepBoxes(data.steps, skill.stages, (stages) => commitChange(`/skills/${skill.name}/stages`, { stages }, "Steps updated", busyNow), busy)),
             h("td", {}, h("button", { class: "small danger", disabled: busy, onclick: () => {
               if (confirm(`Remove the ${skill.name} skill and its files?`)) commitChange(`/skills/${skill.name}/remove`, {}, "Skill removed", busyNow);
             } }, "Remove")))))))
-          : emptyState("No skills yet.")),
-      h("p", { class: "muted" }, "A skill is a folder in .jaiph/factory/skills with a SKILL.md and any supporting files. A step's agents are told which skills they have and read one when it applies. Click a skill to edit it."),
+          : emptyState("No skills yet.", h("button", { onclick: open("new") }, "New skill"))),
+      h("details", { class: "more" }, h("summary", {}, "About skills"),
+        h("p", { class: "muted measure" }, "A skill is a folder in .jaiph/factory/skills with a SKILL.md and any supporting files. Agents are told which skills their step has and read one when it applies. Click a skill to edit it. Agents working on issues cannot change this page.")),
     ];
   });
 }

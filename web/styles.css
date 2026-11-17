@@ -1489,3 +1489,58 @@ input.cron {
 .clip {
   max-width: 44ch;
 }
+
+/* Skills, Settings and Help */
+.grow {
+  flex: 1;
+  min-width: 140px;
+}
+
+.measure {
+  max-width: 62ch;
+}
+
+.hint {
+  margin: var(--space-4) 0 0;
+  font-size: 13px;
+}
+
+.caption {
+  font-size: 12px;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.row.actions {
+  margin-top: var(--space-12);
+}
+
+.row .field-error {
+  flex-basis: 100%;
+  order: 3;
+}
+
+pre.out.flush {
+  border: 0;
+  border-radius: 0;
+}
+
+details.more > summary,
+details.help-section > summary {
+  cursor: pointer;
+}
+
+details.more {
+  margin-top: var(--space-12);
+}
+
+details.help-section[open] > summary {
+  margin-bottom: var(--space-12);
+}
+
+details.help-section > summary {
+  font-size: 15px;
+  font-weight: 600;
+}

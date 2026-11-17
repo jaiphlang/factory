@@ -12,12 +12,13 @@ export async function helpView() {
     const policy = status.policy;
     const tick = "`";
     const code = (text) => tick + text + tick;
-    const section = (title, lines) => h("section", { class: "panel" }, h("h2", {}, title), prose(lines.join("\n")));
+    // One accordion: the browser keeps a single section open (shared name).
+    const section = (title, lines) => h("details", { class: "panel help-section", name: "help" }, h("summary", {}, title), prose(lines.join("\n")));
     const extra = policy.sensitive_paths.length ? `, and your own list: ${policy.sensitive_paths.map(code).join(", ")}` : "";
     return [
-      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "How this factory decides things, in the order you will meet them."))),
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "How this factory decides things."))),
       h("div", { class: "stack" },
-        section("The patch is the product", [
+        section("From request to patch", [
           "Every build happens in a throwaway clone and leaves one git patch. Nothing an agent writes reaches the repository directly.",
           "",
           "- **Build** writes the patch and runs the check command on it.",
@@ -25,13 +26,12 @@ export async function helpView() {
           "- **Land** is a script with no agent. It commits the reviewed patch to the factory's clone.",
           "",
           "You can download any issue's patch from its page.",
-        ]),
-        section("How triage cuts the work", [
+          "",
           "Triage reads each request against the backlog, like a product owner. It can plan it as one issue, **split** it into several (optionally ordered: one waits until another is done), or **fold** it into an issue that has not been built yet by rewriting that issue's plan. Every resulting plan goes through the plan gate by its own risk.",
           "",
           "Drop or paste images into a request, an answer or a note. Agents get them as read-only files.",
         ]),
-        section("When a patch merges without you", [
+        section("Merging without you", [
           "Only when **all** of these hold. None is decided by an agent except the recommendation, which can only say no.",
           "",
           `- Merging without you is on (currently: **${policy.auto_merge === "low" ? "on for low-risk patches" : "off"}**).`,
@@ -63,7 +63,7 @@ export async function helpView() {
           "",
           "Upgrading the factory does not change your copies. When a newer factory ships a changed workflow file, the Flows page says so and lets you load it into the editor to review.",
         ]),
-        section("The ledger is plain files", [
+        section("The ledger", [
           "The factory's only database is a folder of open files you can read, search and diff:",
           "",
           "```",
@@ -77,10 +77,10 @@ export async function helpView() {
           "",
           "Agents never see this folder.",
         ]),
-        section("Isolation", [status.isolation === "docker"
+        section("Isolation and usage", [status.isolation === "docker"
           ? "This factory runs with **Docker isolation**. Agents run in a container that sees the repository **read-only**, can write only to a scratch directory and the run journal, and holds the Claude credential. The scripts that commit run outside it, without that credential. The container has outbound network access."
-          : `This factory runs **on the host**: agents run as you, with your permissions. The patch rules are still enforced, but nothing stops an agent process from touching other files on this machine. Start with ${code("--isolation docker")} to sandbox them.`]),
-        section("Claude usage", [
+          : `This factory runs **on the host**: agents run as you, with your permissions. The patch rules are still enforced, but nothing stops an agent process from touching other files on this machine. Start with ${code("--isolation docker")} to sandbox them.`,
+          "",
           `Before starting agent work the factory reads your Claude usage. Above **${policy.usage_threshold}%** of the session or the week it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. A run that stops on a usage limit goes back in line instead of failing.${policy.usage_gate ? "" : " **The gate is currently off.**"}`,
         ])),
     ];

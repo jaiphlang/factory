@@ -68,6 +68,6 @@ export function issueItem(issue, options) {
 }
 
 export function select(value, options, onchange) {
-  return h("select", { onchange: (event) => onchange(event.target.value) },
+  return h("select", { onchange: (event) => onchange(event.target.value, event.target) },
     options.map(([key, label]) => h("option", { value: key, selected: key === String(value) }, label)));
 }

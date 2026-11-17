@@ -135,3 +135,15 @@ test("the schedules screen keeps spacing in the scale, has no disabled buttons a
   assert.doesNotMatch(source, /class: "small primary"/);
   assert.match(source, /fieldError\(input/);
 });
+
+test("skills, settings and help keep spacing in the scale; help is a six-section accordion", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const name of ["skills", "settings", "help"]) {
+    const source = await readFile(new URL(`../web/views/${name}.js`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /style: "/, name);
+  }
+  const help = await readFile(new URL("../web/views/help.js", import.meta.url), "utf8");
+  assert.equal(help.match(/^\s+section\("/gm).length, 6);
+  const settings = await readFile(new URL("../web/views/settings.js", import.meta.url), "utf8");
+  assert.match(settings, /fieldError\(field, error\.message\)/);
+});
