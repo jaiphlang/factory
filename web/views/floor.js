@@ -28,7 +28,7 @@ function line(counts) {
       : states.some((state) => WAITING.includes(state) && counts[state]) ? "waiting"
       : label === "Done" && total ? "finished"
       : total ? "busy" : "";
-    return h("a", { class: `station ${tone}`, href: "#/issues" }, h("span", { class: "lamp" }, total), h("b", {}, label), h("small", {}, caption));
+    return h("a", { class: `station ${tone}`, href: "#/issues", title: caption }, h("span", { class: "lamp" }, total), h("b", {}, label));
   }));
 }
 
@@ -37,15 +37,21 @@ function landed(status) {
   const clone = status.clone;
   return h("section", { class: "panel" }, h("h2", {}, "Landed work"),
     clone.ahead
-      ? [h("p", {}, chip(`${clone.ahead} commit(s) ahead of your ${status.base_branch}`, "you")),
-          h("p", { class: "muted" }, "The factory commits to its own clone, never to your checkout. Pull when you want the work:"),
+      ? [h("p", { class: "tight" }, chip(`${clone.ahead} commit(s) ahead of your ${status.base_branch}`, "you")),
           h("pre", {}, `git pull ${clone.path} ${status.base_branch}`),
-          h("div", { class: "row", style: "margin-top:10px" },
-            h("button", { class: "go small", disabled: clone.busy, onclick: () => attempt(() => api("/clone/pull", {}), "Fast-forwarding your checkout") }, "Pull into my checkout"),
-            h("span", { class: "muted" }, "Fast-forward only."))]
-      : h("p", { class: "muted", style: "margin:0" }, "Your checkout has everything the factory has landed."),
-    clone.pull && !clone.pull.ok ? h("p", { style: "margin:10px 0 0" }, chip("pull refused", "bad"), " ", clone.pull.error) : null,
-    clone.needs_sync && !clone.sync_error ? h("p", { class: "muted", style: "margin:10px 0 0" }, "Your branch has new commits; the clone takes them before the next merge.") : null);
+          h("div", { class: "row gap-top" },
+            h("button", { class: "small", disabled: clone.busy, title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Fast-forwarding your checkout") }, "Pull into my checkout"))]
+      : h("p", { class: "muted tight" }, "Your checkout has everything the factory has landed."),
+    clone.pull && !clone.pull.ok ? h("p", { class: "gap-top", role: "status" }, chip("pull refused", "bad"), " ", clone.pull.error) : null,
+    clone.needs_sync && !clone.sync_error ? h("p", { class: "muted gap-top" }, "Your branch has new commits; the clone takes them before the next merge.") : null);
+}
+
+// At most one banner is open; the rest wait behind it.
+export function oneBanner(items) {
+  if (items.length < 2) return items;
+  const first = items.findIndex((node) => node.classList.contains("bad"));
+  const [head] = items.splice(Math.max(first, 0), 1);
+  return [head, h("details", { class: "more-notices" }, h("summary", {}, `${items.length} more notice(s)`), items)];
 }
 
 export async function floorView() {
@@ -56,22 +62,14 @@ export async function floorView() {
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
       h("div", { class: "head" },
-        h("div", {}, h("h1", {}, "Floor"), h("p", {}, "Issues move left to right. Amber is waiting for you; blue has an agent working.")),
+        h("h1", {}, "Floor"),
         h("a", { class: "button primary", href: "#/issues", onclick: () => { ui.newIssue = true; } }, "New issue")),
-      banners(),
+      oneBanner(banners()),
       h("section", { class: "panel" }, line(status.counts),
-        other.length ? h("p", { class: "muted", style: "margin:12px 0 0;text-align:center" }, other.join(" · ")) : null),
+        other.length ? h("p", { class: "muted gap-top center" }, other.join(" · ")) : null),
       h("div", { class: "grid cols-2" },
-        h("div", { class: "stack" },
-          h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
-            status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
-          h("section", { class: "panel" }, h("h2", {}, "Activity"),
-            activity.events.length
-              ? h("ul", { class: "feed" }, activity.events.slice(0, 25).map((event) =>
-                  h("li", {}, h("span", { class: "pin" }),
-                    h("span", { class: "what" }, event.issue ? [h("a", { href: `#/issue/${event.issue}` }, event.issue), " "] : null, event.text,
-                      h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)))))
-              : emptyState("No activity yet. Add an issue."))),
+        h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
+          status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Running now (${status.in_flight.length})`),
             status.in_flight.length
@@ -80,8 +78,17 @@ export async function floorView() {
                     h("span", { class: "id" }, entry.issue ?? entry.schedule ?? entry.connector ?? "—"),
                     h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, `started ${ago(entry.started_at)}`)),
                     chip("running", "run", true))))
-              : h("p", { class: "muted", style: "margin:0" }, "Nothing is running.")),
-          landed(status),
+              : emptyState("Nothing is running.")),
+          landed(status))),
+      h("details", { class: "more-floor" }, h("summary", {}, "Activity and usage"),
+        h("div", { class: "grid cols-2" },
+          h("section", { class: "panel" }, h("h2", {}, "Activity"),
+            activity.events.length
+              ? h("ul", { class: "feed" }, activity.events.slice(0, 25).map((event) =>
+                  h("li", {}, h("span", { class: "pin" }),
+                    h("span", { class: "what" }, event.issue ? [h("a", { href: `#/issue/${event.issue}` }, event.issue), " "] : null, event.text,
+                      h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)))))
+              : emptyState("No activity yet.")),
           h("section", { class: "panel" }, h("h2", {}, "Today"),
             h("dl", { class: "facts" },
               h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
@@ -95,7 +102,7 @@ export function usageLine(usage) {
   if (!last) return "not read yet";
   if (last.session === null) {
     return [chip("unreadable", "bad"), h("span", { class: "muted" }, ` read ${ago(last.at)}`),
-      h("div", { class: "muted", style: "margin-top:4px;font-size:12px;overflow-wrap:anywhere" }, last.detail || "The usage probe failed.")];
+      h("div", { class: "muted usage-detail" }, last.detail || "The usage probe failed.")];
   }
   return [chip(`session ${last.session}%`, last.ok ? "ok" : "bad"), " ",
     last.week !== null ? chip(`week ${last.week}%`, last.week > usage.threshold ? "bad" : "") : null,

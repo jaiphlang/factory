@@ -99,3 +99,14 @@ test("a failed upload keeps the typed text and shows an inline error, not a toas
   assert.match(error.textContent, /a\.png: disk full/);
   assert.equal(slots.toast.className, "");
 });
+
+test("the floor opens one banner and keeps the rest behind it", async () => {
+  const { oneBanner } = await import("../web/views/floor.js");
+  const warn = h("div", { class: "banner" }, "paused");
+  const bad = h("div", { class: "banner bad" }, "sync failed");
+  const out = oneBanner([warn, bad]);
+  assert.equal(out.length, 2);
+  assert.equal(out[0], bad);
+  assert.equal(out[1].tag, "details");
+  assert.equal(oneBanner([warn]).length, 1);
+});
