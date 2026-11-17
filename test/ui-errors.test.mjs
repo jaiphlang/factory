@@ -147,3 +147,10 @@ test("skills, settings and help keep spacing in the scale; help is a six-section
   const settings = await readFile(new URL("../web/views/settings.js", import.meta.url), "utf8");
   assert.match(settings, /fieldError\(field, error\.message\)/);
 });
+
+test("the runs screen keeps spacing in the scale and shows an unreadable output inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../web/views/runs.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /style: "[^"]*\d+px/);
+  assert.match(source, /Output could not be read/);
+});

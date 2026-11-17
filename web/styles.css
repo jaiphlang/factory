@@ -1062,6 +1062,31 @@ pre,
 
 /* ---- run page -------------------------------------------------------------------------- */
 
+.row.spread {
+  justify-content: space-between;
+}
+
+td.right {
+  text-align: right;
+}
+
+.spaced {
+  margin-top: var(--space-8);
+}
+
+dl.facts.spaced {
+  margin: 0 0 var(--space-8);
+}
+
+.note.error,
+.log-err {
+  color: var(--red);
+}
+
+.log-warn {
+  color: var(--amber);
+}
+
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1081,6 +1106,7 @@ pre,
   align-items: baseline;
   width: 100%;
   padding: var(--space-4) var(--space-8);
+  padding-left: calc(var(--space-8) + var(--depth, 0) * var(--space-16));
   font: 13px var(--mono);
   text-align: left;
   background: none;

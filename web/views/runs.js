@@ -12,7 +12,7 @@ export async function runsView() {
   ui.status = status;
   paint(list, () => [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Runs"),
-      h("p", {}, `Every run in the runs directory, newest first: ${list.total} on disk. This reads Jaiph's durable journal, so runs started from the command line show up too.`))),
+      h("p", {}, `${list.total} on disk, newest first, including runs started from the command line.`))),
     h("section", { class: "panel" },
       list.runs.length ? h("table", {},
         h("thead", {}, h("tr", {}, ["Started", "Def", "Source", "Status", "Steps", "Took"].map((label) => h("th", {}, label)))),
@@ -41,7 +41,7 @@ export async function runView(key) {
       const tone = step.status === null ? (run.status === "running" ? "run" : "bad") : step.status === 0 ? "ok" : "bad";
       const mark = { ok: "✓", bad: "✗", run: "●" }[tone];
       const args = step.kind === "prompt" ? [step.backend, step.model].filter(Boolean).join(" ") : step.params.map(([, value]) => String(value).replace(/\s+/g, " ").slice(0, 28)).join(", ");
-      return h("button", { class: "step", style: `padding-left:${8 + step.depth * 16}px`, "aria-pressed": String(ui.step === step.seq), onclick: () => { ui.step = step.seq; hooks.refresh(true); } },
+      return h("button", { class: "step", style: `--depth:${step.depth}`, "aria-pressed": String(ui.step === step.seq), onclick: () => { ui.step = step.seq; hooks.refresh(true); } },
         h("span", { class: `mark ${tone}` }, mark), h("span", { class: `kind ${step.kind}` }, step.kind),
         h("span", { class: "name" }, step.name, args ? h("span", { class: "args" }, ` (${args})`) : null),
         h("span", { class: "took" }, took(step.elapsed_ms)));
@@ -51,19 +51,19 @@ export async function runView(key) {
         const holder = h("div", { class: "graph" }, "Drawing…");
         if (run.graphable) drawGraph(holder, { source: run.source, def: run.def, depth: "3" }, run.steps);
         else holder.replaceChildren(emptyState(`The source file ${run.source} is not available to graph.`));
-        return h("section", { class: "panel" }, h("div", { class: "row", style: "justify-content:space-between" }, graphLegend(true), zoomButtons()), holder);
+        return h("section", { class: "panel" }, h("div", { class: "row spread" }, graphLegend(true), zoomButtons()), holder);
       }
       if (ui.runTab === "artifacts") {
         return h("section", { class: "panel" }, run.artifacts.length
           ? h("table", {}, h("tbody", {}, run.artifacts.map((artifact) => h("tr", {},
               h("td", { class: "mono" }, h("a", { href: `/api/runs/${encodeURIComponent(key)}/artifacts/${artifact.path.split("/").map(encodeURIComponent).join("/")}`, download: true }, artifact.path)),
-              h("td", { class: "muted", style: "text-align:right" }, `${artifact.size.toLocaleString()} bytes`)))))
+              h("td", { class: "muted right" }, `${artifact.size.toLocaleString()} bytes`)))))
           : emptyState("This run published no artifacts."));
       }
       if (ui.runTab === "log") {
         return h("section", { class: "panel" }, run.timeline.length
           ? h("ul", { class: "log" }, run.timeline.map((entry) => h("li", {}, h("time", {}, new Date(entry.at).toLocaleTimeString()),
-              h("span", { class: "mono", style: entry.type === "LOGERR" ? "color:var(--bad)" : entry.type === "LOGWARN" ? "color:var(--you)" : "" }, entry.message))))
+              h("span", { class: `mono${entry.type === "LOGERR" ? " log-err" : entry.type === "LOGWARN" ? " log-warn" : ""}` }, entry.message))))
           : emptyState("This run logged nothing."));
       }
       return h("div", { class: "split" },
@@ -71,19 +71,20 @@ export async function runView(key) {
         h("section", { class: "panel sticky" }, selected
           ? [h("h2", {}, `${selected.kind} ${selected.name}`),
               selected.preview ? [h("label", {}, "Prompt (start)"), h("pre", { class: "out" }, selected.preview)] : null,
-              selected.params.length ? h("dl", { class: "facts", style: "margin-bottom:10px" }, selected.params.map(([name, value]) => [h("dt", { class: "mono" }, name), h("dd", { class: "mono" }, String(value).slice(0, 600))])) : null,
+              selected.params.length ? h("dl", { class: "facts spaced" }, selected.params.map(([name, value]) => [h("dt", { class: "mono" }, name), h("dd", { class: "mono" }, String(value).slice(0, 600))])) : null,
               output ? [
+                output.includes(null) ? h("p", { class: "note error", role: "status" }, "Output could not be read. Select the step again to retry.") : null,
                 h("label", {}, "stdout"), h("pre", { class: "out" }, output[0]?.text || "(empty)"),
-                output[1]?.text ? [h("label", { style: "margin-top:10px" }, "stderr"), h("pre", { class: "out" }, output[1].text)] : null,
+                output[1]?.text ? [h("label", { class: "spaced" }, "stderr"), h("pre", { class: "out" }, output[1].text)] : null,
               ] : h("p", { class: "muted" }, "A def has no output of its own. Select one of its steps.")]
           : emptyState("Select a step to read its output.")));
     };
     return [
       h("div", { class: "head" },
         h("div", {},
-          h("div", { class: "row", style: "margin-bottom:6px" }, h("a", { href: "#/runs", class: "muted" }, "Runs"), h("span", { class: "muted" }, "/"), h("span", { class: "mono" }, key.replace("~", " / "))),
+          h("div", { class: "row crumbs" }, h("a", { href: "#/runs", class: "muted" }, "Runs"), h("span", { class: "muted" }, "/"), h("span", { class: "mono" }, key.replace("~", " / "))),
           h("h1", {}, h("span", { class: "mono" }, run.def), h("span", { class: "muted" }, ` in ${run.source}`)),
-          h("div", { class: "row", style: "margin-top:8px" }, runChip(run.status), h("span", { class: "muted" }, `started ${clock(run.started_at)}`),
+          h("div", { class: "row meta" }, runChip(run.status), h("span", { class: "muted" }, `started ${clock(run.started_at)}`),
             run.ended_at ? h("span", { class: "muted" }, `took ${span(run.started_at, run.ended_at)}`) : null,
             h("span", { class: "mono muted" }, run.run_id))),
         run.cancellable ? h("button", { class: "danger", onclick: () => attempt(() => api(`/runs/${encodeURIComponent(key)}/cancel`, {}), "Cancel requested") }, "Cancel run") : null),
