@@ -2,7 +2,7 @@
 // running, and what has landed.
 
 import { api, attempt } from "../lib/api.js";
-import { h } from "../lib/dom.js";
+import { emptyState, h } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
@@ -64,14 +64,14 @@ export async function floorView() {
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
-            status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : h("div", { class: "empty" }, "Nothing is waiting for you.")),
+            status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
           h("section", { class: "panel" }, h("h2", {}, "Activity"),
             activity.events.length
               ? h("ul", { class: "feed" }, activity.events.slice(0, 25).map((event) =>
                   h("li", {}, h("span", { class: "pin" }),
                     h("span", { class: "what" }, event.issue ? [h("a", { href: `#/issue/${event.issue}` }, event.issue), " "] : null, event.text,
                       h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)))))
-              : h("div", { class: "empty" }, "No activity yet. Add an issue."))),
+              : emptyState("No activity yet. Add an issue."))),
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Running now (${status.in_flight.length})`),
             status.in_flight.length

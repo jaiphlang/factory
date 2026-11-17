@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { h } from "../lib/dom.js";
+import { emptyState, h } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem } from "./parts.js";
@@ -48,7 +48,7 @@ export async function issuesView() {
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
           h("button", { role: "tab", "aria-selected": String(ui.inboxFilter === key), onclick: () => { ui.inboxFilter = key; hooks.refresh(true); } },
             `${label} ${issues.filter(test).length}`))),
-        shown.length ? h("div", { class: "list" }, shown.map(issueItem)) : h("div", { class: "empty" }, "No issues here.")),
+        shown.length ? h("div", { class: "list" }, shown.map(issueItem)) : emptyState("No issues here.")),
     ];
   });
 }

@@ -1,6 +1,6 @@
 // How things are shown: times, state chips, a small safe Markdown, and diffs.
 
-import { h } from "./dom.js";
+import { emptyState, h } from "./dom.js";
 
 export function ago(iso) {
   if (!iso) return "";
@@ -196,7 +196,7 @@ export function diffView(text, { key = "", load = null } = {}) {
       h("summary", {}, h("span", {}, file.path), load && !file.deleted ? toggle : null), body));
     show();
   }
-  if (files.length === 0) root.append(h("div", { class: "empty" }, "The diff is empty."));
+  if (files.length === 0) root.append(emptyState("The diff is empty."));
   return root;
 }
 

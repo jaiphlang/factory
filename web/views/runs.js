@@ -2,7 +2,7 @@
 // graph, log and artifacts.
 
 import { api, attempt } from "../lib/api.js";
-import { h } from "../lib/dom.js";
+import { emptyState, h } from "../lib/dom.js";
 import { clock, runChip, span, took } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui } from "../lib/state.js";
@@ -22,7 +22,7 @@ export async function runsView() {
             h("td", { class: "mono" }, run.def), h("td", { class: "mono muted" }, run.source), h("td", {}, runChip(run.status)),
             h("td", {}, `${run.steps}${run.failed_steps ? ` (${run.failed_steps} failed)` : ""}${run.prompts ? ` · ${run.prompts} prompt(s)` : ""}`),
             h("td", {}, run.ended_at ? span(run.started_at, run.ended_at) : "")))))
-        : h("div", { class: "empty" }, "No runs yet.")),
+        : emptyState("No runs yet.")),
   ]);
 }
 
@@ -50,7 +50,7 @@ export async function runView(key) {
       if (ui.runTab === "graph") {
         const holder = h("div", { class: "graph" }, "Drawing…");
         if (run.graphable) drawGraph(holder, { source: run.source, def: run.def, depth: "3" }, run.steps);
-        else holder.replaceChildren(h("div", { class: "empty" }, `The source file ${run.source} is not available to graph.`));
+        else holder.replaceChildren(emptyState(`The source file ${run.source} is not available to graph.`));
         return h("section", { class: "panel" }, h("div", { class: "row", style: "justify-content:space-between" }, graphLegend(true), zoomButtons()), holder);
       }
       if (ui.runTab === "artifacts") {
@@ -58,13 +58,13 @@ export async function runView(key) {
           ? h("table", {}, h("tbody", {}, run.artifacts.map((artifact) => h("tr", {},
               h("td", { class: "mono" }, h("a", { href: `/api/runs/${encodeURIComponent(key)}/artifacts/${artifact.path.split("/").map(encodeURIComponent).join("/")}`, download: true }, artifact.path)),
               h("td", { class: "muted", style: "text-align:right" }, `${artifact.size.toLocaleString()} bytes`)))))
-          : h("div", { class: "empty" }, "This run published no artifacts."));
+          : emptyState("This run published no artifacts."));
       }
       if (ui.runTab === "log") {
         return h("section", { class: "panel" }, run.timeline.length
           ? h("ul", { class: "log" }, run.timeline.map((entry) => h("li", {}, h("time", {}, new Date(entry.at).toLocaleTimeString()),
               h("span", { class: "mono", style: entry.type === "LOGERR" ? "color:var(--bad)" : entry.type === "LOGWARN" ? "color:var(--you)" : "" }, entry.message))))
-          : h("div", { class: "empty" }, "This run logged nothing."));
+          : emptyState("This run logged nothing."));
       }
       return h("div", { class: "split" },
         h("section", { class: "panel steps-list" }, run.steps.map(stepRow)),
@@ -76,7 +76,7 @@ export async function runView(key) {
                 h("label", {}, "stdout"), h("pre", { class: "out" }, output[0]?.text || "(empty)"),
                 output[1]?.text ? [h("label", { style: "margin-top:10px" }, "stderr"), h("pre", { class: "out" }, output[1].text)] : null,
               ] : h("p", { class: "muted" }, "A def has no output of its own. Select one of its steps.")]
-          : h("div", { class: "empty" }, "Select a step to read its output.")));
+          : emptyState("Select a step to read its output.")));
     };
     return [
       h("div", { class: "head" },

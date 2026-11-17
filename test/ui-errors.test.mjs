@@ -1,0 +1,101 @@
+// The shared error and empty-state parts of the web UI, run on a small fake
+// DOM (there is no browser in the test suite).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+class FakeNode {}
+class Text extends FakeNode {
+  constructor(text) { super(); this.text = text; this.parent = null; }
+  get textContent() { return this.text; }
+}
+class Element extends FakeNode {
+  constructor(tag) {
+    super();
+    this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = "";
+  }
+  get classList() { return { contains: (name) => this.className.split(/\s+/).includes(name), add() {}, remove() {} }; }
+  get textContent() { return this.children.map((child) => child.textContent).join(""); }
+  get nextElementSibling() {
+    const list = this.parent?.children.filter((child) => child instanceof Element) ?? [];
+    return list[list.indexOf(this) + 1] ?? null;
+  }
+  get id() { return this.attrs.id ?? ""; }
+  append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  after(node) { node.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node); }
+  remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  removeAttribute(key) { delete this.attrs[key]; }
+  addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  dispatchEvent(event) { for (const fn of this.listeners[event.type] ?? []) fn(event); }
+}
+
+const slots = {};
+globalThis.Node = FakeNode;
+globalThis.Event = class { constructor(type) { this.type = type; } };
+globalThis.document = {
+  createElement: (tag) => new Element(tag),
+  createTextNode: (text) => new Text(text),
+  getElementById: (id) => slots[id] ?? null,
+};
+slots["page-error"] = new Element("div");
+slots.view = new Element("main");
+slots.toast = new Element("div");
+
+const { clearPageError, emptyState, fieldError, h, pageError } = await import("../web/lib/dom.js");
+const { imageField } = await import("../web/lib/attach.js");
+
+test("a field error is persistent, announced, and cleared when the user edits", () => {
+  const form = h("div");
+  const field = h("textarea");
+  form.append(field);
+  fieldError(field, "Name is too long");
+  const node = field.nextElementSibling;
+  assert.equal(node.attrs.role, "alert");
+  assert.equal(node.textContent, "Name is too long");
+  assert.equal(field.attrs["aria-invalid"], "true");
+  assert.equal(field.attrs["aria-describedby"], node.id);
+
+  fieldError(field, "Try again failed");
+  assert.equal(form.children.length, 2);
+  assert.equal(field.nextElementSibling.textContent, "Try again failed");
+
+  field.dispatchEvent(new Event("input"));
+  assert.equal(field.nextElementSibling, null);
+  assert.equal(field.attrs["aria-invalid"], undefined);
+});
+
+test("a page error stays until dismissed", () => {
+  pageError("Could not save");
+  assert.match(slots["page-error"].textContent, /Could not save/);
+  assert.equal(slots.toast.className, "");
+  clearPageError();
+  assert.equal(slots["page-error"].children.length, 0);
+});
+
+test("the empty state is one line and an optional action", () => {
+  const empty = emptyState("No runs yet.");
+  assert.equal(empty.className, "empty");
+  assert.equal(empty.textContent, "No runs yet.");
+  assert.equal(emptyState("None.", h("button", {}, "Add")).children.length, 2);
+});
+
+test("a failed upload keeps the typed text and shows an inline error, not a toast", async () => {
+  globalThis.FileReader = class {
+    readAsDataURL() { this.result = "data:image/png;base64,AAAA"; this.onload(); }
+  };
+  globalThis.fetch = async () => ({ status: 500, ok: false, text: async () => JSON.stringify({ error: "disk full" }) });
+  const wrap = imageField({ id: "t" });
+  const field = wrap.children[0];
+  field.value = "typed text";
+  field.setSelectionRange = () => {};
+  const files = [{ name: "a.png", type: "image/png" }];
+  field.listeners.drop[0]({ dataTransfer: { files }, preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(field.value, "typed text");
+  const error = field.nextElementSibling;
+  assert.equal(error.attrs.role, "alert");
+  assert.match(error.textContent, /a\.png: disk full/);
+  assert.equal(slots.toast.className, "");
+});

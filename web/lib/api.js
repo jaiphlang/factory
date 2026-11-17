@@ -1,6 +1,6 @@
 // Calls to the factory's API.
 
-import { toast } from "./dom.js";
+import { clearPageError, pageError, toast } from "./dom.js";
 import { hooks } from "./state.js";
 
 export class Unauthorized extends Error {}
@@ -25,19 +25,21 @@ export async function api(path, body) {
 
 // Runs an action, says how it went, and redraws.
 export async function attempt(work, done) {
+  clearPageError();
   try {
     await work();
     if (done) toast(done);
     await hooks.refresh(true);
   } catch (error) {
     if (error instanceof Unauthorized) hooks.login();
-    else toast(error.message, true);
+    else pageError(error.message);
   }
 }
 
 // A change to .jaiph is a commit made by a run. Starts it, waits for the
 // run, and says how it ended. Returns true when it was committed.
 export async function commitChange(path, body, done, busy = () => {}) {
+  clearPageError();
   try {
     const { run_id: runId } = await api(path, body);
     busy(true);
@@ -48,11 +50,11 @@ export async function commitChange(path, body, done, busy = () => {}) {
       record = await api(`/files/saves/${runId}`);
     }
     if (record.status === "succeeded") toast(done);
-    else toast(`Not saved: ${String(record.error ?? record.status).split("\n").slice(0, 6).join(" ")}`, true);
+    else pageError(`Not saved: ${String(record.error ?? record.status).split("\n").slice(0, 6).join(" ")}`);
     return record.status === "succeeded";
   } catch (error) {
     if (error instanceof Unauthorized) hooks.login();
-    else toast(error.message, true);
+    else pageError(error.message);
     return false;
   } finally {
     busy(false);

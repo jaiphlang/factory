@@ -17,10 +17,50 @@ export function h(tag, attrs = {}, ...children) {
   return node;
 }
 
+// Confirmations that need no action. Errors go inline (fieldError) or in a banner.
 export function toast(message, bad = false) {
   const node = document.getElementById("toast");
   node.textContent = message;
   node.className = `show${bad ? " bad" : ""}`;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (node.className = ""), bad ? 7000 : 2500);
+}
+
+// A persistent error under a field: it stays until the user edits the field
+// or retries, and it is announced. Returns a function that clears it.
+export function fieldError(target, message) {
+  clearFieldError(target);
+  const node = h("div", { class: "field-error", role: "alert", id: `err-${++fieldError.count}` }, message);
+  target.after(node);
+  target.setAttribute("aria-invalid", "true");
+  target.setAttribute("aria-describedby", node.id);
+  target.addEventListener("input", () => clearFieldError(target), { once: true });
+  return () => clearFieldError(target);
+}
+fieldError.count = 0;
+
+export function clearFieldError(target) {
+  const next = target.nextElementSibling;
+  if (next?.classList.contains("field-error")) next.remove();
+  target.removeAttribute("aria-invalid");
+  target.removeAttribute("aria-describedby");
+}
+
+// A page-level message that persists until the cause is gone.
+export const banner = (message, bad = false) => h("div", { class: `banner${bad ? " bad" : ""}`, role: "status" }, message);
+
+// What is missing, in one line, and the next action if there is one.
+export const emptyState = (message, action = null) =>
+  h("div", { class: "empty" }, message, action ? h("div", { class: "action" }, action) : null);
+
+// The one page-level error: it stays, above the page, until it is dismissed
+// or the next action starts.
+export function pageError(message) {
+  const slot = document.getElementById("page-error");
+  slot.replaceChildren(h("div", { class: "banner bad" }, message, " ",
+    h("button", { class: "small", onclick: clearPageError }, "Dismiss")));
+}
+
+export function clearPageError() {
+  document.getElementById("page-error")?.replaceChildren();
 }

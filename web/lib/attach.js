@@ -3,7 +3,7 @@
 // thumbnails under the field show what the text refers to.
 
 import { api, Unauthorized } from "./api.js";
-import { h, toast } from "./dom.js";
+import { clearFieldError, fieldError, h } from "./dom.js";
 import { hooks } from "./state.js";
 
 const REFERENCE = /attachments\/([0-9a-f]{16}\.(?:png|jpg|gif|webp))/g;
@@ -34,6 +34,8 @@ function insertAtCursor(field, text) {
 async function upload(field, files) {
   const images = [...files].filter((file) => TYPES.includes(file.type));
   if (images.length === 0) return false;
+  const failed = [];
+  clearFieldError(field);
   for (const file of images) {
     try {
       const { ref } = await api("/attachments", { data: await base64(file) });
@@ -41,9 +43,10 @@ async function upload(field, files) {
       insertAtCursor(field, `![${label}](${ref})`);
     } catch (error) {
       if (error instanceof Unauthorized) hooks.login();
-      else toast(`${file.name || "image"}: ${error.message}`, true);
+      else failed.push(`${file.name || "image"}: ${error.message}`);
     }
   }
+  if (failed.length) fieldError(field, failed.join("; "));
   return true;
 }
 
