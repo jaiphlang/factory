@@ -10,6 +10,10 @@
   color-scheme: light;
   /* A grey workspace with slightly lighter panels: low contrast on purpose. */
   --bg: #e9ebee;
+  /* The page gradient, as on jaiph.org; Settings can override all three. */
+  --bg-from: #6b7280;
+  --bg-to: #fefefe;
+  --bg-angle: 135deg;
   --surface: #f5f6f7;
   --sunken: #eceef0;
   --line: #d3d7dc;
@@ -49,6 +53,9 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #1c2128;
+  --bg-from: #0d1117;
+  --bg-to: #1f2a37;
+  --bg-angle: 135deg;
   --surface: #242a32;
   --sunken: #1f242b;
   --line: #373e47;
@@ -75,6 +82,7 @@
 }
 
 html {
+  min-height: 100%;
   background: var(--bg);
 }
 
@@ -82,7 +90,10 @@ body {
   margin: 0;
   font: 15px/1.5 var(--sans);
   color: var(--text);
+  min-height: 100vh;
   background: var(--bg);
+  background: linear-gradient(var(--bg-angle), var(--bg-from), var(--bg-to));
+  background-attachment: fixed;
 }
 
 a {
@@ -1698,4 +1709,11 @@ details.banner summary {
   font-size: inherit;
   font-weight: normal;
   opacity: 0.7;
+}
+
+.preview {
+  height: var(--space-24);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-12);
 }

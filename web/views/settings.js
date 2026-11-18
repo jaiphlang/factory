@@ -2,6 +2,7 @@
 // related repositories agents can read.
 
 import { Unauthorized, api, attempt } from "../lib/api.js";
+import { ANGLES, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
 import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
@@ -74,6 +75,7 @@ export async function settingsView() {
               h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage), " ",
                 h("button", { class: "small", onclick: () => attempt(() => api("/usage-probe", {}), "Reading usage") }, "Check now")))),
           relatedPanel(status),
+          appearancePanel(gate),
           h("details", { class: "panel more" }, h("summary", {}, "Where things are"),
             h("dl", { class: "facts" },
               h("dt", {}, "Repository"), h("dd", { class: "mono" }, status.clone.workspace),
@@ -106,4 +108,33 @@ function relatedPanel(status) {
       : emptyState("No related repositories."),
     h("details", { class: "more" }, h("summary", {}, "How to add one"),
       h("p", { class: "muted hint" }, "Agents read these but cannot change them. List them under \"context\" in .jaiph/factory/factory.json (a \"path\" or a git \"url\", optional \"branch\") and restart. They refresh every 15 minutes.")));
+}
+
+// The page background gradient: client-side only, kept in this browser.
+const DEFAULT_BACKGROUND = { from: "#6b7280", to: "#fefefe", angle: 135 };
+
+function appearancePanel(gate) {
+  const current = savedBackground() ?? DEFAULT_BACKGROUND;
+  const preview = h("div", { class: "preview", "aria-hidden": "true" });
+  const from = h("input", { type: "color", value: current.from, "aria-label": "Start colour" });
+  const to = h("input", { type: "color", value: current.to, "aria-label": "End colour" });
+  const angles = ANGLES.includes(current.angle) ? ANGLES : [...ANGLES, current.angle];
+  const angle = select(String(current.angle), angles.map((n) => [String(n), `${n}°`]), () => change());
+  const paintPreview = () => preview.style.setProperty("background", `linear-gradient(${angle.value}deg, ${from.value}, ${to.value})`);
+  const change = () => {
+    saveBackground({ from: from.value, to: to.value, angle: Number(angle.value) });
+    paintPreview();
+    toast("Saved");
+  };
+  from.addEventListener("input", change);
+  to.addEventListener("input", change);
+  paintPreview();
+  return h("section", { class: "panel" }, h("h2", {}, "Appearance"),
+    gate("Background start", from), gate("Background end", to), gate("Angle", angle), preview,
+    h("button", { class: "small", onclick: () => {
+      resetBackground();
+      from.value = DEFAULT_BACKGROUND.from; to.value = DEFAULT_BACKGROUND.to; angle.value = String(DEFAULT_BACKGROUND.angle);
+      paintPreview();
+      toast("Saved");
+    } }, "Reset to default"));
 }

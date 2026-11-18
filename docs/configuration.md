@@ -32,6 +32,8 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 ```
 
 - `check` is required. It can also be set on the Settings page; that setting is stored in the ledger and overrides the file, as do the gates and each schedule's cron and on/off switch.
+
+The page background gradient is set on the Settings page under Appearance. It is kept in this browser only (`localStorage`, key `jaiph-background`), not in the ledger; invalid stored values are ignored and the jaiph.org gradient shows.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `cron` uses five fields in the server's local time zone.

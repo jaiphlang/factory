@@ -10,3 +10,18 @@
   var theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
 })();
+
+// The saved page gradient (see lib/background.js, which writes it).
+(function () {
+  try {
+    var bg = JSON.parse(localStorage.getItem("jaiph-background"));
+    var color = /^#[0-9a-fA-F]{6}$/;
+    if (!bg || !color.test(bg.from) || !color.test(bg.to) || typeof bg.angle !== "number" || bg.angle < 0 || bg.angle > 360) return;
+    var style = document.documentElement.style;
+    style.setProperty("--bg-from", bg.from);
+    style.setProperty("--bg-to", bg.to);
+    style.setProperty("--bg-angle", bg.angle + "deg");
+  } catch (error) {
+    // Nothing saved, or storage is blocked or invalid; the default gradient shows.
+  }
+})();
