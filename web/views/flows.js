@@ -1,7 +1,7 @@
 // Flows: browse everything under .jaiph, edit a file with compile errors as
 // you type, see its graph, and ask an agent to change the workflows.
 
-import { api, attempt, Unauthorized } from "../lib/api.js";
+import { api, attempt, commitChange, Unauthorized } from "../lib/api.js";
 import { emptyState, h, pageError, toast } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
@@ -219,8 +219,11 @@ export async function flowsView(arg) {
       banners(),
       listing.drift.length ? h("details", { class: "banner" },
         h("summary", {}, `${listing.drift.length} shipped workflow file(s) differ from yours`),
-        h("div", { class: "row actions" }, listing.drift.map((item) => h("button", { class: "small", onclick: () => loadShipped(item) },
-          `${item.shipped}${item.edited_here ? " (you edited this one)" : ""}`)))) : null,
+        h("p", { class: "muted hint" }, "The factory runs your copies. Keep yours, or open a shipped version as a draft to compare and save it."),
+        h("div", { class: "row actions" },
+          h("button", { class: "small primary", onclick: () => commitChange("/files/keep", {}, "Kept your workflows") }, "Keep mine"),
+          listing.drift.map((item) => h("button", { class: "small", onclick: () => loadShipped(item) },
+            `${item.shipped}${item.edited_here ? " (you edited this one)" : ""}`)))) : null,
       promptForm,
       h("div", { class: "grid flows-grid" },
         h("section", { class: "panel" }, h("h2", {}, "Files"), fileTree(listing.files, flow.path)),
