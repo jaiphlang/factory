@@ -12,6 +12,17 @@ export script writing_style = '''
   TEXT
 '''
 
+# A prompt line for the effort the task was given, or "" for the default.
+# Jaiph 0.16 sets the model per def (agent.model) but has no effort option,
+# so effort is stated to the agent instead.
+export script effort_note = '''
+  case "$1" in
+    low) echo "Effort: low. Keep it quick and direct; do not explore beyond what the task needs." ;;
+    medium) echo "Effort: medium. Be thorough where the change is risky, brief elsewhere." ;;
+    high) echo "Effort: high. Take the time to read widely, think through edge cases and verify carefully." ;;
+  esac
+'''
+
 # Builds one JSON object from alternating key/value arguments.
 # Every factory def returns its result through this, so the control plane
 # parses one shape and never scrapes prose.

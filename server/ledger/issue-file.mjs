@@ -28,7 +28,7 @@ const SECTIONS = [
   ["error", "error"],
 ];
 const HEADER_FIELDS = [
-  "id", "type", "title", "state", "source", "kind", "risk", "severity", "fingerprint", "summary",
+  "id", "type", "title", "state", "source", "kind", "risk", "model", "effort", "severity", "fingerprint", "summary",
   "attempts", "fresh", "review_fixes", "failed_from", "limit_retries", "interruptions", "approved_patch_id", "commit", "landed_at", "reverted_by",
   "patch", "review", "merge", "external", "parent", "children", "after", "untrusted", "created_at", "updated_at",
 ];

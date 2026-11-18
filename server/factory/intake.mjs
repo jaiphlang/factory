@@ -80,6 +80,9 @@ export const FOLDABLE = ["queued", "needs_info", "plan_review", "ready"];
 export const MAX_TASKS = 8;
 
 const normalizeRisk = (risk) => (["low", "medium"].includes(risk) ? risk : "high");
+// Triage may leave these out (older workflows do): "" keeps the agent defaults.
+const normalizeModel = (model) => (["sonnet", "opus"].includes(model) ? model : "");
+const normalizeEffort = (effort) => (["low", "medium", "high"].includes(effort) ? effort : "");
 
 // The tasks a triage result asks for. A result with no task list is one
 // task made of its own fields, which is what older workflows return.
@@ -101,6 +104,8 @@ export function triageTasks(factory, result) {
       title: String(task.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || `Part ${index + 1}`,
       kind: String(task.kind ?? result.kind ?? ""),
       risk: normalizeRisk(String(task.risk ?? "")),
+      model: normalizeModel(String(task.model ?? result.model ?? "")),
+      effort: normalizeEffort(String(task.effort ?? result.effort ?? "")),
       summary: String(task.summary ?? ""),
       plan,
       existing: String(task.existing ?? "").trim().toUpperCase(),
@@ -120,6 +125,8 @@ function applyPlan(factory, issue, task, by, note) {
   issue.title = task.title;
   issue.kind = task.kind;
   issue.risk = task.risk;
+  issue.model = task.model;
+  issue.effort = task.effort;
   issue.summary = task.summary || issue.summary;
   issue.plan = task.plan;
   issue.question = "";
@@ -194,6 +201,8 @@ export function splitIssue(factory, issue, tasks) {
       note: `split from ${issue.id} by triage`,
       kind: task.kind,
       risk: task.risk,
+      model: task.model,
+      effort: task.effort,
       summary: task.summary,
       parent: issue.id,
       external: issue.external ? { ...issue.external, reported: "" } : null,

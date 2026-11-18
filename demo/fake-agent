@@ -67,7 +67,7 @@ if "- decision:" in prompt:  # triage
         risk = "high" if "DEMO_HIGH_RISK" in item else "low"
 
         def task(name, **extra):
-            return {"title": name[:70], "kind": "chore", "risk": risk, "summary": f"Demo plan for: {name}",
+            return {"title": name[:70], "kind": "chore", "risk": risk, "model": "sonnet", "effort": "low", "summary": f"Demo plan for: {name}",
                     "existing": "", "after": "",
                     "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
                              "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
@@ -91,7 +91,7 @@ if "- decision:" in prompt:  # triage
                 tasks = [task(f"{name} and {title()}", existing=target)]
                 summary = f"Belongs with {target}, so it was folded in."
         result = {"decision": "plan", "risk": risk, "question": "", "summary": summary, "tasks": json.dumps(tasks)}
-    print(json.dumps({"kind": "chore", "title": title()[:70], **result}))
+    print(json.dumps({"kind": "chore", "model": "sonnet", "effort": "low", "title": title()[:70], **result}))
 elif "- recommendation:" in prompt:  # review & merge step
     if "DEMO_REVIEW_REJECT" in prompt:
         print(json.dumps({"recommendation": "reject", "summary": "Appends a line to FACTORY_DEMO.md.",

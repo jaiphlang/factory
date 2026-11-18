@@ -35,6 +35,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 
 The page background gradient is set on the Settings page under Appearance. It is kept in this browser only (`localStorage`, key `jaiph-background`), not in the ledger; invalid stored values are ignored and the jaiph.org gradient shows.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
+- The model and effort of each issue are not configured here: triage chooses them (see [workflows](workflows.md#model-and-effort-per-issue)). Issues without a choice, such as workflow edits, use the agent's defaults.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `cron` uses five fields in the server's local time zone.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.

@@ -83,7 +83,7 @@ export function stageCall(factory, stage, issue) {
     if (def === "edit_flows") {
       return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(issue.feedback, def), prior_patch: prior }];
     }
-    return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(issue.plan, def), feedback: factory.forAgent(issue.feedback, def), check_cmd: factory.check, prior_patch: prior }];
+    return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(issue.plan, def), feedback: factory.forAgent(issue.feedback, def), check_cmd: factory.check, prior_patch: prior, model: issue.model ?? "", effort: issue.effort ?? "" }];
   }
   if (stage === "merge") {
     return ["review_merge", {
@@ -93,6 +93,8 @@ export function stageCall(factory, stage, issue) {
       patch: factory.handoff(issue, "review_merge"),
       check_cmd: issue.type === "flows" ? "true" : factory.check,
       mode: issue.approved_patch_id ? "rebase" : "review",
+      model: issue.model ?? "",
+      effort: issue.effort ?? "",
     }];
   }
   return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: issue.type }];

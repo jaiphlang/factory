@@ -13,7 +13,9 @@
       "plan",
       "feedback",
       "check_cmd",
-      "prior_patch"
+      "prior_patch",
+      "model",
+      "effort"
     ],
     "review_merge": [
       "id",
@@ -21,7 +23,9 @@
       "plan",
       "patch",
       "check_cmd",
-      "mode"
+      "mode",
+      "model",
+      "effort"
     ],
     "edit_flows": [
       "id",

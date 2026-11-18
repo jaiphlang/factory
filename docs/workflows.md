@@ -28,6 +28,10 @@ The engine is the product; the workflows are free to change. Any set of workflow
 
 The first rule is checked every time a workflow changes. The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 
+## Model and effort per issue
+
+Triage picks a model (`sonnet` or `opus`) and an effort (`low`, `medium` or `high`) for each task: sonnet with low or medium for small, well-specified changes, opus with high for cross-module, risky or ambiguous work. An unknown value is stored as empty. The issue page shows both. `build` and `review_merge` take them as the `model` and `effort` parameters, and an empty value keeps the agent's default. The model is set through Jaiph's `agent.model`. Jaiph has no effort option, so the effort is stated in the agent's prompt instead.
+
 ## Editing workflows
 
 The **Flows** page browses the whole `.jaiph` directory. Files open in an editor with Jaiph syntax highlighting and compile errors as you type; each `.jh` file also has a graph of its defs. Runs and the ledger are linked to their own pages instead of shown as files.

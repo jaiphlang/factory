@@ -48,7 +48,11 @@ def normalize(recommendation) {
   }
 }
 
-def resolve_conflicts(id, title, plan, dir, patch) {
+def resolve_conflicts(id, title, plan, dir, patch, model, effort) {
+  config {
+    agent.model = "${model}"
+  }
+  const effort_line = common.effort_note(effort)
   logwarn "Patch for ${id} does not apply cleanly; asking an agent to resolve."
   prompt """
     <role>
@@ -56,6 +60,7 @@ def resolve_conflicts(id, title, plan, dir, patch) {
     </role>
 
     <task id="${id}">
+    ${effort_line}
     Task directory: ${dir}
     Title: ${title}
 
@@ -95,7 +100,11 @@ def check_rebased(dir, check_cmd) {
   return "passed"
 }
 
-def review(id, title, plan, dir, out, conflicts, check) {
+def review(id, title, plan, dir, out, conflicts, check, model, effort) {
+  config {
+    agent.model = "${model}"
+  }
+  const effort_line = common.effort_note(effort)
   const skills = common.skills_index("merge")
   const related = common.context_index()
   const style = common.writing_style()
@@ -109,6 +118,7 @@ def review(id, title, plan, dir, out, conflicts, check) {
     ${related}
 
     <task id="${id}">
+    ${effort_line}
     Title: ${title}
 
     <approved_plan>
@@ -146,10 +156,11 @@ script field = python3'''
 '''
 
 # Review and rebase one patch. `patch` is the path of the patch file.
+# `model` and `effort` come from triage; "" keeps the defaults.
 # `mode` is "review" for a first pass, or "rebase" when a human already
 # approved the content and the base only moved: the reviewing agent is then
 # skipped unless conflicts had to be resolved.
-export def run(id, title, plan, patch, check_cmd, mode) {
+export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("merge-${id}")
   const base = git.head(dir)
@@ -158,7 +169,7 @@ export def run(id, title, plan, patch, check_cmd, mode) {
   const applied = git.apply_patch(dir, patch)
   const conflicts = match applied {
     "clean" => "none"
-    _ => resolve_conflicts(id, title, plan, dir, patch)
+    _ => resolve_conflicts(id, title, plan, dir, patch, model, effort)
   }
   const check = check_rebased(dir, check_cmd)
   const stats = git.write_patch(dir, base, title, id, out, ".jaiph/factory")
@@ -175,7 +186,7 @@ export def run(id, title, plan, patch, check_cmd, mode) {
     }
   }
 
-  const verdict = review(id, title, plan, dir, out, conflicts, check)
+  const verdict = review(id, title, plan, dir, out, conflicts, check, model, effort)
   common.assert_untouched(before, "The merge step")
   git.drop_scratch("merge-${id}")
   const recommendation = field(verdict, "recommendation")

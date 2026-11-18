@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
-  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: "low",
+  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: "low", model: "opus", effort: "high",
   severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", limit_retries: 0, interruptions: 1,
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
@@ -31,4 +31,11 @@ test("the file reads as Markdown: a title, then the request", () => {
   assert.match(text, /\n# I-0007: Fix the flaky retry test\n/);
   assert.match(text, /<!-- factory:section request -->\nSteps:/);
   assert.match(text, /\n\\<!-- factory:section plan -->\nnot a real section/, "a forged marker in the request is escaped");
+});
+
+test("a file written before model and effort existed still loads", () => {
+  const old = serializeIssue(issue).replace(/^(model|effort): .*\n/gm, "");
+  const back = parseIssue(old);
+  assert.equal(back.model, undefined);
+  assert.equal(back.title, issue.title);
 });
