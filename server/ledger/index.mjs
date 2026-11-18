@@ -174,6 +174,7 @@ export class Store {
       landed_at: null,
       reverted_by: "",
       limit_retries: 0,
+      interruptions: 0, // runs cut off by a restart since the last success
       error: "",
       failed_from: "",
       runs: [],

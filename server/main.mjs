@@ -17,13 +17,13 @@ function log(message) {
 }
 
 // An issue left in an in-flight state with no run on record means the control
-// plane died between claiming it and recording the run. Park it for a human.
+// plane died between claiming it and recording the run. It goes back in line.
 function recoverOrphans(store, factory) {
   for (const issue of store.listIssues()) {
     if (!ACTIVE_STATES.includes(issue.state)) continue;
     if (store.state.active.some((entry) => entry.issue === issue.id)) continue;
     const stage = Object.keys(STAGES).find((name) => STAGES[name].during === issue.state);
-    factory.failIssue(issue, stage, "The factory restarted while this stage was starting. Retry it.");
+    factory.requeueInterrupted(issue, stage, "The factory restarted while this stage was starting. Retry it.");
   }
 }
 

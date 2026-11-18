@@ -88,6 +88,21 @@ export class Repo {
       this.log(`created the factory's clone at ${config.cloneDir} (branch ${this.branch})`);
     } else if (this.git(config.cloneDir, "symbolic-ref", "--short", "HEAD") !== this.branch) {
       throw new Error(`the factory's clone is on another branch than "${this.branch}"; remove ${config.cloneDir} to start over`);
+    } else {
+      this.abortInterrupted();
+    }
+  }
+
+  // A landing, sync or undo cut off by a restart can leave git mid-operation
+  // in the clone, and every later write would refuse. Nothing else writes
+  // there and no run is alive yet, so the half-done operation is undone.
+  abortInterrupted() {
+    const gitDir = join(this.config.cloneDir, ".git");
+    const pending = [["rebase-apply", "am"], ["MERGE_HEAD", "merge"], ["REVERT_HEAD", "revert"], ["CHERRY_PICK_HEAD", "cherry-pick"]];
+    for (const [marker, command] of pending) {
+      if (!existsSync(join(gitDir, marker))) continue;
+      const done = this.tryGit(this.config.cloneDir, command, "--abort") !== null;
+      this.log(done ? `undid an interrupted git ${command} in the factory's clone` : `could not undo an interrupted git ${command} in the factory's clone`);
     }
   }
 

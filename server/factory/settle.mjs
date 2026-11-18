@@ -11,12 +11,27 @@ import { clip } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { STAGES } from "./stages.mjs";
 
+const MAX_INTERRUPTIONS = 3;
 const USAGE_LIMIT = /usage limit|rate.?limit|limit reached|out of (extra )?usage|quota exceeded|credit balance is too low/i;
 
 export function needsAttention(factory, issue, from, message, note) {
   issue.error = clip(message, 6000);
   issue.failed_from = from;
   factory.store.transition(issue, "attention", "factory", note);
+}
+
+// A run cut off by a restart of the factory or its worker failed through no
+// fault of its own. Triage, build and review & merge redo their work from
+// scratch, so they go back in line, a few times at most in a row. Landing
+// waits for a human: it may have committed before it was cut off.
+export function requeueInterrupted(factory, issue, stage, message) {
+  const count = issue.interruptions ?? 0;
+  if (stage === "land" || count >= MAX_INTERRUPTIONS) {
+    factory.failIssue(issue, stage, message);
+    return;
+  }
+  issue.interruptions = count + 1;
+  factory.store.transition(issue, STAGES[stage].from, "factory", `${stage === "merge" ? "review & merge" : stage} was interrupted by a restart; back in line`);
 }
 
 export function failIssue(factory, issue, stage, message) {
@@ -178,6 +193,10 @@ export async function settle(factory, entry) {
     if (!issue || issue.state !== STAGES[entry.stage].during) return;
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = status;
+    if (!run) {
+      factory.requeueInterrupted(issue, entry.stage, text);
+      return;
+    }
     if (status !== "succeeded") {
       factory.failIssue(issue, entry.stage, text || `run ${status}`);
       return;
@@ -189,6 +208,7 @@ export async function settle(factory, entry) {
       else if (entry.stage === "merge") factory.settleMerge(issue, result, run);
       else factory.settleLand(issue, result);
       issue.limit_retries = 0;
+      issue.interruptions = 0;
     } catch (error) {
       factory.failIssue(issue, entry.stage, error.message);
     }

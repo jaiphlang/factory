@@ -65,7 +65,7 @@ Images can be dropped or pasted into a request, an answer or a note. They are st
 
 Waiting happens in line order, oldest first. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
 
-A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. The factory never retries on its own, except for a run that stopped on a Claude usage limit: that one goes back in line.
+A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build or review & merge cut off by a restart of the factory or its worker, up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
 
 ## Where a human decides
 
