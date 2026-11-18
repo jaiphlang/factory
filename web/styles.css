@@ -496,7 +496,6 @@ button.send {
 button .icon {
   width: 16px;
   height: 16px;
-  margin-right: var(--space-8);
   vertical-align: -3px;
 }
 
@@ -1753,9 +1752,15 @@ details.banner summary {
 .key-hint {
   margin-left: var(--space-8);
   font-family: var(--mono);
-  font-size: inherit;
+  font-size: 0.9em;
+  line-height: 1;
+  align-self: center;
   font-weight: normal;
   opacity: 0.7;
+}
+
+button .key-hint {
+  margin-left: 0;
 }
 
 .preview {
