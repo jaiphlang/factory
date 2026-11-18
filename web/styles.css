@@ -531,6 +531,7 @@ select:focus-visible {
 
 input[type="text"],
 input[type="password"],
+input[type="number"],
 textarea,
 select {
   width: 100%;
@@ -544,6 +545,11 @@ select {
 
 select {
   width: auto;
+  max-width: 100%;
+}
+
+input[type="number"] {
+  width: 8em;
   max-width: 100%;
 }
 
