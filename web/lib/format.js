@@ -169,8 +169,11 @@ function mediaView(file, tag, rawUrl) {
 // A patch as files you can open, each showing its hunks or, on request, the
 // whole file after the change with the changed lines marked. `load(path)`
 // fetches the whole file; without it there is no full view. With `rawUrl(path,
-// side)`, image, audio and video files show as media instead of hunks.
-export function diffView(text, { key = "", load = null, rawUrl = null } = {}) {
+// side)`, image, audio and video files show as media instead of hunks. With
+// `highlights` ([{ path, note }] from the reviewing agent), the files it names
+// come first under "Key changes", each with its note, and the rest follow
+// under "Other changes".
+export function diffView(text, { key = "", load = null, rawUrl = null, highlights = [] } = {}) {
   const root = h("div");
   const lines = text.split("\n");
   if (lines.length > 6000) root.append(h("p", { class: "muted" }, `Showing the first 6000 of ${lines.length} lines.`));
@@ -197,36 +200,50 @@ export function diffView(text, { key = "", load = null, rawUrl = null } = {}) {
     const marked = !hunk && /^[-+ ]/.test(raw);
     current.rows.push(h("div", { class: kind }, marked ? raw[0] : null, hunk ? raw || " " : highlight(marked ? raw.slice(1) : raw, current.path)));
   }
-  for (const file of files) {
-    const tag = rawUrl && Object.keys(MEDIA).find((name) => MEDIA[name].test(file.path));
-    if (tag) {
-      root.append(h("details", { class: "diff-file", open: true },
-        h("summary", {}, h("span", {}, file.path)), h("div", { class: "diff-body" }, mediaView(file, tag, rawUrl))));
-      continue;
-    }
-    const id = `${key}:${file.path}`;
-    const body = h("div", { class: "diff-body" });
-    const show = () => {
-      const full = fullFiles.get(id);
-      body.replaceChildren(...(full?.open ? (full.file ? fullFileView(full.file, file.added, file.path) : [h("p", { class: "muted", style: "margin:8px 12px" }, "Loading…")]) : file.rows));
-      toggle.textContent = full?.open ? "Changes only" : "Full file";
-    };
-    const toggle = h("button", { class: "small", type: "button", onclick: (event) => {
-      event.preventDefault();
-      const full = fullFiles.get(id) ?? { open: false, file: null };
-      full.open = !full.open;
-      fullFiles.set(id, full);
-      if (full.open && !full.file) {
-        load(file.path).then((loaded) => { full.file = loaded; }, (error) => { full.file = { error: error.message }; }).then(show);
-      }
-      show();
-    } });
-    root.append(h("details", { class: "diff-file", open: true },
-      h("summary", {}, h("span", {}, file.path), load && !file.deleted ? toggle : null), body));
-    show();
+  const notes = new Map();
+  for (const item of Array.isArray(highlights) ? highlights : []) {
+    if (typeof item?.path === "string" && !notes.has(item.path)) notes.set(item.path, String(item.note ?? ""));
+  }
+  const keyFiles = [...notes.keys()].map((path) => files.find((file) => file.path === path)).filter(Boolean);
+  if (keyFiles.length === 0) root.append(...files.map((file) => fileView(file, "", key, load, rawUrl)));
+  else {
+    const rest = files.filter((file) => !keyFiles.includes(file));
+    root.append(h("section", { class: "diff-group" }, h("h3", {}, "Key changes"), keyFiles.map((file) => fileView(file, notes.get(file.path), key, load, rawUrl))));
+    if (rest.length) root.append(h("section", { class: "diff-group" }, h("h3", {}, "Other changes"), rest.map((file) => fileView(file, "", key, load, rawUrl))));
   }
   if (files.length === 0) root.append(emptyState("The diff is empty."));
   return root;
+}
+
+// One file of a diff, with the reviewer's note above its body when it has one.
+function fileView(file, note, key, load, rawUrl) {
+  const noteLine = note ? h("p", { class: "diff-note" }, note) : null;
+  const tag = rawUrl && Object.keys(MEDIA).find((name) => MEDIA[name].test(file.path));
+  if (tag) {
+    return h("details", { class: "diff-file", open: true },
+      h("summary", {}, h("span", {}, file.path)), noteLine, h("div", { class: "diff-body" }, mediaView(file, tag, rawUrl)));
+  }
+  const id = `${key}:${file.path}`;
+  const body = h("div", { class: "diff-body" });
+  const show = () => {
+    const full = fullFiles.get(id);
+    body.replaceChildren(...(full?.open ? (full.file ? fullFileView(full.file, file.added, file.path) : [h("p", { class: "muted", style: "margin:8px 12px" }, "Loading…")]) : file.rows));
+    toggle.textContent = full?.open ? "Changes only" : "Full file";
+  };
+  const toggle = h("button", { class: "small", type: "button", onclick: (event) => {
+    event.preventDefault();
+    const full = fullFiles.get(id) ?? { open: false, file: null };
+    full.open = !full.open;
+    fullFiles.set(id, full);
+    if (full.open && !full.file) {
+      load(file.path).then((loaded) => { full.file = loaded; }, (error) => { full.file = { error: error.message }; }).then(show);
+    }
+    show();
+  } });
+  const view = h("details", { class: "diff-file", open: true },
+    h("summary", {}, h("span", {}, file.path), load && !file.deleted ? toggle : null), noteLine, body);
+  show();
+  return view;
 }
 
 // Risk 1-10, tinted from gray (1) to red (10): --risk is the share of red.

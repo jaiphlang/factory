@@ -120,6 +120,33 @@ export function mergeDecision(factory, issue, facts) {
   return { auto: reasons.length === 0, reasons };
 }
 
+// The files the reviewing agent marked as key, for display only: at most 5,
+// each a path the patch really changes, with a short note. Anything else
+// the agent returned is dropped.
+export function reviewHighlights(raw, paths) {
+  let list = raw;
+  if (typeof raw === "string") {
+    try {
+      list = JSON.parse(raw || "[]");
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  const changed = new Set(paths);
+  const seen = new Set();
+  const out = [];
+  for (const entry of list) {
+    if (out.length === 5) break;
+    if (!entry || typeof entry !== "object" || typeof entry.path !== "string" || typeof (entry.note ?? "") !== "string") continue;
+    if (!changed.has(entry.path) || seen.has(entry.path)) continue;
+    seen.add(entry.path);
+    const note = (entry.note ?? "").replace(/\s+/g, " ").trim();
+    out.push({ path: entry.path, note: note.length > 300 ? `${note.slice(0, 299)}…` : note });
+  }
+  return out;
+}
+
 export function settleMerge(factory, issue, result, run) {
   const approved = issue.approved_patch_id;
   const facts = factory.takePatch(issue, run, result, "merged");
@@ -128,6 +155,7 @@ export function settleMerge(factory, issue, result, run) {
     summary: String(result.summary ?? ""),
     notes: String(result.notes ?? ""),
     conflicts: String(result.conflicts ?? "none"),
+    highlights: reviewHighlights(result.highlights, facts.paths),
     run_id: run.run_id,
   };
   if (factory.refusesPaths(issue, facts, "review & merge")) return;

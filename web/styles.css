@@ -1135,6 +1135,21 @@ pre,
   font: 12.5px/1.5 var(--mono);
 }
 
+/* Files the reviewing agent marked as key, then the rest. */
+.diff-group {
+  margin-top: var(--space-24);
+}
+
+.diff-group h3 {
+  font-size: 13px;
+}
+
+.diff-note {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-bottom: 1px solid var(--line);
+}
+
 /* Long lines wrap. The hanging indent keeps a wrapped line's continuation
    under its text, clear of the +/- column. */
 .diff-body div {

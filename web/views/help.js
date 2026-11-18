@@ -24,6 +24,7 @@ export async function helpView() {
           "",
           "- **Build** writes the patch and runs the check command on it.",
           "- **Review & merge** replays the patch on the newest commit, resolves conflicts, reruns the check, and a second agent recommends merge, reject, or unsure. A rejected patch first goes back to the builder with the reviewer's notes. One issue at a time.",
+          "- The reviewing agent also marks the key changed files; the Patch panel shows them first, each with its reason.",
           "- **Land** is a script with no agent. It commits the reviewed patch to the factory's clone.",
           "",
           "You can download any issue's patch from its page.",

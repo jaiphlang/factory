@@ -95,11 +95,12 @@ if "- decision:" in prompt:  # triage
 elif "- recommendation:" in prompt:  # review & merge step
     if "DEMO_REVIEW_REJECT" in prompt:
         print(json.dumps({"recommendation": "reject", "summary": "Appends a line to FACTORY_DEMO.md.",
-                          "notes": "The demo asked for a rejected review."}))
+                          "notes": "The demo asked for a rejected review.", "highlights": "[]"}))
     else:
         print(json.dumps({"recommendation": "merge", "notes": "",
                           "summary": "Appends one line to FACTORY_DEMO.md naming the task. "
-                                     "The check command passed on the rebased tree."}))
+                                     "The check command passed on the rebased tree.",
+                          "highlights": "[]"}))
 elif "Replaying it on the current commit" in prompt:  # conflict resolution
     root = directory("Task directory")
     for folder, dirs, files in os.walk(root):

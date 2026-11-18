@@ -297,7 +297,7 @@ export async function issueView(id) {
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`)),
             issue.review && issue.state !== "review" ? h("div", { class: "after" }, prose(issue.review.summary)) : null,
             patch !== null ? diffView(patch, { key: `${issue.id}:${facts.id}`, load: (path) => api(`/issues/${issue.id}/file?path=${encodeURIComponent(path)}`),
-              rawUrl: (path, side) => `/api/issues/${issue.id}/raw?path=${encodeURIComponent(path)}&side=${side}` }) : null) : null,
+              rawUrl: (path, side) => `/api/issues/${issue.id}/raw?path=${encodeURIComponent(path)}&side=${side}`, highlights: issue.review?.highlights }) : null) : null,
           issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
           h("section", { class: "panel" }, h("h2", {}, issue.type === "flows" ? "Instruction" : "Request"),
             issue.body ? prose(issue.body) : emptyState("No details given."))),
