@@ -15,7 +15,7 @@
   --bg-to: #fefefe;
   --bg-angle: 135deg;
   --surface: #f5f6f7;
-  --risk-ink-l: 0.38;
+  --risk-bg-l: 1;
   --sunken: #eceef0;
   --line: #d3d7dc;
   --text: #353a40;
@@ -58,7 +58,7 @@
   --bg-to: #1f2a37;
   --bg-angle: 135deg;
   --surface: #242a32;
-  --risk-ink-l: 0.88;
+  --risk-bg-l: 0.34;
   --sunken: #1f242b;
   --line: #373e47;
   --text: #b4bdc7;
@@ -437,15 +437,15 @@ body[data-chord="f"] .line .nav-key {
 }
 
 /* Risk is the red status chip with its saturation (oklch chroma) scaled by
-   --risk-sat: 1 is grey, 10 the full red. The hue stays, so no level reads
-   orange or purple. As the colour drops, contrast rises instead: the text
-   moves toward --risk-ink-l (dark in the light theme, light in the dark
-   one) and the fill fades to the plain panel. */
+   --risk-sat: 1 is grey, 10 the full red, and the hue never changes. The
+   fill also gets brighter as the risk drops: at 1 it reaches --risk-bg-l
+   (white in the light theme). */
 .chip.risk {
   --risk-red: oklch(from var(--red) l calc(c * var(--risk-sat, 1)) h);
-  color: oklch(from var(--red) calc(l + (var(--risk-ink-l) - l) * (1 - var(--risk-sat, 1))) calc(c * var(--risk-sat, 1)) h);
+  --risk-fill: color-mix(in oklab, var(--risk-red) var(--tint), var(--surface));
+  color: var(--risk-red);
   border-color: color-mix(in oklab, var(--risk-red) 35%, var(--line));
-  background: color-mix(in oklab, color-mix(in oklab, var(--risk-red) var(--tint), var(--surface)) calc(var(--risk-sat, 1) * 100%), var(--surface));
+  background: oklch(from var(--risk-fill) calc(l + (var(--risk-bg-l) - l) * (1 - var(--risk-sat, 1))) c h);
 }
 
 .you { --hue: var(--amber); }
