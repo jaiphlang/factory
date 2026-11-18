@@ -437,10 +437,11 @@ body[data-chord="f"] .line .nav-key {
 }
 
 /* Risk 1 is a plain chip: white, grey text, the usual border. Risk 10 is the
-   red status chip. Text, border and fill each move evenly between the two. */
+   red status chip. The fill moves evenly between the two; text and border
+   turn red sooner (--risk-ink), so a middle chip still has contrast. */
 .chip.risk {
-  color: color-mix(in oklab, var(--red) var(--risk, 0%), var(--muted));
-  border-color: color-mix(in oklab, color-mix(in oklab, var(--red) 35%, var(--line)) var(--risk, 0%), var(--line));
+  color: color-mix(in oklab, var(--red) var(--risk-ink, 0%), var(--muted));
+  border-color: color-mix(in oklab, color-mix(in oklab, var(--red) 35%, var(--line)) var(--risk-ink, 0%), var(--line));
   background: color-mix(in oklab, color-mix(in oklab, var(--red) var(--tint), var(--surface)) var(--risk, 0%), var(--risk-low-bg));
 }
 
