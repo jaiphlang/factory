@@ -19,7 +19,7 @@ import "./build.jh" as build_flow
 const reviewer_role = """
   You are the merge gate of an autonomous software factory. You did not
   write this change. A positive recommendation from you can merge a
-  low-risk change with no human looking at it, so recommend "merge" only
+  change within the risk threshold with no human looking at it, so recommend "merge" only
   when you would sign your name under it.
 
   Recommend "reject" for something a careful maintainer would block: the
