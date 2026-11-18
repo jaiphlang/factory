@@ -1,0 +1,57 @@
+// Risk is an integer 1-10; the threshold in policy decides what a human sees.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { normalizeRisk } from "../server/core/risk.mjs";
+import { mergeDecision } from "../server/factory/settle.mjs";
+import { createFlowEdit, planGate, triageTasks } from "../server/factory/intake.mjs";
+import { migratePolicy, validatePolicy } from "../server/workspace/index.mjs";
+
+const factory = (risk_threshold) => ({ policy: { risk_threshold, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [] } });
+
+test("risk labels from older files map to numbers and anything unknown is 10", () => {
+  assert.deepEqual(["low", "medium", "high", "Low"].map(normalizeRisk), [2, 5, 10, 2]);
+  assert.deepEqual([1, "7", "10"].map(normalizeRisk), [1, 7, 10]);
+  assert.deepEqual(["trivial", "", null, undefined, 0, 11, "4.5"].map(normalizeRisk), Array(7).fill(10));
+  assert.equal(triageTasks(null, { tasks: "", plan: "p", risk: "medium" })[0].risk, 5);
+  assert.equal(triageTasks(null, { tasks: "", plan: "p", risk: "bogus" })[0].risk, 10);
+});
+
+test("a risk at the threshold skips plan review; above it goes to review", () => {
+  assert.equal(planGate(factory(3), 3), "ready");
+  assert.equal(planGate(factory(3), 4), "plan_review");
+  assert.equal(planGate(factory(0), 1), "plan_review");
+  assert.equal(planGate(factory(10), 10), "ready");
+});
+
+test("a patch merges without a human only up to the threshold", () => {
+  const issue = (risk) => ({ risk, type: "change", review: { recommendation: "merge" }, patch: { check: "passed" } });
+  const facts = { lines: 5, paths: ["a.js"] };
+  assert.equal(mergeDecision(factory(3), issue(3), facts).auto, true);
+  const over = mergeDecision(factory(3), issue(4), facts);
+  assert.equal(over.auto, false);
+  assert.match(over.reasons[0], /risk 4 is above your threshold of 3/);
+  assert.equal(mergeDecision(factory(10), issue(10), facts).auto, true);
+  assert.equal(mergeDecision(factory(10), { ...issue(10), type: "flows" }, facts).auto, false, "a workflow edit always needs a human");
+});
+
+test("plan_approval in an old config becomes a threshold, and the threshold is validated", () => {
+  assert.equal(migratePolicy({ plan_approval: "always" }).risk_threshold, 0);
+  assert.equal(migratePolicy({ plan_approval: "risky" }).risk_threshold, 3);
+  assert.equal(migratePolicy({ plan_approval: "never" }).risk_threshold, 10);
+  assert.equal(migratePolicy({ plan_approval: "never", risk_threshold: 6 }).risk_threshold, 6);
+  assert.equal("plan_approval" in migratePolicy({ plan_approval: "never" }), false);
+  const policy = { proposals: "manual", auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, max_runs_per_day: 1, max_review_fixes: 0, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
+  for (const bad of [-1, 11, 2.5, "3"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: bad }), /risk_threshold/);
+  assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 0 }));
+});
+
+test("a workflow edit is rated 10, so only a threshold of 10 lets its plan through", () => {
+  const created = [];
+  const edit = { policy: { risk_threshold: 9 }, store: { createIssue: (issue) => { created.push(issue); return issue; } } };
+  createFlowEdit(edit, "Add a stage");
+  assert.equal(created[0].risk, 10);
+  assert.equal(planGate(edit, created[0].risk), "plan_review");
+  assert.equal(planGate(factory(10), created[0].risk), "ready");
+});

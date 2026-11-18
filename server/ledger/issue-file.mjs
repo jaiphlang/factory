@@ -27,6 +27,8 @@ const SECTIONS = [
   ["requested changes", "feedback"],
   ["error", "error"],
 ];
+import { normalizeRisk } from "../core/risk.mjs";
+
 const HEADER_FIELDS = [
   "id", "type", "title", "state", "source", "kind", "risk", "model", "effort", "severity", "fingerprint", "summary",
   "attempts", "fresh", "review_fixes", "failed_from", "limit_retries", "interruptions", "approved_patch_id", "commit", "landed_at", "reverted_by",
@@ -64,6 +66,7 @@ export function parseIssue(text) {
     if (at === -1) continue;
     issue[line.slice(0, at)] = JSON.parse(line.slice(at + 2));
   }
+  if (issue.risk) issue.risk = normalizeRisk(issue.risk);
   for (const [, field] of SECTIONS) issue[field] = "";
 
   let target = null;

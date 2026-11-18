@@ -17,6 +17,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renam
 import { join } from "node:path";
 
 import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
+import { normalizeRisk } from "../core/risk.mjs";
 import { csvLine, parseCsv } from "../core/csv.mjs";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
@@ -153,7 +154,7 @@ export class Store {
       fingerprint,
       state,
       kind,
-      risk,
+      risk: risk === "" ? "" : normalizeRisk(risk),
       model, // chosen by triage: "sonnet", "opus" or "" for the default
       effort, // chosen by triage: "low", "medium", "high" or ""
       summary,

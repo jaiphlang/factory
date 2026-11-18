@@ -4,11 +4,11 @@
 // factory. Steps that belong to a human wait until the human acts.
 //
 //   proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready
-//                        ▲         │        │ (low risk skips plan review)
+//                        ▲         │        │ (risk within the threshold skips plan review)
 //      needs_info ◀──────┘         │        ▼
 //                                  └─▶ split: the request became other issues
 //   ready ─build─▶ built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done
-//                                 └─ low risk, agent says merge, guardrails pass ─┘
+//                                 └─ risk within threshold, agent says merge, guardrails pass ─┘
 //
 // The product of a build is a git patch. The review & merge step and the
 // landing run one issue at a time, so every patch is judged against a base
@@ -23,7 +23,7 @@ import { cronMatches, nextRun, parseCron } from "../core/cron.mjs";
 import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { validatePolicy } from "../workspace/index.mjs";
+import { migratePolicy, validatePolicy } from "../workspace/index.mjs";
 import { TOPICS } from "./topics.mjs";
 
 export { STAGES } from "./stages.mjs";
@@ -50,7 +50,7 @@ export class Factory {
   }
 
   get policy() {
-    return { ...this.config.policy, ...this.store.state.policy };
+    return { ...this.config.policy, ...migratePolicy(this.store.state.policy) };
   }
 
   // The command that must pass before a patch can be reviewed or merged.
@@ -71,10 +71,10 @@ export class Factory {
   updateSettings({ policy, check }) {
     if (policy) {
       const next = { ...this.policy };
-      for (const key of ["plan_approval", "proposals", "auto_merge"]) {
+      for (const key of ["proposals", "auto_merge"]) {
         if (policy[key] !== undefined) next[key] = policy[key];
       }
-      for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "usage_threshold"]) {
+      for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "usage_threshold", "risk_threshold"]) {
         if (policy[key] !== undefined) next[key] = Number(policy[key]);
       }
       if (policy.usage_gate !== undefined) next.usage_gate = Boolean(policy.usage_gate);

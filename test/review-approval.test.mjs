@@ -52,7 +52,7 @@ globalThis.location = { hash: "#/issue/I-1" };
 globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const issue = {
-  id: "I-1", title: "Add a thing", state: "review", risk: "medium", patch: { check: "passed" }, review: { recommendation: "merge", summary: "Looks fine." }, merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "feature", source: "human",
+  id: "I-1", title: "Add a thing", state: "review", risk: 5, patch: { check: "passed" }, review: { recommendation: "merge", summary: "Looks fine." }, merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "feature", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
 const posts = [];

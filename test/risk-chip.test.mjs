@@ -1,0 +1,30 @@
+// The risk chip: its label, and a colour that moves from gray (1) to red (10).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+class Node_ {}
+class Text extends Node_ { constructor(text) { super(); this.text = text; } }
+class Element extends Node_ {
+  constructor() { super(); this.attrs = {}; this.children = []; this.className = ""; }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  append(...nodes) { this.children.push(...nodes); }
+  addEventListener() {}
+  get textContent() { return this.children.map((child) => child.text ?? child.textContent).join(""); }
+}
+globalThis.Node = Node_;
+globalThis.document = { createElement: () => new Element(), createTextNode: (text) => new Text(text) };
+
+const { riskChip } = await import("../web/lib/format.js");
+
+test("the chip reads Risk: X and its colour differs between 1 and 10", () => {
+  const low = riskChip(1);
+  const high = riskChip(10);
+  assert.equal(low.textContent, "Risk: 1");
+  assert.equal(high.textContent, "Risk: 10");
+  assert.notEqual(low.attrs.style, high.attrs.style);
+  assert.notEqual(riskChip(5).attrs.style, low.attrs.style);
+  assert.match(low.attrs.style, /--risk: 0%/);
+  assert.match(high.attrs.style, /--risk: 100%/);
+  assert.equal(riskChip(""), null);
+});

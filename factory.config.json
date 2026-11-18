@@ -3,7 +3,7 @@
   "check": "",
   "docs_paths": "README.md docs/",
   "policy": {
-    "plan_approval": "risky",
+    "risk_threshold": 3,
     "proposals": "manual",
     "auto_merge": "low",
     "auto_merge_max_lines": 200,

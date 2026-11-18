@@ -78,7 +78,7 @@ export async function start(env = process.env) {
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);
   if (config.context.length) log(`related repositories (read-only): ${config.context.map((entry) => entry.name).join(", ")}`);
-  log(`isolation "${config.isolation}", ${config.schedules.length} schedule(s), ${config.connectors.length} connector(s), plan approval "${factory.policy.plan_approval}", auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
+  log(`isolation "${config.isolation}", ${config.schedules.length} schedule(s), ${config.connectors.length} connector(s), risk threshold ${factory.policy.risk_threshold}, auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
   log(`open http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}${config.token ? " (token required)" : ""}`);
 

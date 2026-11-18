@@ -19,7 +19,6 @@ import { validateContext } from "./context.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-export const PLAN_APPROVAL = ["always", "risky", "never"];
 export const PROPOSAL_MODES = ["manual", "auto"];
 export const AUTO_MERGE = ["low", "off"];
 export const ISOLATION = ["host", "docker"];
@@ -31,7 +30,7 @@ const DEFAULTS = {
   check: "",
   docs_paths: "README.md docs/",
   policy: {
-    plan_approval: "risky",
+    risk_threshold: 3,
     proposals: "manual",
     auto_merge: "low",
     auto_merge_max_lines: 200,
@@ -61,7 +60,9 @@ function oneOf(value, allowed, label) {
 }
 
 export function validatePolicy(policy) {
-  oneOf(policy.plan_approval, PLAN_APPROVAL, "policy.plan_approval");
+  if (!Number.isInteger(policy.risk_threshold) || policy.risk_threshold < 0 || policy.risk_threshold > 10) {
+    throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
+  }
   oneOf(policy.proposals, PROPOSAL_MODES, "policy.proposals");
   oneOf(policy.auto_merge, AUTO_MERGE, "policy.auto_merge");
   for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines"]) {
@@ -80,6 +81,15 @@ export function validatePolicy(policy) {
     throw new Error("policy.sensitive_paths must be a list of path prefixes");
   }
   return policy;
+}
+
+// Older files set plan_approval; it becomes the threshold it stood for.
+const LEGACY_APPROVAL = { always: 0, risky: 3, never: 10 };
+
+export function migratePolicy(policy = {}) {
+  const { plan_approval: legacy, ...rest } = policy;
+  if (rest.risk_threshold === undefined && legacy in LEGACY_APPROVAL) rest.risk_threshold = LEGACY_APPROVAL[legacy];
+  return rest;
 }
 
 function validateSchedule(schedule) {
@@ -188,7 +198,7 @@ export function loadBehaviour(config) {
   config.base_branch = raw.base_branch ?? config.base_branch;
   config.check = String(raw.check ?? "");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
-  config.policy = validatePolicy({ ...DEFAULTS.policy, ...(raw.policy ?? {}) });
+  config.policy = validatePolicy({ ...DEFAULTS.policy, ...migratePolicy(raw.policy) });
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
   config.connectors = (raw.connectors ?? []).map(validateConnector);
   if (new Set(config.connectors.map((connector) => connector.id)).size !== config.connectors.length) {

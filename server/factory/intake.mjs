@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
+import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 
 // States after which nothing more happens to an issue.
@@ -55,7 +56,7 @@ export function createFlowEdit(factory, instruction) {
   const title = `Edit flows: ${text.split("\n")[0]}`.slice(0, 120);
   // A workflow edit skips triage: the instruction is the plan, and the
   // result always goes to a human.
-  return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, risk: "high", by: "human" });
+  return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, risk: 10, by: "human" });
 }
 
 // On the first start in a repository, propose adapting the default
@@ -64,7 +65,7 @@ export function createFlowEdit(factory, instruction) {
 export function proposeAdaptation(factory) {
   if (factory.store.state.adapt_proposed || factory.store.listIssues().length) return;
   factory.store.state.adapt_proposed = true;
-  factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "proposed", type: "flows", plan: ADAPT_INSTRUCTION, risk: "high", by: "factory" });
+  factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "proposed", type: "flows", plan: ADAPT_INSTRUCTION, risk: 10, by: "factory" });
 }
 
 // ---- triage --------------------------------------------------------------
@@ -79,7 +80,6 @@ export function proposeAdaptation(factory) {
 export const FOLDABLE = ["queued", "needs_info", "plan_review", "ready"];
 export const MAX_TASKS = 8;
 
-const normalizeRisk = (risk) => (["low", "medium"].includes(risk) ? risk : "high");
 // Triage may leave these out (older workflows do): "" keeps the agent defaults.
 const normalizeModel = (model) => (["sonnet", "opus"].includes(model) ? model : "");
 const normalizeEffort = (effort) => (["low", "medium", "high"].includes(effort) ? effort : "");
@@ -103,7 +103,7 @@ export function triageTasks(factory, result) {
     return {
       title: String(task.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || `Part ${index + 1}`,
       kind: String(task.kind ?? result.kind ?? ""),
-      risk: normalizeRisk(String(task.risk ?? "")),
+      risk: normalizeRisk(task.risk),
       model: normalizeModel(String(task.model ?? result.model ?? "")),
       effort: normalizeEffort(String(task.effort ?? result.effort ?? "")),
       summary: String(task.summary ?? ""),
@@ -117,8 +117,7 @@ export function triageTasks(factory, result) {
 
 // The state a planned issue goes to: plan review, or straight to building.
 export function planGate(factory, risk) {
-  const gate = factory.policy.plan_approval;
-  return gate === "always" || (gate === "risky" && risk !== "low") ? "plan_review" : "ready";
+  return risk > factory.policy.risk_threshold ? "plan_review" : "ready";
 }
 
 function applyPlan(factory, issue, task, by, note) {
@@ -136,7 +135,7 @@ function applyPlan(factory, issue, task, by, note) {
 
 export function settleTriage(factory, issue, result) {
   issue.kind = String(result.kind ?? "");
-  issue.risk = normalizeRisk(String(result.risk ?? ""));
+  issue.risk = normalizeRisk(result.risk);
   issue.summary = String(result.summary ?? "");
   if (result.decision === "ask") {
     issue.question = String(result.question ?? "");

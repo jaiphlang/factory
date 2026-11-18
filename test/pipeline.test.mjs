@@ -19,7 +19,7 @@ useFactory();
 test("a low-risk patch the agent recommends is merged without a human", async () => {
   const { id } = await newIssue("Record the first issue", "Add a line.");
   const done = await waitForState(id, ["done"]);
-  assert.equal(done.risk, "low");
+  assert.equal(done.risk, 2);
   assert.deepEqual([done.model, done.effort], ["sonnet", "low"], "triage's choice is kept on the issue");
   assert.equal(done.patch.check, "passed");
   assert.equal(done.patch.files, 1);
@@ -86,13 +86,13 @@ test("the clone takes your new commits before the next merge", async () => {
 test("a high-risk plan waits for approval, and its patch always comes to a human", async () => {
   const created = await newIssue("Risky change", "DEMO_HIGH_RISK");
   const planned = await waitForState(created.id, ["plan_review"]);
-  assert.equal(planned.risk, "high");
+  assert.equal(planned.risk, 10);
   assert.equal((await act(created.id, "approve")).status, 409, "patch approval is not available yet");
   await act(created.id, "approve_plan", { plan: `${planned.plan}\n\n(edited by a human)` });
   const first = await waitForState(created.id, ["review"]);
   assert.match(first.plan, /edited by a human/);
   assert.equal(first.merge.auto, false);
-  assert.match(first.merge.reasons.join(";"), /risk is high/);
+  assert.match(first.merge.reasons.join(";"), /risk 10 is above/);
   assert.equal(first.review.recommendation, "merge");
   const head = cloneGit("rev-parse", "HEAD");
 

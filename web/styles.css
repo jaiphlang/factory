@@ -434,6 +434,13 @@ body[data-chord="f"] .line .nav-key {
   background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
 }
 
+.chip.risk {
+  --hue: color-mix(in oklch, var(--red) var(--risk, 0%), var(--muted));
+  color: var(--hue);
+  border-color: color-mix(in oklch, var(--hue) 35%, var(--line));
+  background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
+}
+
 .you { --hue: var(--amber); }
 .plan { --hue: var(--purple); }
 .run { --hue: var(--blue); }

@@ -35,8 +35,8 @@ export async function helpView() {
         section("Merging without you", [
           "Only when **all** of these hold. None is decided by an agent except the recommendation, which can only say no.",
           "",
-          `- Merging without you is on (currently: **${policy.auto_merge === "low" ? "on for low-risk patches" : "off"}**).`,
-          "- Triage rated the issue **low** risk.",
+          `- Merging without you is on (currently: **${policy.auto_merge === "low" ? `on up to risk ${policy.risk_threshold}` : "off"}**).`,
+          `- Triage rated the issue **${policy.risk_threshold}** or lower on the 1-10 risk scale (the threshold in Settings).`,
           "- The reviewing agent recommends **merge**.",
           "- The check command **passes** on the patch replayed on the newest commit.",
           `- The patch changes at most **${policy.auto_merge_max_lines}** lines.`,

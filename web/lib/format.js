@@ -229,8 +229,10 @@ export function diffView(text, { key = "", load = null, rawUrl = null } = {}) {
   return root;
 }
 
+// Risk 1-10, tinted from gray (1) to red (10): --risk is the share of red.
 export function riskChip(risk) {
-  return risk ? chip(`${risk} risk`, risk === "high" ? "bad" : risk === "medium" ? "you" : "") : null;
+  if (!risk) return null;
+  return h("span", { class: "chip risk", style: `--risk: ${Math.round(((Number(risk) - 1) / 9) * 100)}%` }, `Risk: ${risk}`);
 }
 
 // The id of the first issue waiting for the human other than `currentId`, or null.

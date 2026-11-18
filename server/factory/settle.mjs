@@ -7,6 +7,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { forbiddenForFlows, forbiddenForChange, inspectPatch, sensitivePaths } from "../core/patch.mjs";
+import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { STAGES } from "./stages.mjs";
@@ -107,7 +108,8 @@ export function mergeDecision(factory, issue, facts) {
   const reasons = [];
   if (issue.type === "flows") return { auto: false, reasons: ["workflow edits always need a human: these files define the factory's gates"] };
   if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
-  if (issue.risk !== "low") reasons.push(`risk is ${issue.risk || "unrated"}`);
+  const risk = normalizeRisk(issue.risk);
+  if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);
   if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the connector's trusted_authors`);
   if (issue.untrusted) reasons.push(`triage folded in ${issue.untrusted}, which came from an author who is not trusted`);
   if (issue.review.recommendation !== "merge") reasons.push(`the reviewing agent says "${issue.review.recommendation}"`);
@@ -160,7 +162,7 @@ export function settleMerge(factory, issue, result, run) {
   issue.merge = factory.mergeDecision(issue, facts);
   if (issue.merge.auto) {
     issue.approved_patch_id = facts.id;
-    factory.store.transition(issue, "approved", "agent", "low risk, agent recommends merging, guardrails pass: merging without review");
+    factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold, agent recommends merging, guardrails pass: merging without review`);
   } else {
     factory.store.transition(issue, "review", "agent", `needs your review: ${issue.merge.reasons.join("; ")}`);
   }

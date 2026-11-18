@@ -8,7 +8,7 @@ import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { usageLine } from "./floor.js";
-import { select } from "./parts.js";
+import { select, slider } from "./parts.js";
 
 // Saves a setting; a failure stays under the control that was changed, and
 // what the person typed stays in it.
@@ -42,10 +42,11 @@ export async function settingsView() {
               h("input", { type: "text", name: "check", class: "mono grow", "data-keep": "check", value: status.check, placeholder: "npm ci && npm test", "aria-label": "Check command" }),
               h("button", { type: "submit" }, "Save"))),
           h("section", { class: "panel" }, h("h2", {}, "Gates"),
-            gate("Plans need your approval",
-              select(policy.plan_approval, [["always", "Always"], ["risky", "When risk is medium or high"], ["never", "Never"]], (value, field) => save({ policy: { plan_approval: value } }, field))),
+            gate("Highest risk accepted without you (1-10)",
+              slider(policy.risk_threshold, (value, field) => save({ policy: { risk_threshold: value } }, field)),
+              "Plans and patches above it wait for you. 0 reviews everything; 10 reviews nothing."),
             gate("Merging without you",
-              select(policy.auto_merge, [["low", "Low-risk patches the agent recommends"], ["off", "Never: I review every patch"]], (value, field) => save({ policy: { auto_merge: value } }, field)),
+              select(policy.auto_merge, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]], (value, field) => save({ policy: { auto_merge: value } }, field)),
               ["A patch merges without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
             gate("Largest patch merged without you (changed lines)",
               select(policy.auto_merge_max_lines, [50, 100, 200, 400, 800].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_merge_max_lines: Number(value) } }, field))),

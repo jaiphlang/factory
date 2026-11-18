@@ -76,7 +76,7 @@ export function settleImport(factory, entry, run, status, text) {
 
 export function reportMessage(factory, issue) {
   if (issue.state === "done") {
-    return `Jaiph Factory landed a change for this issue as commit \`${issue.commit.slice(0, 12)}\` on \`${factory.baseBranch}\` (${issue.merge?.auto ? "merged automatically: low risk, the reviewing agent recommended it, and the guardrails passed" : "approved by a maintainer"}). It is in the factory's clone and reaches the repository when a maintainer pulls it.${issue.review?.summary ? `\n\n${issue.review.summary}` : ""}`;
+    return `Jaiph Factory landed a change for this issue as commit \`${issue.commit.slice(0, 12)}\` on \`${factory.baseBranch}\` (${issue.merge?.auto ? "merged automatically: risk within the threshold, the reviewing agent recommended it, and the guardrails passed" : "approved by a maintainer"}). It is in the factory's clone and reaches the repository when a maintainer pulls it.${issue.review?.summary ? `\n\n${issue.review.summary}` : ""}`;
   }
   if (issue.state === "reverted") return "The change Jaiph Factory landed for this issue was reverted.";
   const why = [...issue.thread].reverse().find((entry) => ["declined", "rejected", "dismissed"].includes(entry.kind))?.text;

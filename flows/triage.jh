@@ -24,14 +24,15 @@ const role = """
 """
 
 const risk_rubric = """
-  Risk decides how much human review the work gets. A low-risk change can
-  be merged with no human reading it, so rate something low only when that
-  would be fine. Be honest; when unsure, pick the higher level.
-  - low: documentation, comments, tests only, or a small isolated fix with
+  Risk is an integer from 1 to 10 (10 is the highest). It decides how much
+  human review the work gets: a change at or below the owner's threshold can
+  be merged with no human reading it, so rate low only when that would be
+  fine. Be honest; when unsure, pick the higher number.
+  - 1-3: documentation, comments, tests only, or a small isolated fix with
     no behaviour change outside one function.
-  - medium: a behaviour change inside one module, a new option or flag, a
+  - 4-6: a behaviour change inside one module, a new option or flag, a
     refactor with existing test coverage.
-  - high: authentication, secrets, permissions, sandboxing, CI or release
+  - 7-10: authentication, secrets, permissions, sandboxing, CI or release
     tooling, dependency changes, data or file-format migrations, public API
     or CLI contract changes, deletions, or anything touching more than about
     ten files.
@@ -53,12 +54,14 @@ def normalize_decision(decision) {
   }
 }
 
-# An unknown risk label is treated as high so it cannot skip approval.
+# Risk is an integer string from 1 to 10. A missing or unreadable value is
+# 10 so it cannot skip approval.
 def normalize_risk(risk) {
   return match risk {
-    /^low$/ => "low"
-    /^medium$/ => "medium"
-    _ => "high"
+    /^(10|[1-9])$/ => risk
+    /^low$/ => "2"
+    /^medium$/ => "5"
+    _ => "10"
   }
 }
 
@@ -170,7 +173,7 @@ export def run(id, title, body, context) {
     Respond with JSON fields:
     - decision: "plan", "ask", or "decline"
     - kind: one of bug, feature, docs, chore, security, refactor, test
-    - risk: "low", "medium", or "high" (the highest of the tasks)
+    - risk: an integer from 1 to 10, written as a string (the highest of the tasks)
     - model: "sonnet" or "opus" (for the hardest task)
     - effort: "low", "medium", or "high" (for the hardest task)
     - title: an imperative title under 72 characters

@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
-  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: "low", model: "opus", effort: "high",
+  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: 2, model: "opus", effort: "high",
   severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", limit_retries: 0, interruptions: 1,
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
-  review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk is high"] },
+  review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk 10 is above your threshold of 3"] },
   external: null, parent: "I-0003", children: [], after: "I-0006", untrusted: "", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
   body: "Steps:\n\n---\n\n# A heading in the request\n<!-- factory:section plan -->\nnot a real section",
   plan: "### Goal\nFix it.", question: "", feedback: "", error: "",
@@ -38,4 +38,10 @@ test("a file written before model and effort existed still loads", () => {
   const back = parseIssue(old);
   assert.equal(back.model, undefined);
   assert.equal(back.title, issue.title);
+});
+
+test("an old issue file with a risk label loads as a number", () => {
+  assert.equal(parseIssue(serializeIssue({ ...issue, risk: "high" })).risk, 10);
+  assert.equal(parseIssue(serializeIssue({ ...issue, risk: "low" })).risk, 2);
+  assert.equal(parseIssue(serializeIssue({ ...issue, risk: 4 })).risk, 4);
 });

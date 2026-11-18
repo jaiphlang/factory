@@ -57,14 +57,14 @@ if "- decision:" in prompt:  # triage
     answered = "Human (answer)" in prompt
     item = prompt.split("<context>")[0]
     if "DEMO_DECLINE" in item:
-        result = {"decision": "decline", "risk": "low", "tasks": "", "question": "",
+        result = {"decision": "decline", "risk": "2", "tasks": "", "question": "",
                   "summary": "This is outside what this repository does."}
     elif "DEMO_ASK" in item and not answered:
-        result = {"decision": "ask", "risk": "medium", "tasks": "",
+        result = {"decision": "ask", "risk": "5", "tasks": "",
                   "question": "Which module should this change live in?",
                   "summary": "The request does not say where the change belongs."}
     else:
-        risk = "high" if "DEMO_HIGH_RISK" in item else "low"
+        risk = "10" if "DEMO_HIGH_RISK" in item else "2"
 
         def task(name, **extra):
             return {"title": name[:70], "kind": "chore", "risk": risk, "model": "sonnet", "effort": "low", "summary": f"Demo plan for: {name}",

@@ -53,7 +53,7 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const PLAN = "### Approach\n\n- change `foo.js`\n- add a test\n\n```\nnpm test\n```";
 const issue = {
-  id: "I-1", title: "Add a thing", state: "plan_review", risk: "medium", plan: PLAN, type: "feature", source: "human",
+  id: "I-1", title: "Add a thing", state: "plan_review", risk: 5, plan: PLAN, type: "feature", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
 const posts = [];

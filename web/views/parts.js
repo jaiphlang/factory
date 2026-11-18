@@ -85,6 +85,16 @@ export function select(value, options, onchange) {
     options.map(([key, label]) => h("option", { value: key, selected: key === String(value) }, label)));
 }
 
+// A 0-10 slider that shows its value while it moves and saves when released.
+export function slider(value, onchange) {
+  const shown = h("output", { class: "mono" }, String(value));
+  return h("div", { class: "row" },
+    h("input", { type: "range", min: "0", max: "10", step: "1", value: String(value), "aria-label": "Risk threshold",
+      oninput: (event) => { shown.textContent = event.target.value; },
+      onchange: (event) => onchange(Number(event.target.value), event.target) }),
+    shown);
+}
+
 const DOTS = 6;
 
 // The label with its chord letter underlined, as in the top nav.

@@ -23,7 +23,7 @@ id: "I-0007"
 type: "change"
 title: "Fix the flaky retry test"
 state: "review"
-risk: "low"
+risk: 2
 patch: {"files":1,"insertions":2,"deletions":0,"check":"passed","id":"…"}
 ---
 

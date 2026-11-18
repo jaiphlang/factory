@@ -36,12 +36,12 @@
 
 ```
 proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
-                      ▲   ├─ask─▶ needs_info ─answer─┘   (low risk skips scope approval)
+                      ▲   ├─ask─▶ needs_info ─answer─┘   (risk within the threshold skips scope approval)
                       │   └─▶ split: the request went to other issues
 
 built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
                 │                         └─ agent says reject ─▶ ready (to build, with notes)
-                └─ low risk, agent says merge, guardrails pass ─┘
+                └─ risk within threshold, agent says merge, guardrails pass ─┘
 ```
 
 ### How triage cuts the work
@@ -72,7 +72,7 @@ A failed run parks the issue in **Needs attention** with the error. You choose r
 | Gate | Default | Can it be turned off? |
 |---|---|---|
 | Accept an audit finding | every finding | Yes: critical and high can queue automatically. |
-| Approve a plan | medium and high risk | Yes: always, risky, or never. You can edit the plan first. |
+| Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first. |
 | Answer a question | when triage asks | No. |
 | Approve a patch | every patch that fails a guardrail | You can require it for every patch. You cannot remove the guardrails. |
 | Approve a workflow edit | always | No. |
@@ -83,7 +83,7 @@ A failed run parks the issue in **Needs attention** with the error. You choose r
 Only when **all** of these hold. The control plane computes them from the patch text; none is an agent's claim except the recommendation, which can only say no.
 
 - automatic merging is on (`policy.auto_merge: "low"`),
-- triage rated the issue low risk,
+- triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10),
 - it came from no untrusted tracker author, directly or folded in by triage,
 - the reviewing agent recommends merge,
 - the check command passes on the patch replayed on the newest commit,
