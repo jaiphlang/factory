@@ -165,3 +165,8 @@ test("the approve shortcut does nothing while Approve is hidden", async () => {
   type(field, "");
   assert.equal(approve.when(), true);
 });
+
+test("the Approve plan button is purple", async () => {
+  await load();
+  assert.ok(button("approve").classList.contains("purple"));
+});

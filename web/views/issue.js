@@ -104,7 +104,7 @@ function decision(issue) {
       editor.hidden = true;
       showPlan();
       const feedback = note("revise", "What should the plan do differently?");
-      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "go", onclick: andNext("approve_plan", () => ({ plan: editor.value }), "Plan approved") }, "Approve plan", "issue-approve");
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "go purple", onclick: andNext("approve_plan", () => ({ plan: editor.value }), "Plan approved") }, "Approve plan", "issue-approve");
       const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send feedback", "primary");
       const sync = swapOnFeedback(feedback, "revise", approve, send);
       // The page restores kept drafts after it builds the card.

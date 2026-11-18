@@ -27,6 +27,7 @@
   --primary-bg: #3a4655;
   --primary-text: #f5f6f7;
   --go-bg: oklch(52% 0.15 150);
+  --purple-bg: oklch(52% 0.19 300);
 
   /* Status hues, uchu style: one lightness and chroma per role. */
   --blue: oklch(55% 0.17 258);
@@ -70,6 +71,7 @@
   --primary-bg: #b4bdc7;
   --primary-text: #1c2128;
   --go-bg: oklch(52% 0.15 150);
+  --purple-bg: oklch(52% 0.19 300);
 
   --blue: oklch(72% 0.14 258);
   --green: oklch(72% 0.16 150);
@@ -510,6 +512,11 @@ button.go {
   color: #fff;
   background: var(--go-bg);
   border-color: var(--go-bg);
+}
+
+button.go.purple {
+  background: var(--purple-bg);
+  border-color: var(--purple-bg);
 }
 
 button.send {
