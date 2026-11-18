@@ -15,7 +15,7 @@
   --bg-to: #fefefe;
   --bg-angle: 135deg;
   --surface: #f5f6f7;
-  --risk-low-bg: #fff;
+  --risk-ink-l: 0.38;
   --sunken: #eceef0;
   --line: #d3d7dc;
   --text: #353a40;
@@ -58,7 +58,7 @@
   --bg-to: #1f2a37;
   --bg-angle: 135deg;
   --surface: #242a32;
-  --risk-low-bg: var(--surface);
+  --risk-ink-l: 0.88;
   --sunken: #1f242b;
   --line: #373e47;
   --text: #b4bdc7;
@@ -436,19 +436,16 @@ body[data-chord="f"] .line .nav-key {
   background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
 }
 
-/* Risk 1 is a plain chip: white, grey text, the usual border. Risk 10 is the
-   red status chip. The fill moves evenly between the two; text and border
-   turn red sooner (--risk-ink), so a middle chip still has contrast. */
+/* Risk is the red status chip with its saturation (oklch chroma) scaled by
+   --risk-sat: 1 is grey, 10 the full red. The hue stays, so no level reads
+   orange or purple. As the colour drops, contrast rises instead: the text
+   moves toward --risk-ink-l (dark in the light theme, light in the dark
+   one) and the fill fades to the plain panel. */
 .chip.risk {
-  color: color-mix(in oklab, var(--red) var(--risk-ink, 0%), var(--muted));
-  border-color: color-mix(in oklab, color-mix(in oklab, var(--red) 35%, var(--line)) var(--risk-ink, 0%), var(--line));
-  background: color-mix(in oklab, color-mix(in oklab, var(--red) var(--tint), var(--surface)) var(--risk-fill), var(--risk-low-bg));
-  /* Light: the fill stays near white until the top of the scale. */
-  --risk-fill: var(--risk-soft, 0%);
-}
-
-[data-theme="dark"] .chip.risk {
-  --risk-fill: var(--risk, 0%);
+  --risk-red: oklch(from var(--red) l calc(c * var(--risk-sat, 1)) h);
+  color: oklch(from var(--red) calc(l + (var(--risk-ink-l) - l) * (1 - var(--risk-sat, 1))) calc(c * var(--risk-sat, 1)) h);
+  border-color: color-mix(in oklab, var(--risk-red) 35%, var(--line));
+  background: color-mix(in oklab, color-mix(in oklab, var(--risk-red) var(--tint), var(--surface)) calc(var(--risk-sat, 1) * 100%), var(--surface));
 }
 
 .you { --hue: var(--amber); }
