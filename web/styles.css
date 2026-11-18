@@ -435,10 +435,10 @@ body[data-chord="f"] .line .nav-key {
 }
 
 .chip.risk {
-  --hue: color-mix(in oklch, var(--red) var(--risk, 0%), var(--muted));
+  --hue: color-mix(in oklab, var(--red) var(--risk, 0%), var(--muted));
   color: var(--hue);
-  border-color: color-mix(in oklch, var(--hue) 35%, var(--line));
-  background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
+  border-color: color-mix(in oklab, var(--hue) 35%, var(--line));
+  background: color-mix(in oklab, var(--hue) var(--tint), var(--surface));
 }
 
 .you { --hue: var(--amber); }
