@@ -3,6 +3,7 @@
 // thumbnails under the field show what the text refers to.
 
 import { api, Unauthorized } from "./api.js";
+import { dictationButton } from "./dictate.js";
 import { clearFieldError, fieldError, h } from "./dom.js";
 import { hooks } from "./state.js";
 
@@ -82,7 +83,8 @@ export function imageField(attrs) {
       }
     },
   });
-  const wrap = h("div", { class: "dropzone" }, field, strip,
+  const mic = dictationButton(field);
+  const wrap = h("div", { class: "dropzone" }, field, mic?.button, strip, mic?.hint,
     h("div", { class: "hint" }, "Drop or paste images (PNG, JPEG, GIF, WebP) to attach them. Agents open them as files."));
   // The page may restore a kept draft into the field after it is built.
   setTimeout(() => thumbs(field, strip), 0);

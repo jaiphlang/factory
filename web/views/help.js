@@ -30,7 +30,7 @@ export async function helpView() {
           "",
           "Triage reads each request against the backlog, like a product owner. It can plan it as one issue, **split** it into several (optionally ordered: one waits until another is done), or **fold** it into an issue that has not been built yet by rewriting that issue's plan. Every resulting plan goes through the plan gate by its own risk.",
           "",
-          "Drop or paste images into a request, an answer or a note. Agents get them as read-only files.",
+          "Drop or paste images into a request, an answer or a note. Agents get them as read-only files. Where the browser supports speech recognition, the mic button dictates into the field.",
         ]),
         section("Merging without you", [
           "Only when **all** of these hold. None is decided by an agent except the recommendation, which can only say no.",

@@ -1822,3 +1822,25 @@ button .key-hint {
   border-radius: var(--radius);
   margin-bottom: var(--space-12);
 }
+
+.dropzone {
+  position: relative;
+}
+
+.dropzone .mic {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  line-height: 1;
+}
+
+.dropzone .mic.listening {
+  color: var(--red);
+  border-color: var(--red);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone .mic.listening { animation: none; }
+}
