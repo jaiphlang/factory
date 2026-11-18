@@ -75,18 +75,20 @@ export function runChip(status) {
 }
 
 // A deliberately small Markdown subset: headings, bullets, fenced code,
-// inline code and bold. Built from text nodes, so input cannot inject markup.
+// inline code and bold, and issue ids (I-0042 or #I-0042) as links. Built
+// from text nodes, so input cannot inject markup.
 // An image attached to an issue, as the issue's text refers to it.
 const IMAGE = /^!\[([^\]]*)\]\((?:\/api\/)?attachments\/([0-9a-f]{16}\.(?:png|jpg|gif|webp))\)$/;
 
 export function inline(text) {
   const parts = [];
-  for (const piece of text.split(/(`[^`]+`|\*\*[^*]+\*\*|!\[[^\]]*\]\((?:\/api\/)?attachments\/[0-9a-f]{16}\.\w+\))/)) {
+  for (const piece of text.split(/(`[^`]+`|\*\*[^*]+\*\*|!\[[^\]]*\]\((?:\/api\/)?attachments\/[0-9a-f]{16}\.\w+\)|#?\bI-\d{4,}\b)/)) {
     const image = IMAGE.exec(piece);
     if (image) {
       const src = `/api/attachments/${image[2]}`;
       parts.push(h("a", { class: "attached", href: src, target: "_blank", rel: "noopener" }, h("img", { src, alt: image[1] || "attached image", loading: "lazy" })));
-    } else if (piece.startsWith("`") && piece.length > 2) parts.push(h("code", {}, piece.slice(1, -1)));
+    } else if (/^#?I-\d{4,}$/.test(piece)) parts.push(h("a", { href: `#/issue/${piece.replace("#", "")}` }, piece));
+    else if (piece.startsWith("`") && piece.length > 2) parts.push(h("code", {}, piece.slice(1, -1)));
     else if (piece.startsWith("**") && piece.length > 4) parts.push(h("strong", {}, piece.slice(2, -2)));
     else if (piece) parts.push(piece);
   }

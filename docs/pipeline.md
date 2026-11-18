@@ -55,6 +55,8 @@ Triage works like a product owner who knows what everyone is doing. With the req
 
 Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither merges without you.
 
+**Referencing issues.** A request, a plan, feedback or a note can name other issues by id, such as I-0042 ("I reverted I-0042, do it another way"). Triage and build get each referenced issue as read-only context: its title, its state, whether it landed or was reverted (with the commits), and its plan or request, clipped. At most five are included; the issue's own id and ids that do not exist are ignored. Referencing an issue with untrusted input marks this one as untrusted too. On an issue's page, ids in the text link to those issues.
+
 Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.
 
 ### What runs at once
@@ -84,7 +86,7 @@ Only when **all** of these hold. The control plane computes them from the patch 
 
 - automatic merging is on (`policy.auto_merge: "low"`),
 - triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10),
-- it came from no untrusted tracker author, directly or folded in by triage,
+- it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
 - the reviewing agent recommends merge,
 - the check command passes on the patch replayed on the newest commit,
 - the patch changes at most `policy.auto_merge_max_lines` lines (default 200),

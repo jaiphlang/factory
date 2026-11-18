@@ -66,6 +66,7 @@ test("the New issue form is a message box with a green Send button", async () =>
   await issuesView();
   assert.equal(view.querySelector("#title"), null);
   assert.ok(view.querySelector("#body"));
+  assert.ok(view.querySelectorAll("div").some((node) => node.className === "hint" && /other issues by id/.test(node.textContent)));
   const send = view.querySelector('[data-cmd="send-issue"]');
   assert.ok(send.textContent.startsWith("Send"));
   assert.ok(send.classList.contains("send"));

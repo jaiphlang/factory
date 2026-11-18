@@ -20,7 +20,7 @@ test("a result with no task list takes model and effort from its own fields", ()
   assert.deepEqual([task.model, task.effort], ["sonnet", "low"]);
 });
 
-const factory = { check: "npm test", forAgent: (text) => text, handoff: () => "" };
+const factory = { check: "npm test", forAgent: (text) => text, handoff: () => "", referencedIssues: () => "" };
 
 test("build and merge are called with the issue's model and effort", () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", model: "sonnet", effort: "low" };

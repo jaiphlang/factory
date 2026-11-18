@@ -171,7 +171,7 @@ export class Store {
       parent, // the issue triage split this one out of
       children: [], // when split: the issues the request went to
       after, // an issue that must be done before this one is built
-      untrusted, // set when untrusted input was folded into this issue: it never merges without a human
+      untrusted, // set when untrusted input was folded into or referenced by this issue: it never merges without a human
       approved_patch_id: "",
       commit: "",
       landed_at: null,

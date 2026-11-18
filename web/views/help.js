@@ -31,6 +31,8 @@ export async function helpView() {
           "",
           "Triage reads each request against the backlog, like a product owner. It can plan it as one issue, **split** it into several (optionally ordered: one waits until another is done), or **fold** it into an issue that has not been built yet by rewriting that issue's plan. Every resulting plan goes through the plan gate by its own risk.",
           "",
+          `Name other issues by id, such as ${code("I-0042")}, in a request, feedback or a note. Triage and build read them as context: title, state, whether they were reverted, and their plan. On an issue's page, ids link to those issues.`,
+          "",
           "Drop or paste images into a request, an answer or a note. Agents get them as read-only files. Where the browser supports speech recognition, the mic button dictates into the field.",
         ]),
         section("Merging without you", [
@@ -42,7 +44,7 @@ export async function helpView() {
           "- The check command **passes** on the patch replayed on the newest commit.",
           `- The patch changes at most **${policy.auto_merge_max_lines}** lines.`,
           `- It touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, ${code(".env")} files, anything under ${code(".jaiph/")}${extra}.`,
-          "- The issue did not come from a tracker author who is not on the connector's trusted list, directly or folded in by triage.",
+          "- The issue did not come from a tracker author who is not on the connector's trusted list, directly, folded in by triage, or referenced by id.",
           "",
           "Anything else waits for you, with the reasons listed on the issue. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
         ]),
