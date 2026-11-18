@@ -227,11 +227,6 @@ code {
   text-decoration: underline;
 }
 
-#nav:hover .nav-key,
-.line:hover .nav-key {
-  color: var(--amber);
-}
-
 body[data-chord="g"] header.top,
 body[data-chord="f"] .panel:has(> .line) {
   border-radius: var(--radius);
