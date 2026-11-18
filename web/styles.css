@@ -442,7 +442,13 @@ body[data-chord="f"] .line .nav-key {
 .chip.risk {
   color: color-mix(in oklab, var(--red) var(--risk-ink, 0%), var(--muted));
   border-color: color-mix(in oklab, color-mix(in oklab, var(--red) 35%, var(--line)) var(--risk-ink, 0%), var(--line));
-  background: color-mix(in oklab, color-mix(in oklab, var(--red) var(--tint), var(--surface)) var(--risk, 0%), var(--risk-low-bg));
+  background: color-mix(in oklab, color-mix(in oklab, var(--red) var(--tint), var(--surface)) var(--risk-fill), var(--risk-low-bg));
+  /* Light: the fill stays near white until the top of the scale. */
+  --risk-fill: var(--risk-soft, 0%);
+}
+
+[data-theme="dark"] .chip.risk {
+  --risk-fill: var(--risk, 0%);
 }
 
 .you { --hue: var(--amber); }
