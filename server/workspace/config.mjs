@@ -39,7 +39,7 @@ const DEFAULTS = {
     usage_gate: true,
     usage_threshold: 90,
     max_parallel_builds: 1,
-    max_runs_per_day: 40,
+    max_runs_per_day: 80,
     max_review_fixes: 2,
   },
   schedules: [],

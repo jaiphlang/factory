@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { start } from "../server/main.mjs";
-import { detectCheck, initRepository } from "../server/workspace/index.mjs";
+import { detectCheck, initRepository, loadConfig } from "../server/workspace/index.mjs";
 import {
   act, api, app, base, cloneGit, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
 } from "./harness.mjs";
@@ -42,6 +42,20 @@ test("the usage gate holds new agent work and lets it go again", async () => {
   app.store.transition(issue, "rejected", "test", "cleanup");
   await api("/api/usage-probe", {});
   await waitFor("the gate to open", async () => (await api("/api/status")).json.usage.state === "open");
+});
+
+test("agent runs per 24 hours default to 80 and take any positive integer", async () => {
+  assert.equal(loadConfig({ FACTORY_WORKSPACE: repo }).policy.max_runs_per_day, 80);
+  const before = (await api("/api/status")).json.policy.max_runs_per_day;
+  for (const bad of [0, -1, 1.5]) {
+    const refused = await setPolicy({ max_runs_per_day: bad });
+    assert.equal(refused.status, 409);
+    assert.match(refused.json.error, /max_runs_per_day/);
+  }
+  assert.equal((await api("/api/status")).json.policy.max_runs_per_day, before);
+  assert.equal((await setPolicy({ max_runs_per_day: 123 })).status, 200);
+  assert.equal((await api("/api/status")).json.policy.max_runs_per_day, 123);
+  await setPolicy({ max_runs_per_day: before });
 });
 
 test("without a check command nothing is built", async () => {
