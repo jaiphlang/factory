@@ -164,7 +164,7 @@ function decision(issue) {
       const folded = children.filter((child) => child.parent !== issue.id);
       return h("section", { class: "panel decision" },
         h("h2", {}, folded.length === children.length ? "Folded into other work" : "Split into separate issues"),
-        h("p", {}, "Each issue has its own plan review."),
+        h("p", {}, "Each issue has its own scope approval."),
         h("div", { class: "list" }, children.map(issueItem)));
     }
     case "rejected":

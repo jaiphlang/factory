@@ -36,7 +36,7 @@
 
 ```
 proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
-                      ▲   ├─ask─▶ needs_info ─answer─┘   (low risk skips plan review)
+                      ▲   ├─ask─▶ needs_info ─answer─┘   (low risk skips scope approval)
                       │   └─▶ split: the request went to other issues
 
 built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
