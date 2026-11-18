@@ -1,6 +1,7 @@
 // How things are shown: times, state chips, a small safe Markdown, and diffs.
 
 import { emptyState, h } from "./dom.js";
+import { highlight } from "./highlight.js";
 
 export function ago(iso) {
   if (!iso) return "";
@@ -137,13 +138,13 @@ export function prose(text) {
 // open when the page redraws.
 const fullFiles = new Map();
 
-function fullFileView(file, added) {
+function fullFileView(file, added, path) {
   if (file.error) return h("p", { class: "muted", style: "margin:8px 12px" }, file.error);
   if (file.missing) return h("p", { class: "muted", style: "margin:8px 12px" }, "The patch deletes this file.");
   if (file.binary || file.too_large) return h("p", { class: "muted", style: "margin:8px 12px" }, `${file.binary ? "A binary file" : "Too large to show"} (${file.size} bytes).`);
   const lines = file.text.replace(/\n$/, "").split("\n");
   return lines.map((line, index) => h("div", { class: `${added.has(index + 1) ? "add " : ""}full` },
-    h("span", { class: "ln" }, String(index + 1)), line || " "));
+    h("span", { class: "ln" }, String(index + 1)), highlight(line, path)));
 }
 
 // A patch as files you can open, each showing its hunks or, on request, the
@@ -172,14 +173,15 @@ export function diffView(text, { key = "", load = null } = {}) {
     else if (raw.startsWith("+")) current.added.add(line++);
     else if (!raw.startsWith("-") && !raw.startsWith("\\")) line += 1;
     const kind = hunk ? "hunk" : raw.startsWith("+") ? "add" : raw.startsWith("-") ? "del" : "";
-    current.rows.push(h("div", { class: kind }, raw || " "));
+    const marked = !hunk && /^[-+ ]/.test(raw);
+    current.rows.push(h("div", { class: kind }, marked ? raw[0] : null, hunk ? raw || " " : highlight(marked ? raw.slice(1) : raw, current.path)));
   }
   for (const file of files) {
     const id = `${key}:${file.path}`;
     const body = h("div", { class: "diff-body" });
     const show = () => {
       const full = fullFiles.get(id);
-      body.replaceChildren(...(full?.open ? (full.file ? fullFileView(full.file, file.added) : [h("p", { class: "muted", style: "margin:8px 12px" }, "Loading…")]) : file.rows));
+      body.replaceChildren(...(full?.open ? (full.file ? fullFileView(full.file, file.added, file.path) : [h("p", { class: "muted", style: "margin:8px 12px" }, "Loading…")]) : file.rows));
       toggle.textContent = full?.open ? "Changes only" : "Full file";
     };
     const toggle = h("button", { class: "small", type: "button", onclick: (event) => {

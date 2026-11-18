@@ -1112,6 +1112,11 @@ pre,
   background: color-mix(in oklch, var(--blue) calc(var(--tint) / 2), var(--surface));
 }
 
+.diff-body .tok-kw { color: var(--purple); }
+.diff-body .tok-str { color: var(--green); }
+.diff-body .tok-num { color: var(--amber); }
+.diff-body .tok-com { color: var(--faint); font-style: italic; }
+
 /* ---- run page -------------------------------------------------------------------------- */
 
 .row.spread {
