@@ -40,7 +40,7 @@ The **Flows** page browses the whole `.jaiph` directory. Files open in an editor
 - **You can, by hand or with a prompt.** "Edit with a prompt" starts an agent that may read the whole repository and change only `.jaiph/`. Its patch is refused if it touches anything else, and it always needs your approval.
 - **An edit goes live only if it is valid:** the files compile, `factory.jh` still has every def in [contract.json](../contract.json) with the same parameters, and the flow tests pass. Otherwise the clone is left as it was and the running version stays.
 
-**Upgrading the factory does not change your copies.** When a newer factory ships a changed workflow file, the Flows page says so and lets you load the shipped version into the editor to review and save. Nothing is overwritten for you.
+**Upgrading the factory does not change your copies.** When a newer factory ships a changed workflow file, the Flows page says so and lets you load the shipped version into the editor to review and save. Nothing is overwritten for you. **Keep mine** records the shipped versions as seen and leaves your copies as they are; the notice comes back only when a shipped file changes again.
 
 ## Skills
 
