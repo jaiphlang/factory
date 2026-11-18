@@ -60,6 +60,18 @@ function decision(issue) {
     }
   };
 
+  // Feedback swaps the primary action; a hidden button is also off for the keyboard.
+  const swapOnFeedback = (field, key, approve, send) => {
+    const sync = () => {
+      const typed = read(key).trim() !== "";
+      approve.hidden = typed;
+      send.hidden = !typed;
+    };
+    field.addEventListener("input", sync);
+    sync();
+    return sync;
+  };
+
   switch (issue.state) {
     case "proposed":
       return card(
@@ -94,14 +106,7 @@ function decision(issue) {
       const feedback = note("revise", "What should the plan do differently?");
       const approve = commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve_plan", () => ({ plan: editor.value }), "Plan approved") }, "Approve plan", "issue-approve");
       const send = h("button", { "data-cmd": "send-back", class: "go", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send feedback");
-      // Feedback swaps the primary action; a hidden button is also off for the keyboard.
-      const sync = () => {
-        const typed = read("revise").trim() !== "";
-        approve.hidden = typed;
-        send.hidden = !typed;
-      };
-      feedback.addEventListener("input", sync);
-      sync();
+      const sync = swapOnFeedback(feedback, "revise", approve, send);
       // The page restores kept drafts after it builds the card.
       setTimeout(() => {
         showPlan();
@@ -118,21 +123,23 @@ function decision(issue) {
       const flows = issue.type === "flows";
       const review = issue.review ?? {};
       const checkOk = issue.patch?.check === "passed" || flows;
-      return kindCard("merge", "Patch review · before merge", "Merge this patch?",
-        flows
-          ? "A workflow edit always needs you. It is validated when it lands."
-          : `Approving commits this exact patch to ${issue.base_branch}. If replaying it on newer code changes it, it returns to you.`,
+      const feedback = note("changes", "Requested changes (needed to send it back)");
+      const approve = commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
+      const send = h("button", { "data-cmd": "send-back", class: "go", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes");
+      const sync = swapOnFeedback(feedback, "changes", approve, send);
+      // The page restores kept drafts after it builds the card.
+      setTimeout(sync, 0);
+      return kindCard("merge", null, "Merge this patch?", "",
         issue.merge?.reasons?.length ? h("div", { class: "bubble" }, h("header", {}, "Why it was not merged automatically"), h("ul", { class: "plain-list" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null,
         review.recommendation ? h("div", { class: "bubble agent" },
           h("header", {}, "The reviewing agent recommends ", chip(review.recommendation, review.recommendation === "merge" ? "ok" : review.recommendation === "reject" ? "bad" : "you")),
           prose(review.summary), review.notes ? prose(review.notes) : null,
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
-        h("div", { class: "field" }, note("changes", "Requested changes (needed to send it back)")),
+        h("div", { class: "field" }, feedback),
         checkOk ? null : h("p", { class: "note" }, "The check command does not pass on this patch."),
-        buttons(commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve"),
-          nextToggle(),
-          h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes"),
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject", "issue-reject")));
+        buttons(approve, send,
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject", "issue-reject")),
+        h("div", { class: "after" }, nextToggle()));
     }
     case "attention": {
       const stage = { queued: "Triage", ready: "The build", built: "Review & merge", approved: "Landing" }[issue.failed_from] ?? "A run";
