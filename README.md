@@ -1,6 +1,6 @@
 # Jaiph Factory
 
-A software factory that runs on its own and stops where a human should decide.
+A versatile orchestration layer on top of agentic development, focused on orchestration, communication between human and agents, and tracking progress. It runs on its own and stops where a human should decide; it orchestrates agents and does not replace them.
 
 You give it a repository and a Claude login. It then:
 

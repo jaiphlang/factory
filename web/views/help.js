@@ -17,7 +17,7 @@ export async function helpView() {
     const section = (title, lines) => h("details", { class: "panel help-section", name: "help" }, h("summary", {}, title), prose(lines.join("\n")));
     const extra = policy.sensitive_paths.length ? `, and your own list: ${policy.sensitive_paths.map(code).join(", ")}` : "";
     return [
-      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "How this factory decides things."))),
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "An orchestration layer for agents: orchestration, human\u2013agent communication, progress tracking. How this factory decides things."))),
       h("div", { class: "stack" },
         section("From request to patch", [
           "Every build happens in a throwaway clone and leaves one git patch. Nothing an agent writes reaches the repository directly.",

@@ -1,6 +1,6 @@
 # Architecture
 
-**Summary.** Jaiph Factory is a control plane (Node, no dependencies) that drives Jaiph workflows through `jaiph serve`. The workflows do the work; the control plane owns the clock, the ledger and the gates. This page is the map: the packages, which may import which, and the contracts between the parts. Read it before changing a boundary.
+**Summary.** Jaiph Factory is a versatile orchestration layer on top of agentic development, focused on orchestration, communication between human and agents, and tracking progress. It is a control plane (Node, no dependencies) that drives Jaiph workflows through `jaiph serve`. The workflows do the work; the control plane owns the clock, the ledger and the gates. This page is the map: the packages, which may import which, and the contracts between the parts. Read it before changing a boundary.
 
 For what the factory does, see [The pipeline and its gates](pipeline.md). For the rules that keep this code easy to change, see [AGENT.md](../AGENT.md).
 

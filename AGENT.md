@@ -2,11 +2,13 @@
 
 How coding agents should work in this repository.
 
+## Goal
+
+Jaiph Factory is a versatile orchestration layer on top of agentic development, focused on orchestration, communication between human and agents, and tracking progress. It orchestrates agents and does not replace them: agents build, the control plane owns the clock, the ledger and the gates.
+
 ## Read first
 
-- [docs/architecture.md](docs/architecture.md) is the map: the packages, which may import which, and the contracts. Read it before changing a boundary.
-- Each page in `docs/` owns one topic and opens with a summary. Read the summary to decide whether you need the page.
-- This is a private project. It drives the open-source `jaiph` command; never copy code or docs from here into the jaiph repository.
+- [docs/architecture.md](docs/architecture.md) is the map: the packages, which may import which, and the contracts. Read it before changing a boundary. This is a private project that drives the open-source `jaiph` command: never copy code or docs from here into the jaiph repository.
 
 ## Rules the tests enforce
 
@@ -21,14 +23,13 @@ How coding agents should work in this repository.
 ## How to change things
 
 - **One fact, one owner.** A rule is stated in full on one docs page; other pages link to it. If you change behaviour, change its owner page in the same change.
-- **Tests are the contract.** Add or update a test with every behaviour change. Unit tests go next to the file (`*.test.mjs`); behaviour that crosses packages goes in `test/`, in the file for its topic.
-- **Run the narrowest test first**, for example `node --test test/pipeline.test.mjs`, then `npm test`.
+- **Tests are the contract.** Add or update a test with every behaviour change. Unit tests go next to the file (`*.test.mjs`); behaviour that crosses packages goes in `test/`, in the file for its topic. Run the narrowest test first, then `npm test`.
 - **Workflows.** After editing anything in `flows/`: `jaiph format flows/*.jh flows/lib/*.jh`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together.
 - **No dependencies, no build step.** Node 20 or later, plain ES modules. Do not add a package or a bundler.
 - **UI audience: expert.** The people using the factory are maintainers who use it daily. When you change the UI, follow the ui-density skill with its expert profile.
 - **The UI inserts text as text.** Build DOM with `h()` from `web/lib/dom.js`; never assign HTML that came from an issue, an agent or a run.
 - **Names.** The work item is an *issue* everywhere: UI, API, code, ledger. The workflows say "task" only when they talk to an agent about its job.
-- **Do not modify unrelated files.** If you find an unrelated failing test, say so instead of fixing it in passing.
+- **Leave unrelated files alone.** Report an unrelated failing test instead of fixing it.
 
 ## Security invariants
 
@@ -43,8 +44,7 @@ Do not weaken these without the user asking for it.
 ## Useful commands
 
 ```bash
-npm test                               # unit, end-to-end and architecture tests
-node --test test/workflows.test.mjs    # one topic
-jaiph test flows                       # prompt-mocked workflow tests
+npm test                               # everything, run last
+node --test test/pipeline.test.mjs    # one topic, run first
 node bin/factory demo --isolation host # run it with the stand-in agent
 ```
