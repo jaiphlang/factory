@@ -232,15 +232,16 @@ code {
   color: var(--amber);
 }
 
-body[data-chord="g"] #nav,
-body[data-chord="f"] .line {
+body[data-chord="g"] header.top,
+body[data-chord="f"] .panel:has(> .line) {
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--blue) 10%, transparent);
+  background: color-mix(in oklab, var(--blue) 22%, transparent);
+  box-shadow: 0 0 0 2px var(--blue);
 }
 
 body[data-chord="g"] #nav .nav-key,
 body[data-chord="f"] .line .nav-key {
-  color: var(--amber);
+  color: var(--blue);
   font-weight: 800;
 }
 
