@@ -12,7 +12,7 @@ const commands = [
   { id: "close", label: "Close", keys: "Escape" },
   { id: "approve", label: "Approve", keys: ["a", "a"], when: () => false },
   { id: "new-issue", label: "New issue", keys: "n" },
-  { id: "send-issue", label: "Send issue", keys: "mod+enter" },
+  { id: "primary", label: "Submit", keys: "mod+enter" },
 ];
 const key = (k, extra = {}) => ({ key: k, target: { tagName: "BODY" }, ...extra });
 
@@ -146,9 +146,14 @@ test("pendingScope names the chord's first key while it is live", () => {
   assert.equal(pendingScope(press("x", press("f", undefined, 0), 10), 20), "");
 });
 
-test("mod+Enter sends the open form, even from the message box", () => {
+test("mod+Enter triggers the primary button, even from the message box", () => {
   const typed = matchKey(commands, { key: "Enter", ctrlKey: true, target: { tagName: "TEXTAREA" } });
-  assert.equal(typed.command.id, "send-issue");
+  assert.equal(typed.command.id, "primary");
   assert.equal(keyLabel(commands.at(-1)), "Ctrl Enter");
   assert.equal(matchKey(commands, { key: "Enter", target: { tagName: "TEXTAREA" } }).command, null);
+});
+
+test("mod+Enter is off when no primary button is visible", () => {
+  const off = [{ id: "primary", label: "Submit", keys: "mod+enter", when: () => false }];
+  assert.equal(matchKey(off, { key: "Enter", ctrlKey: true, target: { tagName: "TEXTAREA" } }).command, null);
 });

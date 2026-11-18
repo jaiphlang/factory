@@ -28,6 +28,9 @@ const button = (name) => {
   return node && !node.hidden ? node : null;
 };
 
+// The first visible green primary button: what Ctrl/Cmd+Enter clicks.
+const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) => !node.hidden) ?? null;
+
 // Opens the New issue form on the Issues screen and focuses its message; it never closes the form.
 function openNewIssue() {
   ui.newIssue = true;
@@ -44,7 +47,7 @@ export function buildCommands() {
     { id: "help", label: "Show shortcuts", keys: "?", run: () => openCheatSheet(commands) },
     { id: "close", label: "Close", keys: "Escape", when: paletteOpen, run: closeDialog });
   commands.push({ id: "new-issue", label: "New issue", keys: "n", run: openNewIssue });
-  commands.push({ id: "send-issue", label: "Send issue", keys: "mod+enter", when: () => Boolean(button("send-issue")), run: () => button("send-issue")?.click() });
+  commands.push({ id: "primary", label: "Submit", keys: "mod+enter", when: () => Boolean(primary()), run: () => primary()?.click() });
   for (const [name, label] of LINKS) {
     if (GO_KEYS[name]) commands.push({ id: `go-${name}`, label: `Go to ${label}`, keys: ["g", GO_KEYS[name]], run: () => { location.hash = `#/${name === "floor" ? "" : name}`; } });
   }

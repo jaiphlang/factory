@@ -71,8 +71,8 @@ export async function issuesView(arg = "") {
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall" })),
         h("div", { class: "row gap-top end" },
           h("button", { type: "button", onclick: toggleForm }, "Cancel"),
-          h("button", { ...keyAttrs("send-issue", "Send"), type: "submit", class: "send", "data-cmd": "send-issue" },
-            icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("send-issue")))) : null,
+          h("button", { ...keyAttrs("primary", "Send"), type: "submit", class: "send", "data-cmd": "send-issue", "data-primary": "" },
+            icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")))) : null,
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
           h("button", { role: "tab", "aria-selected": String(!station && ui.inboxFilter === key), onclick: () => {

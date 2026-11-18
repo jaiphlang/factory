@@ -8,7 +8,7 @@ import { emptyState, h, toast } from "../lib/dom.js";
 import { ago, chip, clock, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { commandButton, issueItem } from "./parts.js";
+import { commandButton, issueItem, keyAttrs } from "./parts.js";
 
 // Steps of the runs a human opened, by run key.
 const stepsOf = new Map();
@@ -82,12 +82,12 @@ function decision(issue) {
             ? "Imported from a tracker; its author is not trusted."
             : "An audit filed this. Dismissing stops it being filed again.",
         note("dismiss", "Optional: why it is dismissed"),
-        buttons(h("button", { "data-cmd": "accept", class: "go", onclick: () => act("accept", {}, "Accepted") }, "Accept"),
+        buttons(commandButton({ "data-cmd": "accept", "data-primary": "", class: "go", onclick: () => act("accept", {}, "Accepted") }, "Accept", "primary"),
           h("button", { "data-cmd": "dismiss", class: "danger", onclick: () => act("dismiss", { text: read("dismiss") }, "Dismissed") }, "Dismiss")));
     case "needs_info":
       return card("The agent has a question", issue.question,
         note("answer", "Your answer"),
-        buttons(h("button", { "data-cmd": "answer", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer"),
+        buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer", "primary"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
     case "plan_review": {
       // The plan reads as rendered markdown; Edit plan swaps in the textarea.
@@ -104,8 +104,8 @@ function decision(issue) {
       editor.hidden = true;
       showPlan();
       const feedback = note("revise", "What should the plan do differently?");
-      const approve = commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve_plan", () => ({ plan: editor.value }), "Plan approved") }, "Approve plan", "issue-approve");
-      const send = h("button", { "data-cmd": "send-back", class: "go", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send feedback");
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "go", onclick: andNext("approve_plan", () => ({ plan: editor.value }), "Plan approved") }, "Approve plan", "issue-approve");
+      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send feedback", "primary");
       const sync = swapOnFeedback(feedback, "revise", approve, send);
       // The page restores kept drafts after it builds the card.
       setTimeout(() => {
@@ -124,8 +124,8 @@ function decision(issue) {
       const review = issue.review ?? {};
       const checkOk = issue.patch?.check === "passed" || flows;
       const feedback = note("changes", "Requested changes (needed to send it back)");
-      const approve = commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
-      const send = h("button", { "data-cmd": "send-back", class: "go", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes");
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve and merge"), class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
+      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes", "primary");
       const sync = swapOnFeedback(feedback, "changes", approve, send);
       // The page restores kept drafts after it builds the card.
       setTimeout(sync, 0);
@@ -146,7 +146,7 @@ function decision(issue) {
       return h("section", { class: "panel decision" }, h("h2", {}, `${stage} did not finish`),
         h("pre", { class: "out" }, issue.error),
         issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
-        buttons(commandButton({ "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry", "issue-retry"),
+        buttons(commandButton({ "data-cmd": "retry", "data-primary": "", ...keyAttrs("primary", "Retry"), class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry", "issue-retry"),
           issue.patch ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject"),
           issue.failed_from === "ready" ? h("button", { class: "small", onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry on clean base") : null));
