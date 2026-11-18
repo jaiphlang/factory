@@ -15,6 +15,7 @@
   --bg-to: #fefefe;
   --bg-angle: 135deg;
   --surface: #f5f6f7;
+  --risk-low-bg: #fff;
   --sunken: #eceef0;
   --line: #d3d7dc;
   --text: #353a40;
@@ -57,6 +58,7 @@
   --bg-to: #1f2a37;
   --bg-angle: 135deg;
   --surface: #242a32;
+  --risk-low-bg: var(--surface);
   --sunken: #1f242b;
   --line: #373e47;
   --text: #b4bdc7;
@@ -434,11 +436,12 @@ body[data-chord="f"] .line .nav-key {
   background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
 }
 
+/* Risk 1 is a plain chip: white, grey text, the usual border. Risk 10 is the
+   red status chip. Text, border and fill each move evenly between the two. */
 .chip.risk {
-  --hue: color-mix(in oklab, var(--red) var(--risk, 0%), var(--muted));
-  color: var(--hue);
-  border-color: color-mix(in oklab, var(--hue) 35%, var(--line));
-  background: color-mix(in oklab, var(--hue) var(--tint), var(--surface));
+  color: color-mix(in oklab, var(--red) var(--risk, 0%), var(--muted));
+  border-color: color-mix(in oklab, color-mix(in oklab, var(--red) 35%, var(--line)) var(--risk, 0%), var(--line));
+  background: color-mix(in oklab, color-mix(in oklab, var(--red) var(--tint), var(--surface)) var(--risk, 0%), var(--risk-low-bg));
 }
 
 .you { --hue: var(--amber); }
