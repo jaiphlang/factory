@@ -41,6 +41,19 @@ export async function fileRoutes({ config, store, factory, repo, files, skills }
       const run = await factory.saveFiles(saving, message);
       return send(202, { run_id: run.run_id });
     }
+    if (id === "keep" && method === "POST") {
+      // Keep this repository's copies: record the shipped versions as seen,
+      // so the notice returns only when a shipped file changes again.
+      const shipped = repo.shippedFiles();
+      const recordPath = ".jaiph/factory/shipped.json";
+      const record = JSON.parse(files.read(recordPath));
+      const kept = repo.shippedDrift().filter((item) => shipped[item.shipped]);
+      if (kept.length === 0) throw new HttpError(400, "every shipped workflow file already matches what was recorded");
+      for (const item of kept) record.files[item.shipped] = shipped[item.shipped];
+      const run = await factory.saveFiles([{ path: recordPath, content: `${JSON.stringify(record, null, 2)}\n` }],
+        `Keep this repository's ${kept.length} workflow file(s); mark the shipped versions as seen`);
+      return send(202, { run_id: run.run_id });
+    }
     if (id === "saves" && sub && method === "GET") {
       const record = store.state.saves[sub];
       return send(200, record ?? { status: "running" });

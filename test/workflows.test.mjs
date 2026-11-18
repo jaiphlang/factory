@@ -186,6 +186,26 @@ test("a changed shipped workflow is announced and adopted only by saving it", as
   assert.deepEqual((await api("/api/files")).json.drift, []);
 });
 
+test("keeping your workflows clears the notice and leaves them as they are", async () => {
+  const path = ".jaiph/factory/flows/usage.jh";
+  const tuned = `${(await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content}\n# tuned here\n`;
+  const record = JSON.parse((await api(`/api/files?path=${encodeURIComponent(".jaiph/factory/shipped.json")}`)).json.content);
+  record.files["flows/usage.jh"] = "0".repeat(64);
+  assert.equal((await save([{ path, content: tuned }, { path: ".jaiph/factory/shipped.json", content: `${JSON.stringify(record, null, 2)}\n` }])).status, "succeeded");
+  assert.equal((await api("/api/files")).json.drift.length, 1);
+
+  const started = await api("/api/files/keep", {});
+  assert.equal(started.status, 202, JSON.stringify(started.json));
+  const done = await waitFor("the commit", async () => {
+    const state = (await api(`/api/files/saves/${started.json.run_id}`)).json;
+    return state.status === "running" ? null : state;
+  });
+  assert.equal(done.status, "succeeded", done.error);
+  assert.deepEqual((await api("/api/files")).json.drift, []);
+  assert.equal(readFileSync(inClone(path), "utf8"), tuned);
+  assert.equal((await api("/api/files/keep", {})).status, 400);
+});
+
 test("skills are added from the UI, assigned to steps, and offered to those steps' agents", async () => {
   const change = async (path, body) => {
     const started = await api(path, body);
