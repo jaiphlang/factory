@@ -34,6 +34,8 @@
   --amber: oklch(58% 0.15 65);
   --purple: oklch(52% 0.19 300);
   --tint: 12%;
+  --tint-k: 0.12;
+  --chip-base: white;
 
   --mono: "Fira Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -75,6 +77,8 @@
   --amber: oklch(78% 0.14 75);
   --purple: oklch(74% 0.14 300);
   --tint: 18%;
+  --tint-k: 0.18;
+  --chip-base: color-mix(in oklch, var(--surface), white 12%);
 }
 
 * {
@@ -436,9 +440,10 @@ body[data-chord="f"] .line .nav-key {
 
 .chip.risk {
   --hue: color-mix(in oklch, var(--red) var(--risk, 0%), var(--muted));
+  --base: color-mix(in oklch, var(--surface) var(--risk, 0%), var(--chip-base));
   color: var(--hue);
   border-color: color-mix(in oklch, var(--hue) 35%, var(--line));
-  background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
+  background: color-mix(in oklch, var(--red) calc(var(--risk, 0%) * var(--tint-k)), var(--base));
 }
 
 .you { --hue: var(--amber); }
