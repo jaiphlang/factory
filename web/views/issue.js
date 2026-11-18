@@ -44,7 +44,7 @@ function decision(issue) {
   const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), h("p", {}, lead), body);
   // A decision that comes before the build or before the merge says which.
   const kindCard = (kind, kicker, title, lead, ...body) => h("section", { class: `panel decision ${kind}` },
-    h("div", { class: "kicker" }, chip(kicker, kind === "plan" ? "plan" : "you")), h("h2", {}, title), h("p", {}, lead), body);
+    kicker ? h("div", { class: "kicker" }, chip(kicker, kind === "plan" ? "plan" : "you")) : null, h("h2", {}, title), lead ? h("p", {}, lead) : null, body);
   const buttons = (...list) => h("div", { class: "row actions" }, list);
   // After approving, optionally go straight to the next issue that needs you.
   // The choice is remembered in this browser.
@@ -78,14 +78,41 @@ function decision(issue) {
         buttons(h("button", { "data-cmd": "answer", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
     case "plan_review": {
-      return kindCard("plan", "Plan approval · before build", "Approve this plan?", `Triage rated this ${issue.risk} risk. Edit the plan, or send it back.`,
-        h("label", { for: "plan-edit" }, "Plan"),
-        h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan }),
-        h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), note("revise", "What should the plan do differently?")),
-        buttons(commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve_plan", () => ({ plan: view.querySelector("#plan-edit").value }), "Plan approved") }, "Approve plan", "issue-approve"),
-          nextToggle(),
-          h("button", { "data-cmd": "send-back", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send back with feedback"),
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue", "issue-reject")));
+      // The plan reads as rendered markdown; Edit plan swaps in the textarea.
+      // The textarea stays mounted (hidden) so a redraw keeps the edits.
+      const shown = h("div", {});
+      const editor = h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan });
+      const showPlan = () => shown.replaceChildren(prose(editor.value));
+      const toggle = h("button", { class: "small", onclick: () => {
+        editor.hidden = !editor.hidden;
+        shown.hidden = !editor.hidden;
+        toggle.textContent = editor.hidden ? "Edit plan" : "Done";
+        if (editor.hidden) showPlan();
+      } }, "Edit plan");
+      editor.hidden = true;
+      showPlan();
+      const feedback = note("revise", "What should the plan do differently?");
+      const approve = commandButton({ "data-cmd": "approve", class: "go", onclick: andNext("approve_plan", () => ({ plan: editor.value }), "Plan approved") }, "Approve plan", "issue-approve");
+      const send = h("button", { "data-cmd": "send-back", class: "go", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send feedback");
+      // Feedback swaps the primary action; a hidden button is also off for the keyboard.
+      const sync = () => {
+        const typed = read("revise").trim() !== "";
+        approve.hidden = typed;
+        send.hidden = !typed;
+      };
+      feedback.addEventListener("input", sync);
+      sync();
+      // The page restores kept drafts after it builds the card.
+      setTimeout(() => {
+        showPlan();
+        sync();
+      }, 0);
+      return kindCard("plan", null, "Approve this plan?", "",
+        h("div", { class: "row between heading" }, h("span", {}), toggle), shown, editor,
+        h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), feedback),
+        buttons(approve, send,
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue", "issue-reject")),
+        h("div", { class: "after" }, nextToggle()));
     }
     case "review": {
       const flows = issue.type === "flows";

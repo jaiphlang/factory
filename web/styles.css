@@ -838,6 +838,10 @@ dl.facts dd {
   color: var(--muted);
 }
 
+.decision .prose {
+  margin: var(--space-8) 0;
+}
+
 .decision .actions,
 .after {
   margin-top: var(--space-12);

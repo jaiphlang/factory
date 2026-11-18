@@ -22,7 +22,11 @@ const ACTIONS = [
   ["cancel", "Cancel run", "x"],
 ];
 
-const button = (name) => view.querySelector(`[data-cmd="${name}"]`);
+// A hidden button is off: the keyboard must not click what the mouse cannot.
+const button = (name) => {
+  const node = view.querySelector(`[data-cmd="${name}"]`);
+  return node && !node.hidden ? node : null;
+};
 
 // Opens the New issue form on the Issues screen and focuses its title; it never closes the form.
 function openNewIssue() {
