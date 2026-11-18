@@ -1,4 +1,4 @@
-// The risk chip: its label, and a colour that moves from gray (1) to red (10).
+// The risk chip: its label, and a saturation that moves from gray (1) to red (10).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -24,7 +24,7 @@ test("the chip reads Risk: X and its colour differs between 1 and 10", () => {
   assert.equal(high.textContent, "Risk: 10");
   assert.notEqual(low.attrs.style, high.attrs.style);
   assert.notEqual(riskChip(5).attrs.style, low.attrs.style);
-  assert.match(low.attrs.style, /--risk: 0%/);
-  assert.match(high.attrs.style, /--risk: 100%/);
+  assert.match(low.attrs.style, /--risk-sat: 0\.000/);
+  assert.match(high.attrs.style, /--risk-sat: 1\.000/);
   assert.equal(riskChip(""), null);
 });

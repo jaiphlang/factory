@@ -248,15 +248,12 @@ function fileView(file, note, key, load, rawUrl) {
   return view;
 }
 
-// Risk 1-10, from a plain chip (1) to red (10). --risk is the share of red in
-// the fill; --risk-ink, its square root, is the share in the text and border,
-// so the label reads red early instead of a muddy grey. --risk-soft, its
-// square, keeps the light theme's fill near white until the top of the scale.
+// Risk 1-10: the red status chip with its saturation scaled. --risk-sat is
+// 0 at 1 (grey) and 1 at 10 (the full red chip); styles.css applies it.
 export function riskChip(risk) {
   if (!risk) return null;
-  const share = Math.min(Math.max((Number(risk) - 1) / 9, 0), 1);
-  const pct = (value) => `${Math.round(value * 100)}%`;
-  return h("span", { class: "chip risk", style: `--risk: ${pct(share)}; --risk-ink: ${pct(Math.sqrt(share))}; --risk-soft: ${pct(share ** 2)}` }, `Risk: ${risk}`);
+  const level = Math.min(Math.max(Math.round(Number(risk)) || 10, 1), 10);
+  return h("span", { class: "chip risk", style: `--risk-sat: ${((level - 1) / 9).toFixed(3)}` }, `Risk: ${risk}`);
 }
 
 // The id of the first issue waiting for the human other than `currentId`, or null.
