@@ -1117,6 +1117,38 @@ pre,
 .diff-body .tok-num { color: var(--amber); }
 .diff-body .tok-com { color: var(--faint); font-style: italic; }
 
+/* Before and after of a changed image, audio or video file. */
+.media-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  padding: var(--space-12);
+}
+
+.media-side {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+}
+
+.media-side figcaption {
+  margin-bottom: var(--space-8);
+  color: var(--muted);
+}
+
+.media-side img,
+.media-side video {
+  max-width: 100%;
+}
+
+.media-side audio {
+  width: 100%;
+}
+
+.media-side img {
+  background: repeating-conic-gradient(var(--sunken) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px;
+}
+
 /* ---- run page -------------------------------------------------------------------------- */
 
 .row.spread {

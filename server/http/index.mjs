@@ -33,6 +33,7 @@ const CSP = [
   "script-src 'self' https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
+  "media-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -131,13 +132,14 @@ export function createHandler(context, { webDir, mermaid }) {
       // An image upload is base64 in JSON, so it may be larger.
       body: method === "POST" ? await readBody(request, head === "attachments" ? 15_000_000 : 1_000_000) : null,
       send: (status, body, headers) => send(response, status, body, headers),
-      image: (stream, size, type) => {
+      image: (stream, size, type, headers = {}) => {
         response.writeHead(200, {
           "content-type": type,
           "content-length": size,
           "cache-control": "private, max-age=31536000, immutable",
           "content-security-policy": "default-src 'none'",
           "x-content-type-options": "nosniff",
+          ...headers,
         });
         stream.pipe(response);
         return true;

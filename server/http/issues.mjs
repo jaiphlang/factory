@@ -3,6 +3,8 @@
 // refer to.
 
 import { createReadStream, statSync } from "node:fs";
+import { extname } from "node:path";
+import { Readable } from "node:stream";
 
 import { contentTypeOf } from "../core/attachments.mjs";
 import { HttpError } from "../core/errors.mjs";
@@ -42,9 +44,9 @@ function card(store, id) {
   return issue ? issueCard(issue) : null;
 }
 
-// One file of an issue's patch in full: as it was on the patch's base
-// ("before") or with the patch applied ("after").
-function fullFile(repo, store, issue, path, side) {
+// One file of an issue's patch as bytes: as it was on the patch's base
+// ("before") or with the patch applied ("after"); null when it does not exist then.
+function fileBytes(repo, store, issue, path, side) {
   if (!issue.patch || !issue.patch.paths.includes(path)) throw new HttpError(404, `the patch does not change ${path}`);
   const base = String(issue.patch.base_sha);
   if (!/^[0-9a-f]{7,64}$/.test(base)) throw new HttpError(409, "the patch has no base commit to read the file from");
@@ -54,10 +56,33 @@ function fullFile(repo, store, issue, path, side) {
   } catch (error) {
     throw new HttpError(409, `the patch no longer applies on its base: ${String(error.stderr || error.message).trim().split("\n")[0]}`);
   }
+  return bytes;
+}
+
+// The same file as text for the Full file view.
+function fullFile(repo, store, issue, path, side) {
+  const bytes = fileBytes(repo, store, issue, path, side);
   if (bytes === null) return { path, side, missing: true };
   if (bytes.subarray(0, 8000).includes(0)) return { path, side, binary: true, size: bytes.length };
   if (bytes.length > 2_000_000) return { path, side, too_large: true, size: bytes.length };
   return { path, side, text: bytes.toString("utf8") };
+}
+
+// The media types a patch's files may be served as; anything else is refused.
+const MEDIA_TYPES = {
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+  ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp4": "video/mp4", ".webm": "video/webm",
+};
+const MAX_MEDIA_BYTES = 10_000_000;
+
+// One image, audio or video file of a patch as raw bytes, for the Patch panel.
+function mediaFile(repo, store, issue, path, side) {
+  const type = MEDIA_TYPES[extname(path).toLowerCase()];
+  if (!type) throw new HttpError(415, `${path} is not an image, audio or video file`);
+  const bytes = fileBytes(repo, store, issue, path, side);
+  if (bytes === null) throw new HttpError(404, `${path} does not exist ${side === "before" ? "before" : "after"} the patch`);
+  if (bytes.length > MAX_MEDIA_BYTES) throw new HttpError(413, `${path} is larger than ${MAX_MEDIA_BYTES / 1_000_000} MB`);
+  return { bytes, type };
 }
 
 export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url }) {
@@ -114,6 +139,10 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     }
     if (sub === "file" && method === "GET") {
       return send(200, fullFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after"));
+    }
+    if (sub === "raw" && method === "GET") {
+      const { bytes, type } = mediaFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after");
+      return image(Readable.from([bytes]), bytes.length, type, { "cache-control": "no-store", "content-security-policy": "sandbox" });
     }
     if (sub === "action" && method === "POST") {
       if (body.action === "cancel") await factory.cancelIssue(issue.id);

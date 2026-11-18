@@ -147,10 +147,30 @@ function fullFileView(file, added, path) {
     h("span", { class: "ln" }, String(index + 1)), highlight(line, path)));
 }
 
+const MEDIA = {
+  img: /\.(png|jpe?g|gif|webp|svg)$/i,
+  audio: /\.(mp3|wav|ogg)$/i,
+  video: /\.(mp4|webm)$/i,
+};
+
+// The sides of a changed image, audio or video file as real media. A side the
+// patch does not have (an added or deleted file) is left out.
+function mediaView(file, tag, rawUrl) {
+  const side = (name, label) => {
+    const holder = h("figure", { class: "media-side" }, h("figcaption", {}, label));
+    const media = h(tag, { src: rawUrl(file.path, name), controls: tag === "img" ? null : true, alt: `${label}: ${file.path}`,
+      onerror: () => media.replaceWith(h("p", { class: "muted" }, "Could not load this file.")) });
+    holder.append(media);
+    return holder;
+  };
+  return h("div", { class: "media-pair" }, file.added_file ? null : side("before", "Before"), file.deleted ? null : side("after", "After"));
+}
+
 // A patch as files you can open, each showing its hunks or, on request, the
 // whole file after the change with the changed lines marked. `load(path)`
-// fetches the whole file; without it there is no full view.
-export function diffView(text, { key = "", load = null } = {}) {
+// fetches the whole file; without it there is no full view. With `rawUrl(path,
+// side)`, image, audio and video files show as media instead of hunks.
+export function diffView(text, { key = "", load = null, rawUrl = null } = {}) {
   const root = h("div");
   const lines = text.split("\n");
   if (lines.length > 6000) root.append(h("p", { class: "muted" }, `Showing the first 6000 of ${lines.length} lines.`));
@@ -159,7 +179,7 @@ export function diffView(text, { key = "", load = null } = {}) {
   const files = [];
   for (const raw of lines.slice(0, 6000)) {
     if (raw.startsWith("diff --git")) {
-      current = { path: / b\/(.*)$/.exec(raw)?.[1] ?? raw, rows: [], added: new Set(), deleted: false };
+      current = { path: / b\/(.*)$/.exec(raw)?.[1] ?? raw, rows: [], added: new Set(), deleted: false, added_file: false };
       files.push(current);
       continue;
     }
@@ -167,6 +187,7 @@ export function diffView(text, { key = "", load = null } = {}) {
     // `git format-patch` ends the mail with "-- " and a version line.
     if (raw === "-- ") break;
     if (raw.startsWith("deleted file")) current.deleted = true;
+    if (raw.startsWith("new file")) current.added_file = true;
     if (/^(index |--- |\+\+\+ |new file|deleted file|similarity|rename )/.test(raw)) continue;
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(raw);
     if (hunk) line = Number(hunk[1]);
@@ -177,6 +198,12 @@ export function diffView(text, { key = "", load = null } = {}) {
     current.rows.push(h("div", { class: kind }, marked ? raw[0] : null, hunk ? raw || " " : highlight(marked ? raw.slice(1) : raw, current.path)));
   }
   for (const file of files) {
+    const tag = rawUrl && Object.keys(MEDIA).find((name) => MEDIA[name].test(file.path));
+    if (tag) {
+      root.append(h("details", { class: "diff-file", open: true },
+        h("summary", {}, h("span", {}, file.path)), h("div", { class: "diff-body" }, mediaView(file, tag, rawUrl))));
+      continue;
+    }
     const id = `${key}:${file.path}`;
     const body = h("div", { class: "diff-body" });
     const show = () => {
