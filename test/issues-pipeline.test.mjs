@@ -52,7 +52,7 @@ globalThis.fetch = async (path) => {
 
 const { ui } = await import("../web/lib/state.js");
 const { issuesView } = await import("../web/views/issues.js");
-const { line, STATIONS } = await import("../web/views/parts.js");
+const { line, STATIONS, issuesAt } = await import("../web/views/parts.js");
 const { STATION_KEYS } = await import("../web/lib/shortcuts.js");
 
 const tabs = () => root.all((node) => node.attrs.role === "tab");
@@ -126,4 +126,9 @@ test("the open form keeps the line on top and has Cancel beside the submit butto
   const order = root.all((node) => node.className === "line" || node.tag === "form").map((node) => node.tag);
   assert.deepEqual(order, ["div", "form"]);
   ui.newIssue = false;
+});
+
+test("a reverted issue is listed in Closed, not Done", () => {
+  assert.ok(!issuesAt(STATIONS.find((s) => s.key === "done"), issues).some((issue) => issue.state === "reverted"));
+  assert.ok(issuesAt(STATIONS.find((s) => s.key === "closed"), issues).some((issue) => issue.state === "reverted"));
 });
