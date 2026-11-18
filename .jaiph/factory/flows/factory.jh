@@ -58,9 +58,9 @@ export def triage(id, title, body, context) {
 # with repair attempts. Returns JSON {base_sha, files, insertions, deletions,
 # check}; the change is published as the artifact changes.patch. `feedback`
 # is requested changes or ""; `prior_patch` is the path of the previous
-# attempt's patch or "".
-export def build(id, title, plan, feedback, check_cmd, prior_patch) {
-  return build_flow.run(id, title, plan, feedback, check_cmd, prior_patch)
+# attempt's patch or "". `model` and `effort` are triage's choice, or "".
+export def build(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
+  return build_flow.run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 }
 
 # Review & merge step: replay a patch on the current commit, resolve
@@ -68,8 +68,8 @@ export def build(id, title, plan, feedback, check_cmd, prior_patch) {
 # {base_sha, files, insertions, deletions, check, conflicts, recommendation,
 # summary, notes} and publishes the rebased changes.patch. mode: "review",
 # or "rebase" when a human already approved the content.
-export def review_merge(id, title, plan, patch, check_cmd, mode) {
-  return merge_flow.run(id, title, plan, patch, check_cmd, mode)
+export def review_merge(id, title, plan, patch, check_cmd, mode, model, effort) {
+  return merge_flow.run(id, title, plan, patch, check_cmd, mode, model, effort)
 }
 
 # Change the factory's own workflows from a written instruction. The agent

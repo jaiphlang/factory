@@ -79,7 +79,11 @@ export script run_check = '''
 
 # Runs the check command and lets the builder repair failures, up to
 # run.recover_limit attempts.
-def verify(dir, check_cmd, title) {
+def verify(dir, check_cmd, title, model, effort) {
+  config {
+    agent.model = "${model}"
+  }
+  const effort_line = common.effort_note(effort)
   if check_cmd == "" {
     fail "no check command is configured; the factory does not build without one"
   }
@@ -94,6 +98,7 @@ def verify(dir, check_cmd, title) {
       ${builder_rules}
 
       <task>
+      ${effort_line}
       You are working on: ${title}
       Task directory: ${dir}
 
@@ -115,9 +120,11 @@ def verify(dir, check_cmd, title) {
 # Build one task. `feedback` carries requested changes ("" on the first
 # attempt). `prior_patch` is the path of the previous attempt's patch, or ""
 # to start from the base.
-export def run(id, title, plan, feedback, check_cmd, prior_patch) {
+# `model` and `effort` come from triage; "" keeps the defaults.
+export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
   config {
     run.recover_limit = 3
+    agent.model = "${model}"
   }
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("build-${id}")
@@ -126,6 +133,7 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch) {
   const out = common.artifacts_dir()
   const skills = common.skills_index("build")
   const related = common.context_index()
+  const effort_line = common.effort_note(effort)
   log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
 
   prompt """
@@ -140,6 +148,7 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch) {
     ${related}
 
     <task id="${id}">
+    ${effort_line}
     Task directory: ${dir}
     Title: ${title}
 
@@ -166,7 +175,7 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch) {
   """
   common.assert_untouched(before, "A build")
 
-  const check = verify(dir, check_cmd, title)
+  const check = verify(dir, check_cmd, title, model, effort)
   const stats = git.write_patch(dir, base, title, id, out, "")
   git.drop_scratch("build-${id}")
   log "Task ${id} built: check ${check}"
