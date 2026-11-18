@@ -23,8 +23,8 @@ A connector is two scripts in `.jaiph/factory/flows/connectors.jh` returning one
 
 ## Every way in
 
-- **UI:** Issues, New issue.
+- **UI:** Issues, New issue: a message box and **Send**. Triage sets the title.
 - **Trackers:** a connector (above).
-- **HTTP:** `curl -X POST localhost:7433/api/issues -H 'content-type: application/json' -H "authorization: Bearer $FACTORY_TOKEN" -d '{"title":"…","body":"…"}'`
+- **HTTP:** `curl -X POST localhost:7433/api/issues -H 'content-type: application/json' -H "authorization: Bearer $FACTORY_TOKEN" -d '{"title":"…","body":"…"}'`. Either `title` or `body` is enough; without a title the first line of the body is used until triage plans one. With neither the answer is 400 `a message is required`.
 - **Files:** drop a `.md` or `.txt` file into the drop folder shown on the Settings page. The first line is the title.
 - **Audits:** on their schedule, or **Run now**.

@@ -85,6 +85,12 @@ function mediaFile(repo, store, issue, path, side) {
   return { bytes, type };
 }
 
+// A stand-in title from the first non-empty line of a message; triage replaces it.
+function provisionalTitle(text) {
+  const line = text.split("\n").map((entry) => entry.replace(/^[#\s]+/, "").replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
+  return line.slice(0, 80).trim();
+}
+
 export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url }) {
   if (head === "attachments") {
     if (!id && method === "POST") {
@@ -106,8 +112,10 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
   if (head === "issues") {
     if (!id && method === "GET") return send(200, { issues: store.listIssues().map(issueCard) });
     if (!id && method === "POST") {
-      if (!String(body.title ?? "").trim()) throw new HttpError(400, "a title is required");
-      const issue = store.createIssue({ title: body.title, body: body.body ?? "", source: body.source === "api" ? "api" : "human" });
+      const text = String(body.body ?? "");
+      const title = String(body.title ?? "").trim() || provisionalTitle(text);
+      if (!title) throw new HttpError(400, "a message is required");
+      const issue = store.createIssue({ title, body: text, source: body.source === "api" ? "api" : "human" });
       return send(201, issue);
     }
     const issue = store.getIssue(id);

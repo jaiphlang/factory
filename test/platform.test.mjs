@@ -152,3 +152,16 @@ test("with a token set, the API needs it as a bearer header or the login cookie"
     rmSync(state, { recursive: true, force: true });
   }
 });
+
+test("a message alone creates an issue with a provisional title; a title is still honoured", async () => {
+  const made = await api("/api/issues", { body: "\n## Fix   the login page\nIt crashes on submit." });
+  assert.equal(made.status, 201);
+  assert.equal(made.json.title, "Fix the login page");
+  const long = await api("/api/issues", { body: "x".repeat(200) });
+  assert.equal(long.json.title.length, 80);
+  assert.equal((await api("/api/issues", { title: "Explicit", body: "text" })).json.title, "Explicit");
+  assert.equal((await api("/api/issues", { title: "Only a title" })).status, 201);
+  const empty = await api("/api/issues", { body: "  \n " });
+  assert.equal(empty.status, 400);
+  assert.match(empty.json.error, /message is required/);
+});

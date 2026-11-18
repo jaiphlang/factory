@@ -487,6 +487,19 @@ button.go {
   border-color: var(--go-bg);
 }
 
+button.send {
+  color: #fff;
+  background: var(--go-bg);
+  border-color: var(--go-bg);
+}
+
+button .icon {
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-8);
+  vertical-align: -3px;
+}
+
 button.danger {
   color: var(--red);
 }

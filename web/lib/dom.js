@@ -17,6 +17,19 @@ export function h(tag, attrs = {}, ...children) {
   return node;
 }
 
+// An inline SVG icon from path data (24 x 24 viewBox, stroked in the text colour).
+export function icon(...paths) {
+  const ns = "http://www.w3.org/2000/svg";
+  const node = document.createElementNS(ns, "svg");
+  for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", class: "icon", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" })) node.setAttribute(key, value);
+  for (const d of paths) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    node.append(path);
+  }
+  return node;
+}
+
 // Confirmations that need no action. Errors go inline (fieldError) or in a banner.
 export function toast(message, bad = false) {
   const node = document.getElementById("toast");

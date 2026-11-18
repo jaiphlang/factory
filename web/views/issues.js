@@ -3,11 +3,11 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { emptyState, h } from "../lib/dom.js";
+import { emptyState, h, icon } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { commandButton, issueItem, issuesAt, line, positions, STATIONS } from "./parts.js";
+import { commandButton, issueItem, keyAttrs, keyHint, issuesAt, line, positions, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -57,23 +57,23 @@ export async function issuesView(arg = "") {
       event.preventDefault();
       const form = event.target;
       attempt(async () => {
-        const issue = await api("/issues", { title: form.title.value, body: form.querySelector("#body").value });
+        const issue = await api("/issues", { body: form.querySelector("#body").value });
         form.reset();
         ui.newIssue = false;
         location.hash = `#/issue/${issue.id}`;
-      }, "Issue added");
+      }, "Sent");
     };
     return [
       h("div", { class: "head" },
         h("h1", {}, "Issues"),
-        commandButton({ class: "primary", onclick: toggleForm }, ui.newIssue ? "Close" : "New issue", ui.newIssue ? "" : "new-issue")),
+        commandButton({ class: ui.newIssue ? "" : "primary", onclick: toggleForm }, ui.newIssue ? "Close" : "New issue", ui.newIssue ? "" : "new-issue")),
       oneBanner(banners()),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
-        h("div", { class: "field" }, h("label", { for: "title" }, "Title"),
-          h("input", { type: "text", id: "title", name: "title", required: true, maxlength: 200, "data-keep": "new-title", })),
-        h("div", { class: "field" }, h("label", { for: "body" }, "Details"),
-          imageField({ id: "body", name: "body", "data-keep": "new-body", class: "tall" })),
-        h("div", { class: "row gap-top" }, h("button", { type: "submit" }, "Add issue"))) : null,
+        h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
+          imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall" })),
+        h("div", { class: "row gap-top" },
+          h("button", { ...keyAttrs("send-issue", "Send"), type: "submit", class: "send", "data-cmd": "send-issue" },
+            icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("send-issue")))) : null,
       h("section", { class: "panel" }, line(issues, status.policy, station?.key)),
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
@@ -96,6 +96,6 @@ export async function issuesView(arg = "") {
   });
   if (ui.focusNewIssue) {
     ui.focusNewIssue = false;
-    view.querySelector("#title")?.focus();
+    view.querySelector("#body")?.focus();
   }
 }

@@ -21,7 +21,7 @@ const available = (command) => !command.when || command.when();
 export function matchKey(commands, event, state = { pending: null }, now = Date.now()) {
   const idle = { command: null, state: { pending: null }, handled: false };
   if (event.key === "Shift" || event.key === "Control" || event.key === "Meta" || event.key === "Alt") return { ...idle, state };
-  if (isTyping(event.target) && event.key !== "Escape") return idle;
+  if (isTyping(event.target) && event.key !== "Escape" && !((event.ctrlKey || event.metaKey) && event.key === "Enter")) return idle;
   const live = commands.filter(available);
 
   if (event.ctrlKey || event.metaKey) {
@@ -51,9 +51,12 @@ export function pendingScope(state, now = Date.now()) {
   return pending && now - pending.at <= CHORD_TIMEOUT_MS ? pending.key : "";
 }
 
+// The part after "mod+": a letter in capitals, a named key as "Enter".
+const named = (name) => (name.length === 1 ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1));
+
 // How the keys read to a person: "g i", "Ctrl K".
 export function keyLabel(command, mac = false) {
-  return sequence(command).map((key) => (key.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl"} ${key.slice(4).toUpperCase()}` : key === "Escape" ? "Esc" : key)).join(" ");
+  return sequence(command).map((key) => (key.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl"} ${named(key.slice(4))}` : key === "Escape" ? "Esc" : key)).join(" ");
 }
 
 export const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
@@ -71,7 +74,7 @@ export function ariaKeys(commands, id) {
   if (!command || sequence(command).length !== 1) return null;
   const [key] = sequence(command);
   if (!key.startsWith("mod+")) return key;
-  const letter = key.slice(4).toUpperCase();
+  const letter = named(key.slice(4));
   return `Control+${letter} Meta+${letter}`;
 }
 
