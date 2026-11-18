@@ -7,7 +7,7 @@ import { emptyState, h, icon } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { commandButton, issueItem, keyAttrs, keyHint, issuesAt, line, positions, STATIONS } from "./parts.js";
+import { issueItem, keyAttrs, keyHint, issuesAt, line, positions, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -64,17 +64,15 @@ export async function issuesView(arg = "") {
       }, "Sent");
     };
     return [
-      h("div", { class: "head" },
-        h("h1", {}, "Issues"),
-        commandButton({ class: ui.newIssue ? "" : "primary", onclick: toggleForm }, ui.newIssue ? "Close" : "New issue", ui.newIssue ? "" : "new-issue")),
       oneBanner(banners()),
+      h("section", { class: "panel" }, line(issues, status.policy, station?.key)),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall" })),
-        h("div", { class: "row gap-top" },
+        h("div", { class: "row gap-top end" },
+          h("button", { type: "button", onclick: toggleForm }, "Cancel"),
           h("button", { ...keyAttrs("send-issue", "Send"), type: "submit", class: "send", "data-cmd": "send-issue" },
             icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("send-issue")))) : null,
-      h("section", { class: "panel" }, line(issues, status.policy, station?.key)),
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
           h("button", { role: "tab", "aria-selected": String(!station && ui.inboxFilter === key), onclick: () => {

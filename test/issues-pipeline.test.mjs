@@ -10,7 +10,7 @@ class Text extends FakeNode {
   get textContent() { return this.text; }
 }
 class Element extends FakeNode {
-  constructor(tag) { super(); this.tag = tag; this.children = []; this.attrs = {}; this.className = ""; }
+  constructor(tag) { super(); this.tag = tag; this.children = []; this.attrs = {}; this.className = ""; this.value = ""; }
   get textContent() { return this.children.map((child) => child.textContent).join(""); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
@@ -29,6 +29,7 @@ globalThis.window = { scrollY: 0, scrollTo() {} };
 globalThis.location = { hash: "" };
 globalThis.document = {
   createElement: (tag) => new Element(tag),
+  createElementNS: (ns, tag) => new Element(tag),
   createTextNode: (text) => new Text(text),
   getElementById: () => root,
 };
@@ -99,4 +100,30 @@ test("every station has a unique chord letter inside its label", () => {
   const letters = STATIONS.map((station) => STATION_KEYS[station.key]);
   assert.equal(new Set(letters).size, STATIONS.length);
   for (const station of STATIONS) assert.ok(station.label.toLowerCase().includes(STATION_KEYS[station.key]));
+});
+
+test("the Inbox lamp is a plus button, not a count, and the page has no header", async () => {
+  const inbox = line(issues, status.policy).children[0];
+  const add = inbox.all((node) => node.tag === "button");
+  assert.equal(add.length, 1);
+  assert.equal(add[0].textContent, "+");
+  assert.equal(add[0].attrs["aria-label"], "New issue");
+  assert.equal(inbox.all((node) => node.tag === "a" && node.all((child) => child.tag === "button").length).length, 0, "no button inside the link");
+  assert.equal(inbox.all((node) => node.tag === "a")[0].attrs.href, "#/issues/inbox");
+  await issuesView();
+  assert.equal(root.all((node) => node.tag === "h1").length, 0);
+  assert.equal(root.all((node) => node.className === "head").length, 0);
+});
+
+test("the open form keeps the line on top and has Cancel beside the submit button", async () => {
+  ui.newIssue = true;
+  await issuesView();
+  const form = root.all((node) => node.tag === "form")[0];
+  const buttons = form.all((node) => node.tag === "button").map((node) => node.textContent);
+  assert.deepEqual(buttons, ["Cancel", "Send"]);
+  assert.equal(form.all((node) => node.className.split(" ").includes("end")).length, 1);
+  assert.ok(!root.all((node) => node.tag === "button").some((node) => node.textContent === "Close"));
+  const order = root.all((node) => node.className === "line" || node.tag === "form").map((node) => node.tag);
+  assert.deepEqual(order, ["div", "form"]);
+  ui.newIssue = false;
 });

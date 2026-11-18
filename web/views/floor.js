@@ -40,9 +40,6 @@ export async function floorView() {
     const other = [["attention", "need attention"], ["reverted", "reverted"]]
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
-      h("div", { class: "head" },
-        h("h1", {}, "Floor"),
-        h("a", { class: "button primary", href: "#/issues", onclick: () => { ui.newIssue = true; } }, "New issue")),
       oneBanner(banners()),
       h("section", { class: "panel" }, line(issues, status.policy), legend(),
         other.length ? h("p", { class: "muted gap-top center" }, other.join(" · ")) : null),
