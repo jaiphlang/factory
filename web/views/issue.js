@@ -5,7 +5,7 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, h, toast } from "../lib/dom.js";
-import { ago, chip, clock, diffView, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
+import { ago, chip, clock, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { commandButton, issueItem } from "./parts.js";
@@ -250,6 +250,16 @@ function timeline(issue) {
   }));
 }
 
+// Previous / Next between the issues waiting for the human.
+function pager(issue) {
+  if (issue.state !== "plan_review" && issue.state !== "review") return null;
+  const { prev, next } = neighbourNeedsYou(ui.status?.needs_you, issue.id);
+  const button = (label, id) => id
+    ? h("a", { class: "button small", href: `#/issues/${id}`, "aria-label": `${label} issue awaiting you` }, label)
+    : h("span", { class: "button small", "aria-disabled": "true", "aria-label": `${label} issue awaiting you (none)` }, label);
+  return h("div", { class: "pager" }, button("Previous", prev), button("Next", next));
+}
+
 export async function issueView(id) {
   const issue = await api(`/issues/${id}`);
   const patch = issue.has_patch ? await api(`/issues/${id}/patch`) : null;
@@ -271,7 +281,8 @@ export async function issueView(id) {
             issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null,
             issue.external?.url ? h("a", { href: issue.external.url, target: "_blank", rel: "noopener noreferrer" }, `${issue.external.type} #${issue.external.id}`) : chip(issue.source),
             h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`)),
-          related(issue))),
+          related(issue)),
+        pager(issue)),
       banners(),
       decision(issue),
       h("div", { class: "grid cols-2" },

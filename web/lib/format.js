@@ -237,3 +237,10 @@ export function riskChip(risk) {
 export function nextNeedsYou(needsYou, currentId) {
   return (needsYou ?? []).find((item) => item.id !== currentId)?.id ?? null;
 }
+
+// The ids either side of `currentId` in the needs-you list; null at the ends, no wrap.
+export function neighbourNeedsYou(needsYou, currentId) {
+  const ids = (needsYou ?? []).map((item) => item.id);
+  const at = ids.indexOf(currentId);
+  return { prev: at > 0 ? ids[at - 1] : null, next: ids[at + 1] ?? null };
+}

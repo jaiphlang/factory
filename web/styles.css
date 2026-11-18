@@ -282,6 +282,17 @@ body[data-chord="f"] .line .nav-key {
   margin-bottom: var(--space-16);
 }
 
+.head .pager {
+  display: flex;
+  gap: var(--space-8);
+  margin-left: auto;
+}
+
+.button[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .head p {
   margin: var(--space-8) 0 0;
   color: var(--muted);
