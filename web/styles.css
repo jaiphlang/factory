@@ -185,17 +185,9 @@ code {
   text-overflow: ellipsis;
 }
 
-/* Three stations joined by a belt: the factory's own mark. */
 .brand-mark {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
-  background:
-    radial-gradient(circle at 22% 50%, #fff 0 2px, transparent 2.5px),
-    radial-gradient(circle at 50% 50%, #fff 0 2px, transparent 2.5px),
-    radial-gradient(circle at 78% 50%, #fff 0 2px, transparent 2.5px),
-    linear-gradient(#fff, #fff) center / 60% 1.5px no-repeat,
-    var(--brand);
 }
 
 #nav {
