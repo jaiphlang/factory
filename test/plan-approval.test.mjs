@@ -192,3 +192,144 @@ test("the history note is indented with the feed and warns that triage may advan
   assert.ok(compose.querySelector("#note-comment"));
   assert.ok(compose.all().some((node) => node.tag === "button" && node.textContent === "Add note"));
 });
+
+// The plan's blocks: 0 the heading, 1 and 2 the list items, 3 the code block.
+const anno = (name) => view.querySelector(`[data-anno="${name}"]`);
+const rowOf = (node) => node.parent.parent.parent;
+
+test("each plan block has a margin with Comment and Remove", async () => {
+  await load();
+  const rows = view.all().filter((node) => node.className.split(" ").includes("anno-row"));
+  assert.equal(rows.length, 4);
+  for (const index of [0, 1, 2, 3]) {
+    assert.equal(anno(`${index}-comment`).textContent, "Comment");
+    assert.equal(anno(`${index}-remove`).textContent, "Remove");
+  }
+});
+
+test("comments and removals swap Approve for Send feedback and are sent with the free text", async () => {
+  await load();
+  posts.length = 0;
+  anno("1-comment").click();
+  type(anno("1-input"), "use bar.js ");
+  assert.equal(button("approve").hidden, true);
+  assert.equal(button("send-back").hidden, false);
+  anno("1-save").click();
+  assert.ok(view.all().some((node) => node.tag === "p" && node.textContent === "use bar.js"));
+  assert.equal(anno("1-comment"), null);
+  anno("2-remove").click();
+  assert.ok(rowOf(anno("2-remove")).classList.contains("removed"));
+  assert.equal(anno("2-remove").textContent, "Restore");
+  type(view.querySelector("#note-revise"), "also the docs");
+  button("send-back").click();
+  await tick();
+  assert.deepEqual(posts[0], { action: "revise_plan", text: '- Comment on "change `foo.js`": use bar.js\n- Remove: "add a test"\n\nOther feedback:\nalso the docs' });
+  // Sent: the notes are gone and Approve is back.
+  await load();
+  assert.equal(button("approve").hidden, false);
+  assert.equal(anno("2-remove").textContent, "Remove");
+});
+
+test("deleting the comment and restoring the block brings Approve back", async () => {
+  await load();
+  anno("0-comment").click();
+  type(anno("0-input"), "rename");
+  anno("0-save").click();
+  anno("0-edit").click();
+  assert.equal(anno("0-input").value, "rename");
+  anno("0-save").click();
+  anno("0-delete").click();
+  assert.equal(button("approve").hidden, false);
+  anno("3-remove").click();
+  assert.equal(button("approve").hidden, true);
+  anno("3-remove").click();
+  assert.equal(rowOf(anno("3-remove")).classList.contains("removed"), false);
+  assert.equal(button("approve").hidden, false);
+  assert.equal(button("send-back").hidden, true);
+});
+
+test("a redraw keeps the notes and the button swap", async () => {
+  await load();
+  anno("2-remove").click();
+  await draw();
+  assert.equal(anno("2-remove").textContent, "Restore");
+  assert.equal(button("approve").hidden, true);
+  anno("2-remove").click();
+  assert.equal(button("approve").hidden, false);
+});
+
+test("a note on a block the plan edit changed is dropped", async () => {
+  await load();
+  anno("1-remove").click();
+  text("Edit plan").click();
+  type(view.querySelector("#plan-edit"), PLAN.replace("change", "rewrite"));
+  text("Done").click();
+  assert.equal(anno("1-remove").textContent, "Remove");
+  assert.equal(button("approve").hidden, false);
+  // Back to the original text, the note is there again; clear it.
+  text("Edit plan").click();
+  type(view.querySelector("#plan-edit"), PLAN);
+  text("Done").click();
+  assert.equal(anno("1-remove").textContent, "Restore");
+  anno("1-remove").click();
+});
+
+test("comment fields do not share a data-keep key", async () => {
+  await load();
+  anno("0-comment").click();
+  assert.equal(anno("0-input").attrs["data-keep"], undefined);
+  type(anno("0-input"), "first");
+  anno("0-save").click();
+  anno("1-comment").click();
+  assert.equal(anno("1-input").value, "");
+  assert.equal(anno("1-input").attrs["data-keep"], undefined);
+  anno("1-save").click();
+  anno("0-delete").click();
+});
+
+test("a poll with an edited plan keeps an open comment", async () => {
+  await load();
+  text("Edit plan").click();
+  type(view.querySelector("#plan-edit"), `${PLAN}\n\nExtra.`);
+  text("Done").click();
+  anno("0-comment").click();
+  type(anno("0-input"), "keep me");
+  await draw();
+  assert.equal(anno("0-input").value, "keep me");
+  assert.equal(button("approve").hidden, true);
+  anno("0-save").click();
+  anno("0-delete").click();
+  text("Edit plan").click();
+  type(view.querySelector("#plan-edit"), PLAN);
+  text("Done").click();
+});
+
+test("Reject sends margin notes and clears them", async () => {
+  await load();
+  posts.length = 0;
+  anno("1-remove").click();
+  button("reject").click();
+  await tick();
+  assert.equal(posts[0].action, "reject");
+  assert.equal(posts[0].text, '- Remove: "change `foo.js`"');
+  await load();
+  assert.equal(anno("1-remove").textContent, "Remove");
+  assert.equal(button("approve").hidden, false);
+});
+
+test("Approve clears orphaned notes so they do not return later", async () => {
+  await load();
+  anno("1-remove").click();
+  text("Edit plan").click();
+  type(view.querySelector("#plan-edit"), PLAN.replace("change", "rewrite"));
+  text("Done").click();
+  assert.equal(button("approve").hidden, false);
+  posts.length = 0;
+  button("approve").click();
+  await tick();
+  assert.equal(posts[0].action, "approve_plan");
+  // Same issue id, original plan again: the orphaned removal must be gone.
+  type(view.querySelector("#plan-edit"), PLAN);
+  await load();
+  assert.equal(anno("1-remove").textContent, "Remove");
+});

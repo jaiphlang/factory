@@ -941,6 +941,87 @@ dl.facts dd {
   color: var(--muted);
 }
 
+/* The plan on its approval card: each block with a right margin for a
+   comment or a removal. The actions show on hover and keyboard focus. */
+.annotated {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-8) 0;
+}
+
+.anno-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: var(--space-12);
+  align-items: start;
+  padding: var(--space-4) 0;
+  border-radius: 4px;
+}
+
+.anno-row:hover,
+.anno-row:focus-within {
+  background: color-mix(in oklch, var(--text) 4%, transparent);
+}
+
+.decision .anno-body .prose,
+.anno-body .prose > * {
+  margin: 0;
+}
+
+.anno-row.removed .anno-body {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.anno-margin {
+  display: grid;
+  gap: var(--space-4);
+  font-size: 13px;
+  min-height: 24px;
+}
+
+.anno-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  opacity: 0;
+}
+
+.anno-row:hover .anno-actions,
+.anno-row:focus-within .anno-actions,
+.anno-row.removed .anno-actions,
+.anno-margin:has(.anno-note) .anno-actions {
+  opacity: 1;
+}
+
+.anno-note {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border-left: 2px solid var(--muted);
+  border-radius: 4px;
+  background: var(--sunken);
+}
+
+.anno-note p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: none) {
+  .anno-actions {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 900px) {
+  .anno-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
 .decision .actions,
 .after {
   margin-top: var(--space-12);

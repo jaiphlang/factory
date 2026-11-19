@@ -5,6 +5,8 @@ import { chip, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks } from "../lib/state.js";
 
+export { annotatedPlan } from "./annotate.js";
+
 // The stations of the line, left to right: a key for the address, a label,
 // the states an issue is in while it is there, and what happens there.
 export const STATIONS = [

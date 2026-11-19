@@ -8,7 +8,7 @@ import { emptyState, h, toast } from "../lib/dom.js";
 import { ago, chip, clock, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { commandButton, issueItem, keyAttrs } from "./parts.js";
+import { annotatedPlan, commandButton, issueItem, keyAttrs } from "./parts.js";
 
 // Steps of the runs a human opened, by run key.
 const stepsOf = new Map();
@@ -90,9 +90,10 @@ function decision(issue) {
   };
 
   // Feedback swaps the primary action; a hidden button is also off for the keyboard.
-  const swapOnFeedback = (field, key, approve, send) => {
+  // `noted()` says whether there is feedback besides the typed text.
+  const swapOnFeedback = (field, key, approve, send, noted = () => false) => {
     const sync = () => {
-      const typed = read(key).trim() !== "";
+      const typed = read(key).trim() !== "" || noted();
       approve.hidden = typed;
       send.hidden = !typed;
     };
@@ -119,33 +120,57 @@ function decision(issue) {
         buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer", "primary"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
     case "plan_review": {
-      // The plan reads as rendered markdown; Edit plan swaps in the textarea.
-      // The textarea stays mounted (hidden) so a redraw keeps the edits.
+      // The plan reads as rendered markdown, each block with a margin for a
+      // comment or a removal; Edit plan swaps in the textarea. The textarea
+      // stays mounted (hidden) so a redraw keeps the edits. The annotated
+      // view waits until after data-keep restores the plan text, so a poll
+      // does not remount over an open comment.
       const shown = h("div", {});
       const editor = h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan });
-      const showPlan = () => shown.replaceChildren(prose(editor.value));
+      const plan = annotatedPlan(issue.id, () => sync());
+      let drawn = null;
+      const showPlan = () => {
+        if (drawn !== editor.value) shown.replaceChildren(plan.render((drawn = editor.value)));
+      };
       const toggle = h("button", { class: "small", onclick: () => {
         editor.hidden = !editor.hidden;
         shown.hidden = !editor.hidden;
         toggle.textContent = editor.hidden ? "Edit plan" : "Done";
-        if (editor.hidden) showPlan();
+        if (editor.hidden) {
+          showPlan();
+          sync();
+        }
       } }, "Edit plan");
       editor.hidden = true;
-      showPlan();
       const feedback = note("revise", "What should the plan do differently?");
-      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "go purple", onclick: andNext("approve_plan", () => ({ plan: editor.value }), "Plan approved") }, "Approve plan", "issue-approve");
-      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: () => act("revise_plan", { text: read("revise") }, "Sent back") }, "Send feedback", "primary");
-      const sync = swapOnFeedback(feedback, "revise", approve, send);
-      // The page restores kept drafts after it builds the card.
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "go purple", onclick: async () => {
+        const target = nextNeedsYou(ui.status?.needs_you, issue.id);
+        const ok = await act("approve_plan", { plan: editor.value }, "Plan approved");
+        if (!ok) return;
+        plan.forget();
+        if (!wantsNext()) return;
+        if (target) location.hash = `#/issue/${encodeURIComponent(target)}`;
+        else {
+          toast("Plan approved. Nothing else needs you.");
+          location.hash = "#/floor";
+        }
+      } }, "Approve plan", "issue-approve");
+      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: async () => {
+        if (await act("revise_plan", { text: plan.toText(read("revise")) }, "Sent back")) plan.forget();
+      } }, "Send feedback", "primary");
+      const sync = swapOnFeedback(feedback, "revise", approve, send, () => plan.annotations().length > 0);
+      // After data-keep restores the plan edit, draw once and sync the buttons.
       setTimeout(() => {
         showPlan();
         sync();
       }, 0);
       return kindCard("plan", null, "Approve this plan?", "",
-        h("div", { class: "row between heading" }, h("span", {}), toggle), shown, editor,
+        h("div", { class: "row end heading" }, toggle), shown, editor,
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), feedback),
         buttons(approve, send,
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue", "issue-reject"),
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: async () => {
+            if (await act("reject", { text: plan.toText(read("revise")) }, "Rejected")) plan.forget();
+          } }, "Reject issue", "issue-reject"),
           nextToggle()));
     }
     case "review": {
