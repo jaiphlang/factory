@@ -263,12 +263,6 @@ body[data-chord="f"] .line .nav-key {
   white-space: nowrap;
 }
 
-.icon-button {
-  width: 32px;
-  padding: var(--space-4) 0;
-  text-align: center;
-}
-
 /* ---- page ------------------------------------------------------------------- */
 
 .page {

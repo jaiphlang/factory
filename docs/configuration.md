@@ -32,7 +32,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 
 - `check` is required. It can also be set on the Settings page; that setting is stored in the ledger and overrides the file, as do the gates and each schedule's cron and on/off switch.
 
-The page background gradient is set on the Settings page under Appearance. It is kept in this browser only (`localStorage`, key `jaiph-background`), not in the ledger; invalid stored values are ignored and the jaiph.org gradient shows.
+Pause is a Settings control (the paused banner has Resume). The colour theme (light or dark) and the page background gradient are set under Appearance. They are kept in this browser only (`localStorage`, keys `jaiph-theme` and `jaiph-background`), not in the ledger; invalid stored values are ignored and the jaiph.org gradient shows.
 - `policy.risk_threshold` (0-10, default 3) is the highest risk accepted without a human, for plan approval and for automatic merging. Risk is an integer from 1 (docs, tests, an isolated fix) to 10 (authentication, secrets, CI, dependencies, migrations, contract changes, deletions); a plan or patch above the threshold waits for you. 0 reviews everything, 10 reviews nothing. An older `plan_approval` value is read as a threshold: `always` is 0, `risky` is 3, `never` is 10.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` only turns the capacity check on or off. An older `usage_threshold` is ignored.

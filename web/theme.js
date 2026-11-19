@@ -1,5 +1,5 @@
 // Applies the saved or system colour theme before the page paints, so there
-// is no flash. Loaded as a plain script in <head>; the toggle lives in app.js.
+// is no flash. Loaded as a plain script in <head>; the toggle lives in Settings.
 (function () {
   var saved = null;
   try {

@@ -58,6 +58,7 @@ test("the first start proposes adapting the workflows, and runs the committed on
   const status = (await api("/api/status")).json;
   assert.equal(status.clone.ahead, 0);
   assert.equal(status.isolation, "host");
+  assert.equal(status.worker_image, app.config.workerImage);
   assert.deepEqual(status.setup, []);
 
   const [proposal] = (await api("/api/issues")).json.issues;

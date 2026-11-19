@@ -20,9 +20,12 @@ test("theme.js reads the saved background", () => {
   assert.match(read("web/theme.js"), /jaiph-background/);
 });
 
-test("Settings has an Appearance panel with a reset", () => {
+test("Settings has an Appearance panel with theme and a reset", () => {
   const source = read("web/views/settings.js");
   assert.match(source, /"Appearance"/);
+  assert.match(source, /"Light"/);
+  assert.match(source, /"Dark"/);
+  assert.match(source, /jaiph-theme/);
   assert.match(source, /Reset to default/);
 });
 

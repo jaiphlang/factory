@@ -6,7 +6,7 @@ import { ANGLES, resetBackground, saveBackground, savedBackground } from "../lib
 import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
-import { banners } from "./chrome.js";
+import { banners, pauseControl } from "./chrome.js";
 import { usageDetails, usageLine } from "./floor.js";
 import { select, slider } from "./parts.js";
 
@@ -27,13 +27,14 @@ async function saveSetting(patch, field) {
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.setup, status.paused, status.context], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.setup, status.paused, status.context], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
     return [
       h("div", { class: "head" }, h("div", {}, h("h1", {}, "Settings"),
-        h("p", {}, "Changes apply at once and are kept in the ledger."))),
+        h("p", {}, "Changes apply at once and are kept in the ledger.")),
+        pauseControl(status.paused)),
       banners(),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
@@ -74,12 +75,19 @@ export async function settingsView() {
           h("section", { class: "panel" }, h("h2", {}, "Where agents run"),
             h("dl", { class: "facts" },
               h("dt", {}, "Isolation"), h("dd", {}, status.isolation === "docker"
-                ? [chip("sandboxed", "ok"), " A container that sees the repository read-only."]
-                : [chip("no sandbox", "you"), " Agents run as you on this machine. Start with --isolation docker to sandbox them."]),
+                ? "Agents run in a container with the repository mounted read-only."
+                : "Agents run as you, with no sandbox."),
+              status.isolation === "docker"
+                ? [h("dt", {}, "Worker image"), h("dd", { class: "mono" }, status.worker_image)]
+                : null,
               h("dt", {}, "Agent"), h("dd", {},
                 status.demo ? "deterministic demo agent" : status.agent ? (status.agent.ok ? chip(`answered ${ago(status.agent.at)}`, "ok") : chip("not reachable", "bad")) : "not tested yet", " ",
                 h("button", { class: "small", onclick: () => attempt(() => api("/agent-ping", {}), "Asked the agent to answer") }, "Test")),
-              status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null)),
+              status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null),
+            h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION"),
+            status.isolation === "docker"
+              ? h("p", { class: "muted hint" }, "Change the image with FACTORY_WORKER_IMAGE or JAIPH_RUNTIME and a restart")
+              : null),
           relatedPanel(status),
           appearancePanel(gate),
           h("details", { class: "panel more" }, h("summary", {}, "Where things are"),
@@ -116,8 +124,14 @@ function relatedPanel(status) {
       h("p", { class: "muted hint" }, "Agents read these but cannot change them. List them under \"context\" in .jaiph/factory/factory.json (a \"path\" or a git \"url\", optional \"branch\") and restart. They refresh every 15 minutes.")));
 }
 
-// The page background gradient: client-side only, kept in this browser.
+// Colour theme and page background: client-side only, kept in this browser.
 const DEFAULT_BACKGROUND = { from: "#6b7280", to: "#fefefe", angle: 135 };
+
+function applyTheme(theme) {
+  if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
+  else document.documentElement.removeAttribute("data-theme");
+  try { localStorage.setItem("jaiph-theme", theme); } catch { /* Storage can be blocked; the change lasts until reload. */ }
+}
 
 function appearancePanel(gate) {
   const current = savedBackground() ?? DEFAULT_BACKGROUND;
@@ -135,7 +149,12 @@ function appearancePanel(gate) {
   from.addEventListener("input", change);
   to.addEventListener("input", change);
   paintPreview();
+  const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
   return h("section", { class: "panel" }, h("h2", {}, "Appearance"),
+    gate("Theme", select(theme, [["light", "Light"], ["dark", "Dark"]], (value) => {
+      applyTheme(value);
+      toast("Saved");
+    })),
     gate("Background start", from), gate("Background end", to), gate("Angle", angle), preview,
     h("button", { class: "small", onclick: () => {
       resetBackground();

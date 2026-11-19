@@ -11,16 +11,9 @@ import { commandButton, keyAttrs } from "./parts.js";
 // Pages that belong under another entry in the navigation.
 const PARENT = { issue: "issues", run: "runs" };
 
-function toggleTheme() {
-  const dark = document.documentElement.getAttribute("data-theme") !== "dark";
-  if (dark) document.documentElement.setAttribute("data-theme", "dark");
-  else document.documentElement.removeAttribute("data-theme");
-  try {
-    localStorage.setItem("jaiph-theme", dark ? "dark" : "light");
-  } catch {
-    // Storage can be blocked; the theme still changes for this visit.
-  }
-  hooks.refresh(true);
+export function pauseControl(paused) {
+  return h("button", { class: `small ${paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !paused }), paused ? "Factory resumed" : "Factory paused") },
+    paused ? "Resume" : "Pause");
 }
 
 function navLabel(label, key) {
@@ -42,15 +35,9 @@ export function renderChrome() {
   document.getElementById("nav").replaceChildren(...LINKS.map(([name, label]) =>
     h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) }, h("span", {}, ...navLabel(label, GO_KEYS[name])), badge(name))));
 
-  const dark = document.documentElement.getAttribute("data-theme") === "dark";
   document.getElementById("top-side").replaceChildren(...[
     status.demo ? chip("demo agent", "agent") : null,
-    h("a", { href: "#/settings", title: status.isolation === "docker" ? "Agents run in a container that sees the repository read-only" : "Agents run on this machine with no sandbox" },
-      chip(status.isolation === "docker" ? "sandboxed" : "no sandbox", status.isolation === "docker" ? "ok" : "you")),
     commandButton({ class: "small", onclick: () => hooks.commands.find((command) => command.id === "palette")?.run() }, "Search", "palette"),
-    h("button", { class: "small icon-button", title: dark ? "Switch to light mode" : "Switch to dark mode", "aria-label": "Switch colour theme", onclick: toggleTheme }, dark ? "☀" : "☾"),
-    h("button", { class: `small ${status.paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !status.paused }), status.paused ? "Factory resumed" : "Factory paused") },
-      status.paused ? "Resume" : "Pause"),
   ].filter(Boolean));
 }
 
@@ -58,7 +45,7 @@ export function renderChrome() {
 export function banners() {
   const status = ui.status;
   const out = [];
-  if (status.paused) out.push(h("div", { class: "banner" }, "The factory is paused. Runs in flight finish; nothing new starts until you resume."));
+  if (status.paused) out.push(h("div", { class: "banner" }, "The factory is paused. Runs in flight finish; nothing new starts until you resume. ", pauseControl(true)));
   for (const item of status.setup) out.push(h("div", { class: "banner" }, item.text, " ", h("a", { href: "#/settings" }, "Open settings")));
   if (status.usage.state === "holding") {
     const resets = status.usage.last.readings?.claude?.session_resets;

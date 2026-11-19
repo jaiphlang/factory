@@ -18,6 +18,7 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     demo: config.demo,
     auth: Boolean(config.token),
     isolation: config.isolation,
+    worker_image: config.workerImage,
     worker: { restarts: workers.restarts, log: workers.lines.slice(-40) },
     env: store.state.env,
     agent: store.state.agent ?? null,

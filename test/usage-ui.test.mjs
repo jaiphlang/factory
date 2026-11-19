@@ -27,6 +27,7 @@ class Element extends FakeNode {
   append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   setAttribute(key, value) { this.attrs[key] = String(value); }
+  getAttribute(key) { return this.attrs[key] ?? null; }
   removeAttribute(key) { delete this.attrs[key]; }
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
   dispatchEvent(event) {
@@ -45,8 +46,10 @@ class Element extends FakeNode {
 }
 
 const slots = { view: new Element("main"), toast: new Element("div"), "page-error": new Element("div") };
+const root = new Element("html");
 globalThis.Node = FakeNode;
 globalThis.document = {
+  documentElement: root,
   createElement: (tag) => new Element(tag),
   createElementNS: (ns, tag) => new Element(tag),
   createTextNode: (text) => new Text(text),
@@ -87,6 +90,7 @@ const status = {
   setup: [],
   last_error: null,
   isolation: "docker",
+  worker_image: "jaiph-factory/worker:latest",
   demo: true,
   agent: { ok: true, at: new Date().toISOString() },
   check: "npm test",
