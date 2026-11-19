@@ -300,6 +300,7 @@ test("selecting a phrase and typing comments, with no per-block Comment button",
   await load();
   const rows = view.all().filter((node) => node.className.split(" ").includes("anno-row"));
   assert.equal(rows.length, 4);
+  assert.deepEqual(rows.map((row) => row.attrs["data-kind"]), ["heading", "item", "item", "code"]);
   assert.equal(namedButtons("Comment").length, 0);
   assert.equal(namedButtons("Remove").length, 0);
   press("u");
@@ -323,6 +324,23 @@ test("selecting a phrase and typing comments, with no per-block Comment button",
   assert.equal(marks().some((node) => node.textContent === "add a test"), false);
   anno("-save").click();
   anno("-delete").click();
+});
+
+test("Send feedback includes a typed comment before Save, plus free text", async () => {
+  await load();
+  posts.length = 0;
+  select("change foo.js");
+  press("u");
+  type(anno("-input"), "use bar.js ");
+  const free = view.querySelector("#note-revise");
+  type(free, "also the docs");
+  assert.equal(free.value, "also the docs");
+  button("send-back").click();
+  await tick();
+  assert.deepEqual(posts[0], {
+    action: "revise_plan",
+    text: "- Comment on \"change foo.js\": use bar.js\n\nOther feedback:\nalso the docs",
+  });
 });
 
 test("comments and removals swap Approve for Send feedback and are sent with the free text", async () => {

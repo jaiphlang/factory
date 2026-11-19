@@ -941,11 +941,15 @@ dl.facts dd {
   color: var(--muted);
 }
 
-/* The plan on its approval card. A selected phrase is highlighted or struck,
-   and its note sits in a right margin that appears only once a note exists. */
+/* The plan on its approval card. A selected phrase is yellow like a Word
+   comment (or struck on red), and its note sits in a right margin that
+   appears once a note exists. Notes do not stretch the text: a tall note
+   continues beside later blocks, later notes stack under it, and a line
+   joins the phrase to the note. Yellow is the Word highlight, not a status hue. */
 .annotated {
+  position: relative;
   display: grid;
-  gap: var(--space-4);
+  gap: 0;
   margin: var(--space-8) 0;
 }
 
@@ -954,17 +958,51 @@ dl.facts dd {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
   align-items: start;
-  padding: var(--space-4) 0;
   border-radius: 4px;
 }
 
+.anno-row[data-kind="heading"] {
+  margin-top: var(--space-12);
+  margin-bottom: var(--space-4);
+}
+
+.anno-row[data-kind="paragraph"],
+.anno-row[data-kind="code"] {
+  margin-bottom: var(--space-8);
+}
+
+.anno-row[data-kind="item"]:not(:has(+ .anno-row[data-kind="item"])) {
+  margin-bottom: var(--space-8);
+}
+
+.anno-row:first-child {
+  margin-top: 0;
+}
+
 .annotated:has(.anno-note) .anno-row {
-  grid-template-columns: minmax(0, 1fr) 160px;
+  grid-template-columns: minmax(0, 1fr) 240px;
+}
+
+.annotated:has(.anno-note) .anno-margin {
+  position: relative;
+  height: 0;
+  min-height: 0;
+  overflow: visible;
 }
 
 .decision .anno-body .prose,
 .anno-body .prose > * {
   margin: 0;
+}
+
+.anno-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  color: var(--muted);
 }
 
 .anno-mark {
@@ -979,8 +1017,11 @@ dl.facts dd {
 }
 
 .anno-mark.comment {
-  background: color-mix(in oklch, var(--purple) var(--tint), transparent);
+  background: #ffe566;
+  color: #1c2128;
   border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .anno-mark.removed {
@@ -997,7 +1038,6 @@ dl.facts dd {
   display: grid;
   gap: var(--space-4);
   font-size: 13px;
-  min-height: 24px;
 }
 
 .anno-actions {
@@ -1015,6 +1055,13 @@ dl.facts dd {
   background: var(--sunken);
 }
 
+.annotated:has(.anno-note) .anno-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+}
+
 .anno-note p {
   margin: 0;
   white-space: pre-wrap;
@@ -1026,6 +1073,19 @@ dl.facts dd {
   .anno-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
+  }
+
+  .annotated:has(.anno-note) .anno-margin {
+    height: auto;
+    min-height: 24px;
+  }
+
+  .annotated:has(.anno-note) .anno-note {
+    position: static;
+  }
+
+  .anno-links {
+    display: none;
   }
 }
 

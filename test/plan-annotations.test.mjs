@@ -1,10 +1,13 @@
 // The plan's margin notes as data: how a plan splits into blocks and how
-// comments, removals and free text become the change request.
+// comments, removals and free text become the change request. Also the
+// Word-like margin: stacking, the connector, and the highlight styles.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const { annotations, planBlocks, toText } = await import("../web/views/annotate.js");
+const { linkPath, placeNotes } = await import("../web/views/anno-layout.js");
 
 const PLAN = "### Goal\nShip it.\n\nFirst line\nsecond line\n- change `foo.js`\n  * nested\n\n```js\nnpm test\n```\nAfter.";
 
@@ -52,4 +55,33 @@ test("toText is the free text alone without notes, and empty with nothing", () =
   assert.equal(toText([], ""), "");
   assert.equal(toText([]), "");
   assert.equal(toText([], "use a queue"), "use a queue");
+});
+
+test("a taller note continues down; a later note stacks under it", () => {
+  assert.deepEqual(placeNotes([
+    { id: "a", markTop: 0, noteHeight: 100 },
+    { id: "b", markTop: 40, noteHeight: 40 },
+  ]).map(({ id, top }) => [id, top]), [["a", 0], ["b", 104]]);
+});
+
+test("a note lines up with its phrase when the previous note has ended", () => {
+  assert.deepEqual(placeNotes([
+    { id: "a", markTop: 0, noteHeight: 20 },
+    { id: "b", markTop: 80, noteHeight: 20 },
+  ]).map(({ id, top }) => [id, top]), [["a", 0], ["b", 80]]);
+});
+
+test("the connector is a gutter elbow from the phrase to the note", () => {
+  assert.equal(linkPath({ fromX: 100, fromY: 10, toX: 120, toY: 40 }), "M100.0,10.0 H110.0 V40.0 H120.0");
+});
+
+test("the note column is 240px, comments are yellow, removals stay red", () => {
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /minmax\(0, 1fr\) 240px/);
+  assert.match(css, /\.anno-mark\.comment \{[^}]*background: #ffe566/s);
+  assert.match(css, /\.anno-mark\.comment \{[^}]*color: #1c2128/s);
+  assert.match(css, /\.anno-mark\.removed \{[^}]*text-decoration: line-through/s);
+  assert.match(css, /\.anno-mark\.removed \{[^}]*var\(--red\)/s);
+  assert.match(css, /\.annotated:has\(\.anno-note\) \.anno-margin \{[^}]*\n  height: 0;/s);
+  assert.match(css, /\.anno-row\[data-kind="item"\]:not\(:has\(\+ \.anno-row\[data-kind="item"\]\)\)/);
 });
