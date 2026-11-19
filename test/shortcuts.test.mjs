@@ -85,6 +85,16 @@ test("key labels", () => {
   assert.equal(keyLabel(commands[4]), "Esc");
 });
 
+test("compact button labels use glyphs with no space", () => {
+  assert.equal(keyLabel(commands[3], false, true), "⌃K");
+  assert.equal(keyLabel(commands[3], true, true), "⌘K");
+  assert.equal(keyLabel(commands.at(-1), false, true), "⌃↵");
+  assert.equal(keyLabel(commands.at(-1), true, true), "⌘↵");
+  assert.equal(keyLabel(commands[0], false, true), "g i");
+  assert.equal(hintFor(commands, "primary", true, true), "⌘↵");
+  assert.equal(hintFor(commands, "primary", false, false), "Ctrl Enter");
+});
+
 test("fuzzy filter matches subsequences and ranks tighter matches first", () => {
   assert.equal(fuzzyScore("xyz", "Go to Issues"), null);
   assert.ok(fuzzyScore("gti", "Go to Issues") !== null);
@@ -150,6 +160,7 @@ test("mod+Enter triggers the primary button, even from the message box", () => {
   const typed = matchKey(commands, { key: "Enter", ctrlKey: true, target: { tagName: "TEXTAREA" } });
   assert.equal(typed.command.id, "primary");
   assert.equal(keyLabel(commands.at(-1)), "Ctrl Enter");
+  assert.equal(keyLabel(commands.at(-1), true), "⌘ Enter");
   assert.equal(matchKey(commands, { key: "Enter", target: { tagName: "TEXTAREA" } }).command, null);
 });
 

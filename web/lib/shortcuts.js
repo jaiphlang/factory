@@ -54,17 +54,25 @@ export function pendingScope(state, now = Date.now()) {
 // The part after "mod+": a letter in capitals, a named key as "Enter".
 const named = (name) => (name.length === 1 ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1));
 
-// How the keys read to a person: "g i", "Ctrl K".
-export function keyLabel(command, mac = false) {
-  return sequence(command).map((key) => (key.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl"} ${named(key.slice(4))}` : key === "Escape" ? "Esc" : key)).join(" ");
+// One mod key for a label: readable ("Ctrl K", "⌘ Enter") or compact for a
+// button chip ("⌃K", "⌘↵") — Enter becomes ↵, no space between mod and key.
+function modLabel(part, mac, compact) {
+  if (compact) return `${mac ? "⌘" : "⌃"}${part.toLowerCase() === "enter" ? "↵" : named(part)}`;
+  return `${mac ? "⌘" : "Ctrl"} ${named(part)}`;
+}
+
+// How the keys read to a person: "g i", "Ctrl K". Pass compact for in-button chips.
+export function keyLabel(command, mac = false, compact = false) {
+  return sequence(command).map((key) => (key.startsWith("mod+") ? modLabel(key.slice(4), mac, compact) : key === "Escape" ? "Esc" : key)).join(" ");
 }
 
 export const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
 // The label of the command with this id, or null when there is none.
-export function hintFor(commands, id, mac = false) {
+// Pass compact for the glyph string painted on a button (titles stay readable).
+export function hintFor(commands, id, mac = false, compact = false) {
   const command = commands.find((item) => item.id === id);
-  return command ? keyLabel(command, mac) : null;
+  return command ? keyLabel(command, mac, compact) : null;
 }
 
 // The same for aria-keyshortcuts, which can name one key but not a chord:

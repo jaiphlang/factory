@@ -148,8 +148,9 @@ export const legend = () => h("p", { class: "line-legend muted" },
   Object.entries(TONE_LABEL).map(([key, label]) => h("span", {}, h("i", { class: key }), label)));
 
 // The small key hint of a command, or null when the id has no command.
+// Compact glyphs (⌘↵) for the chip; title/aria stay on the readable form.
 export function keyHint(command) {
-  const label = hintFor(hooks.commands, command, isMac);
+  const label = hintFor(hooks.commands, command, isMac, true);
   return label ? h("kbd", { class: "key-hint" }, label) : null;
 }
 
