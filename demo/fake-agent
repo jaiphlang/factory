@@ -16,8 +16,8 @@ In the task title, DEMO_REVIEW_REJECT makes the reviewing agent
 recommend against merging, DEMO_OTHER_FILE makes the build write
 OTHER_DEMO.md instead of FACTORY_DEMO.md, DEMO_SENSITIVE makes it touch
 package.json, DEMO_RELATED makes it list the related repositories it was
-offered, and DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
-refuses). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
+offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
+refuses), and DEMO_SLOW makes the build take 20 seconds (to cancel it). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
 outside .jaiph and DEMO_FLOW_BREAK breaks the def contract.
 """
 import json
@@ -136,6 +136,9 @@ elif "check command failed" in prompt:
     append_work("check repaired")
     print("Repaired.")
 elif "Implement the approved plan" in prompt:
+    if "DEMO_SLOW" in title():
+        import time
+        time.sleep(20)
     append_work(f"built: {title()}")
     offered = re.findall(r"^- ([a-z0-9_-]+): .*\n  Read \S+SKILL\.md", prompt, re.M)
     if offered:

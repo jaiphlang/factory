@@ -36,6 +36,11 @@ export async function runRoutes({ config, store, workers, runs, repo }, { method
       const detail = runs.summarize(id);
       if (!detail) throw new HttpError(404, "no such run");
       const active = store.state.active.find((entry) => entry.run_id === detail.run_id);
+      if (active) {
+        // Settling reads this as your cancel, not as a failure.
+        active.cancelled_by = "human";
+        store.saveState();
+      }
       await workers.byRole(active?.role ?? "agent").cancel(detail.run_id);
       return send(202, { ok: true });
     }

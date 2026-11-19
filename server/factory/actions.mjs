@@ -121,5 +121,8 @@ export async function cancelIssue(factory, id) {
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const entry = factory.store.state.active.find((item) => item.issue === id);
   if (!entry) throw new ActionError(`${id} has no run in flight`);
+  // Marked first, so settling reads it as your cancel, not as a failure.
+  entry.cancelled_by = "human";
+  factory.store.saveState();
   await factory.workers.byRole(entry.role).cancel(entry.run_id);
 }
