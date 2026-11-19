@@ -68,7 +68,7 @@ export async function floorView() {
             h("dl", { class: "facts" },
               h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
               h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage)),
-              h("dt", {}, "Cursor fallback"), h("dd", {}, fallbackLine(status.fallback))))))];
+              status.fallback?.enabled ? [h("dt", {}, "Cursor fallback"), h("dd", {}, fallbackLine(status.fallback))] : null))))];
   });
 }
 
@@ -90,8 +90,7 @@ export function usageLine(usage) {
 export function fallbackLine(fallback) {
   const runs = fallback.runs_24h ? h("span", { class: "muted" }, ` ${fallback.runs_24h} run(s) in 24 hours`) : null;
   switch (fallback.state) {
-    case "off": return [chip("off"), " ", h("a", { href: "#/settings" }, "Settings"),
-      fallback.login_ok ? null : h("div", { class: "muted usage-detail" }, fallback.login_detail)];
+    case "off": return chip("off");
     case "unavailable": return [chip("not logged in", "bad"), h("div", { class: "muted usage-detail" }, fallback.detail)];
     case "paused": return [chip(`paused until ${clock(fallback.resume_at)}`, "bad"), runs, fallback.detail ? h("div", { class: "muted usage-detail" }, fallback.detail) : null];
     case "in_use": return [chip("in use: Claude is held", "you"), runs];
