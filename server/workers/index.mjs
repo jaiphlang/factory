@@ -2,10 +2,6 @@
 // .jaiph/factory/flows/factory.jh of the factory's clone.
 //
 // Isolation "host": one local process runs every def.
-// With policy.fallback "cursor", one more agent worker runs the same defs on
-// the Cursor backend (a container under docker isolation). It starts the
-// first time the usage gate hands work to Cursor.
-//
 // Isolation "docker": two workers.
 //   - the agent worker is a container. It holds the agent key, sees the clone
 //     read-only, and can write only to a scratch directory and the runs
@@ -28,18 +24,6 @@ export class WorkerBusy extends Error {}
 // `claude` login on this machine.
 export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue", "claude_usage"];
 const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
-// The Cursor worker's backend. These win over agent.backend in factory.jh.
-// --force is Cursor's counterpart of the Claude bypassPermissions flag the
-// workflows set: agents run unattended in their scratch clone.
-const CURSOR_ENV = { JAIPH_AGENT_BACKEND: "cursor", JAIPH_AGENT_CURSOR_FLAGS: "--force" };
-const CURSOR_RECHECK_MS = 10 * 60 * 1000;
-
-// The Cursor worker gets no Claude or OpenAI credentials.
-function withoutClaude(env) {
-  const out = {};
-  for (const key of AGENT_SECRETS) if (key !== "CURSOR_API_KEY") out[key] = "";
-  return out;
-}
 
 function freePort() {
   return new Promise((done, fail) => {
@@ -59,8 +43,7 @@ function exec(command, args) {
 }
 
 export class Worker {
-  // role: "all" (host isolation), "host" (scripts only), "agent" (container),
-  // or "fallback" (agent work on Cursor; a container under docker isolation).
+  // role: "all" (host isolation), "host" (scripts only), or "agent" (container).
   constructor(config, role, log = () => {}) {
     this.config = config;
     this.role = role;
@@ -74,18 +57,13 @@ export class Worker {
     this.container = "";
   }
 
-  get inContainer() {
-    return this.role === "agent" || (this.role === "fallback" && this.config.isolation === "docker");
-  }
-
   get label() {
-    if (this.role === "fallback") return this.inContainer ? "Cursor worker (container)" : "Cursor worker";
     return this.role === "agent" ? "agent worker (container)" : this.role === "host" ? "host worker" : "worker";
   }
 
   // Translates a path under the handoff directory to what this worker sees.
   path(hostPath) {
-    if (!this.inContainer) return hostPath;
+    if (this.role !== "agent") return hostPath;
     const { handoffDir } = this.config;
     return hostPath.startsWith(handoffDir) ? `/handoff${hostPath.slice(handoffDir.length)}` : hostPath;
   }
@@ -111,9 +89,8 @@ export class Worker {
     // The control plane's own credentials are not the worker's business.
     delete env.FACTORY_TOKEN;
     if (this.role === "host") for (const key of AGENT_SECRETS) delete env[key];
-    if (this.role === "fallback") Object.assign(env, CURSOR_ENV, withoutClaude(env));
     const oauth = env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "CLAUDE_CODE_OAUTH_TOKEN=";
-    if (config.demo && this.role !== "host") {
+    if (config.demo && this.role === "all") {
       // The cursor backend's custom-command mode pipes each prompt to a
       // program and reads its answer: a deterministic stand-in agent.
       env.JAIPH_AGENT_BACKEND = "cursor";
@@ -143,9 +120,7 @@ export class Worker {
     this.container = `jaiph-factory-${randomBytes(4).toString("hex")}`;
     const env = { ...config.env, JAIPH_SERVE_TOKEN: this.token };
     const pass = ["JAIPH_SERVE_TOKEN"];
-    const secrets = this.role === "fallback" ? ["CURSOR_API_KEY"] : [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"];
-    for (const key of secrets) if (env[key]) pass.push(key);
-    const cursor = this.role === "fallback" ? Object.entries(CURSOR_ENV).flatMap(([key, value]) => ["-e", `${key}=${value}`]) : [];
+    for (const key of [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"]) if (env[key]) pass.push(key);
     const uid = typeof process.getuid === "function" ? `${process.getuid()}:${process.getgid()}` : "10001:10001";
     const args = [
       "run", "--rm", "--init",
@@ -167,7 +142,6 @@ export class Worker {
       // Related repositories: read-only, like the clone.
       ...(config.context.length ? ["-v", `${config.contextDir}:/context:ro`] : []),
       ...pass.flatMap((key) => ["-e", key]),
-      ...cursor,
       "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
       "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
       ...(config.demo ? ["-e", "FACTORY_DEMO=1"] : []),
@@ -179,7 +153,7 @@ export class Worker {
   async start() {
     this.stopping = false;
     this.token = randomBytes(24).toString("hex");
-    const docker = this.inContainer;
+    const docker = this.role === "agent";
     const { command, args, env, cwd } = docker ? await this.dockerCommand() : this.localCommand();
 
     this.url = await new Promise((resolveUrl, reject) => {
@@ -312,36 +286,9 @@ export class Worker {
 export class Workers {
   constructor(config, log = () => {}) {
     this.config = config;
-    this.log = log;
     this.docker = config.isolation === "docker";
     this.host = new Worker(config, this.docker ? "host" : "all", log);
     this.agent = this.docker ? new Worker(config, "agent", log) : this.host;
-    this.fallback = null;
-    this.cursor = { ok: false, detail: "not checked yet", at: 0 };
-    this.checkingCursor = null;
-  }
-
-  // Starts the Cursor worker once; later calls return at once.
-  async startFallback() {
-    if (this.fallback?.url) return;
-    this.fallback ??= new Worker(this.config, "fallback", this.log);
-    this.fallbackStarting ??= this.fallback.start().finally(() => { this.fallbackStarting = null; });
-    await this.fallbackStarting;
-  }
-
-  // Whether Cursor can run agents: an API key, or under host isolation a
-  // stored `cursor-agent login`. Answers from the last check and rechecks in
-  // the background every ten minutes.
-  cursorLogin(now = Date.now()) {
-    if (this.config.demo || this.config.env.CURSOR_API_KEY) return { ok: true, detail: "" };
-    if (this.docker) return { ok: false, detail: "Set CURSOR_API_KEY when you start the factory: the Cursor worker runs in a container and cannot use a stored login." };
-    if (now - this.cursor.at > CURSOR_RECHECK_MS && !this.checkingCursor) {
-      this.checkingCursor = exec("cursor-agent", ["status"]).then(({ ok, stdout }) => {
-        const loggedIn = ok && /logged in/i.test(stdout) && !/not logged in/i.test(stdout);
-        this.cursor = { ok: loggedIn, at: Date.now(), detail: loggedIn ? "" : "cursor-agent is not logged in here. Run cursor-agent login, or set CURSOR_API_KEY." };
-      }).finally(() => { this.checkingCursor = null; });
-    }
-    return this.cursor;
   }
 
   for(def) {
@@ -349,10 +296,6 @@ export class Workers {
   }
 
   byRole(role) {
-    if (role === "fallback") {
-      if (!this.fallback) throw new Error("the Cursor worker is not running");
-      return this.fallback;
-    }
     return role === "host" ? this.host : this.agent;
   }
 
@@ -366,17 +309,14 @@ export class Workers {
   }
 
   async stop() {
-    const all = this.docker ? [this.host, this.agent] : [this.host];
-    if (this.fallback) all.push(this.fallback);
-    await Promise.all(all.map((worker) => worker.stop()));
+    await Promise.all(this.docker ? [this.host.stop(), this.agent.stop()] : [this.host.stop()]);
   }
 
   get restarts() {
-    return this.host.restarts + (this.docker ? this.agent.restarts : 0) + (this.fallback?.restarts ?? 0);
+    return this.host.restarts + (this.docker ? this.agent.restarts : 0);
   }
 
   get lines() {
-    const lines = this.docker ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20)] : this.host.lines;
-    return this.fallback ? [...lines, ...this.fallback.lines.slice(-20)] : lines;
+    return this.docker ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20)] : this.host.lines;
   }
 }

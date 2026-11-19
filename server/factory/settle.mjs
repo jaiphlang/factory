@@ -8,12 +8,12 @@ import { join } from "node:path";
 
 import { forbiddenForFlows, forbiddenForChange, inspectPatch, sensitivePaths } from "../core/patch.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
-import { USAGE_LIMIT } from "../core/limits.mjs";
 import { clip } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { STAGES } from "./stages.mjs";
 
 const MAX_INTERRUPTIONS = 3;
+const USAGE_LIMIT = /usage limit|rate.?limit|limit reached|out of (extra )?usage|quota exceeded|credit balance is too low/i;
 
 export function needsAttention(factory, issue, from, message, note) {
   issue.error = clip(message, 6000);
@@ -35,19 +35,15 @@ export function requeueInterrupted(factory, issue, stage, message) {
   factory.store.transition(issue, STAGES[stage].from, "factory", `${stage === "merge" ? "review & merge" : stage} was interrupted by a restart; back in line`);
 }
 
-// `backend` says which agent ran the stage: a Cursor limit pauses Cursor
-// (settleCursor), a Claude limit makes the gate read Claude usage again.
-export function failIssue(factory, issue, stage, message, backend = "claude") {
+export function failIssue(factory, issue, stage, message) {
   const { from } = STAGES[stage];
   if (stage !== "land" && USAGE_LIMIT.test(message) && issue.limit_retries < 3) {
-    // Not the issue's fault. Put it back in line.
+    // Not the issue's fault. Put it back in line and make the gate look
+    // at usage again before anything else starts.
     issue.limit_retries += 1;
-    if (backend === "claude") {
-      factory.store.state.usage = { at: new Date().toISOString(), ok: false, session: null, week: null, resets: "", detail: "A run stopped on a Claude usage limit." };
-      factory.store.saveState();
-    }
-    const name = backend === "cursor" ? "Cursor" : "Claude";
-    factory.store.transition(issue, from, "factory", `${stage} stopped on a ${name} usage limit; back in line`);
+    factory.store.state.usage = { at: new Date().toISOString(), ok: false, session: null, week: null, resets: "", detail: "A run stopped on a Claude usage limit." };
+    factory.store.saveState();
+    factory.store.transition(issue, from, "factory", `${stage} stopped on a Claude usage limit; back in line`);
     return;
   }
   factory.needsAttention(issue, from, message, `${stage === "merge" ? "review & merge" : stage} failed`);
@@ -209,16 +205,12 @@ export function settleLand(factory, issue, result) {
 }
 
 export async function settle(factory, entry) {
-  // A Cursor run from before a restart: its worker is gone, so the run is.
-  const gone = entry.role === "fallback" && !factory.workers.fallback?.url;
-  const run = gone ? null : await factory.workers.byRole(entry.role ?? "agent").getRun(entry.run_id);
+  const worker = factory.workers.byRole(entry.role ?? "agent");
+  const run = await worker.getRun(entry.run_id);
   if (run && run.status === "running") return;
   factory.store.removeActive(entry.run_id);
   const status = run ? run.status : "interrupted";
   const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
-
-  const backend = entry.role === "fallback" ? "cursor" : "claude";
-  if (backend === "cursor" && run) factory.settleCursor(status, text);
 
   if (entry.def === "revert") return factory.settleRevert(entry, run, status, text);
   if (entry.def === "pull_into") {
@@ -236,7 +228,7 @@ export async function settle(factory, entry) {
       return;
     }
     if (status !== "succeeded") {
-      factory.failIssue(issue, entry.stage, text || `run ${status}`, backend);
+      factory.failIssue(issue, entry.stage, text || `run ${status}`);
       return;
     }
     try {

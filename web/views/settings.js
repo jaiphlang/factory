@@ -7,7 +7,7 @@ import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js
 import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { fallbackLine, usageLine } from "./floor.js";
+import { usageLine } from "./floor.js";
 import { select, slider } from "./parts.js";
 
 // Saves a setting; a failure stays under the control that was changed, and
@@ -27,7 +27,7 @@ async function saveSetting(patch, field) {
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.fallback, status.isolation, status.setup, status.paused, status.context], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.isolation, status.setup, status.paused, status.context], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -56,15 +56,6 @@ export async function settingsView() {
               gate("Hold agent work when Claude usage is above",
                 select(policy.usage_gate ? policy.usage_threshold : "off", [["off", "Never hold"], ...[70, 80, 90, 95].map((n) => [String(n), `${n}%`])],
                   (value, field) => save({ policy: value === "off" ? { usage_gate: false } : { usage_gate: true, usage_threshold: Number(value) } }, field))),
-              gate("While Claude usage is held",
-                select(policy.fallback, [["off", "Wait for Claude"], ["cursor", "Continue with Cursor"]], (value, field) => save({ policy: { fallback: value } }, field)),
-                "Cursor takes agent work only while Claude is held, and Claude takes it back once it has room."),
-              policy.fallback === "cursor" ? gate("Cursor models (simple work, hard work)",
-                h("div", { class: "row" }, ["sonnet", "opus"].map((tier) =>
-                  h("input", { type: "text", class: "mono grow", "data-keep": `cursor-${tier}`, value: policy.fallback_models[tier], placeholder: "Cursor's default",
-                    "aria-label": tier === "sonnet" ? "Cursor model for simple work" : "Cursor model for hard work",
-                    onchange: (event) => save({ policy: { fallback_models: { [tier]: event.target.value.trim() } } }, event.target) }))),
-                "Names from cursor-agent models, for example gpt-5 or sonnet-4-thinking.") : null,
               gate("Builds at the same time",
                 select(policy.max_parallel_builds, [1, 2, 3, 4].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { max_parallel_builds: Number(value) } }, field)),
                 "Merging stays one at a time."),
@@ -84,8 +75,7 @@ export async function settingsView() {
                 h("button", { class: "small", onclick: () => attempt(() => api("/agent-ping", {}), "Asked the agent to answer") }, "Test")),
               status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null,
               h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage), " ",
-                h("button", { class: "small", onclick: () => attempt(() => api("/usage-probe", {}), "Reading usage") }, "Check now")),
-              h("dt", {}, "Cursor fallback"), h("dd", {}, fallbackLine(status.fallback)))),
+                h("button", { class: "small", onclick: () => attempt(() => api("/usage-probe", {}), "Reading usage") }, "Check now")))),
           relatedPanel(status),
           appearancePanel(gate),
           h("details", { class: "panel more" }, h("summary", {}, "Where things are"),

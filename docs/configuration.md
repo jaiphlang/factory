@@ -18,9 +18,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "usage_threshold": 90,
     "max_parallel_builds": 1,
     "max_runs_per_day": 80,
-    "max_review_fixes": 2,
-    "fallback": "cursor",
-    "fallback_models": { "sonnet": "gpt-5", "opus": "sonnet-4-thinking" }
+    "max_review_fixes": 2
   },
   "schedules": [
     { "id": "security", "def": "security_audit", "cron": "0 2 * * *",
@@ -40,7 +38,6 @@ The page background gradient is set on the Settings page under Appearance. It is
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - The model and effort of each issue are not configured here: triage chooses them (see [workflows](workflows.md#model-and-effort-per-issue)). Issues without a choice, such as workflow edits, use the agent's defaults.
 - `policy.max_runs_per_day` (default 80) caps agent runs in any 24 hours. Settings takes any positive integer.
-- `policy.fallback` (`off` or `cursor`, default `off`) decides what happens while the Claude usage gate holds: wait, or continue with Cursor (see [the usage gate](pipeline.md#claude-usage-gate)). `policy.fallback_models` maps triage's model choice to Cursor model names (from `cursor-agent models`); an empty name lets Cursor pick its default. Both are on the Settings page.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `cron` uses five fields in the server's local time zone.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.
@@ -52,7 +49,6 @@ Environment:
 | `FACTORY_WORKSPACE` | Repository to work on (or `--workspace`). |
 | `FACTORY_ISOLATION` | `host` or `docker` (or `--isolation`). |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential. Without it the stored `claude` login is used (host mode only). |
-| `CURSOR_API_KEY` | Cursor credential for the fallback. Required under Docker isolation; in host mode a stored `cursor-agent login` also works. Only the Cursor worker gets it. |
 | `FACTORY_PORT`, `FACTORY_HOST` | UI address. Default `127.0.0.1:7433`. |
 | `FACTORY_TOKEN` | UI and API token. Required off loopback. |
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |

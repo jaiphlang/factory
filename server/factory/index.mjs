@@ -43,8 +43,6 @@ export class Factory {
     this.lastMinute = "";
     this.lastError = "";
     this.flowsChanged = false;
-    // "claude" or "cursor": where agent work goes, decided by the usage gate.
-    this.backend = "claude";
   }
 
   get paused() {
@@ -73,14 +71,13 @@ export class Factory {
   updateSettings({ policy, check }) {
     if (policy) {
       const next = { ...this.policy };
-      for (const key of ["proposals", "auto_merge", "fallback"]) {
+      for (const key of ["proposals", "auto_merge"]) {
         if (policy[key] !== undefined) next[key] = policy[key];
       }
       for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "usage_threshold", "risk_threshold"]) {
         if (policy[key] !== undefined) next[key] = Number(policy[key]);
       }
       if (policy.usage_gate !== undefined) next.usage_gate = Boolean(policy.usage_gate);
-      if (policy.fallback_models !== undefined) next.fallback_models = { ...next.fallback_models, ...policy.fallback_models };
       try {
         this.store.state.policy = validatePolicy(next);
       } catch (error) {
@@ -132,15 +129,10 @@ export class Factory {
     return { used, limit, exhausted: used >= limit };
   }
 
-  // Agent work goes to the Cursor worker while the usage gate has switched
-  // to it (`this.backend`, set each tick); scripts always run on the host.
   async dispatch(def, args, link) {
-    const cursor = this.workers.roleOf(def) === "agent" && this.backend === "cursor";
-    const role = cursor ? "fallback" : this.workers.roleOf(def);
-    if (cursor) args = this.cursorArgs(args);
+    const role = this.workers.roleOf(def);
     const key = `${def}:${link.issue ?? link.schedule ?? "manual"}:${Date.now()}`;
-    const run = await this.workers.byRole(role).invoke(def, args, key);
-    if (cursor) this.countCursorRun();
+    const run = await this.workers.for(def).invoke(def, args, key);
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.
@@ -215,7 +207,6 @@ export class Factory {
     this.flowsChanged = false;
     this.log("workflows changed; restarting the agent worker");
     await this.workers.agent.restart();
-    if (this.workers.fallback?.url) await this.workers.fallback.restart();
   }
 
   async tick(now = new Date()) {
@@ -247,7 +238,6 @@ export class Factory {
       const ready = this.setup().length === 0;
       const wantsAgent = due.length > 0 || issues.some((issue) => ["queued", "ready", "built"].includes(issue.state));
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await this.usageAllows(now.getTime()) : false;
-      if (agentsAllowed) this.backend = agentsAllowed;
       // Keep the reading fresh while agents work, even with nothing new to start.
       if (!wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
 
