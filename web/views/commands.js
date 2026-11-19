@@ -22,14 +22,14 @@ const ACTIONS = [
   ["cancel", "Cancel run", "x"],
 ];
 
-// A hidden button is off: the keyboard must not click what the mouse cannot.
+// A hidden or disabled button is off: the keyboard must not click what the mouse cannot.
 const button = (name) => {
   const node = view.querySelector(`[data-cmd="${name}"]`);
-  return node && !node.hidden ? node : null;
+  return node && !node.hidden && !node.disabled ? node : null;
 };
 
-// The first visible green primary button: what Ctrl/Cmd+Enter clicks.
-const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) => !node.hidden) ?? null;
+// The first visible, enabled green primary button: what Ctrl/Cmd+Enter clicks.
+const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) => !node.hidden && !node.disabled) ?? null;
 
 // Opens the New issue form on the Issues screen and focuses its message; it never closes the form.
 function openNewIssue() {

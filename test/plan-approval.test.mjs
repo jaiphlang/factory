@@ -12,7 +12,7 @@ class Text extends FakeNode {
 class Element extends FakeNode {
   constructor(tag) {
     super();
-    this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = ""; this.hidden = false;
+    this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = ""; this.hidden = false; this.disabled = false; this.checked = false;
   }
   get classList() { return { contains: (name) => this.className.split(/\s+/).includes(name), add() {}, remove() {} }; }
   get dataset() { return { keep: this.attrs["data-keep"] }; }
@@ -53,7 +53,8 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const PLAN = "### Approach\n\n- change `foo.js`\n- add a test\n\n```\nnpm test\n```";
 const issue = {
-  id: "I-1", title: "Add a thing", state: "plan_review", risk: 5, plan: PLAN, type: "feature", source: "human",
+  id: "I-1", title: "Add a thing", state: "plan_review", risk: 5, plan: PLAN, type: "change",
+  kind: "feature", tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
 const posts = [];
@@ -77,6 +78,8 @@ const type = (node, text) => { node.value = text; node.dispatchEvent({ type: "in
 const button = (name) => view.querySelector(`[data-cmd="${name}"]`);
 const card = () => view.querySelector("section");
 const text = (label) => view.all().find((node) => node.tag === "button" && node.textContent.startsWith(label));
+const named = (name) => view.all().find((node) => node.tag === "label" && node.textContent.includes(name));
+const chips = (node) => node.children.filter((child) => child.tag === "span" && child.className.includes("chip")).map((child) => child.textContent);
 
 test("the plan is rendered markdown on a card without noise", async () => {
   await load();
@@ -116,11 +119,18 @@ test("Approve sends the original plan when untouched", async () => {
   assert.equal(posts[0].plan, PLAN);
 });
 
-test("the open-next toggle comes after the buttons", async () => {
+test("Open next sits on the same row as the buttons", async () => {
   await load();
-  const order = view.all();
-  const toggle = order.find((node) => node.tag === "input");
-  assert.ok(order.indexOf(toggle) > order.indexOf(button("reject")));
+  const row = button("reject").parent;
+  assert.equal(named("Open next issue that needs me").parent, row);
+  assert.ok(row.className.includes("actions"));
+});
+
+test("plan-approval meta chips drop the state and label risk, type, agent, and author", async () => {
+  await load();
+  const meta = view.all().find((node) => node.className.includes("meta"));
+  assert.deepEqual(chips(meta), ["Risk: 5", "Type: feature", "Agent: deep · high", "Created by: human"]);
+  assert.ok(!meta.textContent.includes("Approve scope"));
 });
 
 test("typing feedback swaps Approve for Send feedback", async () => {

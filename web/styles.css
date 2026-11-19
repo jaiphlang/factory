@@ -909,6 +909,10 @@ dl.facts dd {
   margin-bottom: var(--space-8);
 }
 
+.decision.merge > h2 {
+  font-size: 22px;
+}
+
 .decision > p {
   color: var(--muted);
 }
@@ -917,8 +921,40 @@ dl.facts dd {
   margin: var(--space-8) 0;
 }
 
+.decision .rec {
+  margin-top: var(--space-12);
+}
+
+.decision .rec > .chip {
+  padding: var(--space-4) var(--space-12);
+}
+
+.decision .rec .prose {
+  margin: var(--space-8) 0 0;
+}
+
+.decision .why {
+  margin-top: var(--space-16);
+}
+
+.decision .why h3 {
+  margin-bottom: var(--space-4);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .decision .actions,
 .after {
+  margin-top: var(--space-12);
+}
+
+.row.actions .check {
+  margin-left: auto;
+}
+
+.decision .ignore-reject {
+  display: flex;
   margin-top: var(--space-12);
 }
 

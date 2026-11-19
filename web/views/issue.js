@@ -16,6 +16,9 @@ const stepsOf = new Map();
 const stepErrors = new Map();
 
 const NEXT_KEY = "jaiph-next-after-approve";
+// Checked "Ignore recommended rejection" boxes, by issue id, so a poll
+// redraw does not lock Approve again.
+const ignoredReject = new Set();
 
 function wantsNext() {
   try {
@@ -35,6 +38,32 @@ function nextToggle() {
       }
     } }),
     "Open next issue that needs me");
+}
+
+// Meta chips under the title. Approval states drop the state chip (the
+// card already says what to do) and label the rest.
+function issueMeta(issue) {
+  const approving = issue.state === "review" || issue.state === "plan_review";
+  const agent = [issue.tier, issue.effort].filter(Boolean).join(" · ");
+  const origin = issue.external?.url
+    ? h("a", { href: issue.external.url, target: "_blank", rel: "noopener noreferrer" }, `${issue.external.type} #${issue.external.id}`)
+    : issue.source ? chip(approving ? `Created by: ${issue.source}` : issue.source) : null;
+  const workflow = issue.type === "flows" ? chip("workflow edit", "agent") : null;
+  const severity = issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null;
+  const opened = h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`);
+  if (approving) {
+    return h("div", { class: "row meta" },
+      riskChip(issue.risk),
+      issue.kind ? chip(`Type: ${issue.kind}`) : null,
+      agent ? chip(`Agent: ${agent}`) : null,
+      origin, workflow, severity, opened);
+  }
+  return h("div", { class: "row meta" },
+    stateChip(issue.state), workflow,
+    issue.kind ? chip(issue.kind) : null,
+    riskChip(issue.risk),
+    agent ? chip(agent) : null,
+    severity, origin, opened);
 }
 
 function decision(issue) {
@@ -116,30 +145,46 @@ function decision(issue) {
         h("div", { class: "row between heading" }, h("span", {}), toggle), shown, editor,
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), feedback),
         buttons(approve, send,
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue", "issue-reject")),
-        h("div", { class: "after" }, nextToggle()));
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("revise") }, "Rejected") }, "Reject issue", "issue-reject"),
+          nextToggle()));
     }
     case "review": {
       const flows = issue.type === "flows";
       const review = issue.review ?? {};
+      const rec = review.recommendation;
       const checkOk = issue.patch?.check === "passed" || flows;
-      const feedback = note("changes", "Requested changes (needed to send it back)");
+      const feedback = note("changes");
       const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve and merge"), class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
       const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes", "primary");
+      const blocked = rec === "reject";
+      if (blocked) approve.disabled = !ignoredReject.has(issue.id);
+      const ignore = blocked
+        ? h("label", { class: "check ignore-reject" },
+            h("input", { type: "checkbox", checked: ignoredReject.has(issue.id), onchange: (event) => {
+              if (event.target.checked) ignoredReject.add(issue.id);
+              else ignoredReject.delete(issue.id);
+              approve.disabled = !event.target.checked;
+            } }),
+            "Ignore recommended rejection")
+        : null;
       const sync = swapOnFeedback(feedback, "changes", approve, send);
       // The page restores kept drafts after it builds the card.
       setTimeout(sync, 0);
+      const recTone = rec === "merge" ? "ok" : rec === "reject" ? "bad" : "you";
       return kindCard("merge", null, "Merge this patch?", "",
-        issue.merge?.reasons?.length ? h("div", { class: "bubble" }, h("header", {}, "Why it was not merged automatically"), h("ul", { class: "plain-list" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null,
-        review.recommendation ? h("div", { class: "bubble agent" },
-          h("header", {}, "The reviewing agent recommends ", chip(review.recommendation, review.recommendation === "merge" ? "ok" : review.recommendation === "reject" ? "bad" : "you")),
+        rec ? h("header", { class: "rec" },
+          chip(`Recommended: ${rec}`, recTone),
           prose(review.summary), review.notes ? prose(review.notes) : null,
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
-        h("div", { class: "field" }, feedback),
+        issue.merge?.reasons?.length ? h("div", { class: "why" },
+          h("h3", {}, "Why it was not merged automatically"),
+          h("ul", { class: "plain-list" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null,
+        h("div", { class: "field" }, h("label", { for: "note-changes" }, "Requested changes"), feedback),
         checkOk ? null : h("p", { class: "note" }, "The check command does not pass on this patch."),
+        ignore,
         buttons(approve, send,
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject", "issue-reject")),
-        h("div", { class: "after" }, nextToggle()));
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject", "issue-reject"),
+          nextToggle()));
     }
     case "attention": {
       const stage = { queued: "Triage", ready: "The build", built: "Review & merge", approved: "Landing" }[issue.failed_from] ?? "A run";
@@ -275,14 +320,7 @@ export async function issueView(id) {
         h("div", {},
           h("div", { class: "crumbs" }, h("a", { href: "#/issues" }, "Issues"), "/", h("span", { class: "mono" }, issue.id)),
           h("h1", {}, issue.title),
-          h("div", { class: "row meta" }, stateChip(issue.state),
-            issue.type === "flows" ? chip("workflow edit", "agent") : null,
-            issue.kind ? chip(issue.kind) : null,
-            riskChip(issue.risk),
-            issue.tier || issue.effort ? chip([issue.tier, issue.effort].filter(Boolean).join(" · ")) : null,
-            issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null,
-            issue.external?.url ? h("a", { href: issue.external.url, target: "_blank", rel: "noopener noreferrer" }, `${issue.external.type} #${issue.external.id}`) : chip(issue.source),
-            h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`)),
+          issueMeta(issue),
           related(issue)),
         pager(issue)),
       banners(),

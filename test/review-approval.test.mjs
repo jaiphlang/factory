@@ -12,7 +12,7 @@ class Text extends FakeNode {
 class Element extends FakeNode {
   constructor(tag) {
     super();
-    this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = ""; this.hidden = false;
+    this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = ""; this.hidden = false; this.disabled = false; this.checked = false;
   }
   get classList() { return { contains: (name) => this.className.split(/\s+/).includes(name), add() {}, remove() {} }; }
   get dataset() { return { keep: this.attrs["data-keep"] }; }
@@ -52,7 +52,10 @@ globalThis.location = { hash: "#/issue/I-1" };
 globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const issue = {
-  id: "I-1", title: "Add a thing", state: "review", risk: 5, patch: { check: "passed" }, review: { recommendation: "merge", summary: "Looks fine." }, merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "feature", source: "human",
+  id: "I-1", title: "Add a thing", state: "review", risk: 5, patch: { check: "passed" },
+  review: { recommendation: "merge", summary: "Looks fine.", notes: "Small notes." },
+  merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "change", kind: "feature",
+  tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
 const posts = [];
@@ -71,26 +74,50 @@ const { forgetSignature } = await import("../web/lib/state.js");
 const tick = () => new Promise((done) => setTimeout(done, 5));
 const draw = async () => { forgetSignature(); await issueView("I-1"); await tick(); };
 // A page load: nothing typed earlier is on screen.
-const load = async () => { view.replaceChildren(); await draw(); };
+const load = async (rec = "merge") => {
+  issue.review.recommendation = rec;
+  view.replaceChildren();
+  await draw();
+};
 const type = (node, text) => { node.value = text; node.dispatchEvent({ type: "input" }); };
 const button = (name) => view.querySelector(`[data-cmd="${name}"]`);
 const card = () => view.querySelector("section");
 const text = (label) => view.all().find((node) => node.tag === "button" && node.textContent.startsWith(label));
+const label = (name) => view.all().find((node) => node.tag === "label" && node.textContent.includes(name));
+const chips = (node) => node.children.filter((child) => child.tag === "span" && child.className.includes("chip")).map((child) => child.textContent);
 
-test("the card has no kicker and keeps the reasons and the reviewing agent", async () => {
+test("the card stacks recommendation, reasons, a labeled field, and no agent bubble", async () => {
   await load();
   const decision = view.all().find((node) => node.className.includes("decision"));
   assert.ok(!decision.all().some((node) => node.className.includes("kicker")));
-  assert.ok(!decision.textContent.includes("Patch review"));
+  assert.ok(!decision.all().some((node) => node.className.includes("bubble")));
+  assert.ok(!decision.textContent.includes("The reviewing agent recommends"));
+  assert.ok(decision.textContent.includes("Recommended: merge"));
+  assert.ok(decision.textContent.includes("Looks fine."));
+  assert.ok(decision.textContent.includes("Small notes."));
+  assert.ok(decision.textContent.includes("Why it was not merged automatically"));
   assert.ok(decision.textContent.includes("Medium risk"));
-  assert.ok(decision.textContent.includes("The reviewing agent recommends"));
+  assert.ok(decision.all().some((node) => node.tag === "label" && node.textContent === "Requested changes"));
+  const rec = decision.all().find((node) => node.className.split(/\s+/).includes("rec"));
+  const why = decision.all().find((node) => node.className.split(/\s+/).includes("why"));
+  const field = decision.all().find((node) => node.tag === "label" && node.textContent === "Requested changes");
+  assert.ok(decision.all().indexOf(rec) < decision.all().indexOf(why));
+  assert.ok(decision.all().indexOf(why) < decision.all().indexOf(field));
 });
 
-test("the open-next toggle comes after the buttons", async () => {
+test("approval meta chips drop the state and label risk, type, agent, and author", async () => {
   await load();
-  const order = view.all();
-  const toggle = order.find((node) => node.tag === "input" && node.attrs.type !== "file");
-  assert.ok(order.indexOf(toggle) > order.indexOf(button("reject")));
+  const meta = view.all().find((node) => node.className.includes("meta"));
+  assert.deepEqual(chips(meta), ["Risk: 5", "Type: feature", "Agent: deep · high", "Created by: human"]);
+  assert.ok(!meta.textContent.includes("Review changes"));
+  assert.ok(meta.textContent.includes("opened"));
+});
+
+test("Open next sits on the same row as the buttons", async () => {
+  await load();
+  const row = button("reject").parent;
+  assert.equal(label("Open next issue that needs me").parent, row);
+  assert.ok(row.className.includes("actions"));
 });
 
 test("typing feedback swaps Approve and merge for Request changes", async () => {
@@ -135,4 +162,37 @@ test("the approve shortcut does nothing while Approve is hidden", async () => {
   assert.equal(approve.when(), false);
   type(field, "");
   assert.equal(approve.when(), true);
+});
+
+test("a reject recommendation disables Approve until Ignore is checked", async () => {
+  await load("reject");
+  const { buildCommands } = await import("../web/views/commands.js");
+  const approve = buildCommands().find((command) => command.id === "issue-approve");
+  const box = label("Ignore recommended rejection").querySelector("input");
+  assert.ok(view.textContent.includes("Recommended: reject"));
+  assert.equal(button("approve").disabled, true);
+  assert.equal(approve.when(), false);
+  assert.ok(view.all().indexOf(box) < view.all().indexOf(button("approve")));
+  assert.notEqual(label("Ignore recommended rejection").parent, button("approve").parent);
+  const field = view.querySelector("#note-changes");
+  type(field, "rename it");
+  assert.equal(button("approve").hidden, true);
+  assert.equal(button("send-back").hidden, false);
+  type(field, "");
+  assert.equal(button("approve").hidden, false);
+  assert.equal(button("approve").disabled, true);
+  box.checked = true;
+  box.dispatchEvent({ type: "change", target: box });
+  assert.equal(button("approve").disabled, false);
+  assert.equal(approve.when(), true);
+  box.checked = false;
+  box.dispatchEvent({ type: "change", target: box });
+  assert.equal(button("approve").disabled, true);
+});
+
+test("unsure does not disable Approve", async () => {
+  await load("unsure");
+  assert.equal(button("approve").disabled, false);
+  assert.equal(label("Ignore recommended rejection"), undefined);
+  assert.ok(view.textContent.includes("Recommended: unsure"));
 });

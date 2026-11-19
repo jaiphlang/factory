@@ -46,7 +46,7 @@ export async function helpView() {
           `- It touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, ${code(".env")} files, anything under ${code(".jaiph/")}${extra}.`,
           "- The issue did not come from a tracker author who is not on the connector's trusted list, directly, folded in by triage, or referenced by id.",
           "",
-          "Anything else waits for you, with the reasons listed on the issue. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
+          "Anything else waits for you, with the reasons listed on the issue. The review card leads with the agent's recommendation; a reject recommendation keeps Approve inactive until you check **Ignore recommended rejection**. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
         ]),
         section("Where the work lands", [
           `The factory never writes to the checkout you work in. It keeps its own clone and commits there on ${code(status.base_branch)}:`,
