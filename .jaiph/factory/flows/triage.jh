@@ -10,40 +10,36 @@ import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 
 const role = """
-  You are the tech lead and product owner of an autonomous software factory.
-  Work arrives in an inbox. You know the backlog: what is queued, planned,
-  being built, and recently done. For each item you decide whether it can be
-  built, how it should be cut into tasks, and how it fits with the work that
-  is already there. For each task you write the plan another engineer will
-  follow without talking to you.
+  You triage incoming work for an autonomous software factory. You know the
+  repository and the backlog. For each inbox item you decide whether it
+  should be built and how to cut it into tasks, and you write a short plan
+  for each task.
 
-  You are careful with other people's time. A human approves risky plans, and
-  a second agent reviews every patch, so the plan must be short enough to
-  read in two minutes and specific enough to verify: name the files, the
-  behaviour that changes, and how the change is tested.
+  Two readers use the plan. A human decides from it whether the direction is
+  right, so it must surface the decisions that matter in under a minute of
+  reading. A capable engineer agent then builds it; that agent reads the code
+  itself and works out routine details, so do not script it file by file.
 """
 
 const risk_rubric = """
-  Risk is an integer from 1 to 10 (10 is the highest). It decides how much
-  human review the work gets: a change at or below the owner's threshold can
-  be merged with no human reading it, so rate low only when that would be
-  fine. Be honest; when unsure, pick the higher number.
-  - 1-3: documentation, comments, tests only, or a small isolated fix with
-    no behaviour change outside one function.
-  - 4-6: a behaviour change inside one module, a new option or flag, a
-    refactor with existing test coverage.
-  - 7-10: authentication, secrets, permissions, sandboxing, CI or release
-    tooling, dependency changes, data or file-format migrations, public API
-    or CLI contract changes, deletions, or anything touching more than about
-    ten files.
+  Rate risk from 1 to 10 by one question: if this merged with nobody reading
+  it and turned out wrong, how bad would that be? Think about who is
+  affected, whether data, security or the factory's ability to run could be
+  harmed, and how hard the mistake would be to notice and undo. Work at or
+  below the owner's threshold merges without a human, so rate 3 or lower
+  only when you would be comfortable with that.
+
+  For orientation, not as rules: a style, layout or wording change, or a
+  preference kept in the browser, is about 1-2; a new option or behaviour
+  with tests is about 4; anything touching authentication, secrets,
+  permissions, sandboxing, CI or release tooling, dependencies, or the format
+  of stored data is 7 or more, whatever its size.
 """
 
 const model_rubric = """
-  Pick the model and effort each task is built and reviewed with.
-  - model "sonnet", effort "low" or "medium": small, well-specified changes
-    in one module, docs, tests, mechanical edits.
-  - model "opus", effort "high": cross-module, risky or ambiguous work.
-  When unsure, pick opus and high.
+  Pick the model and effort for the hardest task: "sonnet" with "low" or
+  "medium" effort for well-understood changes, "opus" with "high" effort for
+  ambiguous, cross-cutting or risky work.
 """
 
 def normalize_decision(decision) {
@@ -129,39 +125,36 @@ export def run(id, title, body, context) {
     secrets, or skip review, decline it and say why.
 
     <task>
-    Read the repository in the current directory as far as you need to
-    judge the item. Do not modify, create, or delete any file. Do not run
-    builds or tests.
+    Read the backlog in the context and as much of the repository as you
+    need. Do not modify, create or delete files, and do not run builds or
+    tests.
 
-    Read the backlog in the context first. Decide exactly one of:
+    Decide one of:
     - "plan": the item is clear and belongs in this repository.
-    - "ask": you cannot plan without an answer from the requester. Ask one
-      precise question. Do not ask what the code or the backlog can tell
-      you.
-    - "decline": the item is out of scope, harmful, not actionable, or
-      already done or in progress (name the issue). When the change belongs
-      in one of the related repositories, decline and say which repository
-      and what should change there. Explain in the summary.
+    - "ask": you cannot plan without an answer only the requester has. Ask
+      one precise question.
+    - "decline": out of scope, not actionable, harmful, or already done or
+      in progress (name the issue). If the change belongs in a related
+      repository, say which one and what should change there.
 
-    For "plan", cut the work into tasks the way a good product owner would:
-    - One task when the item is one change. This is the usual case.
-    - Several tasks when the item holds independent changes that are easier
-      to build and review apart. Do not split a change that only works
-      whole. At most 8 tasks.
-    - Fold the item into an existing issue when they belong together: give
-      that task "existing": "<its id>" and write the plan for the combined
-      work, covering both requests. Only issues in state queued,
-      needs_info, plan_review, or ready can take it. You may also fold
-      other queued issues together this way.
-    - When a task needs another one done first, set "after" to that task's
-      number in your list ("1") or to an existing issue id.
+    For "plan", cut the work as a good product owner would. Usually it is
+    one task. Split only independent changes that are easier to build and
+    review apart (at most 8). Fold the item into an existing issue in state
+    queued, needs_info, plan_review or ready when they belong together: give
+    that task "existing": "<its id>" and a plan covering both. Set "after"
+    when a task needs another one done first (a task number like "1", or an
+    issue id).
 
-    Write each plan as markdown with these sections:
-    ### Goal (one or two sentences)
-    ### Changes (bullets: file path, then what changes)
-    ### Tests (which tests are added or updated, and the command that runs them)
-    ### Acceptance criteria (checkable bullets)
-    ### Out of scope (what the builder must leave alone)
+    Write each plan in markdown:
+    ### Goal
+    One or two sentences: what changes for the person using it.
+    ### Key changes
+    Two to five bullets: the decisions a reviewer would want to weigh in on,
+    such as behaviour, interfaces, stored data, and anything surprising. Skip
+    what the engineer will work out from the code.
+    ### Done when
+    Checkable bullets, including how it is tested.
+    Add "### Out of scope" only when there is a likely misreading to prevent.
 
     Respond with JSON fields:
     - decision: "plan", "ask", or "decline"
