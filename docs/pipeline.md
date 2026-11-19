@@ -106,6 +106,8 @@ Also: a **Pause** switch, a **daily budget** of agent runs (default 40 per 24 ho
 
 Before starting agent work the factory reads your Claude usage. Above the threshold (default 90% of the session or of the week) it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. While agents work or wait to start, it re-reads usage in the background every five minutes, so the reading on the page is never more than a few minutes old. If usage cannot be read, it holds too; you can turn the gate off on the Settings page.
 
+**Cursor as a fallback.** With `policy.fallback: "cursor"`, held work continues on Cursor instead of waiting. A separate Cursor worker (a container under Docker isolation, holding only `CURSOR_API_KEY`) runs the same workflows with Cursor as the agent; it starts the first time it is needed. The factory keeps reading Claude usage and sends new work back to Claude once it is under the threshold; runs already on Cursor finish there. Cursor has no usage command, so its quota is learned from its runs: a run that stops on a Cursor limit goes back in line and Cursor is paused for 30 minutes, without changing the Claude reading. The Usage card shows whether Cursor is on standby, in use, paused or not logged in, and its runs in the last 24 hours.
+
 ## Where the work lands
 
 The factory never writes to the checkout you work in. It keeps its own clone under `.jaiph/factory/state/clone` and commits there, on your base branch.

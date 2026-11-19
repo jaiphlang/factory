@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, chip } from "../lib/format.js";
+import { ago, chip, clock } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, legend, line } from "./parts.js";
@@ -67,7 +67,8 @@ export async function floorView() {
           h("section", { class: "panel" }, h("h2", {}, "Usage"),
             h("dl", { class: "facts" },
               h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
-              h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage))))))];
+              h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage)),
+              status.fallback?.enabled ? [h("dt", {}, "Cursor fallback"), h("dd", {}, fallbackLine(status.fallback))] : null))))];
   });
 }
 
@@ -82,4 +83,17 @@ export function usageLine(usage) {
   return [chip(`session ${last.session}%`, last.ok ? "ok" : "bad"), " ",
     last.week !== null ? chip(`week ${last.week}%`, last.week > usage.threshold ? "bad" : "") : null,
     h("span", { class: "muted" }, ` read ${ago(last.at)}`)];
+}
+
+// The Cursor fallback: whether it is taking Claude's work, waiting, or
+// paused after a Cursor limit, and how much it ran.
+export function fallbackLine(fallback) {
+  const runs = fallback.runs_24h ? h("span", { class: "muted" }, ` ${fallback.runs_24h} run(s) in 24 hours`) : null;
+  switch (fallback.state) {
+    case "off": return chip("off");
+    case "unavailable": return [chip("not logged in", "bad"), h("div", { class: "muted usage-detail" }, fallback.detail)];
+    case "paused": return [chip(`paused until ${clock(fallback.resume_at)}`, "bad"), runs, fallback.detail ? h("div", { class: "muted usage-detail" }, fallback.detail) : null];
+    case "in_use": return [chip("in use: Claude is held", "you"), runs];
+    default: return [chip("standby", "ok"), runs];
+  }
 }

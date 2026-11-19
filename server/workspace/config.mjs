@@ -23,6 +23,10 @@ export const PROPOSAL_MODES = ["manual", "auto"];
 export const AUTO_MERGE = ["low", "off"];
 export const ISOLATION = ["host", "docker"];
 export const CONNECTOR_TYPES = ["github"];
+export const FALLBACKS = ["off", "cursor"];
+// Cursor model names: letters, digits and the punctuation Cursor uses in
+// parameterized names, e.g. gpt-5, sonnet-4-thinking, gpt-5[reasoning=high].
+const MODEL_NAME = /^[A-Za-z0-9._:=,\[\]-]{0,80}$/;
 
 const DEFAULTS = {
   project: "",
@@ -40,6 +44,11 @@ const DEFAULTS = {
     max_parallel_builds: 1,
     max_runs_per_day: 80,
     max_review_fixes: 2,
+    // When the Claude usage gate holds: "off" waits, "cursor" continues with
+    // Cursor. fallback_models maps triage's model choice to Cursor names;
+    // "" lets Cursor pick its own default.
+    fallback: "off",
+    fallback_models: { sonnet: "", opus: "" },
   },
   schedules: [],
 };
@@ -77,6 +86,12 @@ export function validatePolicy(policy) {
     throw new Error("policy.usage_threshold must be a whole number from 1 to 100");
   }
   if (typeof policy.usage_gate !== "boolean") throw new Error("policy.usage_gate must be true or false");
+  oneOf(policy.fallback, FALLBACKS, "policy.fallback");
+  const models = policy.fallback_models;
+  if (!models || typeof models !== "object" || Object.keys(models).some((key) => !["sonnet", "opus"].includes(key))
+    || Object.values(models).some((name) => typeof name !== "string" || !MODEL_NAME.test(name))) {
+    throw new Error("policy.fallback_models must map sonnet and opus to Cursor model names");
+  }
   if (!Array.isArray(policy.sensitive_paths) || policy.sensitive_paths.some((entry) => typeof entry !== "string")) {
     throw new Error("policy.sensitive_paths must be a list of path prefixes");
   }
