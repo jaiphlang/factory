@@ -1,0 +1,162 @@
+// Floor shows Capacity chips only; Settings keeps Usage details. Cursor
+// success copy is "logged in", never the env key that made the check.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+class FakeNode {}
+class Text extends FakeNode {
+  constructor(text) { super(); this.text = text; this.parent = null; }
+  get textContent() { return this.text; }
+}
+class Element extends FakeNode {
+  constructor(tag) {
+    super();
+    this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = ""; this.hidden = false;
+    this.style = { setProperty() {} };
+  }
+  get classList() { return { contains: (name) => this.className.split(/\s+/).includes(name), add() {}, remove() {} }; }
+  get dataset() { return { keep: this.attrs["data-keep"] }; }
+  get id() { return this.attrs.id ?? ""; }
+  get textContent() { return this.children.map((child) => child.textContent).join(""); }
+  set textContent(text) { this.children = []; this.append(new Text(text)); }
+  get nextElementSibling() {
+    const list = this.parent?.children.filter((child) => child instanceof Element) ?? [];
+    return list[list.indexOf(this) + 1] ?? null;
+  }
+  append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  removeAttribute(key) { delete this.attrs[key]; }
+  addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  dispatchEvent(event) {
+    for (const fn of this.listeners[event.type] ?? []) fn(event);
+    this.parent?.dispatchEvent?.(event);
+  }
+  all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
+  matches(selector) {
+    const id = /^#(.+)$/.exec(selector);
+    if (id) return this.attrs.id === id[1];
+    const attr = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(selector);
+    return attr ? (attr[2] === undefined ? attr[1] in this.attrs : this.attrs[attr[1]] === attr[2]) : this.tag === selector;
+  }
+  querySelector(selector) { return this.all().find((node) => node.matches(selector)) ?? null; }
+  querySelectorAll(selector) { return this.all().filter((node) => node.matches(selector)); }
+}
+
+const slots = { view: new Element("main"), toast: new Element("div"), "page-error": new Element("div") };
+globalThis.Node = FakeNode;
+globalThis.document = {
+  createElement: (tag) => new Element(tag),
+  createElementNS: (ns, tag) => new Element(tag),
+  createTextNode: (text) => new Text(text),
+  getElementById: (id) => slots[id] ?? null,
+  activeElement: null,
+};
+globalThis.window = { scrollY: 0, scrollTo() {} };
+globalThis.location = { hash: "#/" };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+
+const usage = {
+  enabled: true,
+  state: "ok",
+  last: {
+    at: new Date().toISOString(),
+    tiers: { deep: "cursor:grok-4.7", quick: "cursor:grok-4.6" },
+    why: "Claude is at 98% (limit 90%)",
+    readings: {
+      claude: { session: 8, week: 98 },
+      cursor: { ok: true, via: "CURSOR_API_KEY" },
+    },
+  },
+};
+
+const status = {
+  counts: {},
+  needs_you: [],
+  in_flight: [],
+  policy: {
+    max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200,
+    proposals: "manual", usage_gate: true, max_review_fixes: 2, max_runs_per_day: 512,
+  },
+  budget: { used: 53, limit: 512, exhausted: false },
+  usage,
+  clone: { workspace: "/repo", path: "/clone", ahead: 0 },
+  base_branch: "main",
+  paused: false,
+  setup: [],
+  last_error: null,
+  isolation: "docker",
+  demo: true,
+  agent: { ok: true, at: new Date().toISOString() },
+  check: "npm test",
+  context: [],
+  ledger: "/ledger",
+  drop_folder: "/drop",
+  config_file: "/config",
+  project: "demo",
+};
+
+globalThis.fetch = async (url) => {
+  const body = url === "/api/issues" ? { issues: [] }
+    : url === "/api/activity" ? { events: [] }
+    : url === "/api/status" ? status
+    : {};
+  return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+};
+
+const { floorView, usageDetails, usageLine } = await import("../web/views/floor.js");
+const { settingsView } = await import("../web/views/settings.js");
+const { forgetSignature, view } = await import("../web/lib/state.js");
+const { h } = await import("../web/lib/dom.js");
+
+const textOf = (nodes) => h("div", {}, nodes).textContent;
+
+test("usageLine is the tier chips and read time, without Claude or Cursor lines", () => {
+  const text = textOf(usageLine(usage));
+  assert.match(text, /deep: cursor grok-4\.7/);
+  assert.match(text, /quick: cursor grok-4\.6/);
+  assert.match(text, /read /);
+  assert.doesNotMatch(text, /Claude/);
+  assert.doesNotMatch(text, /Cursor/);
+  assert.doesNotMatch(text, /logged in/);
+  assert.doesNotMatch(text, /CURSOR_API_KEY/);
+});
+
+test("usageDetails names Cursor as logged in and never prints the env key", () => {
+  const text = textOf(usageDetails(usage));
+  assert.match(text, /Claude session 8%, week 98%/);
+  assert.match(text, /Cursor logged in/);
+  assert.match(text, /Claude is at 98%/);
+  assert.doesNotMatch(text, /CURSOR_API_KEY/);
+  assert.doesNotMatch(text, /logged in \(/);
+});
+
+test("Floor shows Capacity chips and hides Usage, runs, and detail lines", async () => {
+  forgetSignature();
+  await floorView();
+  const text = view.textContent;
+  assert.match(text, /Capacity/);
+  assert.match(text, /deep: cursor grok-4\.7/);
+  assert.doesNotMatch(text, /Usage/);
+  assert.doesNotMatch(text, /Agent runs/);
+  assert.doesNotMatch(text, /Claude session/);
+  assert.doesNotMatch(text, /logged in/);
+  assert.doesNotMatch(text, /CURSOR_API_KEY/);
+});
+
+test("Settings shows Usage with runs, Capacity details, and Check now", async () => {
+  forgetSignature();
+  await settingsView();
+  const text = view.textContent;
+  assert.match(text, /Usage/);
+  assert.match(text, /Agent runs/);
+  assert.match(text, /53 of 512 in the last 24 hours/);
+  assert.match(text, /Capacity/);
+  assert.match(text, /Check now/);
+  assert.match(text, /Claude session 8%, week 98%/);
+  assert.match(text, /Cursor logged in/);
+  assert.doesNotMatch(text, /CURSOR_API_KEY/);
+  assert.doesNotMatch(text, /logged in \(/);
+  assert.doesNotMatch(text, /Agent capacity/);
+});

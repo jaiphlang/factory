@@ -7,7 +7,7 @@ import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js
 import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { usageLine } from "./floor.js";
+import { usageDetails, usageLine } from "./floor.js";
 import { select, slider } from "./parts.js";
 
 // Saves a setting; a failure stays under the control that was changed, and
@@ -27,7 +27,7 @@ async function saveSetting(patch, field) {
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.isolation, status.setup, status.paused, status.context], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.setup, status.paused, status.context], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -66,6 +66,11 @@ export async function settingsView() {
                 h("input", { type: "number", min: "1", step: "1", class: "mono", "data-keep": "max-runs", value: policy.max_runs_per_day, "aria-label": "Agent runs per 24 hours",
                   onchange: (event) => { if (event.target.value !== "") save({ policy: { max_runs_per_day: Number(event.target.value) } }, event.target); } }))))),
         h("div", { class: "stack" },
+          h("section", { class: "panel" }, h("h2", {}, "Usage"),
+            h("dl", { class: "facts" },
+              h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
+              h("dt", {}, "Capacity"), h("dd", {}, usageLine(status.usage), usageDetails(status.usage), " ",
+                h("button", { class: "small", onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") }, "Check now")))),
           h("section", { class: "panel" }, h("h2", {}, "Where agents run"),
             h("dl", { class: "facts" },
               h("dt", {}, "Isolation"), h("dd", {}, status.isolation === "docker"
@@ -74,9 +79,7 @@ export async function settingsView() {
               h("dt", {}, "Agent"), h("dd", {},
                 status.demo ? "deterministic demo agent" : status.agent ? (status.agent.ok ? chip(`answered ${ago(status.agent.at)}`, "ok") : chip("not reachable", "bad")) : "not tested yet", " ",
                 h("button", { class: "small", onclick: () => attempt(() => api("/agent-ping", {}), "Asked the agent to answer") }, "Test")),
-              status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null,
-              h("dt", {}, "Agent capacity"), h("dd", {}, usageLine(status.usage), " ",
-                h("button", { class: "small", onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") }, "Check now")))),
+              status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null)),
           relatedPanel(status),
           appearancePanel(gate),
           h("details", { class: "panel more" }, h("summary", {}, "Where things are"),

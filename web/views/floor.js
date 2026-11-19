@@ -64,29 +64,37 @@ export async function floorView() {
                     chip("running", "run", true))))
               : emptyState("Nothing is running.")),
           landed(status),
-          h("section", { class: "panel" }, h("h2", {}, "Usage"),
+          h("section", { class: "panel" },
             h("dl", { class: "facts" },
-              h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
-              h("dt", {}, "Agent capacity"), h("dd", {}, usageLine(status.usage))))))];
+              h("dt", {}, "Capacity"), h("dd", {}, usageLine(status.usage))))))];
   });
 }
 
-// The last capacity reading: which agent takes each tier, why work is held,
-// and the raw readings (Claude's usage, whether Cursor can log in).
+// Tier chips and when they were read. Settings adds usageDetails next to this.
 export function usageLine(usage) {
   if (!usage.enabled) return chip("check off");
   const last = usage.last;
   if (!last) return "not checked yet";
-  const readings = last.readings ?? {};
-  const claude = readings.claude ?? {};
-  const cursor = readings.cursor;
   const tiers = Object.entries(last.tiers ?? {});
   return [
     tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "none"}`, agent ? "ok" : "bad"), " "]) : chip("held", "bad"),
     h("span", { class: "muted" }, `read ${ago(last.at)}`),
-    h("div", { class: "muted usage-detail" },
-      claude.error ? `Claude: ${claude.error}` : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}` : "",
-      cursor ? ` · Cursor ${cursor.ok ? `logged in (${cursor.via})` : cursor.error ?? "not logged in"}` : ""),
+  ];
+}
+
+// Claude's last numbers, whether Cursor can log in, and why work is held.
+export function usageDetails(usage) {
+  const last = usage.last;
+  if (!usage.enabled || !last) return null;
+  const claude = last.readings?.claude ?? {};
+  const cursor = last.readings?.cursor;
+  const claudeLine = claude.error ? `Claude: ${claude.error}`
+    : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}`
+    : "";
+  const cursorLine = cursor ? `Cursor ${cursor.ok ? "logged in" : cursor.error ?? "not logged in"}` : "";
+  const reading = [claudeLine, cursorLine].filter(Boolean).join(" · ");
+  return [
+    reading ? h("div", { class: "muted usage-detail" }, reading) : null,
     last.why ? h("div", { class: "muted usage-detail" }, last.why) : null,
   ];
 }
