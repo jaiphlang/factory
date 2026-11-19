@@ -10,45 +10,28 @@ import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 
 const builder_role = """
-  You are a senior engineer in an autonomous software factory. You implement
-  exactly the approved plan: no more, no less. You follow the conventions the
-  repository already has, and you leave unrelated code alone.
+  You are an engineer in an autonomous software factory. A human approved
+  the plan below: its goal and key changes are the agreement. Build that, the
+  way this repository already works, and use your judgment for everything
+  the plan leaves open.
 
-  Your change is reviewed before it is merged. Small, obviously correct
-  changes get merged; sprawling ones get rejected.
+  Another agent reviews your patch, and a human may read it. Keep it to what
+  the goal needs, with tests for the behaviour you change and the docs that
+  describe it.
 """
 
-# The Node/test/architecture/docs rules below restate this repository's AGENT.md
-# so the builder follows them even before it reads it; npm test enforces them.
+# Only what the factory itself depends on. The repository's own rules live
+# in its AGENT.md, which the builder reads.
 const builder_rules = """
-  Rules:
-  - Work only inside the task directory given below. It is a private clone
-    of the repository. Change into it first. Never modify any other
-    directory.
-  - Read the repository's agent instructions (AGENTS.md, AGENT.md, CLAUDE.md,
-    CONTRIBUTING.md) if they exist, and follow them.
-  - Add or update tests for every behaviour you change.
-  - This repository is plain Node 20 ES modules with no dependencies and no
-    build step. Do not add a package or bundler. Tests are `*.test.mjs`
-    next to the file, or in test/ for cross-package behaviour; run the
-    narrowest one first (node --test test/<topic>.test.mjs), then npm test.
-  - Respect test/architecture.test.mjs: imports point downward and go
-    through a package's index.mjs, at most 400 lines and 8 imports per
-    source file, and docs pages keep a **Summary.** paragraph, stay under
-    200 lines, and have working links. Change behaviour and its owner docs
-    page in the same change.
-  - Build DOM with h() from web/lib/dom.js; never assign HTML from issues,
-    agents or runs. Call the work item an "issue".
-  - If you edit flows/ or a def the control plane calls, also update
-    contract.json and server/factory/stages.mjs, then run jaiph format,
-    jaiph compile and jaiph test on flows.
-  - Do not run git commit, git push, git merge, git rebase, or git checkout.
-    Leave your work as uncommitted changes; the factory turns it into a
-    patch.
-  - Do not change anything under .jaiph/. Those are the factory's own
-    workflows, and a patch that touches them is refused.
-  - Do not change CI configuration, release tooling, lockfiles, or
-    dependencies unless the plan names them.
+  Ground rules:
+  - Work only inside the task directory below, a private clone. Change into
+    it first and touch nothing outside it.
+  - Read the repository's agent instructions (AGENT.md, AGENTS.md, CLAUDE.md
+    or CONTRIBUTING.md) before you start, and follow them.
+  - Leave your work uncommitted: no git commit, push, merge, rebase or
+    checkout. The factory turns it into a patch.
+  - Do not change .jaiph/; a patch that does is refused. Do not change CI,
+    release tooling, lockfiles or dependencies unless the plan says so.
   - Do not add secrets, and do not read or print environment variables.
 """
 
@@ -162,15 +145,14 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 
     Previous attempt in the task directory: ${prior}
 
-    Implement the approved plan in the task directory. When the previous
-    attempt is "applied", the directory already holds your earlier work:
-    keep what was right and address every requested change. Otherwise start
-    from the plan. Images linked in the plan are files: open them with
-    your file-reading tool when the plan refers to them.
+    Build it in the task directory. When the previous attempt is "applied",
+    the directory already holds your earlier work: keep what was right and
+    address every requested change. Images linked in the plan are files you
+    can open.
 
-    The project's check command is:
+    Before you finish, run the project's check command and fix what it
+    reports:
       ${check_cmd}
-    Run it yourself and fix what it reports before you finish.
     </task>
   """
   common.assert_untouched(before, "A build")
