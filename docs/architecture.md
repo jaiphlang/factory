@@ -47,6 +47,7 @@ The HTTP layer never imports the factory: `main.mjs` hands it the objects it nee
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
 | `audits.mjs` | Scheduled audits and their proposals. |
 | `connectors.mjs` | Issues in from a tracker, outcomes back. |
+| `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |
 | `intake.mjs` | The drop folder, workflow edits by prompt, the first-start proposal. |
 
 ## Web
@@ -64,6 +65,7 @@ Change these deliberately, with their tests.
 - **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
 - **Ledger.** The file formats in [The ledger](ledger.md).
 - **HTTP guards.** Host allowlist, same-origin, JSON-only writes, the token (`server/http/index.mjs`).
+- **Parent to child.** A parent factory calls a child's own API (`POST /api/issues`, `GET /api/issues`, `GET /api/issues/:id`) with the child's token (`server/factory/delegate.mjs`). What those calls decide is in [the pipeline](pipeline.md#delegating-to-a-child-factory). The token rules are in [Configuration](configuration.md).
 
 ## Tests
 

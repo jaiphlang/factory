@@ -14,6 +14,7 @@ const MAX_IMPORTS = 8;
 // A file may exceed the import cap only with a reason.
 const IMPORT_EXCEPTIONS = {
   "web/views/index.js": "the registry of pages: one import per page, nothing else",
+  "server/factory/topics.mjs": "the registry of the factory's topics: one import per topic, nothing else",
 };
 // Lower layers never import higher ones.
 const LAYERS = [

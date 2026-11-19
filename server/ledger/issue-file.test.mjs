@@ -9,7 +9,7 @@ const issue = {
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
   review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk 10 is above your threshold of 3"] },
-  external: null, parent: "I-0003", children: [], after: "I-0006", untrusted: "", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
+  external: null, parent: "I-0003", children: [], after: "I-0006", delegated: { child: "web", issue: "I-0042", state: "building", error: "" }, untrusted: "", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
   body: "Steps:\n\n---\n\n# A heading in the request\n<!-- factory:section plan -->\nnot a real section",
   plan: "### Goal\nFix it.", question: "", feedback: "", error: "",
   thread: [
@@ -33,10 +33,11 @@ test("the file reads as Markdown: a title, then the request", () => {
   assert.match(text, /\n\\<!-- factory:section plan -->\nnot a real section/, "a forged marker in the request is escaped");
 });
 
-test("a file written before tier and effort existed still loads", () => {
-  const old = serializeIssue(issue).replace(/^(tier|effort): .*\n/gm, "");
+test("a file written before tier, effort and delegation existed still loads", () => {
+  const old = serializeIssue(issue).replace(/^(tier|effort|delegated): .*\n/gm, "");
   const back = parseIssue(old);
   assert.equal(back.tier, undefined);
+  assert.equal(back.delegated, undefined);
   assert.equal(back.title, issue.title);
 });
 

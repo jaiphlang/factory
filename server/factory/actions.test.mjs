@@ -89,11 +89,79 @@ test("a note on a closed issue stays put", async () => {
   }
 });
 
+test("a note on a delegated issue stays with the child", async () => {
+  const current = issue("delegated", { delegated: { child: "web", issue: "I-9", state: "building", error: "" } });
+  await comment(current, "ship the icon too");
+  assert.equal(current.state, "delegated");
+  assert.deepEqual(current.delegated, { child: "web", issue: "I-9", state: "building", error: "" });
+  assert.equal(current.history.length, 0);
+  assert.equal(current.thread.at(-1).text, "ship the icon too");
+});
+
+test("a note that takes a child failure back clears the delegation", async () => {
+  const current = issue("needs_info", { delegated: { child: "web", issue: "I-9", state: "rejected", error: "" } });
+  await comment(current, "do it here");
+  assert.equal(current.state, "queued");
+  assert.equal(current.delegated, null);
+  assert.equal(current.thread.at(-1).text, "do it here");
+});
+
+test("reopening a rejected delegation clears it so a later question is ours", async () => {
+  const current = issue("rejected", { delegated: { child: "web", issue: "I-9", state: "attention", error: "" } });
+  await act(factory(current), current.id, "reopen");
+  assert.equal(current.state, "queued");
+  assert.equal(current.delegated, null);
+  assert.equal(current.history.at(-1).note, "reopened");
+});
+
+test("a note on a delegated result in review clears it, keeps the patch, and sends the issue back", async () => {
+  const patch = { id: "old", check: "passed" };
+  const current = issue("review", { patch, delegated: { child: "web", issue: "I-9", state: "done", error: "" } });
+  await comment(current, "build it here instead");
+  assert.equal(current.state, "queued");
+  assert.equal(current.delegated, null);
+  assert.equal(current.patch, patch);
+});
+
+test("a note on a finished delegated issue keeps the record", async () => {
+  const record = { child: "web", issue: "I-9", state: "done", error: "" };
+  const current = issue("done", { delegated: record });
+  await comment(current, "thanks");
+  assert.equal(current.state, "done");
+  assert.equal(current.delegated, record);
+});
+
 test("a note on a proposal does not queue it", async () => {
   const current = issue("proposed");
   await comment(current);
   assert.equal(current.state, "proposed");
   assert.equal(current.history.length, 0);
+});
+
+test("approving a child result does not land a patch the issue already holds", async () => {
+  for (const check of ["passed", "failed"]) {
+    const patch = { id: "old", check };
+    const current = issue("review", {
+      patch,
+      approved_patch_id: "old",
+      delegated: { child: "web", issue: "I-9", state: "done", error: "" },
+    });
+    await act(factory(current), current.id, "approve");
+    assert.equal(current.state, "done");
+    assert.equal(current.approved_patch_id, "");
+    assert.equal(current.patch, patch);
+    assert.equal(current.history.at(-1).note, "result on web approved");
+  }
+});
+
+test("requesting changes on a child result is refused while an old patch remains", async () => {
+  const current = issue("review", {
+    patch: { id: "old", check: "passed" },
+    delegated: { child: "web", issue: "I-9", state: "done", error: "" },
+  });
+  await assert.rejects(() => act(factory(current), current.id, "request_changes", { text: "again" }), /built on web/);
+  assert.equal(current.state, "review");
+  assert.equal(current.patch.id, "old");
 });
 
 test("an empty note is refused", async () => {

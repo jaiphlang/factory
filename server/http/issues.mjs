@@ -1,6 +1,6 @@
 // Routes for issues: the inbox list, one issue with its history and runs,
-// its patch, the actions a human can take on it, and the images issues
-// refer to.
+// its patch, the actions a human can take on it, delegating it to a child
+// factory, and the images issues refer to.
 
 import { createReadStream, statSync } from "node:fs";
 import { extname } from "node:path";
@@ -24,6 +24,7 @@ export function issueCard(issue) {
     attempts: issue.attempts,
     parent: issue.parent,
     after: issue.after,
+    delegated: issue.delegated && { child: issue.delegated.child, issue: issue.delegated.issue, state: issue.delegated.state },
     type: issue.type ?? "change",
     external: issue.external && { type: issue.external.type, id: issue.external.id, url: issue.external.url, trusted: issue.external.trusted },
     patch: issue.patch && {
@@ -33,7 +34,11 @@ export function issueCard(issue) {
       check: issue.patch.check,
     },
     recommendation: issue.review?.recommendation ?? "",
-    error: issue.state === "attention" ? String(issue.error ?? "").split("\n")[0].slice(0, 200) : "",
+    error: issue.state === "attention"
+      ? String(issue.error ?? "").split("\n")[0].slice(0, 200)
+      : issue.state === "delegated" && issue.delegated?.error
+        ? String(issue.delegated.error).split("\n")[0].slice(0, 200)
+        : "",
     created_at: issue.created_at,
     updated_at: issue.updated_at,
   };
@@ -151,6 +156,10 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     if (sub === "raw" && method === "GET") {
       const { bytes, type } = mediaFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after");
       return image(Readable.from([bytes]), bytes.length, type, { "cache-control": "no-store", "content-security-policy": "sandbox" });
+    }
+    if (sub === "delegate" && method === "POST") {
+      await factory.delegate(issue.id, String(body.child ?? ""));
+      return send(200, store.getIssue(issue.id));
     }
     if (sub === "action" && method === "POST") {
       if (body.action === "cancel") await factory.cancelIssue(issue.id);

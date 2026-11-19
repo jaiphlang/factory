@@ -1,5 +1,6 @@
-// Settings: the check command, the gates, where the factory runs, and the
-// related repositories agents can read.
+// Settings: the check command, the gates, where the factory runs, the
+// related repositories agents can read, and the child factories issues can
+// be delegated to.
 
 import { Unauthorized, api, attempt } from "../lib/api.js";
 import { ANGLES, currentTheme, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
@@ -27,7 +28,7 @@ async function saveSetting(patch, field) {
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.setup, status.paused, status.context], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.setup, status.paused, status.context, status.children], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -89,6 +90,7 @@ export async function settingsView() {
               ? h("p", { class: "muted hint" }, "Change the image with FACTORY_WORKER_IMAGE or JAIPH_RUNTIME and a restart")
               : null),
           relatedPanel(status),
+          childrenPanel(status, save, gate),
           appearancePanel(gate),
           h("details", { class: "panel more" }, h("summary", {}, "Where things are"),
             h("dl", { class: "facts" },
@@ -122,6 +124,41 @@ function relatedPanel(status) {
       : emptyState("No related repositories."),
     h("details", { class: "more" }, h("summary", {}, "How to add one"),
       h("p", { class: "muted hint" }, "Agents read these but cannot change them. List them under \"context\" in .jaiph/factory/factory.json (a \"path\" or a git \"url\", optional \"branch\") and restart. They refresh every 15 minutes.")));
+}
+
+// Child factories this one can delegate issues to. A token is never shown.
+function childrenPanel(status, save, gate) {
+  const children = status.children ?? [];
+  const add = async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const id = form.child_id.value.trim();
+    const had = (ui.status.children ?? []).some((child) => child.id === id);
+    await save({ add_child: { id, url: form.child_url.value, token: form.child_token.value } }, form.child_id);
+    // Added: empty the form the redraw kept. On failure, what was typed stays.
+    if (had || !ui.status.children?.some((child) => child.id === id)) return;
+    for (const key of ["child-id", "child-url", "child-token"]) {
+      const node = document.querySelector(`[data-keep="${key}"]`);
+      if (node) node.value = "";
+    }
+  };
+  return h("section", { class: "panel" }, h("h2", {}, "Child factories"),
+    children.length
+      ? h("dl", { class: "facts" }, children.map((child) => [
+          h("dt", {}, child.id),
+          h("dd", {}, h("span", { class: "mono wrap" }, child.url), " ",
+            child.token ? chip("token set", "ok") : chip("no token", "you"), " ",
+            child.source === "settings"
+              ? h("button", { class: "small", onclick: (event) => save({ remove_child: child.id }, event.target) }, "Remove")
+              : h("span", { class: "muted caption" }, "in factory.json")),
+        ]))
+      : emptyState("No child factories."),
+    h("details", { class: "more" }, h("summary", {}, "Add a child"),
+      h("form", { onsubmit: add },
+        gate("Id", h("input", { type: "text", name: "child_id", class: "mono", "data-keep": "child-id", placeholder: "web", "aria-label": "Child id" })),
+        gate("URL", h("input", { type: "url", name: "child_url", class: "mono", "data-keep": "child-url", placeholder: "http://127.0.0.1:7434", "aria-label": "Child URL" })),
+        gate("Token", h("input", { type: "password", name: "child_token", autocomplete: "off", "data-keep": "child-token", "aria-label": "Child token" }), "The child's FACTORY_TOKEN, never shown again"),
+        h("button", { type: "submit" }, "Add child"))));
 }
 
 // Colour theme and page background: client-side only, kept in this browser.

@@ -47,6 +47,7 @@ export const STATE = {
   plan_review: ["Approve scope", "plan"],
   ready: ["Ready to build", ""],
   building: ["Building", "run"],
+  delegated: ["Delegated", "run"],
   built: ["Waiting to merge", ""],
   merging: ["Review & merge", "run"],
   review: ["Review changes", "you"],

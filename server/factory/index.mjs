@@ -10,6 +10,10 @@
 //   ready ─build─▶ built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done
 //                                 └─ risk within threshold, agent says merge, guardrails pass ─┘
 //
+// An inbox issue a human delegates to a child factory is built there, not
+// here: it waits in `delegated` until the child's issue ends, then comes to
+// review (done) or needs_info (rejected or failed).
+//
 // The product of a build is a git patch. The review & merge step and the
 // landing run one issue at a time, so every patch is judged against a base
 // that already contains the ones before it.
@@ -251,6 +255,7 @@ export class Factory {
       // Oldest first: the inbox is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
       await this.reportOutcomes(issues);
+      await this.pollDelegated(issues);
       const ready = this.setup().length === 0;
       const wantsAgent = due.length > 0 || issues.some((issue) => ["queued", "ready", "built"].includes(issue.state));
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await this.usageAllows(now.getTime()) : false;

@@ -29,9 +29,10 @@ export function triageContext(factory, issue) {
 // What everyone else is doing, so triage can split a request, fold it into
 // an issue that has not been built yet, or see that it is already covered.
 // Issues that have not started yet show their request or plan; the rest
-// show their title and summary.
+// show their title and summary. A delegated issue is built by a child
+// factory, never here; it shows its request so triage sees it is covered.
 export function backlog(factory, issue) {
-  const OPEN_TEXT = { proposed: "body", queued: "body", needs_info: "body", plan_review: "plan", ready: "plan" };
+  const OPEN_TEXT = { proposed: "body", queued: "body", needs_info: "body", plan_review: "plan", ready: "plan", delegated: "body" };
   const open = factory.store.listIssues().filter((other) => other.id !== issue.id && other.type !== "flows" && !CLOSED_STATES.includes(other.state));
   const done = factory.store.listIssues().filter((other) => other.state === "done").slice(0, 15);
   const line = (other) => `- ${other.id} [${other.state}] ${other.title}${other.summary ? `: ${clip(other.summary, 300)}` : ""}${other.after ? ` (after ${other.after})` : ""}`;

@@ -130,6 +130,41 @@ function validateConnector(connector) {
   };
 }
 
+// A child factory this one can delegate issues to. factory.json may name the
+// token's environment variable, never the token itself: that file is in the
+// clone mounted into the agent container. `allowToken` is only for a child
+// added in Settings, whose token is stored in the ledger.
+export function validateChild(child, { allowToken = false } = {}) {
+  if (!child || typeof child !== "object") throw new Error("a child is an object with id and url");
+  if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(child.id ?? "")) {
+    throw new Error(`child id must be lowercase letters, digits, "-" or "_": "${child.id}"`);
+  }
+  let url;
+  try {
+    url = new URL(String(child.url ?? ""));
+  } catch {
+    throw new Error(`child "${child.id}" url must be an http or https address`);
+  }
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error(`child "${child.id}" url must be an http or https address`);
+  if (url.username || url.password) throw new Error(`child "${child.id}" url must not hold credentials; set a token`);
+  if (child.token_env !== undefined && child.token_env !== "" && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(child.token_env))) {
+    throw new Error(`child "${child.id}" token_env must be the name of an environment variable`);
+  }
+  if (child.token !== undefined && typeof child.token !== "string") throw new Error(`child "${child.id}" token must be a string`);
+  const token = child.token ?? "";
+  if (token && !allowToken) {
+    throw new Error(`child "${child.id}" cannot store its token in factory.json; that file is in the clone the agent reads. Use token_env, or add the child in Settings`);
+  }
+  return { id: child.id, url: url.href.replace(/\/+$/, ""), token_env: String(child.token_env ?? ""), token: allowToken ? token : "" };
+}
+
+export function validateChildren(list, options) {
+  if (!Array.isArray(list)) throw new Error("children must be a list");
+  const children = list.map((child) => validateChild(child, options));
+  if (new Set(children.map((child) => child.id)).size !== children.length) throw new Error("child ids must be unique");
+  return children;
+}
+
 // Paths, secrets, and process settings. Known before the clone exists.
 export function loadConfig(env = process.env) {
   if (!env.FACTORY_WORKSPACE) {
@@ -175,6 +210,7 @@ export function loadConfig(env = process.env) {
     cursorCommand: env.FACTORY_CURSOR_CMD ?? "",
     githubApi: env.FACTORY_GITHUB_API ?? "",
     connectors: [],
+    children: [],
     demo: env.FACTORY_DEMO === "1",
     tickMs: Number(env.FACTORY_TICK_MS ?? 5000),
     maxConcurrent: Number(env.FACTORY_MAX_CONCURRENT ?? 4),
@@ -202,6 +238,7 @@ export function loadBehaviour(config) {
   if (new Set(config.connectors.map((connector) => connector.id)).size !== config.connectors.length) {
     throw new Error("connector ids must be unique");
   }
+  config.children = validateChildren(raw.children ?? []);
   config.context = (raw.context ?? []).map((entry) => validateContext(entry, config.workspace));
   if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) {
     throw new Error("context names must be unique");

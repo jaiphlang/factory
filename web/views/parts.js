@@ -1,7 +1,7 @@
 // Pieces more than one page shows.
 
 import { h } from "../lib/dom.js";
-import { chip, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
+import { chip, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks } from "../lib/state.js";
 
@@ -13,7 +13,7 @@ export const STATIONS = [
   ["inbox", "Inbox", ["proposed", "queued", "needs_info"], "arrives"],
   ["triage", "Triage", ["triaging"], "agent plans"],
   ["plan", "Plan", ["plan_review"], "you approve"],
-  ["build", "Build", ["ready", "building"], "agent writes a patch"],
+  ["build", "Build", ["ready", "building", "delegated"], "agent writes a patch"],
   ["merge", "Merge", ["built", "merging"], "agent reviews, 1 at a time"],
   ["review", "Review", ["review"], "you decide"],
   ["land", "Land", ["approved", "landing"], "scripts, 1 at a time"],
@@ -31,7 +31,8 @@ export function issuesAt(station, issues, now = Date.now()) {
   return RECENT_ONLY.includes(station.key) ? here.filter((issue) => now - Date.parse(issue.updated_at) <= RECENT_MS) : here;
 }
 
-const RUNNING = ["triaging", "building", "merging", "landing"];
+// A delegated issue is being worked on by a child factory.
+const RUNNING = ["triaging", "building", "delegated", "merging", "landing"];
 const YOURS = ["proposed", "needs_info", "plan_review", "review"];
 const QUEUES = ["queued", "ready", "built", "approved"];
 
@@ -63,6 +64,14 @@ export function positions(issues) {
   return out;
 }
 
+// The row's line for a delegated issue: the child and that issue's state.
+function delegatedLine(issue) {
+  const record = issue.delegated;
+  if (issue.state !== "delegated" || !record?.issue) return "";
+  const label = STATE[record.state]?.[0] ?? record.state;
+  return `Delegated to ${record.child} as ${record.issue}${label ? ` · ${label}` : ""}`;
+}
+
 // One issue as a row in a list, with an optional note on its place in line.
 // The options are an object so `list.map(issueItem)` passes nothing by index.
 export function issueItem(issue, options) {
@@ -72,7 +81,7 @@ export function issueItem(issue, options) {
     h("span", { class: "id" }, issue.id),
     h("span", {},
       h("div", { class: "title" }, issue.title),
-      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, issue.parent ? `part of ${issue.parent}` : "", issue.after && issue.state === "ready" && !note ? `waits for ${issue.after}` : "", stats].filter(Boolean).join(" · "))),
+      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, issue.parent ? `part of ${issue.parent}` : "", delegatedLine(issue), issue.after && issue.state === "ready" && !note ? `waits for ${issue.after}` : "", stats].filter(Boolean).join(" · "))),
     h("span", { class: "row" },
       issue.type === "flows" ? chip("workflow edit", "agent") : null,
       issue.external ? chip(`${issue.external.type} #${issue.external.id}`) : null,

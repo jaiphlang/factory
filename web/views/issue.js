@@ -5,20 +5,18 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, h, toast } from "../lib/dom.js";
-import { ago, chip, clock, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, runChip, SEVERITY_TONE, span, STATE, stateChip, took } from "../lib/format.js";
+import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { annotatedPlan, commandButton, issueItem, keyAttrs } from "./parts.js";
-
-// Steps of the runs a human opened, by run key.
-const stepsOf = new Map();
-// Runs whose steps could not be loaded, by run key, with the reason.
-const stepErrors = new Map();
+import { stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
 // Checked "Ignore recommended rejection" boxes, by issue id, so a poll
 // redraw does not lock Approve again.
 const ignoredReject = new Set();
+// The inbox: an issue there can be delegated to a child factory.
+const DELEGABLE = ["proposed", "queued", "needs_info"];
 
 function wantsNext() {
   try {
@@ -115,7 +113,7 @@ function decision(issue) {
         buttons(commandButton({ "data-cmd": "accept", "data-primary": "", class: "go", onclick: () => act("accept", {}, "Accepted") }, "Accept", "primary"),
           h("button", { "data-cmd": "dismiss", class: "danger", onclick: () => act("dismiss", { text: read("dismiss") }, "Dismissed") }, "Dismiss")));
     case "needs_info":
-      return card("The agent has a question", issue.question,
+      return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", issue.question,
         note("answer", "Your answer"),
         buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer", "primary"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
@@ -175,6 +173,13 @@ function decision(issue) {
           nextToggle()));
     }
     case "review": {
+      if (issue.delegated?.state === "done") {
+        return kindCard("merge", null, "Accept the child's result?", `Done on ${issue.delegated.child} as ${issue.delegated.issue}. Check it there; nothing is merged here.`,
+          issue.summary ? prose(issue.summary) : null,
+          buttons(commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve"), class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve", "issue-approve"),
+            commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject", "issue-reject")),
+          h("div", { class: "after" }, nextToggle()));
+      }
       const flows = issue.type === "flows";
       const review = issue.review ?? {};
       const rec = review.recommendation;
@@ -222,7 +227,20 @@ function decision(issue) {
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject"),
           issue.failed_from === "ready" ? h("button", { onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry on clean base") : null));
     }
+    case "delegated": {
+      // field-error is the icon, the text and the border. The poll retries; the message stays until it succeeds.
+      const error = issue.delegated?.error;
+      return h("section", { class: "panel" },
+        error
+          ? h("p", { class: "field-error", role: "status" }, `${error}. The next check tries again.`)
+          : h("p", { class: "muted" }, "A child factory works on this."),
+        h("div", { class: "row end" },
+          commandButton({ "data-cmd": "reject", class: "danger small", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
+    }
     case "done":
+      if (!issue.commit && issue.delegated) {
+        return h("section", { class: "panel" }, chip("done", "ok"), ` On ${issue.delegated.child} as ${issue.delegated.issue}, after your approval.`);
+      }
       return h("section", { class: "panel" },
         h("div", { class: "row between" },
           h("span", {}, chip("landed", "ok"), " Commit ", h("code", {}, String(issue.commit).slice(0, 12)), ` on ${issue.base_branch}, `,
@@ -251,76 +269,30 @@ function decision(issue) {
   }
 }
 
-// A run in the timeline. It opens to show its steps, loaded on first use.
-function runCard(run) {
-  const summary = run.summary;
-  const href = run.key ? `#/run/${encodeURIComponent(run.key)}` : null;
-  const steps = run.key ? stepsOf.get(run.key) : null;
-  const facts = summary
-    ? [summary.ended_at ? span(summary.started_at, summary.ended_at) : "running", `${summary.steps} step(s)`, summary.prompts ? `${summary.prompts} prompt(s)` : "", summary.failed_steps ? `${summary.failed_steps} failed` : ""].filter(Boolean).join(" · ")
-    : "not on disk yet";
-  return h("details", { class: "run-card", open: Boolean(ui.openRuns[run.run_id]), ontoggle: (event) => {
-    const open = event.target.open;
-    if (Boolean(ui.openRuns[run.run_id]) === open) return;
-    ui.openRuns[run.run_id] = open;
-    if (open && run.key && !stepsOf.has(run.key)) {
-      stepErrors.delete(run.key);
-      api(`/runs/${encodeURIComponent(run.key)}`).then((detail) => {
-        stepErrors.delete(run.key);
-        stepsOf.set(run.key, detail.steps);
-        hooks.refresh(true);
-      }).catch((error) => {
-        stepErrors.set(run.key, error.message);
-        hooks.refresh(true);
-      });
-    }
-  } },
-    h("summary", {}, h("strong", { class: "mono" }, run.def), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
-    h("div", { class: "inner" },
-      steps
-        ? steps.map((step) => {
-            const tone = step.status === null ? "run" : step.status === 0 ? "ok" : "bad";
-            return h("div", { class: "step", style: `padding-left:${8 + step.depth * 14}px` },
-              h("span", { class: `mark ${tone}` }, { ok: "✓", bad: "✗", run: "●" }[tone]), h("span", { class: `kind ${step.kind}` }, step.kind),
-              h("span", { class: "name" }, step.name), h("span", { class: "took" }, took(step.elapsed_ms)));
-          })
-        : stepErrors.has(run.key)
-          ? h("p", { class: "field-error", role: "alert" }, `Steps did not load: ${stepErrors.get(run.key)}. Close and reopen the run to retry.`)
-          : h("p", { class: "muted tight" }, run.key ? "Loading steps…" : "The run's journal is not on disk yet."),
-      href ? h("p", { class: "tight" }, h("a", { href }, "Open the run")) : null));
-}
-
-// Links to the issues triage connected this one to.
+// Links to the issues triage connected this one to, and the child factory's issue.
 function related(issue) {
   const { parent, after, blocks } = issue.related;
+  const child = issue.delegated?.issue ? issue.delegated : null;
   const link = (other) => h("a", { href: `#/issue/${other.id}` }, other.id, " ", other.title);
   const parts = [
     parent ? h("span", {}, h("span", { class: "muted" }, "Split from "), link(parent)) : null,
     after ? h("span", {}, h("span", { class: "muted" }, "Built after "), link(after), " ", stateChip(after.state)) : null,
     blocks.length ? h("span", {}, h("span", { class: "muted" }, "Then "), blocks.map((other, index) => [index ? ", " : "", link(other)])) : null,
+    child ? h("span", {}, h("span", { class: "muted" }, "Delegated to "), child.child, " as ", h("span", { class: "mono" }, child.issue), " ", stateChip(child.state || "queued")) : null,
     issue.untrusted ? h("span", {}, chip(`includes untrusted input from ${issue.untrusted}`, "you")) : null,
   ].filter(Boolean);
   return parts.length ? h("div", { class: "related" }, parts) : null;
 }
 
-// State changes, messages and runs, oldest first.
-function timeline(issue) {
-  const entries = [
-    ...issue.history.map((entry, index) => ({ at: entry.at, order: index, kind: "state", entry })),
-    ...issue.thread.map((entry, index) => ({ at: entry.at, order: index, kind: "message", entry })),
-    ...issue.runs.map((entry, index) => ({ at: entry.started_at, order: index, kind: "run", entry })),
-  ].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
-  return h("ul", { class: "feed" }, entries.map(({ kind, entry }) => {
-    if (kind === "run") return h("li", {}, h("span", { class: "pin run" }), h("div", {}, h("time", {}, clock(entry.started_at)), runCard(entry)));
-    if (kind === "message") {
-      return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
-        h("div", {}, h("time", {}, clock(entry.at)),
-          h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${entry.by} · ${entry.kind}`), prose(entry.text))));
-    }
-    const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
-    return h("li", {}, h("span", { class: `pin ${tone}` }),
-      h("div", { class: "what" }, h("strong", {}, label), entry.note ? ` · ${entry.note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at))));
-  }));
+// Hands an inbox issue to a child factory. Shown only when one is set up.
+function delegateTo(issue) {
+  const children = ui.status?.children ?? [];
+  if (!DELEGABLE.includes(issue.state) || issue.type === "flows" || children.length === 0) return null;
+  return h("select", { "aria-label": "Delegate to a child factory", onchange: (event) => {
+    const child = event.target.value;
+    event.target.value = "";
+    if (child) attempt(() => api(`/issues/${issue.id}/delegate`, { child }), `Delegated to ${child}`);
+  } }, h("option", { value: "" }, "Delegate to…"), children.map((entry) => h("option", { value: entry.id }, entry.id)));
 }
 
 // Previous / Next between the issues waiting for the human.
@@ -337,7 +309,7 @@ export async function issueView(id) {
   const issue = await api(`/issues/${id}`);
   const patch = issue.has_patch ? await api(`/issues/${id}/patch`) : null;
   ui.status = await api("/status");
-  paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused], () => {
+  paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused, ui.status.children], () => {
     const facts = issue.patch;
     const comment = () => attempt(() => api(`/issues/${issue.id}/action`, { action: "comment", text: view.querySelector("#note-comment").value })
       .then(() => { view.querySelector("#note-comment").value = ""; }), "Note added");
@@ -348,7 +320,7 @@ export async function issueView(id) {
           h("h1", {}, issue.title),
           issueMeta(issue),
           related(issue)),
-        pager(issue)),
+        delegateTo(issue) ?? pager(issue)),
       banners(),
       decision(issue),
       h("div", { class: "grid cols-2" },
@@ -374,10 +346,12 @@ export async function issueView(id) {
               id: "note-comment",
               "data-keep": `${issue.id}-comment`,
               class: "short",
-              placeholder: "Add a note for triage",
-              hint: ["done", "rejected", "reverted", "split", "proposed"].includes(issue.state)
-                ? undefined
-                : "Moves the issue back to triage, which may send it on immediately to Approve scope or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
+              placeholder: issue.state === "delegated" ? "Add a note" : "Add a note for triage",
+              hint: issue.state === "delegated"
+                ? "Stays delegated; the child keeps the work"
+                : ["done", "rejected", "reverted", "split", "proposed"].includes(issue.state)
+                  ? undefined
+                  : "Moves the issue back to triage, which may send it on immediately to Approve scope or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
             }),
             h("div", { class: "after" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
     ];

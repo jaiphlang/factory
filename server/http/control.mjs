@@ -1,6 +1,6 @@
 // Routes for the factory as a whole: its status and activity feed, the pause
-// switch, settings, schedules, connectors, the clone, and the related
-// repositories.
+// switch, settings (child factories among them), schedules, connectors, the
+// clone, and the related repositories.
 
 import { join } from "node:path";
 
@@ -25,6 +25,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     policy: factory.policy,
     base_branch: factory.baseBranch,
     check: factory.check,
+    // Child factories, without their tokens.
+    children: factory.children(),
     setup: factory.setup(),
     usage: factory.usage(),
     clone: {
@@ -73,8 +75,10 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
     return send(200, { paused: factory.paused });
   }
   if (head === "settings" && method === "POST") {
+    if (body.add_child !== undefined) factory.addChild(body.add_child ?? {});
+    if (body.remove_child !== undefined) factory.removeChild(String(body.remove_child));
     factory.updateSettings(body);
-    return send(200, { policy: factory.policy, check: factory.check });
+    return send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
   }
   if (head === "selfcheck" && method === "POST") {
     const run = await factory.dispatch("selfcheck", {}, { by: "human" });

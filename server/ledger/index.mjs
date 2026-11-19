@@ -29,6 +29,7 @@ export const STATES = [
   "plan_review", // a human approves, revises, or rejects the plan
   "ready", // approved plan, waiting for a build slot
   "building",
+  "delegated", // a child factory works on it; the factory polls it for the outcome
   "built", // has a patch; waiting for the review & merge step
   "merging", // the review & merge step is running
   "review", // a human decides on the patch
@@ -104,6 +105,7 @@ export class Store {
       // Files written before a field existed do not have it.
       for (const field of ["parent", "after", "untrusted", "tier", "effort"]) issue[field] ??= "";
       issue.children ??= [];
+      issue.delegated ??= null;
       this.issues.set(issue.id, issue);
     }
     for (const row of this.history.read()) {
@@ -171,6 +173,7 @@ export class Store {
       parent, // the issue triage split this one out of
       children: [], // when split: the issues the request went to
       after, // an issue that must be done before this one is built
+      delegated: null, // when delegated: the child factory, its issue id, and that issue's last known state
       untrusted, // set when untrusted input was folded into or referenced by this issue: it never merges without a human
       approved_patch_id: "",
       commit: "",

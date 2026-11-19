@@ -1,0 +1,71 @@
+// The issue's history: state changes, the conversation, and every run.
+// A run opens to show its steps, loaded the first time.
+
+import { api } from "../lib/api.js";
+import { h } from "../lib/dom.js";
+import { clock, prose, runChip, span, STATE, took } from "../lib/format.js";
+import { hooks, ui } from "../lib/state.js";
+
+// Steps of the runs a human opened, by run key.
+export const stepsOf = new Map();
+// Runs whose steps could not be loaded, by run key, with the reason.
+export const stepErrors = new Map();
+
+// A run in the timeline. It opens to show its steps, loaded on first use.
+function runCard(run) {
+  const summary = run.summary;
+  const href = run.key ? `#/run/${encodeURIComponent(run.key)}` : null;
+  const steps = run.key ? stepsOf.get(run.key) : null;
+  const facts = summary
+    ? [summary.ended_at ? span(summary.started_at, summary.ended_at) : "running", `${summary.steps} step(s)`, summary.prompts ? `${summary.prompts} prompt(s)` : "", summary.failed_steps ? `${summary.failed_steps} failed` : ""].filter(Boolean).join(" · ")
+    : "not on disk yet";
+  return h("details", { class: "run-card", open: Boolean(ui.openRuns[run.run_id]), ontoggle: (event) => {
+    const open = event.target.open;
+    if (Boolean(ui.openRuns[run.run_id]) === open) return;
+    ui.openRuns[run.run_id] = open;
+    if (open && run.key && !stepsOf.has(run.key)) {
+      stepErrors.delete(run.key);
+      api(`/runs/${encodeURIComponent(run.key)}`).then((detail) => {
+        stepErrors.delete(run.key);
+        stepsOf.set(run.key, detail.steps);
+        hooks.refresh(true);
+      }).catch((error) => {
+        stepErrors.set(run.key, error.message);
+        hooks.refresh(true);
+      });
+    }
+  } },
+    h("summary", {}, h("strong", { class: "mono" }, run.def), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
+    h("div", { class: "inner" },
+      steps
+        ? steps.map((step) => {
+            const tone = step.status === null ? "run" : step.status === 0 ? "ok" : "bad";
+            return h("div", { class: "step", style: `padding-left:${8 + step.depth * 14}px` },
+              h("span", { class: `mark ${tone}` }, { ok: "✓", bad: "✗", run: "●" }[tone]), h("span", { class: `kind ${step.kind}` }, step.kind),
+              h("span", { class: "name" }, step.name), h("span", { class: "took" }, took(step.elapsed_ms)));
+          })
+        : stepErrors.has(run.key)
+          ? h("p", { class: "field-error", role: "alert" }, `Steps did not load: ${stepErrors.get(run.key)}. Close and reopen the run to retry.`)
+          : h("p", { class: "muted tight" }, run.key ? "Loading steps…" : "The run's journal is not on disk yet."),
+      href ? h("p", { class: "tight" }, h("a", { href }, "Open the run")) : null));
+}
+
+// State changes, messages and runs, oldest first.
+export function timeline(issue) {
+  const entries = [
+    ...issue.history.map((entry, index) => ({ at: entry.at, order: index, kind: "state", entry })),
+    ...issue.thread.map((entry, index) => ({ at: entry.at, order: index, kind: "message", entry })),
+    ...issue.runs.map((entry, index) => ({ at: entry.started_at, order: index, kind: "run", entry })),
+  ].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
+  return h("ul", { class: "feed" }, entries.map(({ kind, entry }) => {
+    if (kind === "run") return h("li", {}, h("span", { class: "pin run" }), h("div", {}, h("time", {}, clock(entry.started_at)), runCard(entry)));
+    if (kind === "message") {
+      return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
+        h("div", {}, h("time", {}, clock(entry.at)),
+          h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${entry.by} · ${entry.kind}`), prose(entry.text))));
+    }
+    const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
+    return h("li", {}, h("span", { class: `pin ${tone}` }),
+      h("div", { class: "what" }, h("strong", {}, label), entry.note ? ` · ${entry.note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at))));
+  }));
+}

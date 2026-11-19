@@ -12,6 +12,12 @@ async function cancelActiveRun(factory, issue) {
   factory.store.removeActive(entry.run_id);
 }
 
+// A child factory finished this issue. Approve accepts that result and does
+// not land anything here. A patch still on the issue was built here earlier
+// (a note sends a built issue back to queued and keeps the patch); it is not
+// the child's result, so a passing or failing check on it does not decide.
+const delegatedResult = (issue) => issue.delegated?.state === "done";
+
 export async function act(factory, id, action, { text = "", plan, fresh = false } = {}) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
@@ -28,11 +34,18 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
   switch (action) {
     case "comment": {
       requireNote("a comment");
-      // Closed outcomes stay put; a note on any other open issue goes back
-      // to triage. Cancel an in-flight run first so tick does not start a
-      // second one, then record the comment so triage sees it.
+      // A delegated issue stays with the child. The note is recorded; the
+      // poll keeps following the child, and this factory does not build it.
+      if (issue.state === "delegated") {
+        factory.store.say(issue, "human", "comment", note);
+        break;
+      }
+      // Any other open issue goes back to triage. Cancel an in-flight run
+      // first so the tick does not start a second one, then record the note.
       const requeue = !CLOSED_STATES.includes(issue.state) && issue.state !== "proposed";
       if (requeue) await cancelActiveRun(factory, issue);
+      // Sending it back ends a finished delegation, so a later question is ours.
+      if (requeue) issue.delegated = null;
       factory.store.say(issue, "human", "comment", note);
       if (requeue && issue.state !== "queued") {
         factory.store.transition(issue, "queued", "human", "sent back to triage");
@@ -52,6 +65,8 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
     case "answer":
       expect("needs_info");
       requireNote("an answer");
+      // An answer takes back an issue a child factory did not finish: it is triaged here.
+      issue.delegated = null;
       factory.store.say(issue, "human", "answer", note);
       factory.store.transition(issue, "queued", "human", "question answered");
       break;
@@ -71,6 +86,13 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
       break;
     case "approve":
       expect("review");
+      if (delegatedResult(issue)) {
+        // Nothing lands here: the change is in the child's repository.
+        // Drop any earlier approval so the tick does not land the old patch.
+        issue.approved_patch_id = "";
+        factory.store.transition(issue, "done", "human", `result on ${issue.delegated.child} approved`);
+        break;
+      }
       if (issue.patch?.check !== "passed" && issue.type !== "flows") {
         throw new ActionError("the check command does not pass on this patch; request changes or reject it");
       }
@@ -81,6 +103,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
       break;
     case "request_changes":
       expect("review", "attention");
+      if (delegatedResult(issue)) throw new ActionError(`${issue.id} was built on ${issue.delegated.child}; ask for changes there, or approve or reject it here`);
       requireNote("the requested changes");
       issue.feedback = note;
       issue.fresh = Boolean(fresh) || !issue.patch;
@@ -91,7 +114,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
       factory.store.transition(issue, "ready", "human", "changes requested");
       break;
     case "reject":
-      expect("plan_review", "review", "needs_info", "attention", "queued", "ready", "built");
+      expect("plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "delegated");
       if (note) factory.store.say(issue, "human", "rejected", note);
       factory.store.transition(issue, "rejected", "human", "rejected");
       break;
@@ -107,6 +130,8 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
     case "reopen":
       expect("rejected");
       issue.review_fixes = 0;
+      // A rejection ends the delegation. Reopening triages the issue here.
+      issue.delegated = null;
       if (note) factory.store.say(issue, "human", "reopened", note);
       factory.store.transition(issue, issue.type === "flows" ? "ready" : "queued", "human", "reopened");
       break;

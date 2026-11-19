@@ -5,9 +5,10 @@ import * as actions from "./actions.mjs";
 import * as audits from "./audits.mjs";
 import * as clone from "./clone.mjs";
 import * as connectors from "./connectors.mjs";
+import * as delegation from "./delegate.mjs";
 import * as intake from "./intake.mjs";
 import * as settle from "./settle.mjs";
 import * as stages from "./stages.mjs";
 import * as usage from "./usage.mjs";
 
-export const TOPICS = [actions, audits, clone, connectors, intake, settle, stages, usage];
+export const TOPICS = [actions, audits, clone, connectors, delegation, intake, settle, stages, usage];

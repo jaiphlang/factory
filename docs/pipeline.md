@@ -43,6 +43,9 @@ proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ rea
 built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
                 │                         └─ agent says reject ─▶ ready (to build, with notes)
                 └─ risk within threshold, agent says merge, guardrails pass ─┘
+
+inbox ─delegate─▶ delegated ─child done─▶ review ─approve─▶ done
+                      └─ child rejected or failed ─▶ needs_info
 ```
 
 ### How triage cuts the work
@@ -60,7 +63,7 @@ Every resulting plan goes through the plan gate on its own, by its own risk. Unt
 
 Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.
 
-**A note on an open issue sends it back to triage.** Adding a note on the issue page records the comment and re-queues the issue, cancelling an in-flight run if one is running. Closed issues (`done`, `rejected`, `reverted`, `split`) keep the note and stay as they are. Triage may send the issue on again immediately, to plan review or past it when risk is within the threshold.
+**A note on an open issue sends it back to triage.** Adding a note on the issue page records the comment and re-queues the issue, cancelling an in-flight run if one is running. A patch already on the issue stays. A delegated issue is the exception: the note is recorded and the issue stays delegated, so the child keeps the work and this factory does not build it. Closed issues (`done`, `rejected`, `reverted`, `split`) keep the note and stay as they are. Triage may send the issue on again immediately, to plan review or past it when risk is within the threshold.
 
 ### What runs at once
 
@@ -73,6 +76,18 @@ If the worker is at its concurrency limit, the issue stays in its prior state (q
 Waiting happens in line order, oldest first. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). Inbox's lamp is a white plus on a dark circle: it opens a new issue; every other lamp is a count. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
 
 A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. A run you cancel goes there too, marked as cancelled by you rather than failed. To change course instead, add a note: that cancels a running stage by itself and sends the issue back to triage with your note. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build or review & merge cut off by a restart of the factory or its worker, up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
+
+### Delegating to a child factory
+
+A factory can hand an inbox issue (proposed, queued or needs your answer) to a child factory, chosen with **Delegate to…** on the issue. Children are configured as described in [Configuration](configuration.md). The control plane files the issue on the child through the child's API, records the child's issue id, and moves the issue to **Delegated**. Nothing is triaged or built here while it is delegated; on each tick the factory reads the child issue's state, which the issue shows as "Delegated to web as I-0004".
+
+- **Child done:** the issue moves to **Review** with the child's summary. You check the result on the child, then approve (the issue is done) or reject it. Nothing is merged in this repository. A patch already on the issue is kept, and it is not the child's result: Approve does not merge it when its check passed, and does not refuse when the check did not pass.
+- **Child rejected, failed (needs attention), split or reverted:** the issue moves to **Needs your answer** with the reason. Answer to have it triaged here, delegate it again, or reject it. Answering, a note on that question, or reopening after a rejection clears the delegation, so a later question is this factory's.
+- **Child unreachable:** the issue stays delegated, shows the error, and the next tick tries again. A connection that fails while the issue is being filed keeps that claim, because the child may already have it. A refused token while filing returns the issue to the inbox with the error; a refused token while polling stays delegated and retries. Rejecting a delegated issue here does not close the child's issue.
+- **Restart before the child id is saved:** the next tick lists the child's issues and opens each one with the same title until the delegation line in its body matches. A match continues the poll. A list with no match returns this issue to the inbox. A child that cannot be reached leaves the issue delegated, and the next tick tries again.
+- **Accept still in flight:** the issue stays delegated with an empty child issue id, and the tick leaves that claim. Listing the child for an empty id is only for a claim left by a restart. When the child accepts, the id is stored. If the issue was sent back to the inbox before that accept, it returns to delegated with the child's id, so this factory follows the child.
+
+An issue cannot be delegated to this factory itself, and a workflow edit cannot be delegated.
 
 ## Where a human decides
 

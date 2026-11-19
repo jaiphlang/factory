@@ -42,6 +42,16 @@ function exec(command, args) {
   });
 }
 
+// The worker does not receive this factory's token or a child factory's.
+// A token_env value is stripped here. A token added in Settings is not in
+// the environment at all; it stays in the ledger.
+function workerEnv(config, extra = {}) {
+  const env = { ...config.env, ...extra };
+  delete env.FACTORY_TOKEN;
+  for (const child of config.children ?? []) if (child.token_env) delete env[child.token_env];
+  return env;
+}
+
 export class Worker {
   // role: "all" (host isolation), "host" (scripts only), or "agent" (container).
   constructor(config, role, log = () => {}) {
@@ -79,15 +89,13 @@ export class Worker {
   localCommand() {
     const { config } = this;
     const [command, ...prefix] = config.jaiph;
-    const env = {
-      ...config.env,
+    const env = workerEnv(config, {
       JAIPH_SERVE_TOKEN: this.token,
       JAIPH_RUNS_DIR: config.runsDir,
       JAIPH_SERVE_MAX_CONCURRENT: String(config.maxConcurrent),
       JAIPH_SERVE_EXPOSE_DOCS: "false",
-    };
-    // The control plane's own credentials are not the worker's business.
-    delete env.FACTORY_TOKEN;
+    });
+    // Agent credentials stay off the host worker: it only runs scripts.
     if (this.role === "host") for (const key of AGENT_SECRETS) delete env[key];
     const oauth = env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "CLAUDE_CODE_OAUTH_TOKEN=";
     if (config.demo && this.role === "all") {
@@ -119,7 +127,7 @@ export class Worker {
     const { config } = this;
     this.port = await freePort();
     this.container = `jaiph-factory-${randomBytes(4).toString("hex")}`;
-    const env = { ...config.env, JAIPH_SERVE_TOKEN: this.token };
+    const env = workerEnv(config, { JAIPH_SERVE_TOKEN: this.token });
     const pass = ["JAIPH_SERVE_TOKEN"];
     for (const key of [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"]) if (env[key]) pass.push(key);
     const uid = typeof process.getuid === "function" ? `${process.getuid()}:${process.getgid()}` : "10001:10001";

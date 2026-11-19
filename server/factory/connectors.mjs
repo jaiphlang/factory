@@ -75,6 +75,9 @@ export function settleImport(factory, entry, run, status, text) {
 }
 
 export function reportMessage(factory, issue) {
+  if (issue.state === "done" && !issue.commit && issue.delegated) {
+    return `Jaiph Factory delegated this issue to the child factory "${issue.delegated.child}", where it was done as ${issue.delegated.issue}, and a maintainer approved the result.`;
+  }
   if (issue.state === "done") {
     return `Jaiph Factory landed a change for this issue as commit \`${issue.commit.slice(0, 12)}\` on \`${factory.baseBranch}\` (${issue.merge?.auto ? "merged automatically: risk within the threshold, the reviewing agent recommended it, and the guardrails passed" : "approved by a maintainer"}). It is in the factory's clone and reaches the repository when a maintainer pulls it.${issue.review?.summary ? `\n\n${issue.review.summary}` : ""}`;
   }

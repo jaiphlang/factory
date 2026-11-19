@@ -190,6 +190,66 @@ test("a reject recommendation disables Approve until Ignore is checked", async (
   assert.equal(button("approve").disabled, true);
 });
 
+test("approving a child's result is the keyboard primary", async () => {
+  const saved = { state: issue.state, patch: issue.patch, summary: issue.summary, delegated: issue.delegated };
+  issue.state = "review";
+  issue.patch = null;
+  issue.summary = "Done on the child.";
+  issue.delegated = { child: "web", issue: "I-9", state: "done" };
+  try {
+    await load();
+    const approve = button("approve");
+    assert.equal(approve.hidden, false);
+    assert.equal(approve.disabled, false);
+    assert.ok(approve.textContent.startsWith("Approve"));
+    assert.equal(approve.textContent.includes("merge"), false);
+    assert.ok("data-primary" in approve.attrs);
+    assert.ok(view.textContent.includes("Done on web as I-9"));
+    assert.ok(view.textContent.includes("nothing is merged here"));
+  } finally {
+    Object.assign(issue, saved);
+  }
+});
+
+test("a child's result is accepted when an earlier patch remains", async () => {
+  const saved = { state: issue.state, patch: issue.patch, summary: issue.summary, delegated: issue.delegated };
+  issue.state = "review";
+  issue.patch = { check: "failed", files: 1, insertions: 2, deletions: 0 };
+  issue.summary = "Done on the child.";
+  issue.delegated = { child: "web", issue: "I-9", state: "done" };
+  try {
+    await load();
+    const approve = button("approve");
+    assert.equal(approve.hidden, false);
+    assert.equal(approve.disabled, false);
+    assert.ok(approve.textContent.startsWith("Approve"));
+    assert.equal(approve.textContent.includes("merge"), false);
+    assert.equal(view.textContent.includes("Merge this patch?"), false);
+    assert.equal(view.textContent.includes("does not pass"), false);
+    assert.ok(view.textContent.includes("nothing is merged here"));
+  } finally {
+    Object.assign(issue, saved);
+  }
+});
+
+test("a delegated network error shows an icon, text and a border", async () => {
+  const saved = { state: issue.state, delegated: issue.delegated };
+  issue.state = "delegated";
+  issue.delegated = { child: "web", issue: "I-9", state: "building", error: 'cannot reach child "web" at http://child.test' };
+  try {
+    await load();
+    const error = view.all().find((node) => node.className.split(/\s+/).includes("field-error"));
+    assert.ok(error);
+    assert.equal(error.attrs.role, "status");
+    assert.match(error.textContent, /cannot reach child "web" at http:\/\/child\.test\. The next check tries again\./);
+    assert.match(view.textContent, /Delegated to web as I-9/);
+    assert.match(view.textContent, /Building/);
+    assert.match(view.textContent, /Stays delegated; the child keeps the work/);
+  } finally {
+    Object.assign(issue, saved);
+  }
+});
+
 test("unsure does not disable Approve", async () => {
   await load("unsure");
   assert.equal(button("approve").disabled, false);
