@@ -10,8 +10,8 @@
 #   quick - small, well-understood changes
 #
 const roster = """
-  deep: claude:opus | cursor:sonnet-4-thinking
-  quick: claude:sonnet | cursor:gpt-5
+  deep: claude:opus | cursor:grok-4.7
+  quick: claude:sonnet | cursor:grok-4.6
 """
 
 # Claude has capacity while both its session and its week are at or below
