@@ -9,13 +9,14 @@
 ┌───────────────── control plane ─────────────────┐       ┌──────────── agent worker ────────────┐
 │ inbox + ledger   cron clock   web UI + API      │ HTTP  │ jaiph serve .jaiph/factory/flows     │
 │ state machine, gates, guardrails                │──────▶│ triage · build · review_merge        │
-│ reads every patch as data                       │       │ edit_flows · audits · claude_usage   │
+│ reads every patch as data                       │       │ edit_flows · audits · agent_ping     │
 └───────────────┬─────────────────────────────────┘       │ repository: read-only   output: patch│
                 │ HTTP                                    └──────────────────────────────────────┘
                 ▼
         ┌──────── host worker ────────┐
         │ sync · land · revert        │   scripts only, no agent, no key
         │ save_files · pull_into      │   the only writer of the factory's clone
+        │ capacity                    │   reads agent usage with your stored logins
         └─────────────────────────────┘
 ```
 
@@ -32,7 +33,7 @@
 | `import_issues`, `report_issue` | **no** | Connectors: list a tracker's issues; comment on one. |
 | `security_audit` | yes, read-only | Runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
 | `docs_parity`, `dependency_audit`, `code_health` | yes, read-only | The other scheduled audits. |
-| `claude_usage` | no | Reads `claude -p "/usage"` for the usage gate. |
+| `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `agents.jh` whether an agent can take work. Runs on the host. |
 
 ```
 proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
@@ -102,9 +103,11 @@ Anything else waits for you, with the reasons shown on the issue.
 
 Also: a **Pause** switch, a **daily budget** of agent runs (default 40 per 24 hours), and a dismissed finding stays dismissed (audits dedupe by fingerprint).
 
-### Claude usage gate
+### Capacity gate
 
-Before starting agent work the factory reads your Claude usage. Above the threshold (default 90% of the session or of the week) it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. While agents work or wait to start, it re-reads usage in the background every five minutes, so the reading on the page is never more than a few minutes old. If usage cannot be read, it holds too; you can turn the gate off on the Settings page.
+Before starting agent work the factory asks the workflows whether an agent can take it. The `capacity` def reads each agent's usage on the host (Claude's session and week, whether Cursor can log in) and `agents.jh` answers, per tier of work, which agent has room. The factory knows no models or thresholds: it holds the line while the answer is no, and passes the readings to every agent def, which picks its own agent from them (see [workflows](workflows.md#agents-tiers-and-effort)). So with the default roster, work moves to Cursor when Claude is above 90% and Cursor is logged in, and back to Claude when it has room.
+
+While holding, it checks again every ten minutes; while agents work or wait to start, it re-reads in the background every five, so the reading on the page stays fresh. A run that stops on a usage limit goes back in line and capacity is read again at once. If capacity cannot be read, it holds too; you can turn the check off on the Settings page.
 
 ## Where the work lands
 

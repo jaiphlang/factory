@@ -8,7 +8,8 @@
 // Everything else is configured through the environment; see README.md.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,20 +135,33 @@ if (command === "demo") {
   // Stand-in for `claude -p /usage`. Write a number into the file to see
   // the usage gate hold the line.
   process.env.FACTORY_USAGE_CMD = `python3 ${join(home, "demo", "fake-usage")} ${join(repo, ".jaiph", "factory", "state", "demo-usage-percent")}`;
+  // Stand-in for Cursor's login check: create the file to log Cursor in.
+  process.env.FACTORY_CURSOR_CMD = `test -f ${join(repo, ".jaiph", "factory", "state", "demo-cursor-logged-in")}`;
   console.error(`jaiph-factory: demo repository at ${repo}`);
 } else {
   process.env.FACTORY_WORKSPACE = repositoryRoot(flag("--workspace") ?? process.env.FACTORY_WORKSPACE ?? ".");
 }
 if (args.length) fail(`unexpected argument: ${args[0]}`);
 
-// Docker isolation needs the worker image. Build it once when it is missing.
+// Docker isolation needs the worker image. It is built when it is missing,
+// and the default image again whenever the files copied into it change
+// (the entrypoint's grants, the contract): an old image would serve the
+// workflows with stale ones.
 if (process.env.FACTORY_ISOLATION === "docker") {
-  const image = process.env.FACTORY_WORKER_IMAGE ?? "jaiph-factory/worker:latest";
+  const custom = process.env.FACTORY_WORKER_IMAGE;
+  const image = custom ?? "jaiph-factory/worker:latest";
   if (spawnSync("docker", ["version"], { stdio: "ignore" }).status !== 0) fail("--isolation docker needs a running Docker daemon");
-  if (spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" }).status !== 0) {
-    console.error(`jaiph-factory: building the worker image ${image} (once)`);
+  const inputs = createHash("sha256");
+  for (const file of ["docker/Dockerfile", "docker/worker-entrypoint.sh", "contract.json", "demo/fake-agent", "demo/fake-usage"]) {
+    inputs.update(file).update(readFileSync(join(home, file)));
+  }
+  const want = inputs.digest("hex").slice(0, 16);
+  const inspect = spawnSync("docker", ["image", "inspect", "--format", "{{index .Config.Labels \"jaiph-factory.inputs\"}}", image], { encoding: "utf8" });
+  const have = inspect.status === 0 ? inspect.stdout.trim() : null;
+  if (have === null || (!custom && have !== want)) {
+    console.error(`jaiph-factory: building the worker image ${image}${have === null ? "" : " (its inputs changed)"}`);
     const build = spawnSync("docker", [
-      "build", "-f", join(home, "docker", "Dockerfile"), "-t", image,
+      "build", "-f", join(home, "docker", "Dockerfile"), "-t", image, "--label", `jaiph-factory.inputs=${want}`,
       ...(process.env.JAIPH_RUNTIME ? ["--build-arg", `JAIPH_RUNTIME=${process.env.JAIPH_RUNTIME}`] : []),
       home,
     ], { stdio: "inherit" });

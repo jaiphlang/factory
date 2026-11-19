@@ -102,7 +102,7 @@ export class Store {
       if (!name.endsWith(".md")) continue;
       const issue = parseIssue(readFileSync(join(dir, "issues", name), "utf8"));
       // Files written before a field existed do not have it.
-      for (const field of ["parent", "after", "untrusted", "model", "effort"]) issue[field] ??= "";
+      for (const field of ["parent", "after", "untrusted", "tier", "effort"]) issue[field] ??= "";
       issue.children ??= [];
       this.issues.set(issue.id, issue);
     }
@@ -140,7 +140,7 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", model = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", note = "" }) {
+  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", note = "" }) {
     const id = this.nextId();
     const now = new Date().toISOString();
     const issue = {
@@ -155,7 +155,7 @@ export class Store {
       state,
       kind,
       risk: risk === "" ? "" : normalizeRisk(risk),
-      model, // chosen by triage: "sonnet", "opus" or "" for the default
+      tier, // chosen by triage: "quick", "deep" or "" (deep); agents.jh maps it to agents
       effort, // chosen by triage: "low", "medium", "high" or ""
       summary,
       plan,

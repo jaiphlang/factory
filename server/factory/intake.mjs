@@ -81,7 +81,8 @@ export const FOLDABLE = ["queued", "needs_info", "plan_review", "ready"];
 export const MAX_TASKS = 8;
 
 // Triage may leave these out (older workflows do): "" keeps the agent defaults.
-const normalizeModel = (model) => (["sonnet", "opus"].includes(model) ? model : "");
+// Older workflows named a model: "sonnet" was the quick tier, "opus" the deep.
+const normalizeTier = (tier) => ({ quick: "quick", deep: "deep", sonnet: "quick", opus: "deep" })[tier] ?? "";
 const normalizeEffort = (effort) => (["low", "medium", "high"].includes(effort) ? effort : "");
 
 // The tasks a triage result asks for. A result with no task list is one
@@ -104,7 +105,7 @@ export function triageTasks(factory, result) {
       title: String(task.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || `Part ${index + 1}`,
       kind: String(task.kind ?? result.kind ?? ""),
       risk: normalizeRisk(task.risk),
-      model: normalizeModel(String(task.model ?? result.model ?? "")),
+      tier: normalizeTier(String(task.tier ?? result.tier ?? task.model ?? result.model ?? "")),
       effort: normalizeEffort(String(task.effort ?? result.effort ?? "")),
       summary: String(task.summary ?? ""),
       plan,
@@ -124,7 +125,7 @@ function applyPlan(factory, issue, task, by, note) {
   issue.title = task.title;
   issue.kind = task.kind;
   issue.risk = task.risk;
-  issue.model = task.model;
+  issue.tier = task.tier;
   issue.effort = task.effort;
   issue.summary = task.summary || issue.summary;
   issue.plan = task.plan;
@@ -200,7 +201,7 @@ export function splitIssue(factory, issue, tasks) {
       note: `split from ${issue.id} by triage`,
       kind: task.kind,
       risk: task.risk,
-      model: task.model,
+      tier: task.tier,
       effort: task.effort,
       summary: task.summary,
       parent: issue.id,

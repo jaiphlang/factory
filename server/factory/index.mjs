@@ -43,6 +43,16 @@ export class Factory {
     this.lastMinute = "";
     this.lastError = "";
     this.flowsChanged = false;
+    // Each def's parameters, as the workers serve them (see loadDefs).
+    this.defParams = {};
+  }
+
+  // Reads which parameters each def takes. Called at start and after the
+  // workflows change.
+  async loadDefs() {
+    const defs = await this.workers.host.defs();
+    this.defParams = Object.fromEntries(defs.map((def) => [def.name, def.params ?? []]));
+    return defs;
   }
 
   get paused() {
@@ -74,7 +84,7 @@ export class Factory {
       for (const key of ["proposals", "auto_merge"]) {
         if (policy[key] !== undefined) next[key] = policy[key];
       }
-      for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "usage_threshold", "risk_threshold"]) {
+      for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "risk_threshold"]) {
         if (policy[key] !== undefined) next[key] = Number(policy[key]);
       }
       if (policy.usage_gate !== undefined) next.usage_gate = Boolean(policy.usage_gate);
@@ -129,14 +139,17 @@ export class Factory {
     return { used, limit, exhausted: used >= limit };
   }
 
+  // An agent def that takes `readings` gets the last capacity readings, so
+  // it picks its agent in agents.jh (see usage.mjs).
   async dispatch(def, args, link) {
     const role = this.workers.roleOf(def);
+    if (this.defParams[def]?.includes("readings") && !("readings" in args)) args = { ...args, readings: this.readingsArg() };
     const key = `${def}:${link.issue ?? link.schedule ?? "manual"}:${Date.now()}`;
     const run = await this.workers.for(def).invoke(def, args, key);
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.
-    const free = role === "host" || ["claude_usage", "selfcheck"].includes(def);
+    const free = role === "host" || def === "selfcheck";
     // (Host defs include the connectors: polling a tracker is not agent work.)
     this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
@@ -199,14 +212,17 @@ export class Factory {
   async applyFlowChanges() {
     if (!this.flowsChanged) return;
     if (!this.workers.docker) {
-      // A local worker reloads its files on change.
+      // A local worker reloads its files on change; their parameters may
+      // have changed with them.
       this.flowsChanged = false;
+      await this.loadDefs().catch((error) => this.log(`reading the defs: ${error.message}`));
       return;
     }
     if (this.store.state.active.some((entry) => entry.role !== "host")) return;
     this.flowsChanged = false;
     this.log("workflows changed; restarting the agent worker");
     await this.workers.agent.restart();
+    await this.loadDefs().catch((error) => this.log(`reading the defs: ${error.message}`));
   }
 
   async tick(now = new Date()) {

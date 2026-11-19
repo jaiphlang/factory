@@ -1,4 +1,4 @@
-// The usage reading stays fresh while agents work: a reading older than five
+// The capacity reading stays fresh while agents work: a reading older than five
 // minutes is refreshed in the background, without holding work.
 
 import assert from "node:assert/strict";
@@ -14,11 +14,12 @@ function fakeFactory({ readAgo, ok = true, probing = false, enabled = true }) {
   const factory = {
     now,
     dispatched,
-    policy: { usage_gate: enabled, usage_threshold: 90 },
+    policy: { usage_gate: enabled },
+    workers: { agentCredentials: () => [] },
     store: {
       state: {
-        usage: readAgo === null ? null : { at: new Date(now - readAgo).toISOString(), ok, session: 10, week: 20 },
-        active: probing ? [{ def: "claude_usage" }] : [],
+        usage: readAgo === null ? null : { at: new Date(now - readAgo).toISOString(), ok, why: "", tiers: { deep: "claude:opus" }, readings: { claude: { session: 10, week: 20 } } },
+        active: probing ? [{ def: "capacity" }] : [],
       },
     },
     log: () => {},
@@ -34,7 +35,7 @@ function fakeFactory({ readAgo, ok = true, probing = false, enabled = true }) {
 test("a reading older than five minutes is refreshed without holding work", async () => {
   const factory = fakeFactory({ readAgo: 6 * MINUTE });
   assert.equal(await usageAllows(factory, factory.now), true);
-  assert.deepEqual(factory.dispatched, ["claude_usage"]);
+  assert.deepEqual(factory.dispatched, ["capacity"]);
 });
 
 test("a recent reading is not read again", async () => {

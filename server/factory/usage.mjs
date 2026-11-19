@@ -1,6 +1,9 @@
-// The Claude usage gate. Before agent work starts, the factory reads how much
-// of the subscription is used and holds the line above the threshold. Runs
-// in flight are left to finish.
+// The capacity gate. Before agent work starts, the factory asks the
+// workflows whether any agent can take it: the `capacity` def reads each
+// agent's usage on the host and agents.jh decides. The factory holds the
+// line while the answer is no, and passes the readings on to every agent
+// def, which picks its own agent with them. Runs in flight are left to
+// finish. The factory itself knows no models, backends or thresholds.
 
 import { clip } from "../core/text.mjs";
 
@@ -10,23 +13,39 @@ const PROBE_FRESH_MS = 15 * 60 * 1000;
 // in the background, so the gate and the page never run on a stale one.
 const REFRESH_MS = 5 * 60 * 1000;
 
+// The names (never the values) of the agent credentials the workers get,
+// so the workflows can tell that an API key stands in for a stored login.
+export function credentials(factory) {
+  return factory.workers.agentCredentials().join(" ");
+}
+
 export function usage(factory, now = Date.now()) {
-  const { usage_gate: enabled, usage_threshold: threshold } = factory.policy;
+  const { usage_gate: enabled } = factory.policy;
   const last = factory.store.state.usage;
   const age = last ? now - Date.parse(last.at) : Infinity;
-  const probing = factory.store.state.active.some((entry) => entry.def === "claude_usage");
+  const probing = factory.store.state.active.some((entry) => entry.def === "capacity");
   let state = "open";
   if (!enabled) state = "off";
   else if (!last || (last.ok && age >= PROBE_FRESH_MS)) state = "unknown";
   else if (!last.ok) state = "holding";
   return {
     enabled,
-    threshold,
     state,
     probing,
     last,
-    next_check_at: last && state === "holding" ? new Date(Date.parse(last.at) + PROBE_EVERY_MS).toISOString() : null,
+    next_check_at: last && state === "holding" && !last.stale ? new Date(Date.parse(last.at) + PROBE_EVERY_MS).toISOString() : null,
   };
+}
+
+// What the agent defs get as `readings`: the last readings while the gate
+// is on, or "" so each tier uses the first agent in agents.jh.
+export function readingsArg(factory) {
+  const last = factory.store.state.usage;
+  return factory.policy.usage_gate && last?.readings ? JSON.stringify(last.readings) : "";
+}
+
+function probe(factory, by) {
+  return factory.dispatch("capacity", { credentials: credentials(factory) }, { by });
 }
 
 // Starts a probe when the gate is on, none is running, and the reading is
@@ -36,10 +55,10 @@ export async function refreshUsage(factory, now = Date.now()) {
   if (usage.state === "off" || usage.probing) return;
   if (usage.last && now - Date.parse(usage.last.at) < REFRESH_MS) return;
   try {
-    await factory.dispatch("claude_usage", {}, { by: "factory" });
+    await probe(factory, "factory");
   } catch (error) {
     // A busy worker is not a reason to hold other work; the next tick retries.
-    if (error.constructor.name !== "WorkerBusy") factory.log(`usage refresh: ${error.message}`);
+    if (error.constructor.name !== "WorkerBusy") factory.log(`capacity refresh: ${error.message}`);
   }
 }
 
@@ -51,33 +70,42 @@ export async function usageAllows(factory, now = Date.now()) {
     await factory.refreshUsage(now);
     return true;
   }
-  const due = !usage.last || now - Date.parse(usage.last.at) >= PROBE_EVERY_MS;
-  if (due && !usage.probing) await factory.dispatch("claude_usage", {}, { by: "factory" });
+  const due = !usage.last || usage.last.stale || now - Date.parse(usage.last.at) >= PROBE_EVERY_MS;
+  if (due && !usage.probing) await probe(factory, "factory");
   return false;
 }
 
+// Starts a capacity check now, for the "Check now" button.
+export function checkCapacity(factory) {
+  return probe(factory, "human");
+}
+
+// A run stopped on a usage limit: hold, and read capacity again at once, so
+// the workflows can move the work to an agent that still has room.
+export function capacityExhausted(factory, detail) {
+  const last = factory.store.state.usage ?? {};
+  factory.store.state.usage = { ...last, at: new Date().toISOString(), ok: false, stale: true, why: detail };
+  factory.store.saveState();
+}
+
 export function settleUsage(factory, run, status, text) {
-  const { usage_threshold: threshold } = factory.policy;
-  const record = { at: new Date().toISOString(), ok: false, session: null, week: null, resets: "", detail: "" };
+  const record = { at: new Date().toISOString(), ok: false, why: "", tiers: {}, readings: null };
   try {
-    if (status !== "succeeded") throw new Error(clip(text, 400) || `probe ${status}`);
+    if (status !== "succeeded") throw new Error(clip(text, 400) || `capacity check ${status}`);
     const result = factory.parseResult(run);
-    record.session = Number(result.session);
-    record.week = result.week === null || result.week === undefined ? null : Number(result.week);
-    record.resets = String(result.session_resets ?? "");
-    const over = [];
-    if (record.session > threshold) over.push(`session ${record.session}%`);
-    if (record.week !== null && record.week > threshold) over.push(`week ${record.week}%`);
-    record.ok = over.length === 0;
-    record.detail = record.ok ? "" : `${over.join(", ")} used; the threshold is ${threshold}%`;
+    record.ok = result.ok === true;
+    record.why = String(result.why ?? "");
+    record.tiers = result.tiers && typeof result.tiers === "object" ? result.tiers : {};
+    record.readings = result.readings ?? null;
   } catch (error) {
-    // Fail closed: when usage cannot be read, do not start agent work.
-    record.detail = `Could not read Claude usage: ${error.message}`;
+    // Fail closed: when capacity cannot be read, do not start agent work.
+    record.why = `Could not read agent capacity: ${error.message}`;
   }
   const before = factory.store.state.usage;
   factory.store.state.usage = record;
   factory.store.saveState();
-  if (!before || before.ok !== record.ok) {
-    factory.log(record.ok ? `Claude usage ok (session ${record.session}%)` : `holding agent work: ${record.detail}`);
+  if (!before || before.ok !== record.ok || before.stale) {
+    const tiers = Object.entries(record.tiers).map(([tier, agent]) => `${tier} on ${agent || "none"}`).join(", ");
+    factory.log(record.ok ? `agents have capacity: ${tiers}` : `holding agent work: ${record.why}`);
   }
 }

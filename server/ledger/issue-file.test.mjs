@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
-  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: 2, model: "opus", effort: "high",
+  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: 2, tier: "deep", effort: "high",
   severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", limit_retries: 0, interruptions: 1,
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
@@ -33,11 +33,20 @@ test("the file reads as Markdown: a title, then the request", () => {
   assert.match(text, /\n\\<!-- factory:section plan -->\nnot a real section/, "a forged marker in the request is escaped");
 });
 
-test("a file written before model and effort existed still loads", () => {
-  const old = serializeIssue(issue).replace(/^(model|effort): .*\n/gm, "");
+test("a file written before tier and effort existed still loads", () => {
+  const old = serializeIssue(issue).replace(/^(tier|effort): .*\n/gm, "");
   const back = parseIssue(old);
-  assert.equal(back.model, undefined);
+  assert.equal(back.tier, undefined);
   assert.equal(back.title, issue.title);
+});
+
+test("a file that named a model loads it as a tier", () => {
+  for (const [model, tier] of [["sonnet", "quick"], ["opus", "deep"], ["", ""]]) {
+    const old = serializeIssue(issue).replace(/^tier: .*$/m, `model: ${JSON.stringify(model)}`);
+    const back = parseIssue(old);
+    assert.equal(back.tier, tier);
+    assert.equal("model" in back, false);
+  }
 });
 
 test("an old issue file with a risk label loads as a number", () => {

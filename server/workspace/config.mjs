@@ -36,7 +36,6 @@ const DEFAULTS = {
     auto_merge_max_lines: 200,
     sensitive_paths: [],
     usage_gate: true,
-    usage_threshold: 90,
     max_parallel_builds: 1,
     max_runs_per_day: 80,
     max_review_fixes: 2,
@@ -73,9 +72,6 @@ export function validatePolicy(policy) {
   if (!Number.isInteger(policy.max_review_fixes) || policy.max_review_fixes < 0) {
     throw new Error("policy.max_review_fixes must be zero or a positive integer");
   }
-  if (!Number.isInteger(policy.usage_threshold) || policy.usage_threshold < 1 || policy.usage_threshold > 100) {
-    throw new Error("policy.usage_threshold must be a whole number from 1 to 100");
-  }
   if (typeof policy.usage_gate !== "boolean") throw new Error("policy.usage_gate must be true or false");
   if (!Array.isArray(policy.sensitive_paths) || policy.sensitive_paths.some((entry) => typeof entry !== "string")) {
     throw new Error("policy.sensitive_paths must be a list of path prefixes");
@@ -86,8 +82,9 @@ export function validatePolicy(policy) {
 // Older files set plan_approval; it becomes the threshold it stood for.
 const LEGACY_APPROVAL = { always: 0, risky: 3, never: 10 };
 
+// usage_threshold moved into the workflows (agents.jh) and is ignored.
 export function migratePolicy(policy = {}) {
-  const { plan_approval: legacy, ...rest } = policy;
+  const { plan_approval: legacy, usage_threshold: _threshold, ...rest } = policy;
   if (rest.risk_threshold === undefined && legacy in LEGACY_APPROVAL) rest.risk_threshold = LEGACY_APPROVAL[legacy];
   return rest;
 }
@@ -175,6 +172,7 @@ export function loadConfig(env = process.env) {
     publicHosts: (env.FACTORY_PUBLIC_HOSTS ?? "").split(",").map((entry) => entry.trim()).filter(Boolean),
     jaiph: (env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean),
     usageCommand: env.FACTORY_USAGE_CMD ?? "",
+    cursorCommand: env.FACTORY_CURSOR_CMD ?? "",
     githubApi: env.FACTORY_GITHUB_API ?? "",
     connectors: [],
     demo: env.FACTORY_DEMO === "1",

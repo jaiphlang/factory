@@ -31,6 +31,7 @@ exec jaiph serve --host 0.0.0.0 --port 5247 --workspace /repo \
   --env FACTORY_JAIPH=jaiph \
   --env FACTORY_CONTRACT=/opt/factory/contract.json \
   --env "FACTORY_USAGE_CMD=${FACTORY_USAGE_CMD:-}" \
+  --env FACTORY_CURSOR_CMD= \
   --env "$oauth" \
   --env GITHUB_TOKEN= \
   --env FACTORY_GITHUB_API= \

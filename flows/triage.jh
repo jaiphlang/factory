@@ -39,11 +39,12 @@ const risk_rubric = """
 """
 
 const model_rubric = """
-  Pick the model and effort each task is built and reviewed with.
-  - model "sonnet", effort "low" or "medium": small, well-specified changes
+  Pick the tier and effort each task is built and reviewed with.
+  agents.jh maps each tier to the agents that may run it.
+  - tier "quick", effort "low" or "medium": small, well-specified changes
     in one module, docs, tests, mechanical edits.
-  - model "opus", effort "high": cross-module, risky or ambiguous work.
-  When unsure, pick opus and high.
+  - tier "deep", effort "high": cross-module, risky or ambiguous work.
+  When unsure, pick deep and high.
 """
 
 def normalize_decision(decision) {
@@ -65,11 +66,12 @@ def normalize_risk(risk) {
   }
 }
 
-# An unknown model or effort becomes the default for hard work.
-export def normalize_model(model) {
-  return match model {
-    /^sonnet$/ => "sonnet"
-    _ => "opus"
+# An unknown tier or effort becomes the default for hard work. Older
+# answers named a model: "sonnet" was the quick tier.
+export def normalize_tier(tier) {
+  return match tier {
+    /^(quick|sonnet)$/ => "quick"
+    _ => "deep"
   }
 }
 
@@ -174,25 +176,25 @@ export def run(id, title, body, context) {
     - decision: "plan", "ask", or "decline"
     - kind: one of bug, feature, docs, chore, security, refactor, test
     - risk: an integer from 1 to 10, written as a string (the highest of the tasks)
-    - model: "sonnet" or "opus" (for the hardest task)
+    - tier: "quick" or "deep" (for the hardest task)
     - effort: "low", "medium", or "high" (for the hardest task)
     - title: an imperative title under 72 characters
     - summary: one or two sentences a human reads in the inbox; for several
       tasks, say how you cut the work and why
     - question: the question, or "" unless decision is "ask"
     - tasks: "" unless decision is "plan". Otherwise a JSON array, written as
-      one string, of objects with the fields title, kind, risk, model, effort,
+      one string, of objects with the fields title, kind, risk, tier, effort,
       summary, plan, existing ("" for a new issue), and after ("" for none)
     </task>
   """
-  returns "{ decision: string, kind: string, risk: string, model: string, effort: string, title: string, summary: string, question: string, tasks: string }"
+  returns "{ decision: string, kind: string, risk: string, tier: string, effort: string, title: string, summary: string, question: string, tasks: string }"
 
   common.assert_untouched(before, "Triage")
 
   const decision = normalize_decision(result.decision)
   const risk = normalize_risk(result.risk)
-  const model = normalize_model(result.model)
+  const tier = normalize_tier(result.tier)
   const effort = normalize_effort(result.effort)
   log "Triage ${id}: ${decision} (${result.kind}, risk ${risk}) ${result.title}"
-  return common.to_json("decision", decision, "kind", result.kind, "risk", risk, "model", model, "effort", effort, "title", result.title, "summary", result.summary, "question", result.question, "tasks", result.tasks)
+  return common.to_json("decision", decision, "kind", result.kind, "risk", risk, "tier", tier, "effort", effort, "title", result.title, "summary", result.summary, "question", result.question, "tasks", result.tasks)
 }
