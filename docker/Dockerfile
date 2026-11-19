@@ -3,6 +3,8 @@
 #
 # It holds no code of the project and no workflows: the factory's clone is
 # mounted read-only at /repo and the workflows are served from there. The
+# files under /opt/factory are copied for a container started by hand; the
+# factory mounts its own copies over them, so they never go stale here. The
 # image is the Jaiph runtime (jaiph plus the agent CLIs and git) and a Node
 # toolchain for check commands. Derive your own image for other toolchains
 # and point FACTORY_WORKER_IMAGE at it.
