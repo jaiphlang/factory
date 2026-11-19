@@ -142,6 +142,13 @@ export class Worker {
       "-v", `${config.runsDir}:/runs`,
       // Related repositories: read-only, like the clone.
       ...(config.context.length ? ["-v", `${config.contextDir}:/context:ro`] : []),
+      // The factory's own files come from this installation, not the image:
+      // a new grant in the entrypoint or a contract change then needs no
+      // rebuild, also for a custom FACTORY_WORKER_IMAGE. The image holds
+      // only the toolchain.
+      "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
+      "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
+      "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
       ...pass.flatMap((key) => ["-e", key]),
       "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
       "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,

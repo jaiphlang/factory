@@ -144,15 +144,15 @@ if (command === "demo") {
 if (args.length) fail(`unexpected argument: ${args[0]}`);
 
 // Docker isolation needs the worker image. It is built when it is missing,
-// and the default image again whenever the files copied into it change
-// (the entrypoint's grants, the contract): an old image would serve the
-// workflows with stale ones.
+// and the default image again when its Dockerfile changes. The factory's own
+// files (entrypoint, contract, demo) are mounted from here at run time, so
+// they never go stale in an image.
 if (process.env.FACTORY_ISOLATION === "docker") {
   const custom = process.env.FACTORY_WORKER_IMAGE;
   const image = custom ?? "jaiph-factory/worker:latest";
   if (spawnSync("docker", ["version"], { stdio: "ignore" }).status !== 0) fail("--isolation docker needs a running Docker daemon");
   const inputs = createHash("sha256");
-  for (const file of ["docker/Dockerfile", "docker/worker-entrypoint.sh", "contract.json", "demo/fake-agent", "demo/fake-usage"]) {
+  for (const file of ["docker/Dockerfile"]) {
     inputs.update(file).update(readFileSync(join(home, file)));
   }
   const want = inputs.digest("hex").slice(0, 16);
