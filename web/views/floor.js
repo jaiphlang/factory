@@ -67,19 +67,26 @@ export async function floorView() {
           h("section", { class: "panel" }, h("h2", {}, "Usage"),
             h("dl", { class: "facts" },
               h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
-              h("dt", {}, "Claude usage"), h("dd", {}, usageLine(status.usage))))))];
+              h("dt", {}, "Agent capacity"), h("dd", {}, usageLine(status.usage))))))];
   });
 }
 
+// The last capacity reading: which agent takes each tier, why work is held,
+// and the raw readings (Claude's usage, whether Cursor can log in).
 export function usageLine(usage) {
-  if (!usage.enabled) return chip("gate off");
+  if (!usage.enabled) return chip("check off");
   const last = usage.last;
-  if (!last) return "not read yet";
-  if (last.session === null) {
-    return [chip("unreadable", "bad"), h("span", { class: "muted" }, ` read ${ago(last.at)}`),
-      h("div", { class: "muted usage-detail" }, last.detail || "The usage probe failed.")];
-  }
-  return [chip(`session ${last.session}%`, last.ok ? "ok" : "bad"), " ",
-    last.week !== null ? chip(`week ${last.week}%`, last.week > usage.threshold ? "bad" : "") : null,
-    h("span", { class: "muted" }, ` read ${ago(last.at)}`)];
+  if (!last) return "not checked yet";
+  const readings = last.readings ?? {};
+  const claude = readings.claude ?? {};
+  const cursor = readings.cursor;
+  const tiers = Object.entries(last.tiers ?? {});
+  return [
+    tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "none"}`, agent ? "ok" : "bad"), " "]) : chip("held", "bad"),
+    h("span", { class: "muted" }, `read ${ago(last.at)}`),
+    h("div", { class: "muted usage-detail" },
+      claude.error ? `Claude: ${claude.error}` : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}` : "",
+      cursor ? ` · Cursor ${cursor.ok ? `logged in (${cursor.via})` : cursor.error ?? "not logged in"}` : ""),
+    last.why ? h("div", { class: "muted usage-detail" }, last.why) : null,
+  ];
 }

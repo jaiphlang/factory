@@ -4,15 +4,15 @@
     "flows/audits.jh": "47156c03ee02204796b7e2fd0febab89542ec55be97a6d3a3e223a06f46997a5",
     "flows/build.jh": "682aabdd23b21293f08e08f34ef2afe0cf6f22dcaa47822d424da287e9cebbb4",
     "flows/connectors.jh": "34ef06912ed51414a71c24ce04581ff7d5cc997460b03459685b6c27f2a336c9",
-    "flows/factory.jh": "4b6e8bf7008a9c8f3f5f19936e1298dc94017060556469b0a45202ff8a2e62a6",
-    "flows/factory.test.jh": "b137145d881c2dcda8730123961910082633103b5efc522c3e624e0542778f21",
+    "flows/factory.jh": "fed985dfc3a951ec96b91af9800956675f7e917ef690cac2b0cf262165a58bb8",
+    "flows/factory.test.jh": "6ec79506ed2616f5d86b35f804c8352ef824e6ed1f73b01790ed77deac01d8e2",
     "flows/flow_edit.jh": "43e6e9e273ec9c71f5f64a1db50d6f8d32e64610a9e75adb01ef2ddc6617c60d",
     "flows/host.jh": "bc957f1606bd185afcea63ffd61a0823a2e81be27308b66193f194429620b172",
     "flows/lib/common.jh": "f4ef1bd5905c9ac850f504fe1e8da162d10e79dd13068395a9d582f88ced39c2",
     "flows/lib/git.jh": "fc1908c7ee84d192626ae97868d9b5b42f484c665f0b71ee429692b56efb869f",
     "flows/merge.jh": "23b95384dc0b3a11167a334e30d0dc024877d2b41030e6e317c04680abed31dd",
     "flows/triage.jh": "972bedc2deb68b165024a2dc8c15b84e0b84da65174497da80d73a65475780b7",
-    "flows/usage.jh": "308f13819de2e09f24ba1ab32f354a29f3176ad05ae7cc679fd5ee1454e4482c",
+    "flows/usage.jh": "7b1712d018d78bc6a6b1840d299d865b025d551f1d6ecaa6bf11c76673b57cdd",
     "skills/docs-parity/SKILL.md": "5f81cfbc25895efe430ed8c0fe350219c735e0e0368776605b452246142b2c9b",
     "skills/security-audit/AI-AND-LLM.md": "7335a95c43554eadefcf03ece639291bb0e038c398a179299e3887ffe06bd2ef",
     "skills/security-audit/ATTACK-CLASSES.md": "3ee4f00c6e8c9dcf6dd02dd5ac2a4ceb322e2085f3e9fbe79cf0c6330bc7ef83",
@@ -41,6 +41,8 @@
     "skills/ui-density/history.md": "8e9f485e182ad15544e8341e9d32586c9b7c3196379057e0be0c7f8302d862d0",
     "skills/ui-density/mobile.md": "b3dd93846b4f34ee9bfd52ff6b296484565bcbf0c50f9652e4d22d51003cd1c0",
     "skills/ui-density/navigation.md": "65e0c6b4eac351bfcdf539d3d0ef9f2fc4c46b667cf92dacd34e805c0af627ec",
-    "skills/ui-density/tables.md": "d78178326fee4e7acc25ac5d3ba2c82f0006fe8c8e45d43b162eac7b93f87117"
+    "skills/ui-density/tables.md": "d78178326fee4e7acc25ac5d3ba2c82f0006fe8c8e45d43b162eac7b93f87117",
+    "flows/agents.jh": "21549be9005b520240cb66be90a63642befef8cdb2da4a9cff55755a350f5baa",
+    "flows/agents.test.jh": "5323ac4435cb176b7b1506042a1c0b8b093a668557f172c19af1c59ffc83e9d6"
   }
 }

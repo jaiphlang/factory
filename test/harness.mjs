@@ -20,6 +20,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const home = resolve(here, "..");
 export const repo = mkdtempSync(join(tmpdir(), "factory-e2e-"));
 export const usageFile = join(repo, "usage-percent");
+// Cursor counts as logged in while this file exists.
+export const cursorFile = join(repo, "cursor-logged-in");
 // A second repository the agents may read: a related repository.
 export const related = mkdtempSync(join(tmpdir(), "factory-related-"));
 export const relatedGit = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: related, encoding: "utf8" }).trim();
@@ -38,6 +40,7 @@ export const settings = {
   FACTORY_TOKEN: "",
   FACTORY_ISOLATION: "host",
   FACTORY_USAGE_CMD: `python3 ${join(home, "demo", "fake-usage")} ${usageFile}`,
+  FACTORY_CURSOR_CMD: `test -f ${cursorFile}`,
   FACTORY_JAIPH: process.env.FACTORY_JAIPH ?? "jaiph",
   GITHUB_TOKEN: "test-token",
 };

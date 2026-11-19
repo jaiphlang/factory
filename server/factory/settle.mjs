@@ -13,7 +13,7 @@ import { AUDIT_DEFS } from "./audits.mjs";
 import { STAGES } from "./stages.mjs";
 
 const MAX_INTERRUPTIONS = 3;
-const USAGE_LIMIT = /usage limit|rate.?limit|limit reached|out of (extra )?usage|quota exceeded|credit balance is too low/i;
+const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit your [a-z ]*limit|out of (extra )?usage|quota exceeded|credit balance is too low/i;
 
 export function needsAttention(factory, issue, from, message, note) {
   issue.error = clip(message, 6000);
@@ -38,12 +38,12 @@ export function requeueInterrupted(factory, issue, stage, message) {
 export function failIssue(factory, issue, stage, message) {
   const { from } = STAGES[stage];
   if (stage !== "land" && USAGE_LIMIT.test(message) && issue.limit_retries < 3) {
-    // Not the issue's fault. Put it back in line and make the gate look
-    // at usage again before anything else starts.
+    // Not the issue's fault. Put it back in line and read capacity again
+    // before anything else starts, so the workflows can pick an agent with
+    // room.
     issue.limit_retries += 1;
-    factory.store.state.usage = { at: new Date().toISOString(), ok: false, session: null, week: null, resets: "", detail: "A run stopped on a Claude usage limit." };
-    factory.store.saveState();
-    factory.store.transition(issue, from, "factory", `${stage} stopped on a Claude usage limit; back in line`);
+    factory.capacityExhausted(`${stage} of ${issue.id} stopped on a usage limit; reading capacity again`);
+    factory.store.transition(issue, from, "factory", `${stage} stopped on a usage limit; back in line`);
     return;
   }
   factory.needsAttention(issue, from, message, `${stage === "merge" ? "review & merge" : stage} failed`);
@@ -249,7 +249,7 @@ export async function settle(factory, entry) {
   } else if (entry.def === "report_issue") {
     const issue = factory.store.getIssue(entry.report_for);
     if (issue && status !== "succeeded") factory.store.say(issue, "factory", "could not report to the tracker", clip(text, 800) || `report ${status}`);
-  } else if (entry.def === "claude_usage") {
+  } else if (entry.def === "capacity") {
     factory.settleUsage(run, status, text);
   } else if (entry.def === "sync") {
     factory.settleSync(run, status, text);

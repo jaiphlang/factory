@@ -19,10 +19,10 @@ export class WorkerBusy extends Error {}
 
 // Defs that write to the clone or hold a tracker token. They never run
 // where agents run.
-// claude_usage runs here too: a `claude setup-token` token can run agents
-// but cannot see the plan's usage, so the probe reads it with the stored
-// `claude` login on this machine.
-export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue", "claude_usage"];
+// capacity runs here too: a `claude setup-token` token can run agents but
+// cannot see the plan's usage, so the reading uses the stored `claude` and
+// `cursor-agent` logins on this machine.
+export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue", "capacity"];
 const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
 
 function freePort() {
@@ -106,6 +106,7 @@ export class Worker {
       "--env", `FACTORY_JAIPH=${config.jaiph.join(" ")}`,
       "--env", `FACTORY_CONTRACT=${config.contractFile}`,
       "--env", `FACTORY_USAGE_CMD=${config.usageCommand}`,
+      "--env", `FACTORY_CURSOR_CMD=${config.cursorCommand}`,
       "--env", oauth,
       "--env", env.GITHUB_TOKEN ? "GITHUB_TOKEN" : "GITHUB_TOKEN=",
       "--env", `FACTORY_GITHUB_API=${config.githubApi}`,
@@ -293,6 +294,11 @@ export class Workers {
 
   for(def) {
     return HOST_DEFS.includes(def) ? this.host : this.agent;
+  }
+
+  // The names of the agent credentials the agent workers get.
+  agentCredentials() {
+    return AGENT_SECRETS.filter((key) => this.config.env[key]);
   }
 
   byRole(role) {

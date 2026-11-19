@@ -67,7 +67,7 @@ if "- decision:" in prompt:  # triage
         risk = "10" if "DEMO_HIGH_RISK" in item else "2"
 
         def task(name, **extra):
-            return {"title": name[:70], "kind": "chore", "risk": risk, "model": "sonnet", "effort": "low", "summary": f"Demo plan for: {name}",
+            return {"title": name[:70], "kind": "chore", "risk": risk, "tier": "quick", "effort": "low", "summary": f"Demo plan for: {name}",
                     "existing": "", "after": "",
                     "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
                              "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
@@ -91,7 +91,7 @@ if "- decision:" in prompt:  # triage
                 tasks = [task(f"{name} and {title()}", existing=target)]
                 summary = f"Belongs with {target}, so it was folded in."
         result = {"decision": "plan", "risk": risk, "question": "", "summary": summary, "tasks": json.dumps(tasks)}
-    print(json.dumps({"kind": "chore", "model": "sonnet", "effort": "low", "title": title()[:70], **result}))
+    print(json.dumps({"kind": "chore", "tier": "quick", "effort": "low", "title": title()[:70], **result}))
 elif "- recommendation:" in prompt:  # review & merge step
     if "DEMO_REVIEW_REJECT" in prompt:
         print(json.dumps({"recommendation": "reject", "summary": "Appends a line to FACTORY_DEMO.md.",
@@ -130,7 +130,7 @@ elif "<flow_edit" in prompt:  # edit the factory's workflows
         with open(entry, encoding="utf-8") as handle:
             text = handle.read()
         with open(entry, "w", encoding="utf-8") as handle:
-            handle.write(text.replace("export def agent_ping()", "export def agent_pong()"))
+            handle.write(text.replace("export def agent_ping(", "export def agent_pong("))
     print("Edited the workflows.")
 elif "check command failed" in prompt:
     append_work("check repaired")

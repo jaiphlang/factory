@@ -11,37 +11,67 @@ import { test } from "node:test";
 import { start } from "../server/main.mjs";
 import { detectCheck, initRepository, loadConfig } from "../server/workspace/index.mjs";
 import {
-  act, api, app, base, cloneGit, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
+  act, api, app, base, cloneGit, cursorFile, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
 } from "./harness.mjs";
 
 useFactory();
 
-test("the usage gate holds new agent work and lets it go again", async () => {
-  writeFileSync(usageFile, "95\n");
-  await api("/api/usage-probe", {});
-  const held = await waitFor("the gate to hold", async () => {
+// Asks for a capacity reading until one taken after this call puts the gate
+// in `state`; a probe may already be running with an older reading.
+async function gateReaches(state) {
+  const since = Date.now();
+  return waitFor(`the gate to be ${state}`, async () => {
     const { usage } = (await api("/api/status")).json;
-    return usage.state === "holding" ? usage : null;
+    const fresh = usage.last && Date.parse(usage.last.at) > since;
+    if (fresh && usage.state === state && !usage.probing) return usage;
+    if (!usage.probing) await api("/api/usage-probe", {});
+    return null;
   });
-  assert.match(held.last.detail, /session 95% used; the threshold is 90%/);
+}
+
+test("the capacity gate holds new agent work and lets it go again", async () => {
+  rmSync(cursorFile, { force: true });
+  writeFileSync(usageFile, "95\n");
+  const held = await gateReaches("holding");
+  assert.match(held.last.why, /Claude is at 95% \(limit 90%\)/);
+  assert.match(held.last.why, /Cursor: not logged in/);
   const { id } = await newIssue("Waits for capacity");
   await sleep(1200);
   assert.equal((await api(`/api/issues/${id}`)).json.state, "queued");
 
   writeFileSync(usageFile, "20\n");
-  await api("/api/usage-probe", {});
+  const open = await gateReaches("open");
+  assert.equal(open.last.tiers.deep, "claude:opus");
   await waitForState(id, ["done"]);
-  assert.equal((await api("/api/status")).json.usage.state, "open");
 
-  // A run that dies on a usage limit goes back in line, not to a human.
+  // A run that dies on a usage limit goes back in line, not to a human,
+  // and capacity is read again at once.
   const issue = app.store.getIssue(id);
   app.store.transition(issue, "building", "test", "simulated");
-  app.factory.failIssue(issue, "build", "Claude usage limit reached; resets at 6pm");
+  app.factory.failIssue(issue, "build", "You've hit your session limit · resets 9:20pm");
   assert.equal(issue.state, "ready");
   assert.equal(app.factory.usage().state, "holding");
+  assert.equal(app.factory.usage().last.stale, true);
   app.store.transition(issue, "rejected", "test", "cleanup");
-  await api("/api/usage-probe", {});
-  await waitFor("the gate to open", async () => (await api("/api/status")).json.usage.state === "open");
+  await gateReaches("open");
+});
+
+test("held Claude work goes to Cursor when agents.jh lists it and it is logged in", async () => {
+  writeFileSync(usageFile, "95\n");
+  writeFileSync(cursorFile, "");
+  const open = await gateReaches("open");
+  assert.deepEqual(open.last.tiers, { deep: "cursor:sonnet-4-thinking", quick: "cursor:gpt-5" });
+  assert.equal(open.last.readings.cursor.ok, true);
+  const { id } = await newIssue("Built while Claude is full");
+  await waitForState(id, ["done"]);
+  // The build got the readings and picked its agent in agents.jh.
+  const build = app.store.getIssue(id).runs.find((run) => run.def === "build");
+  const summary = readFileSync(join(app.config.runsDir, app.runs.keyForRunId(build.run_id).replace("~", "/"), "run_summary.jsonl"), "utf8");
+  assert.match(summary, /build_on/);
+  assert.match(summary, /cursor:sonnet-4-thinking|"backend":"cursor"/);
+  rmSync(cursorFile, { force: true });
+  writeFileSync(usageFile, "20\n");
+  await gateReaches("open");
 });
 
 test("agent runs per 24 hours default to 80 and take any positive integer", async () => {

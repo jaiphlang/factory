@@ -143,9 +143,9 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
 
   const entry = ".jaiph/factory/flows/factory.jh";
   const factory = (await api(`/api/files?path=${encodeURIComponent(entry)}`)).json.content;
-  const refused = await save([{ path: entry, content: factory.replace("export def triage(id, title, body, context)", "export def triage(id, title, body, context, extra)") }]);
+  const refused = await save([{ path: entry, content: factory.replace("export def triage(id, title, body, context, readings)", "export def triage(id, title, body, context, readings, extra)") }]);
   assert.equal(refused.status, "failed");
-  assert.match(refused.error, /def triage must take \(id, title, body, context\)/);
+  assert.match(refused.error, /def triage must take \(id, title, body, context, readings\)/);
   assert.equal(cloneGit("rev-parse", "HEAD"), saved.commit, "an invalid edit leaves the clone as it was");
   assert.equal(cloneGit("status", "--porcelain", "--untracked-files=no"), "");
 

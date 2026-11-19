@@ -15,10 +15,12 @@
 #
 # Two groups of defs:
 # - Agent defs (triage, build, review_merge, edit_flows, the audits,
-#   claude_usage, agent_ping) read the factory's clone and write only to a
-#   scratch directory and the run's artifacts. Their product is a git patch
-#   or a list of findings.
-# - Host defs (sync, land, revert, pull_into, save_files) are scripts only
+#   agent_ping) read the factory's clone and write only to a scratch
+#   directory and the run's artifacts. Their product is a git patch or a
+#   list of findings. Each takes `readings` (from `capacity`, or "") and
+#   picks its agent in agents.jh; the *_on helpers below set it, because
+#   only this entry file may choose a backend.
+# - Host defs (sync, land, revert, pull_into, save_files, capacity) are scripts only
 #   and are the only code that writes to the clone. The connector defs
 #   (import_issues, report_issue) also run there, with the tracker token.
 #
@@ -27,7 +29,8 @@
 #
 # Operator grants (--env): FACTORY_SCRATCH is the directory for scratch
 # clones. FACTORY_JAIPH and FACTORY_CONTRACT are used by flow validation.
-# CLAUDE_CODE_OAUTH_TOKEN and FACTORY_USAGE_CMD are used by claude_usage.
+# CLAUDE_CODE_OAUTH_TOKEN, FACTORY_USAGE_CMD and FACTORY_CURSOR_CMD are used
+# by capacity.
 # GITHUB_TOKEN and FACTORY_GITHUB_API are used by the GitHub connector.
 #
 import "./triage.jh" as triage_flow
@@ -37,12 +40,14 @@ import "./flow_edit.jh" as flow_edit
 import "./audits.jh" as audits
 import "./host.jh" as host
 import "./usage.jh" as usage
+import "./agents.jh" as agents
 import "./connectors.jh" as connectors
 import "./lib/git.jh" as git
 
 config {
   agent.backend = "claude"
   agent.claude_flags = "--permission-mode bypassPermissions"
+  agent.cursor_flags = "--force"
   module.name = "jaiph-factory"
   module.description = "Work plane of the Jaiph software factory"
 }
@@ -50,7 +55,17 @@ config {
 # Read one inbox item and decide: plan it, ask the requester a question, or
 # decline it. Read-only. Returns JSON {decision, kind, risk, title, summary,
 # plan, question}. `context` holds earlier answers or feedback, or "".
-export def triage(id, title, body, context) {
+export def triage(id, title, body, context, readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return triage_on(backend, model, id, title, body, context)
+}
+
+def triage_on(backend, model, id, title, body, context) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
   return triage_flow.run(id, title, body, context)
 }
 
@@ -58,24 +73,55 @@ export def triage(id, title, body, context) {
 # with repair attempts. Returns JSON {base_sha, files, insertions, deletions,
 # check}; the change is published as the artifact changes.patch. `feedback`
 # is requested changes or ""; `prior_patch` is the path of the previous
-# attempt's patch or "". `model` and `effort` are triage's choice, or "".
-export def build(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
+# attempt's patch or "". `tier` ("deep" or "quick") and `effort` are
+# triage's choice; "" means deep and the agent's default effort.
+export def build(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings) {
+  const backend = agents.backend_for(tier_or_deep(tier), readings)
+  const model = agents.model_for(tier_or_deep(tier), readings)
+  return build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, effort)
+}
+
+def build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, effort) {
+  config {
+    agent.backend = "${backend}"
+  }
   return build_flow.run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 }
+
+script tier_or_deep = 'if [ "$1" = quick ]; then printf quick; else printf deep; fi'
 
 # Review & merge step: replay a patch on the current commit, resolve
 # conflicts, rerun the check, and recommend whether to merge. Returns JSON
 # {base_sha, files, insertions, deletions, check, conflicts, recommendation,
 # summary, notes} and publishes the rebased changes.patch. mode: "review",
 # or "rebase" when a human already approved the content.
-export def review_merge(id, title, plan, patch, check_cmd, mode, model, effort) {
+export def review_merge(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
+  const backend = agents.backend_for(tier_or_deep(tier), readings)
+  const model = agents.model_for(tier_or_deep(tier), readings)
+  return review_on(backend, model, id, title, plan, patch, check_cmd, mode, effort)
+}
+
+def review_on(backend, model, id, title, plan, patch, check_cmd, mode, effort) {
+  config {
+    agent.backend = "${backend}"
+  }
   return merge_flow.run(id, title, plan, patch, check_cmd, mode, model, effort)
 }
 
 # Change the factory's own workflows from a written instruction. The agent
 # may read the whole repository and change only .jaiph/. Returns the same
 # shape as build.
-export def edit_flows(id, instruction, feedback, prior_patch) {
+export def edit_flows(id, instruction, feedback, prior_patch, readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return edit_flows_on(backend, model, id, instruction, feedback, prior_patch)
+}
+
+def edit_flows_on(backend, model, id, instruction, feedback, prior_patch) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
   return flow_edit.run(id, instruction, feedback, prior_patch)
 }
 
@@ -121,34 +167,88 @@ export def report_issue(connector, project, external_id, message) {
   return connectors.report_issue(connector, project, external_id, message)
 }
 
-# Usage of the Claude subscription: JSON {session, week, session_resets}.
-export def claude_usage() {
-  return usage.probe()
+# Host def. Can agents take work now? Reads every agent's capacity on this
+# machine and asks agents.jh. `credentials` names the agent credentials the
+# control plane handed to the agent workers (names only). Returns JSON
+# {ok, why, tiers, readings}; pass `readings` on to the agent defs.
+export def capacity(credentials) {
+  const readings = usage.read(credentials)
+  const answer = agents.has_capacity(readings)
+  return with_readings(answer, readings)
 }
+
+script with_readings = python3'''
+  import json
+  import sys
+
+  answer = json.loads(sys.argv[1])
+  answer["readings"] = json.loads(sys.argv[2])
+  print(json.dumps(answer))
+'''
 
 # Scheduled security audit using the vendored security-audit skill.
 # profile: quick | standard | deep. budget: maximum agent invocations.
 # scope: "whole repository", or paths, or a git range. Read-only; returns
 # JSON {source, summary, findings[]} and publishes the skill's report files.
-export def security_audit(profile, budget, scope) {
+export def security_audit(profile, budget, scope, readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return security_audit_on(backend, model, profile, budget, scope)
+}
+
+def security_audit_on(backend, model, profile, budget, scope) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
   return audits.security(profile, budget, scope, "${module.dir}/../skills")
 }
 
 # Scheduled documentation parity audit: where do the docs disagree with the
 # code? docs_paths example: "README.md docs/". Read-only; returns findings.
-export def docs_parity(docs_paths) {
+export def docs_parity(docs_paths, readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return docs_parity_on(backend, model, docs_paths)
+}
+
+def docs_parity_on(backend, model, docs_paths) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
   return audits.docs_parity(docs_paths, "${module.dir}/../skills")
 }
 
 # Scheduled dependency audit: known vulnerabilities and risky drift.
 # Read-only; returns findings.
-export def dependency_audit() {
+export def dependency_audit(readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return dependency_audit_on(backend, model)
+}
+
+def dependency_audit_on(backend, model) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
   return audits.dependencies()
 }
 
 # Scheduled code health audit: untested behaviour, dead code, swallowed
 # errors. focus example: "src/". Read-only; returns findings.
-export def code_health(focus) {
+export def code_health(focus, readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return code_health_on(backend, model, focus)
+}
+
+def code_health_on(backend, model, focus) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
   return audits.code_health(focus)
 }
 
@@ -199,7 +299,17 @@ export def selfcheck() {
 
 # Prove the agent backend is reachable and authenticated with one tiny
 # prompt. Returns the agent's one-word answer.
-export def agent_ping() {
+export def agent_ping(readings) {
+  const backend = agents.backend_for("quick", readings)
+  const model = agents.model_for("quick", readings)
+  return ping_on(backend, model)
+}
+
+def ping_on(backend, model) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
   const answer = prompt "Reply with the single word: pong"
   return answer
 }
@@ -207,5 +317,5 @@ export def agent_ping() {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, claude_usage, selfcheck, agent_ping."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, capacity, selfcheck, agent_ping."
 }

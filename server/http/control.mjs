@@ -85,7 +85,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
   }
   if (head === "usage-probe" && method === "POST") {
     if (factory.usage().probing) return send(202, { already: true });
-    const run = await factory.dispatch("claude_usage", {}, { by: "human" });
+    const run = await factory.checkCapacity();
     return send(202, { run_id: run.run_id });
   }
   if (head === "clone" && method === "GET") return send(200, { commits: repo.recentCommits(12), branch: factory.baseBranch });

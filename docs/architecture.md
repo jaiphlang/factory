@@ -44,7 +44,7 @@ The HTTP layer never imports the factory: `main.mjs` hands it the objects it nee
 | `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules; the auto-merge decision. |
 | `actions.mjs` | What a human can do to an issue, and in which states. |
 | `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except landing. |
-| `usage.mjs` | The Claude usage gate. |
+| `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
 | `audits.mjs` | Scheduled audits and their proposals. |
 | `connectors.mjs` | Issues in from a tracker, outcomes back. |
 | `intake.mjs` | The drop folder, workflow edits by prompt, the first-start proposal. |

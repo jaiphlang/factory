@@ -85,7 +85,7 @@ export async function helpView() {
           ? "This factory runs with **Docker isolation**. Agents run in a container that sees the repository **read-only**, can write only to a scratch directory and the run journal, and holds the Claude credential. The scripts that commit run outside it, without that credential. The container has outbound network access."
           : `This factory runs **on the host**: agents run as you, with your permissions. The patch rules are still enforced, but nothing stops an agent process from touching other files on this machine. Start with ${code("--isolation docker")} to sandbox them.`,
           "",
-          `Before starting agent work the factory reads your Claude usage. Above **${policy.usage_threshold}%** of the session or the week it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. A run that stops on a usage limit goes back in line instead of failing.${policy.usage_gate ? "" : " **The gate is currently off.**"}`,
+          `Before starting agent work the factory asks the workflows whether an agent has capacity: ${code("capacity")} reads Claude's usage and Cursor's login on this machine, and ${code(".jaiph/factory/flows/agents.jh")} decides which agent takes each tier of work and up to what usage. When none can, it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. A run that stops on a usage limit goes back in line instead of failing.${policy.usage_gate ? "" : " **The gate is currently off.**"}`,
         ])),
       h("details", { class: "panel help-section" }, h("summary", {}, "Shortcuts"),
         h("ul", { class: "plain-list keys" }, hooks.commands.filter((command) => command.id !== "close")

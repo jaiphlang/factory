@@ -61,10 +61,11 @@ export function banners() {
   if (status.paused) out.push(h("div", { class: "banner" }, "The factory is paused. Runs in flight finish; nothing new starts until you resume."));
   for (const item of status.setup) out.push(h("div", { class: "banner" }, item.text, " ", h("a", { href: "#/settings" }, "Open settings")));
   if (status.usage.state === "holding") {
-    out.push(h("div", { class: "banner" }, `Waiting for Claude capacity: ${status.usage.last.detail}. Runs in flight finish; no new agent work starts.`,
+    const resets = status.usage.last.readings?.claude?.session_resets;
+    out.push(h("div", { class: "banner" }, `Waiting for agent capacity: ${status.usage.last.why || "no agent can take work"}. Runs in flight finish; no new agent work starts.`,
       status.usage.next_check_at ? ` Next check ${until(status.usage.next_check_at)}.` : "",
-      status.usage.last.resets ? ` Session resets ${status.usage.last.resets}.` : "", " ",
-      h("button", { class: "small", disabled: status.usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking Claude usage") },
+      resets ? ` Claude's session resets ${resets}.` : "", " ",
+      h("button", { class: "small", disabled: status.usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
         status.usage.probing ? "Checking…" : "Check now")));
   }
   if (status.budget.exhausted) out.push(h("div", { class: "banner" }, `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));

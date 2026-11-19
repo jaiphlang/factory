@@ -15,7 +15,6 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "auto_merge_max_lines": 200,
     "sensitive_paths": ["deploy/", "migrations/"],
     "usage_gate": true,
-    "usage_threshold": 90,
     "max_parallel_builds": 1,
     "max_runs_per_day": 80,
     "max_review_fixes": 2
@@ -36,7 +35,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 The page background gradient is set on the Settings page under Appearance. It is kept in this browser only (`localStorage`, key `jaiph-background`), not in the ledger; invalid stored values are ignored and the jaiph.org gradient shows.
 - `policy.risk_threshold` (0-10, default 3) is the highest risk accepted without a human, for plan approval and for automatic merging. Risk is an integer from 1 (docs, tests, an isolated fix) to 10 (authentication, secrets, CI, dependencies, migrations, contract changes, deletions); a plan or patch above the threshold waits for you. 0 reviews everything, 10 reviews nothing. An older `plan_approval` value is read as a threshold: `always` is 0, `risky` is 3, `never` is 10.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
-- The model and effort of each issue are not configured here: triage chooses them (see [workflows](workflows.md#model-and-effort-per-issue)). Issues without a choice, such as workflow edits, use the agent's defaults.
+- Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` only turns the capacity check on or off. An older `usage_threshold` is ignored.
 - `policy.max_runs_per_day` (default 80) caps agent runs in any 24 hours. Settings takes any positive integer.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `cron` uses five fields in the server's local time zone.
@@ -56,7 +55,9 @@ Environment:
 | `FACTORY_RUNS` | Runs directory. Default `<workspace>/.jaiph/runs`. |
 | `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image, the base image to build it from, and a memory limit. |
 | `FACTORY_JAIPH` | Jaiph command. Default `jaiph`. |
-| `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the usage gate off. |
+| `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
+| `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
+| `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |
 | `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | GitHub connector: token (else a logged-in `gh` is used) and API address. |
 
 The UI and API are guarded even on loopback: the `Host` header must match (stops DNS rebinding), cross-origin requests are refused, and writes must be JSON. A non-loopback bind requires `FACTORY_TOKEN`.

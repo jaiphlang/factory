@@ -47,7 +47,7 @@ export async function start(env = process.env) {
   await workers.start();
   context.syncAll();
   const contextTimer = config.context.length ? setInterval(() => context.syncAll(), 15 * 60 * 1000) : null;
-  const defs = (await workers.host.defs()).map((def) => def.name);
+  const defs = (await factory.loadDefs()).map((def) => def.name);
   for (const schedule of config.schedules) {
     if (!defs.includes(schedule.def)) throw new Error(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
   }

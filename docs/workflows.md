@@ -28,9 +28,20 @@ The engine is the product; the workflows are free to change. Any set of workflow
 
 The first rule is checked every time a workflow changes. The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 
-## Model and effort per issue
+## Agents, tiers and effort
 
-Triage picks a model (`sonnet` or `opus`) and an effort (`low`, `medium` or `high`) for each task: sonnet with low or medium for small, well-specified changes, opus with high for cross-module, risky or ambiguous work. An unknown value is stored as empty. The issue page shows both. `build` and `review_merge` take them as the `model` and `effort` parameters, and an empty value keeps the agent's default. The model is set through Jaiph's `agent.model`. Jaiph has no effort option, so the effort is stated in the agent's prompt instead.
+`agents.jh` is the one file that knows models and backends. Its `roster` lists, for each tier of work, the agents in order of preference as `backend:model`, and `|` means OR: the first agent with capacity takes the work. `claude_max_percent` is how much of Claude's session or week may be used before Claude counts as full.
+
+```
+deep: claude:opus | cursor:sonnet-4-thinking
+quick: claude:sonnet | cursor:gpt-5
+```
+
+- **Triage picks a tier** (`quick` or `deep`) and an effort (`low`, `medium` or `high`) for each task. The issue page shows both. Triage, workflow edits, the audits and the agent test use the deep tier (the test the quick one).
+- **Each agent def picks its own agent.** It takes `readings` and asks `agents.backend_for` and `agents.model_for`, then runs through a small `*_on` helper in `factory.jh` that sets `agent.backend` and `agent.model`: Jaiph lets only the entry file choose a backend. With empty `readings`, as when you run a def by hand, each tier uses its first agent.
+- **Effort** has no Jaiph option, so it is stated in the agent's prompt.
+
+To add an agent, change the order or move the threshold, edit `agents.jh`; nothing in the control plane changes. A backend must be one Jaiph supports (`claude`, `cursor`, `codex`) and one `usage.jh` can read: Claude's usage, or whether Cursor can log in.
 
 ## Editing workflows
 

@@ -20,7 +20,7 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   const { id } = await newIssue("Record the first issue", "Add a line.");
   const done = await waitForState(id, ["done"]);
   assert.equal(done.risk, 2);
-  assert.deepEqual([done.model, done.effort], ["sonnet", "low"], "triage's choice is kept on the issue");
+  assert.deepEqual([done.tier, done.effort], ["quick", "low"], "triage's choice is kept on the issue");
   assert.equal(done.patch.check, "passed");
   assert.equal(done.patch.files, 1);
   assert.equal(done.review.recommendation, "merge");

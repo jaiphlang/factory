@@ -279,7 +279,7 @@ export async function issueView(id) {
             issue.type === "flows" ? chip("workflow edit", "agent") : null,
             issue.kind ? chip(issue.kind) : null,
             riskChip(issue.risk),
-            issue.model || issue.effort ? chip([issue.model, issue.effort].filter(Boolean).join(" · ")) : null,
+            issue.tier || issue.effort ? chip([issue.tier, issue.effort].filter(Boolean).join(" · ")) : null,
             issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null,
             issue.external?.url ? h("a", { href: issue.external.url, target: "_blank", rel: "noopener noreferrer" }, `${issue.external.type} #${issue.external.id}`) : chip(issue.source),
             h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`)),

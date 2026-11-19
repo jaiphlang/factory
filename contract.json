@@ -5,7 +5,8 @@
       "id",
       "title",
       "body",
-      "context"
+      "context",
+      "readings"
     ],
     "build": [
       "id",
@@ -14,8 +15,9 @@
       "feedback",
       "check_cmd",
       "prior_patch",
-      "model",
-      "effort"
+      "tier",
+      "effort",
+      "readings"
     ],
     "review_merge": [
       "id",
@@ -24,14 +26,16 @@
       "patch",
       "check_cmd",
       "mode",
-      "model",
-      "effort"
+      "tier",
+      "effort",
+      "readings"
     ],
     "edit_flows": [
       "id",
       "instruction",
       "feedback",
-      "prior_patch"
+      "prior_patch",
+      "readings"
     ],
     "sync": [
       "upstream",
@@ -55,9 +59,13 @@
       "source_dir",
       "message"
     ],
-    "claude_usage": [],
+    "capacity": [
+      "credentials"
+    ],
     "selfcheck": [],
-    "agent_ping": [],
+    "agent_ping": [
+      "readings"
+    ],
     "import_issues": [
       "connector",
       "project",
