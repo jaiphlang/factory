@@ -26,7 +26,6 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     check: factory.check,
     setup: factory.setup(),
     usage: factory.usage(),
-    fallback: factory.fallback(),
     clone: {
       path: config.cloneDir,
       workspace: config.workspace,

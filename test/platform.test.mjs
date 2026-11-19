@@ -44,37 +44,6 @@ test("the usage gate holds new agent work and lets it go again", async () => {
   await waitFor("the gate to open", async () => (await api("/api/status")).json.usage.state === "open");
 });
 
-test("with the Cursor fallback on, held work is built on Cursor and Claude takes over again", async () => {
-  assert.equal((await setPolicy({ fallback: "cursor", fallback_models: { sonnet: "gpt-5" } })).status, 200);
-  assert.equal((await api("/api/status")).json.fallback.state, "ready");
-  writeFileSync(usageFile, "95\n");
-  // A probe may already be running; ask again until a reading sees 95%.
-  await waitFor("the gate to hold", async () => {
-    const { usage } = (await api("/api/status")).json;
-    if (usage.state === "holding") return true;
-    if (!usage.probing) await api("/api/usage-probe", {});
-    return false;
-  });
-
-  const { id } = await newIssue("Built while Claude is held");
-  await waitForState(id, ["done"]);
-  const fallback = (await api("/api/status")).json.fallback;
-  assert.ok(fallback.runs_24h >= 3, `triage, build and review ran on Cursor (${fallback.runs_24h})`);
-  assert.equal(fallback.state, "in_use");
-  assert.ok(app.workers.fallback?.url, "the Cursor worker started");
-
-  writeFileSync(usageFile, "20\n");
-  await api("/api/usage-probe", {});
-  await waitFor("the gate to open", async () => (await api("/api/status")).json.usage.state === "open");
-  const before = (await api("/api/status")).json.fallback.runs_24h;
-  const back = await newIssue("Built on Claude again");
-  await waitForState(back.id, ["done"]);
-  const after = (await api("/api/status")).json.fallback;
-  assert.equal(after.runs_24h, before, "nothing more ran on Cursor");
-  assert.equal(after.state, "ready");
-  assert.equal((await setPolicy({ fallback: "off" })).status, 200);
-});
-
 test("agent runs per 24 hours default to 80 and take any positive integer", async () => {
   assert.equal(loadConfig({ FACTORY_WORKSPACE: repo }).policy.max_runs_per_day, 80);
   const before = (await api("/api/status")).json.policy.max_runs_per_day;
