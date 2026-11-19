@@ -755,20 +755,6 @@ dl.facts dd {
   text-decoration: none;
 }
 
-.station .lamp.add {
-  padding: 0;
-  font: 600 20px/1 var(--sans);
-  color: var(--primary-text);
-  background: var(--primary-bg);
-  border-color: var(--primary-bg);
-  cursor: pointer;
-}
-
-.station .lamp.add:hover {
-  background: var(--primary-bg);
-  filter: brightness(1.15);
-}
-
 .station.active b {
   text-decoration: underline;
 }
@@ -810,6 +796,23 @@ dl.facts dd {
   color: var(--muted);
   border-color: var(--faint);
   background: color-mix(in oklch, var(--faint) var(--tint), var(--surface));
+}
+
+/* Inbox new-issue: a dark lamp and a white plus, in both themes. Primary
+   tokens flip in dark mode; station tone rules would otherwise paint the
+   glyph as body text or faint. `button` in the selector beats those. */
+.station button.lamp.add {
+  padding: 0;
+  font: 600 20px/1 var(--sans);
+  color: #fff;
+  background: #3a4655;
+  border-color: #3a4655;
+  cursor: pointer;
+}
+
+.station button.lamp.add:hover {
+  background: #3a4655;
+  filter: brightness(1.15);
 }
 
 .station.running { --hue: var(--blue); }

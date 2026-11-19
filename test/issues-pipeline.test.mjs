@@ -2,6 +2,7 @@
 // run on a small fake DOM (there is no browser in the test suite).
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 class FakeNode {}
@@ -100,6 +101,15 @@ test("every station has a unique chord letter inside its label", () => {
   const letters = STATIONS.map((station) => STATION_KEYS[station.key]);
   assert.equal(new Set(letters).size, STATIONS.length);
   for (const station of STATIONS) assert.ok(station.label.toLowerCase().includes(STATION_KEYS[station.key]));
+});
+
+test("the Inbox plus is white on a dark lamp in both themes", () => {
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  const add = css.match(/\.station button\.lamp\.add \{[^}]+\}/);
+  assert.ok(add, "Inbox add lamp has its own rule");
+  assert.match(add[0], /color: #fff;/);
+  assert.match(add[0], /background: #3a4655;/);
+  assert.doesNotMatch(add[0], /var\(--primary-/);
 });
 
 test("the Inbox lamp is a plus button, not a count, and the page has no header", async () => {
