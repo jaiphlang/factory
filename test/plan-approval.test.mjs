@@ -180,3 +180,15 @@ test("the Approve plan button is purple", async () => {
   await load();
   assert.ok(button("approve").classList.contains("purple"));
 });
+
+test("the history note is indented with the feed and warns that triage may advance it", async () => {
+  await load();
+  const compose = view.all().find((node) => node.className.split(/\s+/).includes("feed-compose"));
+  assert.ok(compose, "the note sits in the feed content column");
+  const hint = compose.all().find((node) => node.className.split(/\s+/).includes("hint") && node.textContent.includes("triage"));
+  assert.match(hint.textContent, /back to triage/);
+  assert.match(hint.textContent, /Approve scope/);
+  assert.match(hint.textContent, /Drop or paste images/);
+  assert.ok(compose.querySelector("#note-comment"));
+  assert.ok(compose.all().some((node) => node.tag === "button" && node.textContent === "Add note"));
+});

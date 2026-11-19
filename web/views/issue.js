@@ -341,10 +341,18 @@ export async function issueView(id) {
           issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
           h("section", { class: "panel" }, h("h2", {}, issue.type === "flows" ? "Instruction" : "Request"),
             issue.body ? prose(issue.body) : emptyState("No details given."))),
-        h("section", { class: "panel" }, h("h2", {}, `History (${issue.runs.length} run${issue.runs.length === 1 ? "" : "s"})`),
+          h("section", { class: "panel" }, h("h2", {}, `History (${issue.runs.length} run${issue.runs.length === 1 ? "" : "s"})`),
           timeline(issue),
-          h("div", { class: "field" },
-            imageField({ id: "note-comment", "data-keep": `${issue.id}-comment`, class: "short", placeholder: "Add a note for triage" }),
+          h("div", { class: "feed-compose" },
+            imageField({
+              id: "note-comment",
+              "data-keep": `${issue.id}-comment`,
+              class: "short",
+              placeholder: "Add a note for triage",
+              hint: ["done", "rejected", "reverted", "split", "proposed"].includes(issue.state)
+                ? undefined
+                : "Moves the issue back to triage, which may send it on immediately to Approve scope or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
+            }),
             h("div", { class: "after" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
     ];
   });

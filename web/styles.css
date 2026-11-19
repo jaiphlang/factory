@@ -1006,6 +1006,12 @@ textarea.short {
   padding: var(--space-8) 0;
 }
 
+/* Pin column (18px) + the feed gap, so the note lines up with audit text. */
+.feed-compose {
+  margin-top: var(--space-12);
+  padding-left: calc(18px + var(--space-12));
+}
+
 .feed .pin {
   width: 9px;
   height: 9px;

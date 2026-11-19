@@ -1,8 +1,18 @@
 // What a human can do to an issue, and in which states.
 
 import { ActionError } from "../core/errors.mjs";
+import { CLOSED_STATES } from "./intake.mjs";
 
-export function act(factory, id, action, { text = "", plan, fresh = false } = {}) {
+async function cancelActiveRun(factory, issue) {
+  const entry = factory.store.state.active.find((item) => item.issue === issue.id);
+  if (!entry) return;
+  await factory.workers.byRole(entry.role).cancel(entry.run_id);
+  const record = issue.runs.find((item) => item.run_id === entry.run_id);
+  if (record) record.status = "cancelled";
+  factory.store.removeActive(entry.run_id);
+}
+
+export async function act(factory, id, action, { text = "", plan, fresh = false } = {}) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const note = String(text).trim();
@@ -16,10 +26,19 @@ export function act(factory, id, action, { text = "", plan, fresh = false } = {}
   };
 
   switch (action) {
-    case "comment":
+    case "comment": {
       requireNote("a comment");
+      // Closed outcomes stay put; a note on any other open issue goes back
+      // to triage. Cancel an in-flight run first so tick does not start a
+      // second one, then record the comment so triage sees it.
+      const requeue = !CLOSED_STATES.includes(issue.state) && issue.state !== "proposed";
+      if (requeue) await cancelActiveRun(factory, issue);
       factory.store.say(issue, "human", "comment", note);
+      if (requeue && issue.state !== "queued") {
+        factory.store.transition(issue, "queued", "human", "sent back to triage");
+      }
       break;
+    }
     case "accept":
       expect("proposed");
       // A workflow edit has no triage: the instruction is the plan.

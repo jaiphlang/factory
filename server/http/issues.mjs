@@ -155,7 +155,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     if (sub === "action" && method === "POST") {
       if (body.action === "cancel") await factory.cancelIssue(issue.id);
       else if (body.action === "undo") await factory.undo(issue.id);
-      else factory.act(issue.id, body.action, body);
+      else await factory.act(issue.id, body.action, body);
       return send(200, store.getIssue(issue.id));
     }
   }

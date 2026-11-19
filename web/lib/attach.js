@@ -58,7 +58,7 @@ function thumbs(field, strip) {
 }
 
 // A textarea that takes images, with thumbnails of the images it refers to.
-export function imageField(attrs) {
+export function imageField({ hint, ...attrs } = {}) {
   const strip = h("div", { class: "thumbs" });
   const field = h("textarea", {
     ...attrs,
@@ -85,7 +85,7 @@ export function imageField(attrs) {
   });
   const mic = dictationButton(field);
   const wrap = h("div", { class: "dropzone" }, field, mic?.button, strip, mic?.hint,
-    h("div", { class: "hint" }, "Drop or paste images (PNG, JPEG, GIF, WebP) to attach them. Agents open them as files."));
+    h("div", { class: "hint" }, hint ?? "Drop or paste images (PNG, JPEG, GIF, WebP) to attach them. Agents open them as files."));
   // The page may restore a kept draft into the field after it is built.
   setTimeout(() => thumbs(field, strip), 0);
   return wrap;

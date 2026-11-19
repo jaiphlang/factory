@@ -60,6 +60,8 @@ Every resulting plan goes through the plan gate on its own, by its own risk. Unt
 
 Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.
 
+**A note on an open issue sends it back to triage.** Adding a note on the issue page records the comment and re-queues the issue, cancelling an in-flight run if one is running. Closed issues (`done`, `rejected`, `reverted`, `split`) keep the note and stay as they are. Triage may send the issue on again immediately, to plan review or past it when risk is within the threshold.
+
 ### What runs at once
 
 - **Triage** runs for every new issue at once.
