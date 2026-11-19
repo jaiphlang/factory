@@ -43,6 +43,13 @@ export const settings = {
   FACTORY_CURSOR_CMD: `test -f ${cursorFile}`,
   FACTORY_JAIPH: process.env.FACTORY_JAIPH ?? "jaiph",
   GITHUB_TOKEN: "test-token",
+  // The tests use stand-in agents. Real keys in the environment (as when a
+  // factory's builder runs this suite in its worker) must not change what
+  // the capacity check sees.
+  ANTHROPIC_API_KEY: "",
+  CLAUDE_CODE_OAUTH_TOKEN: "",
+  CURSOR_API_KEY: "",
+  OPENAI_API_KEY: "",
 };
 
 // A stand-in for the GitHub API: two labelled issues and a pull request,

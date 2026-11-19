@@ -19,7 +19,9 @@ const roster = """
 const claude_max_percent = "90"
 
 # Chooses agents from the roster and the capacity readings.
-# argv: roster, claude_max_percent, tier ("" for all tiers), readings.
+# argv: roster, claude_max_percent, "t:" + tier ("t:" for all tiers),
+# "r:" + readings. The prefixes keep an empty value from being dropped:
+# Jaiph 0.16.0 does not pass empty arguments to scripts.
 # readings is JSON from the host's reading (see usage.jh), or "" when there
 # are none: then the first agent of each tier is used.
 # Prints JSON {ok, why, tiers: {tier: "backend:model" or ""}}.
@@ -28,6 +30,7 @@ script choose = python3'''
   import sys
 
   roster_text, limit, wanted, readings_text = sys.argv[1:5]
+  wanted, readings_text = wanted[2:], readings_text[2:]
   limit = float(limit)
   roster = {}
   for line in roster_text.splitlines():
@@ -75,8 +78,10 @@ script choose = python3'''
   print(json.dumps({"ok": ok, "why": "; ".join(dict.fromkeys(why)), "tiers": tiers}))
 '''
 
-# Prints one field of the agent chosen for a tier: "backend" or "model".
-script field = python3'''
+# Prints one part of the agent chosen for a tier: "backend" or "model".
+# The name must not be reused in another workflow file: Jaiph 0.16.0 gives
+# same-named scripts of different files one shared file.
+script agent_part = python3'''
   import json
   import sys
 
@@ -92,18 +97,18 @@ script field = python3'''
 # {ok, why, tiers: {tier: "backend:model" or ""}}: ok when every tier has an
 # agent with capacity.
 export def has_capacity(readings) {
-  return choose(roster, claude_max_percent, "", readings)
+  return choose(roster, claude_max_percent, "t:", "r:${readings}")
 }
 
 # The backend for a tier of work, given the readings ("" for the first in
 # the roster). Fails when no agent of that tier has capacity.
 export def backend_for(tier, readings) {
-  const choice = choose(roster, claude_max_percent, tier, readings)
-  return field(choice, "backend")
+  const choice = choose(roster, claude_max_percent, "t:${tier}", "r:${readings}")
+  return agent_part(choice, "backend")
 }
 
 # The model for a tier of work, like backend_for.
 export def model_for(tier, readings) {
-  const choice = choose(roster, claude_max_percent, tier, readings)
-  return field(choice, "model")
+  const choice = choose(roster, claude_max_percent, "t:${tier}", "r:${readings}")
+  return agent_part(choice, "model")
 }
