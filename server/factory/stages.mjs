@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { referencedAttachments, rewriteAttachments } from "../core/attachments.mjs";
 import { clip } from "../core/text.mjs";
+import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 export const STAGES = {
@@ -133,17 +134,29 @@ export function stageCall(factory, stage, issue) {
 export async function startStage(factory, stage, issue) {
   const { during } = STAGES[stage];
   const from = issue.state;
+  const startNote = `starting ${stage === "merge" ? "review & merge" : stage}`;
+  const started = { at: new Date().toISOString(), from, to: during, by: "factory", note: startNote };
   // Claim first: a crash between the request and the state write must
   // leave the issue visibly in flight, never silently runnable twice.
-  factory.store.transition(issue, during, "factory", `starting ${stage === "merge" ? "review & merge" : stage}`);
+  // History waits until the worker accepts: a concurrency-limit refusal
+  // restores the prior state with no row, so Activity is not flooded.
+  issue.state = during;
+  factory.store.saveIssue(issue);
   try {
     const [def, args] = factory.stageCall(stage, issue);
     const run = await factory.dispatch(def, args, { issue: issue.id, stage, lane: stage === "merge" || stage === "land" });
     if (stage === "build") issue.attempts += 1;
     issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running" });
+    issue.history.push(started);
     factory.store.saveIssue(issue);
   } catch (error) {
-    factory.store.transition(issue, from, "factory", `could not start ${stage}: ${error.message}`);
+    if (error instanceof WorkerBusy) {
+      issue.state = from;
+      factory.store.saveIssue(issue);
+    } else {
+      issue.history.push(started);
+      factory.store.transition(issue, from, "factory", `could not start ${stage}: ${error.message}`);
+    }
     throw error;
   }
 }

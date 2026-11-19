@@ -66,6 +66,8 @@ Images can be dropped or pasted into a request, an answer or a note. They are st
 - **Builds** run side by side, up to `policy.max_parallel_builds` (default 1). Issues waiting for review or approval do not take a slot. A queued issue is built against the newest code.
 - **Merging and landing** share one lane, because both write to the clone: one patch at a time, oldest first.
 
+If the worker is at its concurrency limit, the issue stays in its prior state (queued, ready, built, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
+
 Waiting happens in line order, oldest first. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). Inbox's lamp is a white plus on a dark circle: it opens a new issue; every other lamp is a count. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
 
 A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build or review & merge cut off by a restart of the factory or its worker, up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
