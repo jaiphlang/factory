@@ -33,13 +33,13 @@ function fakeFactory({ readAgo, ok = true, probing = false, enabled = true }) {
 
 test("a reading older than five minutes is refreshed without holding work", async () => {
   const factory = fakeFactory({ readAgo: 6 * MINUTE });
-  assert.equal(await usageAllows(factory, factory.now), true);
+  assert.equal(await usageAllows(factory, factory.now), "claude");
   assert.deepEqual(factory.dispatched, ["claude_usage"]);
 });
 
 test("a recent reading is not read again", async () => {
   const factory = fakeFactory({ readAgo: 2 * MINUTE });
-  assert.equal(await usageAllows(factory, factory.now), true);
+  assert.equal(await usageAllows(factory, factory.now), "claude");
   await refreshUsage(factory, factory.now);
   assert.deepEqual(factory.dispatched, []);
 });
@@ -59,5 +59,5 @@ test("a busy worker does not stop other work from starting", async () => {
   factory.dispatch = async () => {
     throw new WorkerBusy("busy");
   };
-  assert.equal(await usageAllows(factory, factory.now), true);
+  assert.equal(await usageAllows(factory, factory.now), "claude");
 });
