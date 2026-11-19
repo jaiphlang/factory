@@ -13,7 +13,7 @@ class Element extends FakeNode {
   constructor(tag) {
     super();
     this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = ""; this.hidden = false;
-    this.style = { setProperty() {} };
+    this.style = { setProperty() {}, removeProperty() {} };
   }
   get classList() { return { contains: (name) => this.className.split(/\s+/).includes(name), add() {}, remove() {} }; }
   get dataset() { return { keep: this.attrs["data-keep"] }; }

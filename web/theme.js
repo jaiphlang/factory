@@ -14,7 +14,8 @@
 // The saved page gradient (see lib/background.js, which writes it).
 (function () {
   try {
-    var bg = JSON.parse(localStorage.getItem("jaiph-background"));
+    var dark = document.documentElement.getAttribute("data-theme") === "dark";
+    var bg = JSON.parse(localStorage.getItem(dark ? "jaiph-background-dark" : "jaiph-background"));
     var color = /^#[0-9a-fA-F]{6}$/;
     if (!bg || !color.test(bg.from) || !color.test(bg.to) || typeof bg.angle !== "number" || bg.angle < 0 || bg.angle > 360) return;
     var style = document.documentElement.style;

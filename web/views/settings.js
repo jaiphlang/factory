@@ -2,11 +2,11 @@
 // related repositories agents can read.
 
 import { Unauthorized, api, attempt } from "../lib/api.js";
-import { ANGLES, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
+import { ANGLES, currentTheme, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
 import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
-import { banners, pauseControl } from "./chrome.js";
+import { banners, pauseControl, toggleTheme } from "./chrome.js";
 import { usageDetails, usageLine } from "./floor.js";
 import { select, slider } from "./parts.js";
 
@@ -125,16 +125,15 @@ function relatedPanel(status) {
 }
 
 // Colour theme and page background: client-side only, kept in this browser.
-const DEFAULT_BACKGROUND = { from: "#6b7280", to: "#fefefe", angle: 135 };
-
-function applyTheme(theme) {
-  if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
-  else document.documentElement.removeAttribute("data-theme");
-  try { localStorage.setItem("jaiph-theme", theme); } catch { /* Storage can be blocked; the change lasts until reload. */ }
-}
+const DEFAULT_BACKGROUND = {
+  light: { from: "#6b7280", to: "#fefefe", angle: 135 },
+  dark: { from: "#0d1117", to: "#1c2733", angle: 135 },
+};
 
 function appearancePanel(gate) {
-  const current = savedBackground() ?? DEFAULT_BACKGROUND;
+  const theme = currentTheme();
+  const fallback = DEFAULT_BACKGROUND[theme];
+  const current = savedBackground(theme) ?? fallback;
   const preview = h("div", { class: "preview", "aria-hidden": "true" });
   const from = h("input", { type: "color", value: current.from, "aria-label": "Start colour" });
   const to = h("input", { type: "color", value: current.to, "aria-label": "End colour" });
@@ -142,23 +141,22 @@ function appearancePanel(gate) {
   const angle = select(String(current.angle), angles.map((n) => [String(n), `${n}°`]), () => change());
   const paintPreview = () => preview.style.setProperty("background", `linear-gradient(${angle.value}deg, ${from.value}, ${to.value})`);
   const change = () => {
-    saveBackground({ from: from.value, to: to.value, angle: Number(angle.value) });
+    saveBackground({ from: from.value, to: to.value, angle: Number(angle.value) }, theme);
     paintPreview();
     toast("Saved");
   };
   from.addEventListener("input", change);
   to.addEventListener("input", change);
   paintPreview();
-  const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-  return h("section", { class: "panel" }, h("h2", {}, "Appearance"),
+  return h("section", { class: "panel" }, h("h2", {}, `Appearance (${theme})`),
     gate("Theme", select(theme, [["light", "Light"], ["dark", "Dark"]], (value) => {
-      applyTheme(value);
+      toggleTheme(value);
       toast("Saved");
     })),
     gate("Background start", from), gate("Background end", to), gate("Angle", angle), preview,
     h("button", { class: "small", onclick: () => {
-      resetBackground();
-      from.value = DEFAULT_BACKGROUND.from; to.value = DEFAULT_BACKGROUND.to; angle.value = String(DEFAULT_BACKGROUND.angle);
+      resetBackground(theme);
+      from.value = fallback.from; to.value = fallback.to; angle.value = String(fallback.angle);
       paintPreview();
       toast("Saved");
     } }, "Reset to default"));

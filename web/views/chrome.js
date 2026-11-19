@@ -2,6 +2,7 @@
 // factory is not moving, and the login form.
 
 import { api, attempt, Unauthorized } from "../lib/api.js";
+import { applyBackground, savedBackground } from "../lib/background.js";
 import { h, toast } from "../lib/dom.js";
 import { chip, until } from "../lib/format.js";
 import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
@@ -14,6 +15,14 @@ const PARENT = { issue: "issues", run: "runs" };
 export function pauseControl(paused) {
   return h("button", { class: `small ${paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !paused }), paused ? "Factory resumed" : "Factory paused") },
     paused ? "Resume" : "Pause");
+}
+
+export function toggleTheme(theme) {
+  if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
+  else document.documentElement.removeAttribute("data-theme");
+  try { localStorage.setItem("jaiph-theme", theme); } catch { /* Storage can be blocked; the change lasts until reload. */ }
+  applyBackground(savedBackground(theme));
+  hooks.refresh(true);
 }
 
 function navLabel(label, key) {
