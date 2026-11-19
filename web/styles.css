@@ -941,11 +941,14 @@ dl.facts dd {
   color: var(--muted);
 }
 
-/* The plan on its approval card. A selected phrase is yellow like a Word
-   comment (or struck on red), and its note sits in a right margin that
-   appears once a note exists. Notes do not stretch the text: a tall note
-   continues beside later blocks, later notes stack under it, and a line
-   joins the phrase to the note. Yellow is the Word highlight, not a status hue. */
+/* The plan on its approval card. Desktop always keeps a 240px right
+   column so the first note does not reflow the text. A comment highlight
+   is pale yellow with a gold underscore; the note card is cream with a
+   gold bar. Those tokens stay in dark theme, with dark text on the
+   highlight. Removals stay red strike-through. Notes do not stretch the
+   text: a tall note continues beside later blocks, later notes stack
+   under it, and a dotted gold elbow joins the phrase to the note. Gold
+   here is the review highlight, not a status hue. */
 .annotated {
   position: relative;
   display: grid;
@@ -955,7 +958,7 @@ dl.facts dd {
 
 .anno-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 240px;
   gap: var(--space-12);
   align-items: start;
   border-radius: 4px;
@@ -979,17 +982,6 @@ dl.facts dd {
   margin-top: 0;
 }
 
-.annotated:has(.anno-note) .anno-row {
-  grid-template-columns: minmax(0, 1fr) 240px;
-}
-
-.annotated:has(.anno-note) .anno-margin {
-  position: relative;
-  height: 0;
-  min-height: 0;
-  overflow: visible;
-}
-
 .decision .anno-body .prose,
 .anno-body .prose > * {
   margin: 0;
@@ -1002,7 +994,8 @@ dl.facts dd {
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  color: var(--muted);
+  color: #d69e2e;
+  stroke-dasharray: 2 3;
 }
 
 .anno-mark {
@@ -1017,9 +1010,9 @@ dl.facts dd {
 }
 
 .anno-mark.comment {
-  background: #ffe566;
+  background: #fff7cc;
   color: #1c2128;
-  border-radius: 2px;
+  border-bottom: 2px solid #d69e2e;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -1038,6 +1031,10 @@ dl.facts dd {
   display: grid;
   gap: var(--space-4);
   font-size: 13px;
+  position: relative;
+  height: 0;
+  min-height: 0;
+  overflow: visible;
 }
 
 .anno-actions {
@@ -1050,12 +1047,11 @@ dl.facts dd {
   display: grid;
   gap: var(--space-4);
   padding: var(--space-8);
-  border-left: 2px solid var(--muted);
+  border: 1px solid #d69e2e;
+  border-left: 4px solid #d69e2e;
   border-radius: 4px;
-  background: var(--sunken);
-}
-
-.annotated:has(.anno-note) .anno-note {
+  background: #fffbeb;
+  color: #713f12;
   position: absolute;
   left: 0;
   right: 0;
@@ -1069,18 +1065,21 @@ dl.facts dd {
 }
 
 @media (max-width: 900px) {
-  .annotated:has(.anno-note) .anno-row,
   .anno-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
 
-  .annotated:has(.anno-note) .anno-margin {
+  .anno-margin {
     height: auto;
-    min-height: 24px;
+    min-height: 0;
   }
 
-  .annotated:has(.anno-note) .anno-note {
+  .anno-margin:empty {
+    display: none;
+  }
+
+  .anno-note {
     position: static;
   }
 

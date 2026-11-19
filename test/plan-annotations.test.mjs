@@ -1,6 +1,7 @@
 // The plan's margin notes as data: how a plan splits into blocks and how
 // comments, removals and free text become the change request. Also the
-// Word-like margin: stacking, the connector, and the highlight styles.
+// reserved comment column, stacking, the gold connector, and html-review
+// highlight styles.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -77,11 +78,19 @@ test("the connector is a gutter elbow from the phrase to the note", () => {
 
 test("the note column is 240px, comments are yellow, removals stay red", () => {
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
-  assert.match(css, /minmax\(0, 1fr\) 240px/);
-  assert.match(css, /\.anno-mark\.comment \{[^}]*background: #ffe566/s);
+  assert.match(css, /\.anno-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) 240px/s);
+  assert.match(css, /\.anno-margin \{[^}]*\n  height: 0;/s);
+  assert.doesNotMatch(css, /:has\(\.anno-note\)[^{]*240px/);
+  assert.doesNotMatch(css, /#ffe566/);
+  assert.match(css, /\.anno-mark\.comment \{[^}]*background: #fff7cc/s);
+  assert.match(css, /\.anno-mark\.comment \{[^}]*border-bottom: 2px solid #d69e2e/s);
   assert.match(css, /\.anno-mark\.comment \{[^}]*color: #1c2128/s);
+  assert.match(css, /\.anno-note \{[^}]*background: #fffbeb/s);
+  assert.match(css, /\.anno-note \{[^}]*color: #713f12/s);
+  assert.match(css, /\.anno-note \{[^}]*border-left: 4px solid #d69e2e/s);
+  assert.match(css, /\.anno-links \{[^}]*color: #d69e2e/s);
+  assert.match(css, /\.anno-links \{[^}]*stroke-dasharray:/s);
   assert.match(css, /\.anno-mark\.removed \{[^}]*text-decoration: line-through/s);
   assert.match(css, /\.anno-mark\.removed \{[^}]*var\(--red\)/s);
-  assert.match(css, /\.annotated:has\(\.anno-note\) \.anno-margin \{[^}]*\n  height: 0;/s);
   assert.match(css, /\.anno-row\[data-kind="item"\]:not\(:has\(\+ \.anno-row\[data-kind="item"\]\)\)/);
 });
