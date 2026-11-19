@@ -22,17 +22,19 @@ test("a plan splits into headings, paragraphs, list items and code blocks", () =
   assert.deepEqual(planBlocks(""), []);
 });
 
-test("notes match a block by place and text, in plan order", () => {
+test("notes match a phrase by place and block text, in plan order", () => {
   const blocks = planBlocks(PLAN);
   const notes = new Map([
-    ["3:change `foo.js`", { removed: false, comment: " use bar.js " }],
-    ["0:Goal", { removed: true, comment: "" }],
-    ["1:Something else", { removed: true, comment: "" }],
-    ["2:First line second line", { removed: false, comment: "  " }],
+    ["n1", { index: 3, blockText: "change `foo.js`", start: 7, quote: "foo.js", removed: false, comment: " use bar.js " }],
+    ["n2", { index: 3, blockText: "change `foo.js`", start: 0, quote: "change", removed: true, comment: "" }],
+    ["n3", { index: 0, blockText: "Goal", start: 0, quote: "Goal", removed: true, comment: "" }],
+    ["n4", { index: 1, blockText: "Something else", start: 0, quote: "else", removed: true, comment: "" }],
+    ["n5", { index: 2, blockText: "First line second line", start: 0, quote: "line", removed: false, comment: "  " }],
   ]);
   assert.deepEqual(annotations(blocks, notes), [
-    { index: 0, text: "Goal", removed: true, comment: "" },
-    { index: 3, text: "change `foo.js`", removed: false, comment: "use bar.js" },
+    { text: "Goal", removed: true, comment: "" },
+    { text: "change", removed: true, comment: "" },
+    { text: "foo.js", removed: false, comment: "use bar.js" },
   ]);
 });
 

@@ -941,8 +941,8 @@ dl.facts dd {
   color: var(--muted);
 }
 
-/* The plan on its approval card: each block with a right margin for a
-   comment or a removal. The actions show on hover and keyboard focus. */
+/* The plan on its approval card. A selected phrase is highlighted or struck,
+   and its note sits in a right margin that appears only once a note exists. */
 .annotated {
   display: grid;
   gap: var(--space-4);
@@ -951,16 +951,15 @@ dl.facts dd {
 
 .anno-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
   align-items: start;
   padding: var(--space-4) 0;
   border-radius: 4px;
 }
 
-.anno-row:hover,
-.anno-row:focus-within {
-  background: color-mix(in oklch, var(--text) 4%, transparent);
+.annotated:has(.anno-note) .anno-row {
+  grid-template-columns: minmax(0, 1fr) 160px;
 }
 
 .decision .anno-body .prose,
@@ -968,9 +967,30 @@ dl.facts dd {
   margin: 0;
 }
 
-.anno-row.removed .anno-body {
-  color: var(--muted);
+.anno-mark {
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.anno-mark:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.anno-mark.comment {
+  background: color-mix(in oklch, var(--purple) var(--tint), transparent);
+  border-radius: 2px;
+}
+
+.anno-mark.removed {
+  color: inherit;
   text-decoration: line-through;
+  background: color-mix(in oklch, var(--red) var(--tint), transparent);
+}
+
+.anno-note p[data-anno] {
+  cursor: pointer;
 }
 
 .anno-margin {
@@ -984,14 +1004,6 @@ dl.facts dd {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  opacity: 0;
-}
-
-.anno-row:hover .anno-actions,
-.anno-row:focus-within .anno-actions,
-.anno-row.removed .anno-actions,
-.anno-margin:has(.anno-note) .anno-actions {
-  opacity: 1;
 }
 
 .anno-note {
@@ -1009,13 +1021,8 @@ dl.facts dd {
   overflow-wrap: anywhere;
 }
 
-@media (hover: none) {
-  .anno-actions {
-    opacity: 1;
-  }
-}
-
 @media (max-width: 900px) {
+  .annotated:has(.anno-note) .anno-row,
   .anno-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);

@@ -79,7 +79,7 @@ A failed run parks the issue in **Needs attention** with the error. You choose r
 | Gate | Default | Can it be turned off? |
 |---|---|---|
 | Accept an audit finding | every finding | Yes: critical and high can queue automatically. |
-| Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first, or comment on and remove its blocks in the right margin; those notes and your free text go back to triage as one change request. |
+| Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first, or select a phrase and type a margin note, or press Delete or Backspace to strike that phrase out; those notes and your free text go back to triage as one change request. |
 | Answer a question | when triage asks | No. |
 | Approve a patch | every patch that fails a guardrail | You can require it for every patch. You cannot remove the guardrails. |
 | Approve a workflow edit | always | No. |

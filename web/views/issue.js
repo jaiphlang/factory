@@ -120,11 +120,13 @@ function decision(issue) {
         buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer", "primary"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
     case "plan_review": {
-      // The plan reads as rendered markdown, each block with a margin for a
-      // comment or a removal; Edit plan swaps in the textarea. The textarea
-      // stays mounted (hidden) so a redraw keeps the edits. The annotated
-      // view waits until after data-keep restores the plan text, so a poll
-      // does not remount over an open comment.
+      // The plan reads as rendered markdown. Select a phrase and type to
+      // comment on it, or press Delete or Backspace to strike it out; the
+      // note sits in the right margin. Edit plan swaps in the textarea. The
+      // textarea stays mounted (hidden) so a redraw keeps the edits. The
+      // previous card is still mounted here, so copy its plan text before
+      // data-keep does and draw immediately. A deferred draw left a blank
+      // frame in which a key could reject or leave the page.
       const shown = h("div", {});
       const editor = h("textarea", { id: "plan-edit", "data-keep": `${issue.id}-plan`, class: "tall", value: issue.plan });
       const plan = annotatedPlan(issue.id, () => sync());
@@ -159,11 +161,10 @@ function decision(issue) {
         if (await act("revise_plan", { text: plan.toText(read("revise")) }, "Sent back")) plan.forget();
       } }, "Send feedback", "primary");
       const sync = swapOnFeedback(feedback, "revise", approve, send, () => plan.annotations().length > 0);
-      // After data-keep restores the plan edit, draw once and sync the buttons.
-      setTimeout(() => {
-        showPlan();
-        sync();
-      }, 0);
+      const previous = view.querySelector("#plan-edit");
+      if (previous?.dataset.keep === `${issue.id}-plan`) editor.value = previous.value;
+      showPlan();
+      sync();
       return kindCard("plan", null, "Approve this plan?", "",
         h("div", { class: "row end heading" }, toggle), shown, editor,
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), feedback),
