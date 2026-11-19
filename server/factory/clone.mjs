@@ -90,10 +90,18 @@ export function pullIntoWorkspace(factory) {
   factory.store.saveState();
 }
 
+// The runs that write to the clone. A review & merge also holds the lane,
+// but it works in a scratch copy and only reads the clone, as a pull does.
+const CLONE_WRITERS = ["sync", "land", "revert", "save_files", "pull_into"];
+
 export async function drivePull(factory) {
   const pull = factory.store.state.pull;
-  if (!pull?.pending || factory.laneBusy()) return;
-  if (factory.repo.needsSync()) {
+  if (!pull?.pending) return;
+  const needsSync = factory.repo.needsSync();
+  // Taking your commits writes the clone, so it waits for the whole lane,
+  // review included; a plain pull waits only for writers.
+  if (needsSync ? factory.laneBusy() : factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def))) return;
+  if (needsSync) {
     const problem = factory.syncProblem();
     if (problem) {
       factory.store.state.pull = { at: new Date().toISOString(), ok: false, error: `the factory's clone cannot take your new commits: ${problem}` };
