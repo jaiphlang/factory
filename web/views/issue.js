@@ -216,7 +216,7 @@ function decision(issue) {
       return h("section", { class: "panel decision" }, h("h2", {}, `${stage} did not finish`),
         h("pre", { class: "out" }, issue.error),
         issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
-        buttons(commandButton({ "data-cmd": "retry", "data-primary": "", ...keyAttrs("primary", "Retry"), class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry", "issue-retry"),
+        buttons(h("button", { "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
           issue.patch ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject"),
           issue.failed_from === "ready" ? h("button", { onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry on clean base") : null));

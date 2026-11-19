@@ -69,7 +69,6 @@ const { hooks, view } = await import("../web/lib/state.js");
 const { forgetSignature } = await import("../web/lib/state.js");
 
 hooks.commands = [
-  { id: "issue-retry", keys: ["a", "t"] },
   { id: "issue-reject", keys: ["a", "r"] },
 ];
 
@@ -86,7 +85,7 @@ test("a failed build's Retry, Reject issue, and Retry on clean base share a size
   assert.equal(retry.parent, reject.parent);
   assert.equal(retry.parent, fresh.parent);
   for (const node of [retry, reject, fresh]) assert.ok(!node.classList.contains("small"), `${node.textContent} is not small`);
-  assert.equal(hint(retry)?.textContent, "a t");
+  assert.equal(hint(retry), undefined);
   assert.equal(hint(reject)?.textContent, "a r");
 });
 

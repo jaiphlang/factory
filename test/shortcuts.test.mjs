@@ -168,3 +168,26 @@ test("mod+Enter is off when no primary button is visible", () => {
   const off = [{ id: "primary", label: "Submit", keys: "mod+enter", when: () => false }];
   assert.equal(matchKey(off, { key: "Enter", ctrlKey: true, target: { tagName: "TEXTAREA" } }).command, null);
 });
+
+test("Retry is not an issue-action chord; the others stay", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../web/views/commands.js", import.meta.url), "utf8");
+  const actions = [...src.matchAll(/\["(\w[\w-]*)", "[^"]+", "(\w)"\]/g)].map((match) => [match[1], match[2]]);
+  assert.deepEqual(actions, [
+    ["approve", "a"], ["reject", "r"], ["send-back", "b"], ["accept", "c"],
+    ["dismiss", "d"], ["answer", "s"], ["undo", "u"], ["reopen", "o"], ["cancel", "x"],
+  ]);
+});
+
+test("mod+Enter primaries are the submit actions, not Retry", async () => {
+  const { readFileSync } = await import("node:fs");
+  const issue = readFileSync(new URL("../web/views/issue.js", import.meta.url), "utf8");
+  const issues = readFileSync(new URL("../web/views/issues.js", import.meta.url), "utf8");
+  assert.match(issues, /"data-cmd": "send-issue", "data-primary"/);
+  for (const name of ["accept", "answer", "approve", "send-back"]) {
+    assert.match(issue, new RegExp(`"data-cmd": "${name}", "data-primary"`));
+  }
+  assert.doesNotMatch(issue, /"data-cmd": "retry", "data-primary"/);
+  assert.doesNotMatch(issue, /keyAttrs\("primary", "Retry"\)/);
+  assert.doesNotMatch(issue, /"issue-retry"/);
+});

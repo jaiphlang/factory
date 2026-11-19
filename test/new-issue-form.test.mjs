@@ -69,6 +69,7 @@ test("the New issue form is a message box with a green Send button", async () =>
   assert.ok(view.querySelectorAll("div").some((node) => node.className === "hint" && /other issues by id/.test(node.textContent)));
   const send = view.querySelector('[data-cmd="send-issue"]');
   assert.ok(send.textContent.startsWith("Send"));
+  assert.ok("data-primary" in send.attrs);
   assert.ok(send.classList.contains("send"));
   assert.ok(send.all().some((node) => node.tag === "svg"));
   const filled = view.all().filter((node) => node.tag === "button" && node.classList.contains("primary"));

@@ -13,7 +13,6 @@ const ACTIONS = [
   ["approve", "Approve", "a"],
   ["reject", "Reject", "r"],
   ["send-back", "Send back", "b"],
-  ["retry", "Retry", "t"],
   ["accept", "Accept", "c"],
   ["dismiss", "Dismiss", "d"],
   ["answer", "Send answer", "s"],
