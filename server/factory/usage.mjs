@@ -90,6 +90,9 @@ export function fallback(factory, now = Date.now()) {
     enabled,
     state,
     detail: state === "unavailable" ? login.detail : cursor.detail ?? "",
+    // Shown even while off, so a missing key is visible before it matters.
+    login_ok: login.ok,
+    login_detail: login.detail,
     resume_at: state === "paused" ? new Date(resumeAt).toISOString() : null,
     runs_24h: runs,
     last_at: cursor.at ?? null,
