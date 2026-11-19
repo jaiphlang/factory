@@ -1172,6 +1172,12 @@ pre,
   max-height: 420px;
 }
 
+/* A run's prompt, stdout and stderr grow with the page; issue errors, flow save errors and skill previews stay capped. */
+.out.fit {
+  max-height: none;
+  overflow: visible;
+}
+
 .diff-file {
   margin-top: var(--space-12);
   border: 1px solid var(--line);
@@ -1369,11 +1375,6 @@ dl.facts.spaced {
 .step .args,
 .step .took {
   color: var(--faint);
-}
-
-.sticky {
-  position: sticky;
-  top: 68px;
 }
 
 .graph {
@@ -1661,10 +1662,6 @@ a.tree-file:hover {
 
   .line::before {
     display: none;
-  }
-
-  .sticky {
-    position: static;
   }
 
   .tree {

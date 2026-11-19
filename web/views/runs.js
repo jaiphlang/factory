@@ -68,14 +68,14 @@ export async function runView(key) {
       }
       return h("div", { class: "split" },
         h("section", { class: "panel steps-list" }, run.steps.map(stepRow)),
-        h("section", { class: "panel sticky" }, selected
+        h("section", { class: "panel" }, selected
           ? [h("h2", {}, `${selected.kind} ${selected.name}`),
-              selected.preview ? [h("label", {}, "Prompt (start)"), h("pre", { class: "out" }, selected.preview)] : null,
+              selected.preview ? [h("label", {}, "Prompt (start)"), h("pre", { class: "out fit" }, selected.preview)] : null,
               selected.params.length ? h("dl", { class: "facts spaced" }, selected.params.map(([name, value]) => [h("dt", { class: "mono" }, name), h("dd", { class: "mono" }, String(value).slice(0, 600))])) : null,
               output ? [
                 output.includes(null) ? h("p", { class: "note error", role: "status" }, "Output could not be read. Select the step again to retry.") : null,
-                h("label", {}, "stdout"), h("pre", { class: "out" }, output[0]?.text || "(empty)"),
-                output[1]?.text ? [h("label", { class: "spaced" }, "stderr"), h("pre", { class: "out" }, output[1].text)] : null,
+                h("label", {}, "stdout"), h("pre", { class: "out fit" }, output[0]?.text || "(empty)"),
+                output[1]?.text ? [h("label", { class: "spaced" }, "stderr"), h("pre", { class: "out fit" }, output[1].text)] : null,
               ] : h("p", { class: "muted" }, "A def has no output of its own. Select one of its steps.")]
           : emptyState("Select a step to read its output.")));
     };

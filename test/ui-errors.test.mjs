@@ -162,6 +162,22 @@ test("the runs screen keeps spacing in the scale and shows an unreadable output 
   assert.match(source, /Output could not be read/);
 });
 
+test("run-view prompt, stdout and stderr grow with the page; other .out blocks stay capped", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const runs = await readFile(new URL("../web/views/runs.js", import.meta.url), "utf8");
+  const issue = await readFile(new URL("../web/views/issue.js", import.meta.url), "utf8");
+  const flows = await readFile(new URL("../web/views/flows.js", import.meta.url), "utf8");
+  const skills = await readFile(new URL("../web/views/skills.js", import.meta.url), "utf8");
+  assert.match(css, /\.out \{[^}]*max-height: 420px/);
+  assert.match(css, /\.out\.fit \{[^}]*max-height: none;[^}]*overflow: visible/);
+  assert.equal((runs.match(/class: "out fit"/g) ?? []).length, 3);
+  assert.doesNotMatch(runs, /\bsticky\b/);
+  assert.match(issue, /h\("pre", \{ class: "out" \}/);
+  assert.match(flows, /h\("pre", \{ class: "out" \}/);
+  assert.match(skills, /class: "out flush"/);
+});
+
 test("the flows screens keep spacing in the scale and show save errors inline", async () => {
   const { readFile } = await import("node:fs/promises");
   const flows = await readFile(new URL("../web/views/flows.js", import.meta.url), "utf8");
