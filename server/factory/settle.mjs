@@ -223,6 +223,14 @@ export async function settle(factory, entry) {
     if (!issue || issue.state !== STAGES[entry.stage].during) return;
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = status;
+    if (entry.cancelled_by === "human" && status !== "succeeded") {
+      // Your cancel is not a failure: say so, and how to go on.
+      const label = entry.stage === "merge" ? "review & merge" : entry.stage;
+      factory.needsAttention(issue, STAGES[entry.stage].from,
+        `You cancelled this ${label}. Add a note to send the issue back to triage with it, or retry to run the ${label} again.`,
+        `${label} cancelled by you`);
+      return;
+    }
     if (!run) {
       factory.requeueInterrupted(issue, entry.stage, text);
       return;

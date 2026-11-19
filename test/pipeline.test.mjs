@@ -73,6 +73,27 @@ test("pulling right after your own commit takes your commit into the clone first
   assert.match(git("log", "--format=%s"), /Landed before a human commit/);
 });
 
+test("a build you cancel says so, and a note sends it back to triage", async () => {
+  const { id } = await newIssue("Cancel me DEMO_SLOW");
+  await waitForState(id, ["building"]);
+  await waitFor("the build to be in flight", async () => app.store.state.active.some((entry) => entry.issue === id && entry.stage === "build"));
+  assert.equal((await act(id, "cancel")).status, 200);
+  const cancelled = await waitForState(id, ["attention"]);
+  assert.match(cancelled.error, /^You cancelled this build\. Add a note to send the issue back to triage/);
+  assert.equal(cancelled.failed_from, "ready");
+  assert.equal(cancelled.history.at(-1).note, "build cancelled by you");
+
+  assert.equal((await act(id, "comment", { text: "Also cover the empty case" })).status, 200);
+  assert.equal(app.store.getIssue(id).history.at(-1).note, "sent back to triage");
+  // Clean up: the rebuild is slow too, so cancel it before rejecting.
+  const again = await waitForState(id, ["building"]);
+  assert.equal(again.history.some((entry) => entry.from === "queued" && entry.to === "triaging"), true);
+  await waitFor("the rebuild to be in flight", async () => app.store.state.active.some((entry) => entry.issue === id && entry.stage === "build"));
+  await act(id, "cancel");
+  await waitForState(id, ["attention"]);
+  assert.equal((await act(id, "reject")).status, 200);
+});
+
 test("the clone takes your new commits before the next merge", async () => {
   writeFileSync(join(repo, "NOTES.md"), "a commit made by a human\n");
   git("add", "NOTES.md");
