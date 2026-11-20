@@ -27,6 +27,8 @@ test("init copies the workflows, guesses a check command, and commits nothing", 
     assert.equal(first.check, "npm ci && npm test");
     assert.ok(existsSync(join(fresh, ".jaiph", "factory", "flows", "factory.jh")));
     assert.ok(existsSync(join(fresh, ".jaiph", "factory", "skills", "security-audit", "SKILL.md")));
+    assert.ok(existsSync(join(fresh, ".jaiph", "factory", "skills", "parent-factory", "SKILL.md")));
+    assert.deepEqual(JSON.parse(readFileSync(join(fresh, ".jaiph", "factory", "skills.json"), "utf8")).stages["parent-factory"], ["triage"]);
     assert.match(readFileSync(join(fresh, ".gitignore"), "utf8"), /^\.jaiph\/runs\/$/m);
     assert.equal(execFileSync("git", ["log", "--oneline", "--all"], { cwd: fresh, encoding: "utf8" }), "", "init does not commit");
 

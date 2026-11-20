@@ -1,6 +1,7 @@
-// Routes for the factory as a whole: its status and activity feed, the pause
-// switch, the tree of factories, settings (child factories among them),
-// schedules, connectors, the clone, and the related repositories.
+// Routes for the factory as a whole: its status, progress and activity feed,
+// the pause switch, the tree of factories, the read-only data of the factories
+// below it, settings (child factories among them), schedules, connectors, the
+// clone, and the related repositories.
 
 import { join } from "node:path";
 
@@ -78,7 +79,7 @@ function activity({ store }) {
 // A level count from the query string; anything else is left to the default.
 const levels = (value) => (value === null || value === "" ? undefined : Number(value));
 
-export async function controlRoutes(ctx, { method, head, id, sub, url, body, send }) {
+export async function controlRoutes(ctx, { method, head, id, sub, rest, url, body, send }) {
   const { factory, repo, context } = ctx;
   if (head === "status" && method === "GET") return send(200, status(ctx));
   if (head === "activity" && method === "GET") return send(200, { events: activity(ctx) });
@@ -93,6 +94,14 @@ export async function controlRoutes(ctx, { method, head, id, sub, url, body, sen
       const child = await (sub === "start" ? factory.startChild(id) : factory.stopChild(id));
       return send(200, { child });
     }
+  }
+  // What this factory is doing, and the data of the factories below it:
+  // read-only, so anything but GET is refused.
+  if (head === "progress" && method === "GET") return send(200, factory.ownProgress());
+  if (head === "children") {
+    if (method !== "GET") throw new HttpError(405, "child factory data is read-only");
+    if (!id) return send(200, await factory.descendants());
+    return send(200, await factory.readChild([id, sub, ...rest].filter((part) => part !== undefined)));
   }
   if (head === "pause" && method === "POST") {
     factory.setPaused(body.paused);

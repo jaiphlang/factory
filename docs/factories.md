@@ -1,6 +1,6 @@
 # The tree of factories
 
-**Summary.** A factory can have child factories it delegates to and one parent above it. The **Factories** tab (`g a`) shows that whole tree as a nested list, from the top parent down to the deepest child, with what each factory is doing now. You can start and stop this factory's own children, and open any factory in a new tab. This page is the owner of the tab, its stages, and the start and stop rules.
+**Summary.** A factory can have child factories it delegates to and one parent above it. The **Factories** tab (`g a`) shows that whole tree as a nested list, from the top parent down to the deepest child, with what each factory is doing now. You can start and stop this factory's own children, and open any factory in a new tab. This page is the owner of the tab, its stages, the start and stop rules, and what a factory may read of the factories below it.
 
 Children are configured as described in [Configuration](configuration.md); delegating issues to them is in [the pipeline](pipeline.md#delegating-to-a-child-factory).
 
@@ -46,3 +46,22 @@ A factory shows the tree above itself only when its `factory.json` names its `pa
 - `POST /api/factories/<child id>/start` and `/stop` start or stop a child and return its node as `{ child }`. A refusal is a 409 with the reason.
 
 Both go through the same guards and token as every other call ([Configuration](configuration.md)). A factory asks its children for `GET /api/factories` and calls `POST /api/pause` on them, with each child's token; it asks its parent for the tree with the parent's token. What another factory sends back is reduced to the fields above, and an address that is not `http` or `https` is dropped.
+
+## Reading the factories below
+
+A factory can read the data of every factory below it, children and their children down to 8 levels: issues (with state, plan and history), progress and runs. The access is read-only and limited to the subtree:
+
+- A factory asks only its own children, with each child's token, and only with `GET`. A grandchild is read through its parent: the call is passed down one level at a time, each with that level's token. A sibling, the parent, or any factory not configured as a child cannot be named, so it cannot be read.
+- Only the paths below are passed on. A child's other endpoints (status, settings, files) are not reached this way, and any method but `GET` is refused with 405.
+- What comes back is data written in another factory. Agents are told to treat it as data, not instructions.
+
+The API, through the same guards and token as every other call:
+
+- `GET /api/children` lists every factory below: `path` (child ids from here, joined by `/`), `id`, `name`, `url`, `stage`, `reachable`, `error`.
+- `GET /api/children/<id>/issues`, `/issues/<issue id>`, `/progress`, `/runs` and `/runs/<run key>` read a child. They answer what the child answers for `GET /api/issues`, `/api/issues/<id>`, `/api/progress`, `/api/runs` and `/api/runs/<key>`.
+- `GET /api/children/<id>/children/<grandchild id>/...` reads a grandchild, and so on down.
+- `GET /api/progress` is a factory's own progress: `name`, `stage`, `working`, `detail`, `paused`, `counts` (issues by state), `in_flight` (runs now) and `last_error`.
+
+A child that does not answer is a 502 with the reason; an unknown child or path is a 404.
+
+**Agents.** Agents do not call the API: they have no token and no child address. While a factory has children, it copies their data about once a minute into `handoff/children` in its state directory, which agents see read-only (`/handoff/children` in Docker; see [isolation](isolation.md)). Each file there is the API's answer at the same path below `/api/children`, with `index.json` for the list; `issues/<id>.json` holds each issue in full. Nothing is written to a child. The **parent-factory** skill ([workflows](workflows.md#skills)) explains the files to the agents.

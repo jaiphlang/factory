@@ -67,10 +67,11 @@ export function initRepository(workspace, { check, force = false, home = FACTORY
     files: shippedHashes(home),
   }, null, 2)}\n`));
 
-  // The audits ship with the skills they follow.
+  // The audits ship with the skills they follow; triage reads the
+  // child factories' data with the Parent factory skill.
   put("skills.json", (file) => writeFileSync(file, `${JSON.stringify({
     note: "Which steps of the factory see which skill. Edited from the Skills & tools page.",
-    stages: { "docs-parity": ["audit"], "security-audit": ["audit"] },
+    stages: { "docs-parity": ["audit"], "parent-factory": ["triage"], "security-audit": ["audit"] },
   }, null, 2)}\n`));
 
   // The run journal and the factory's state are not source.

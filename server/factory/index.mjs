@@ -30,6 +30,7 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { DEFAULT_WORKER_IMAGE, migratePolicy, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
 import { TOPICS } from "./topics.mjs";
 
+export { SNAPSHOT_MS } from "./descendants.mjs";
 export { STAGES } from "./stages.mjs";
 
 // The Factory object holds the state every topic works on, the settings,

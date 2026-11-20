@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { Factory, STAGES } from "./factory/index.mjs";
+import { Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
@@ -92,6 +92,9 @@ export async function start(env = process.env) {
 
   const timer = setInterval(() => factory.tick(), config.tickMs);
   factory.tick();
+  // The agents' read-only copy of the child factories' data.
+  const childTimer = setInterval(() => factory.snapshotChildren(), SNAPSHOT_MS);
+  factory.snapshotChildren();
 
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);
@@ -103,6 +106,7 @@ export async function start(env = process.env) {
   const stop = async () => {
     clearInterval(timer);
     clearInterval(contextTimer);
+    clearInterval(childTimer);
     server.close();
     server.closeAllConnections?.();
     await workers.stop();
