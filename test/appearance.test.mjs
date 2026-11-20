@@ -86,3 +86,9 @@ test("savedBackground and saveBackground use a key per theme", () => {
   assert.equal(KEY, "jaiph-background");
   assert.equal(KEY_DARK, "jaiph-background-dark");
 });
+
+test("feed pin grid applies to timeline rows only, not list items inside bubbles", () => {
+  const css = read("web/styles.css");
+  assert.match(css, /\.feed > li \{/);
+  assert.doesNotMatch(css, /\.feed li \{/);
+});

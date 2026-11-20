@@ -1170,7 +1170,7 @@ textarea.short {
   list-style: none;
 }
 
-.feed li {
+.feed > li {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   gap: var(--space-12);

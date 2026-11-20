@@ -122,7 +122,7 @@ test("the issue screen keeps spacing in the scale and no disabled action buttons
 test("the history note indent matches the feed content column", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.feed li \{[^}]*grid-template-columns: 18px minmax\(0, 1fr\);[^}]*gap: var\(--space-12\)/);
+  assert.match(css, /\.feed > li \{[^}]*grid-template-columns: 18px minmax\(0, 1fr\);[^}]*gap: var\(--space-12\)/);
   assert.match(css, /\.feed-compose \{[^}]*padding-left: calc\(18px \+ var\(--space-12\)\)/);
 });
 
