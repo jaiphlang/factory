@@ -1,6 +1,6 @@
 // Schedules and connectors: what the factory starts by itself.
 
-import { api, attempt } from "../lib/api.js";
+import { api, attempt, awaitSave } from "../lib/api.js";
 import { emptyState, fieldError, h } from "../lib/dom.js";
 import { ago, chip, clock, RUN_TONE, until } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
@@ -25,8 +25,10 @@ export async function schedulesView() {
             const input = event.target;
             if (input.value.trim() === schedule.cron) return;
             try {
-              await api(`/schedules/${schedule.id}`, { cron: input.value.trim() });
-              attempt(async () => {}, "Schedule updated");
+              const started = await api(`/schedules/${schedule.id}`, { cron: input.value.trim() });
+              const record = started.run_id ? await awaitSave(started.run_id) : { status: "succeeded" };
+              if (record.status !== "succeeded") throw new Error(`not saved: ${String(record.error ?? record.status).split("\n")[0]}`);
+              attempt(async () => {}, "Schedule saved to factory.json");
             } catch (error) {
               fieldError(input, error.message);
             }
@@ -34,7 +36,11 @@ export async function schedulesView() {
           return h("tr", {},
             h("td", {}, h("strong", {}, schedule.title), h("div", { class: "mono muted" }, `${schedule.def}(${Object.values(schedule.args).map((value) => JSON.stringify(value)).join(", ")})`)),
             h("td", {}, h("input", { type: "text", class: "mono cron", value: schedule.cron, "data-keep": `cron-${schedule.id}`, "aria-label": `Cron for ${schedule.title}`, onchange: save })),
-            h("td", {}, toggle(schedule.title, schedule.enabled, (on) => attempt(() => api(`/schedules/${schedule.id}`, { enabled: on }), on ? "Enabled" : "Disabled"))),
+            h("td", {}, toggle(schedule.title, schedule.enabled, (on) => attempt(async () => {
+              const started = await api(`/schedules/${schedule.id}`, { enabled: on });
+              const record = started.run_id ? await awaitSave(started.run_id) : { status: "succeeded" };
+              if (record.status !== "succeeded") throw new Error(`not saved: ${String(record.error ?? record.status).split("\n")[0]}`);
+            }, on ? "Enabled" : "Disabled"))),
             h("td", {}, schedule.running ? chip("running", "run", true) : schedule.enabled ? (schedule.next_run_at ? h("span", { title: clock(schedule.next_run_at) }, until(schedule.next_run_at)) : "paused") : h("span", { class: "muted" }, "off")),
             h("td", {}, last
               ? h("div", {}, h("div", { class: "row" }, chip(last.status, RUN_TONE[last.status] ?? "bad"), h("span", {}, `${last.findings} finding(s), ${last.filed} new`), h("span", { class: "muted" }, ago(last.at))),

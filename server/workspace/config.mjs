@@ -248,8 +248,16 @@ export function loadBehaviour(config) {
     : existsSync(inRepo)
       ? inRepo
       : join(FACTORY_HOME, "factory.config.json");
-  const raw = readJson(file);
   config.configFile = file;
+  // The Settings and Schedules pages write the repository's own file, never
+  // FACTORY_CONFIG or the shipped defaults.
+  config.settingsWritable = file === inRepo;
+  return applyBehaviour(config, readJson(file));
+}
+
+// Applies one factory.json to `config`, validating every part. Used to load
+// it and to check a change from the Settings page before it is committed.
+export function applyBehaviour(config, raw) {
   applyFlowsSetting(config, raw.flows);
   config.base_branch = raw.base_branch ?? config.base_branch;
   config.check = String(raw.check ?? "");

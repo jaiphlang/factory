@@ -34,7 +34,8 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 ```
 
 - `flows` (default `.jaiph/factory/flows`) is the directory, inside the repository, whose `factory.jh` the factory serves. Point it at workflows you keep elsewhere, so there is one copy. A patch that changes them always needs a human and is validated when it lands; see [workflows](workflows.md#editing-workflows).
-- `check` is required. It can also be set on the Settings page; that setting is stored in the ledger and overrides the file, as do the gates and each schedule's cron and on/off switch.
+- `check` is required.
+- **The Settings and Schedules pages edit this file, one to one.** Each change is validated as a whole file and committed to `.jaiph/factory/factory.json` in the factory's clone (pull it like other landed work), then loaded at once. Nothing is kept on the side: settings an older factory stored in its ledger are moved into the file on the next start. The one exception is child factories added on the Settings page, which carry tokens and stay in the ledger.
 
 Pause is a Settings control (the paused banner has Resume). The colour theme (light or dark) and the page background gradient are set under Appearance. Each theme has its own gradient, kept in this browser only (`localStorage` keys `jaiph-theme`, `jaiph-background` for light, and `jaiph-background-dark` for dark), not in the ledger; invalid stored values are ignored and that theme's default shows.
 - `policy.risk_threshold` (0-10, default 3) is the highest risk accepted without a human, for plan approval and for automatic merging. Risk is an integer from 1 (docs, tests, an isolated fix) to 10 (authentication, secrets, CI, dependencies, migrations, contract changes, deletions); a plan or patch above the threshold waits for you. 0 reviews everything, 10 reviews nothing. An older `plan_approval` value is read as a threshold: `always` is 0, `risky` is 3, `never` is 10.

@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { start } from "../server/main.mjs";
 import { detectCheck, initRepository, loadConfig } from "../server/workspace/index.mjs";
 import {
-  act, api, app, base, cloneGit, cursorFile, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
+  act, api, app, base, cloneGit, cursorFile, saveSettings, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
 } from "./harness.mjs";
 
 useFactory();
@@ -85,17 +85,37 @@ test("agent runs per 24 hours default to 80 and take any positive integer", asyn
   assert.equal((await api("/api/status")).json.policy.max_runs_per_day, before);
   assert.equal((await setPolicy({ max_runs_per_day: 123 })).status, 200);
   assert.equal((await api("/api/status")).json.policy.max_runs_per_day, 123);
+  // One to one: the page's value is in the repository's factory.json.
+  assert.equal(JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8")).policy.max_runs_per_day, 123);
+  assert.match(cloneGit("log", "-1", "--format=%s"), /Change settings: max_runs_per_day/);
   await setPolicy({ max_runs_per_day: before });
 });
 
+test("settings an older factory kept in the ledger move into factory.json", async () => {
+  app.store.state.policy = { max_parallel_builds: 3 };
+  app.store.state.check = "true";
+  app.store.saveState();
+  const run = await app.factory.writeSettings(() => {}, "Move settings from the ledger into factory.json");
+  await waitFor("the move to land", async () => (await api(`/api/files/saves/${run.run_id}`)).json.status === "succeeded");
+  const file = JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8"));
+  assert.equal(file.policy.max_parallel_builds, 3);
+  assert.equal(file.check, "true");
+  assert.equal(app.store.state.policy, undefined, "the ledger no longer keeps settings");
+  assert.equal(app.store.state.check, undefined);
+  assert.equal(app.factory.policy.max_parallel_builds, 3, "the reloaded file is in effect");
+  assert.equal(app.factory.hasLegacySettings(), false);
+  assert.equal(await app.factory.writeSettings(() => {}, "nothing"), null, "an unchanged file is not committed");
+  assert.equal((await setPolicy({ max_parallel_builds: 1 })).status, 200);
+});
+
 test("without a check command nothing is built", async () => {
-  await api("/api/settings", { check: "" });
+  assert.equal((await saveSettings({ check: "" })).status, 200);
   assert.equal((await api("/api/status")).json.setup[0].key, "check");
   const { id } = await newIssue("Needs a check command");
   const planned = await waitForState(id, ["ready"]);
   await sleep(800);
   assert.equal((await api(`/api/issues/${id}`)).json.state, "ready");
-  await api("/api/settings", { check: "true" });
+  assert.equal((await saveSettings({ check: "true" })).status, 200);
   await waitForState(id, ["done"]);
   assert.ok(planned);
 });

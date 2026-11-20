@@ -45,6 +45,8 @@ The HTTP layer never imports the factory: `main.mjs` hands it the objects it nee
 | `actions.mjs` | What a human can do to an issue, and in which states. |
 | `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except landing. |
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
+| `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
+| `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
 | `audits.mjs` | Scheduled audits and their proposals. |
 | `connectors.mjs` | Issues in from a tracker, outcomes back. |
 | `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |

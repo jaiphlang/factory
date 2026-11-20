@@ -63,6 +63,8 @@ export class Factory {
     return this.store.state.paused;
   }
 
+  // factory.json (see settings.mjs); ledger values from older factories
+  // count until the first settings write folds them into the file.
   get policy() {
     return { ...this.config.policy, ...migratePolicy(this.store.state.policy) };
   }
@@ -82,26 +84,6 @@ export class Factory {
     this.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: paused ? "paused" : "resumed", by });
   }
 
-  updateSettings({ policy, check }) {
-    if (policy) {
-      const next = { ...this.policy };
-      for (const key of ["proposals", "auto_merge"]) {
-        if (policy[key] !== undefined) next[key] = policy[key];
-      }
-      for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "risk_threshold"]) {
-        if (policy[key] !== undefined) next[key] = Number(policy[key]);
-      }
-      if (policy.usage_gate !== undefined) next.usage_gate = Boolean(policy.usage_gate);
-      try {
-        this.store.state.policy = validatePolicy(next);
-      } catch (error) {
-        throw new ActionError(error.message);
-      }
-    }
-    if (check !== undefined) this.store.state.check = String(check).trim();
-    this.store.saveState();
-  }
-
   schedules() {
     return this.config.schedules.map((schedule) => {
       const saved = this.store.state.schedules[schedule.id] ?? {};
@@ -117,21 +99,6 @@ export class Factory {
         running: this.store.state.active.some((entry) => entry.schedule === schedule.id),
       };
     });
-  }
-
-  updateSchedule(id, { enabled, cron }) {
-    if (!this.config.schedules.some((schedule) => schedule.id === id)) throw new ActionError(`unknown schedule: ${id}`);
-    const saved = (this.store.state.schedules[id] ??= {});
-    if (cron !== undefined) {
-      try {
-        parseCron(cron);
-      } catch (error) {
-        throw new ActionError(error.message);
-      }
-      saved.cron = cron;
-    }
-    if (enabled !== undefined) saved.enabled = Boolean(enabled);
-    this.store.saveState();
   }
 
   // Agent runs in the last 24 hours. Scripts-only runs are free.

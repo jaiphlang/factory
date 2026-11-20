@@ -42,6 +42,7 @@ export function settleSave(factory, entry, run, status, text) {
   }
   rmSync(join(factory.config.handoffDir, entry.save_dir ?? "missing"), { recursive: true, force: true });
   factory.store.state.saves[entry.run_id] = record;
+  factory.settingsSaved(entry, record.status === "succeeded");
   const ids = Object.keys(factory.store.state.saves);
   for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete factory.store.state.saves[id];
   factory.store.saveState();
@@ -66,7 +67,11 @@ export function settleRevert(factory, entry, run, status, text) {
 // Hands edited files to the host def that validates and commits them.
 // Returns the run to poll.
 export async function saveFiles(factory, files, message, remove = []) {
-  if (factory.laneBusy()) throw new ActionError("the factory is writing to its clone right now; try again in a moment");
+  // A review only reads the clone, so a save need not wait for it (its patch
+  // is replayed on the new commit); it waits for runs that write.
+  if (factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def))) {
+    throw new ActionError("the factory is writing to its clone right now; try again in a moment");
+  }
   const name = `save-${Date.now()}`;
   const dir = join(factory.config.handoffDir, name);
   for (const file of files) {

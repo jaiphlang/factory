@@ -2,7 +2,7 @@
 // related repositories agents can read, and the child factories issues can
 // be delegated to.
 
-import { Unauthorized, api, attempt } from "../lib/api.js";
+import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { ANGLES, currentTheme, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
 import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
@@ -11,13 +11,16 @@ import { banners, pauseControl, toggleTheme } from "./chrome.js";
 import { usageDetails, usageLine } from "./floor.js";
 import { select, slider } from "./parts.js";
 
-// Saves a setting; a failure stays under the control that was changed, and
-// what the person typed stays in it.
+// Saves a setting into factory.json (a commit to the factory's clone); a
+// failure stays under the control that was changed, and what the person
+// typed stays in it.
 async function saveSetting(patch, field) {
   clearFieldError(field);
   try {
-    await api("/settings", patch);
-    toast("Saved");
+    const { run_id: runId } = await api("/settings", patch);
+    const record = runId ? await awaitSave(runId) : { status: "succeeded" };
+    if (record.status !== "succeeded") throw new Error(`not saved: ${String(record.error ?? record.status).split("\n")[0]}`);
+    toast("Saved to factory.json");
     await hooks.refresh(true);
   } catch (error) {
     if (error instanceof Unauthorized) hooks.login();
@@ -34,7 +37,7 @@ export async function settingsView() {
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
     return [
       h("div", { class: "head" }, h("div", {}, h("h1", {}, "Settings"),
-        h("p", {}, "Changes apply at once and are kept in the ledger.")),
+        h("p", {}, "Changes are saved to .jaiph/factory/factory.json as commits in the factory's clone, and apply at once.")),
         pauseControl(status.paused)),
       banners(),
       h("div", { class: "grid cols-2" },

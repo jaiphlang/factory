@@ -55,6 +55,12 @@ export async function start(env = process.env) {
     throw new Error("connectors need the import_issues def, which factory.jh does not export");
   }
   recoverOrphans(store, factory);
+  // Settings older factories kept in the ledger move into factory.json once.
+  if (factory.hasLegacySettings() && config.settingsWritable) {
+    await factory.writeSettings(() => {}, "Move settings from the ledger into factory.json")
+      .then((run) => log(run ? "moving settings from the ledger into factory.json" : "the ledger's settings were already in factory.json"))
+      .catch((error) => log(`could not move settings into factory.json: ${error.message}`));
+  }
   factory.proposeAdaptation();
   if (!store.state.active.some((entry) => entry.def === "selfcheck")) {
     await factory.dispatch("selfcheck", {}, { by: "startup" }).catch((error) => log(`selfcheck: ${error.message}`));

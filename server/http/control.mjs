@@ -80,7 +80,12 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
   if (head === "settings" && method === "POST") {
     if (body.add_child !== undefined) factory.addChild(body.add_child ?? {});
     if (body.remove_child !== undefined) factory.removeChild(String(body.remove_child));
-    factory.updateSettings(body);
+    // Policy and check are factory.json: the change is a commit (202 with
+    // the save run). Child factories carry tokens, so they stay in the ledger.
+    if (body.policy !== undefined || body.check !== undefined) {
+      const run = await factory.updateSettings(body);
+      return run ? send(202, { run_id: run.run_id }) : send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
+    }
     return send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
   }
   if (head === "selfcheck" && method === "POST") {
@@ -114,7 +119,8 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
   if (head === "schedules") {
     if (!id && method === "GET") return send(200, { schedules: factory.schedules() });
     if (id && !sub && method === "POST") {
-      factory.updateSchedule(id, body);
+      const run = await factory.updateSchedule(id, body);
+      return run ? send(202, { run_id: run.run_id }) : send(200, { ok: true });
       return send(200, { schedules: factory.schedules() });
     }
     if (id && sub === "run" && method === "POST") {

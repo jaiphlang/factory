@@ -125,7 +125,17 @@ export async function waitForState(id, states, timeoutMs = 60000) {
 
 export const act = (id, action, extra = {}) => api(`/api/issues/${id}/action`, { action, ...extra });
 export const newIssue = async (title, body = "x") => (await api("/api/issues", { title, body })).json;
-export const setPolicy = (policy) => api("/api/settings", { policy });
+// Settings are commits to factory.json: wait for the save to land.
+export async function saveSettings(body) {
+  const started = await api("/api/settings", body);
+  if (started.status !== 202) return started;
+  const record = await waitFor("the settings to be saved", async () => {
+    const state = (await api(`/api/files/saves/${started.json.run_id}`)).json;
+    return state.status === "running" ? null : state;
+  });
+  return { status: record.status === "succeeded" ? 200 : 400, json: record };
+}
+export const setPolicy = (policy) => saveSettings({ policy });
 
 export async function save(files) {
   const started = await api("/api/files/save", { files });
