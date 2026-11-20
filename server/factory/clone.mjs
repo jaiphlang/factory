@@ -6,7 +6,18 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
+import { workflowPaths } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
+
+// True when the clone's workflows differ between two commits. The agent
+// worker restarts for that, and it waits for every agent run to end first,
+// holding new work meanwhile; so anything else must not trigger it. When
+// the commits are unknown, assume they do.
+function flowsMoved(factory, from, to) {
+  if (!from || !to) return true;
+  const paths = factory.repo.tryGit(factory.config.cloneDir, "diff", "--name-only", from, to, "--", factory.config.flowsRel);
+  return paths === null || paths !== "";
+}
 
 export function settleSync(factory, run, status, text) {
   const record = { at: new Date().toISOString(), ok: status === "succeeded", status: "", error: "", upstream: factory.repo.upstreamHead() };
@@ -23,7 +34,10 @@ export function settleSync(factory, run, status, text) {
   }
   factory.store.state.sync = record;
   factory.store.saveState();
-  if (record.ok && record.status !== "in-sync" && record.status !== "ahead") factory.flowsChanged = true;
+  if (record.ok && record.status !== "in-sync" && record.status !== "ahead") {
+    const [, head, , before] = String(run.result_text ?? "").split("|");
+    if (flowsMoved(factory, before, head)) factory.flowsChanged = true;
+  }
   factory.log(record.ok ? `synced with your ${factory.baseBranch}: ${record.status}` : `sync failed: ${record.error}`);
 }
 
@@ -36,7 +50,7 @@ export function settleSave(factory, entry, run, status, text) {
       record.status = "failed";
       record.error = error.message;
     }
-    factory.flowsChanged = true;
+    if (workflowPaths(record.files, factory.config.flowsRel).length) factory.flowsChanged = true;
   } else {
     record.error = clip(text, 6000) || `save ${status}`;
   }
