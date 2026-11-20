@@ -150,3 +150,13 @@ test("a reverted issue is listed in Closed, not Done", () => {
   assert.ok(!issuesAt(STATIONS.find((s) => s.key === "done"), issues).some((issue) => issue.state === "reverted"));
   assert.ok(issuesAt(STATIONS.find((s) => s.key === "closed"), issues).some((issue) => issue.state === "reverted"));
 });
+
+test("a needs_info issue is listed in Triage, not Inbox; proposed and queued stay in Inbox", () => {
+  const at = (key) => issuesAt(STATIONS.find((s) => s.key === key), [
+    ...issues,
+    ...["needs_info", "proposed", "queued"].map((state, i) => ({ id: `I-09${i}`, title: state, state, created_at: "9" })),
+  ]).map((issue) => issue.state);
+  assert.ok(at("triage").includes("needs_info"));
+  assert.ok(!at("inbox").includes("needs_info"));
+  assert.ok(at("inbox").includes("proposed") && at("inbox").includes("queued"));
+});

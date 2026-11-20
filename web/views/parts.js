@@ -11,8 +11,8 @@ export { answerForm } from "./answer-form.js";
 // The stations of the line, left to right: a key for the address, a label,
 // the states an issue is in while it is there, and what happens there.
 export const STATIONS = [
-  ["inbox", "Inbox", ["proposed", "queued", "needs_info"], "arrives"],
-  ["triage", "Triage", ["triaging"], "agent plans"],
+  ["inbox", "Inbox", ["proposed", "queued"], "arrives"],
+  ["triage", "Triage", ["triaging", "needs_info"], "agent plans, you answer"],
   ["plan", "Plan", ["plan_review"], "you approve"],
   ["build", "Build", ["ready", "building", "delegated"], "agent writes a patch"],
   ["merge", "Merge", ["built", "merging"], "agent reviews, 1 at a time"],
