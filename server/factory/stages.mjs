@@ -33,7 +33,7 @@ export function triageContext(factory, issue) {
 // factory, never here; it shows its request so triage sees it is covered.
 export function backlog(factory, issue) {
   const OPEN_TEXT = { proposed: "body", queued: "body", needs_info: "body", plan_review: "plan", ready: "plan", delegated: "body" };
-  const open = factory.store.listIssues().filter((other) => other.id !== issue.id && other.type !== "flows" && !CLOSED_STATES.includes(other.state));
+  const open = factory.store.listIssues().filter((other) => other.id !== issue.id && !["flows", "sync"].includes(other.type) && !CLOSED_STATES.includes(other.state));
   const done = factory.store.listIssues().filter((other) => other.state === "done").slice(0, 15);
   const line = (other) => `- ${other.id} [${other.state}] ${other.title}${other.summary ? `: ${clip(other.summary, 300)}` : ""}${other.after ? ` (after ${other.after})` : ""}`;
   const entries = open.slice(0, 40).map((other) => {
@@ -107,6 +107,12 @@ export function stageCall(factory, stage, issue) {
   if (stage === "triage") {
     const context = withReferences(factory.triageContext(issue), factory.referencedIssues(issue));
     return ["triage", { id: issue.id, title: issue.title, body: factory.forAgent(clip(issue.body, 40000), "triage"), context: factory.forAgent(context, "triage") }];
+  }
+  if (stage === "build" && issue.type === "sync") {
+    return ["resolve_sync", { id: issue.id, upstream: issue.upstream, check_cmd: factory.check, feedback: factory.forAgent(issue.feedback, "resolve_sync") }];
+  }
+  if (stage === "land" && issue.type === "sync") {
+    return ["land_merge", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, upstream: issue.upstream }];
   }
   if (stage === "build") {
     const def = issue.type === "flows" ? "edit_flows" : "build";

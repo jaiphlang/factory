@@ -37,6 +37,13 @@
       "prior_patch",
       "readings"
     ],
+    "resolve_sync": [
+      "id",
+      "upstream",
+      "check_cmd",
+      "feedback",
+      "readings"
+    ],
     "sync": [
       "upstream",
       "branch"
@@ -46,6 +53,12 @@
       "patch",
       "base_sha",
       "kind"
+    ],
+    "land_merge": [
+      "id",
+      "patch",
+      "base_sha",
+      "upstream"
     ],
     "revert": [
       "id",

@@ -94,6 +94,7 @@ export function refusesPaths(factory, issue, facts, stage) {
 }
 
 export function settleBuild(factory, issue, result, run) {
+  if (issue.type === "sync") return factory.settleConflictBuild(issue, result, run);
   const facts = factory.takePatch(issue, run, result, "built");
   issue.feedback = "";
   issue.fresh = false;
@@ -207,7 +208,7 @@ export function settleMerge(factory, issue, result, run) {
 // change whose patch touches the workflows directory. Landing it validates
 // the workflows and rolls back when they break; the worker then restarts.
 export function changesWorkflows(factory, issue) {
-  return issue.type === "flows" || workflowPaths(issue.patch?.paths ?? [], factory.config?.flowsRel ?? DEFAULT_FLOWS).length > 0;
+  return issue.type === "flows" || issue.type === "sync" || workflowPaths(issue.patch?.paths ?? [], factory.config?.flowsRel ?? DEFAULT_FLOWS).length > 0;
 }
 
 export function settleLand(factory, issue, result) {
@@ -215,6 +216,11 @@ export function settleLand(factory, issue, result) {
   issue.landed_at = new Date().toISOString();
   rmSync(join(factory.config.handoffDir, `${issue.id}.patch`), { force: true });
   if (factory.changesWorkflows(issue)) factory.flowsChanged = true;
+  if (issue.type === "sync") {
+    // The clone now has your commit: syncing goes on as usual.
+    factory.store.state.sync = null;
+    factory.store.saveState();
+  }
   factory.store.transition(issue, "done", "factory", `landed as ${issue.commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
 }
 

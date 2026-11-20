@@ -47,7 +47,11 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
       // Sending it back ends a finished delegation, so a later question is ours.
       if (requeue) issue.delegated = null;
       factory.store.say(issue, "human", "comment", note);
-      if (requeue && issue.state !== "queued") {
+      // A sync conflict has no triage: the note goes to the next resolution.
+      if (requeue && issue.type === "sync") {
+        issue.feedback = note;
+        if (issue.state !== "ready") factory.store.transition(issue, "ready", "human", "sent back to resolve again");
+      } else if (requeue && issue.state !== "queued") {
         factory.store.transition(issue, "queued", "human", "sent back to triage");
       }
       break;
@@ -133,7 +137,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
       // A rejection ends the delegation. Reopening triages the issue here.
       issue.delegated = null;
       if (note) factory.store.say(issue, "human", "reopened", note);
-      factory.store.transition(issue, issue.type === "flows" ? "ready" : "queued", "human", "reopened");
+      factory.store.transition(issue, ["flows", "sync"].includes(issue.type) ? "ready" : "queued", "human", "reopened");
       break;
     default:
       throw new ActionError(`unknown action: ${action}`);

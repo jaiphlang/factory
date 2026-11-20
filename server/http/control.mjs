@@ -36,6 +36,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
       ahead: repo.ahead(),
       needs_sync: repo.needsSync(),
       sync_error: factory.syncProblem(),
+      // The open conflict issue resolving it, when the problem is a conflict.
+      sync_conflict: factory.syncProblem() ? factory.conflictIssue()?.id ?? "" : "",
       pull: store.state.pull ?? null,
       busy: factory.laneBusy(),
     },

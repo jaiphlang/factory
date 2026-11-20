@@ -133,6 +133,7 @@ export async function delegate(factory, id, childId) {
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   if (!DELEGABLE.includes(issue.state)) throw new ActionError(`only an issue in the inbox can be delegated; ${id} is ${issue.state}`);
   if (issue.type === "flows") throw new ActionError("a workflow edit changes this factory; it cannot be delegated");
+  if (issue.type === "sync") throw new ActionError("a sync conflict is in this factory's clone; it cannot be delegated");
   const child = allChildren(factory).find((entry) => entry.id === childId);
   if (!child) throw new ActionError(`unknown child: ${childId}`);
   if (isSelf(factory, child.url)) throw new ActionError(`child "${child.id}" is this factory; delegate to another one`);

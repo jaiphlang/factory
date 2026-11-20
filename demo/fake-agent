@@ -101,7 +101,7 @@ elif "- recommendation:" in prompt:  # review & merge step
                           "summary": "Appends one line to FACTORY_DEMO.md naming the task. "
                                      "The check command passed on the rebased tree.",
                           "highlights": "[]"}))
-elif "Replaying it on the current commit" in prompt:  # conflict resolution
+elif "Replaying it on the current commit" in prompt or "<merge_conflict" in prompt:  # conflict resolution
     root = directory("Task directory")
     for folder, dirs, files in os.walk(root):
         dirs[:] = [name for name in dirs if name != ".git"]

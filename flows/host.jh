@@ -118,6 +118,17 @@ export def land(id, patch, base_sha, kind) {
   return common.to_json("commit", commit)
 }
 
+# Lands a resolved sync conflict as a merge commit of the clone's commit
+# (it must still be base_sha) and your commit `upstream`. The merge may
+# bring in workflow changes, so the workflows are validated as for "flows".
+export def land_merge(id, patch, base_sha, upstream) {
+  git.in_repo()
+  const commit = git.land_merge(patch, base_sha, upstream)
+  validated_or_rollback(base_sha)
+  log "Landed ${id} as merge ${commit}"
+  return common.to_json("commit", commit)
+}
+
 export def revert(id, commit) {
   git.in_repo()
   const reverted = git.revert(commit)

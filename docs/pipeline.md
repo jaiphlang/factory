@@ -28,7 +28,9 @@
 | `build` | yes | Implements the plan in a scratch clone, runs the check command with up to three repair attempts, and leaves `changes.patch`. |
 | `review_merge` | yes | Replays the patch on the newest commit, resolves conflicts, reruns the check, and a reviewing agent recommends merge, reject, or unsure. One issue at a time. |
 | `edit_flows` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
+| `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
 | `land` | **no** | Commits the reviewed patch to the factory's clone. Refuses if the clone moved since the review. |
+| `land_merge` | **no** | Lands an approved conflict resolution as a merge commit of the clone's commit and yours, and validates the workflows. |
 | `sync`, `revert`, `pull_into`, `save_files` | **no** | Take your new commits; undo a landed issue; fast-forward your checkout; commit a file edited in the UI. |
 | `import_issues`, `report_issue` | **no** | Connectors: list a tracker's issues; comment on one. |
 | `security_audit` | yes, read-only | Runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
@@ -133,4 +135,4 @@ While holding, it checks again every ten minutes; while agents work or wait to s
 The factory never writes to the checkout you work in. It keeps its own clone under `.jaiph/factory/state/clone` and commits there, on your base branch.
 
 - Get the commits with `git pull <clone path> <branch>`, or the **Pull into my checkout** button (fast-forward only, and only when your checkout is clean and on that branch). If your branch has commits the clone has not taken yet, the button makes the clone take them first, then fast-forwards your checkout.
-- The clone takes your new commits by itself before each merge. If both sides changed the same lines, merging stops and the Floor page tells you.
+- The clone takes your new commits by itself before each merge. If both sides changed the same lines, the factory opens a **merge conflict** issue: an agent resolves it in a scratch copy and runs the check, and you approve the resolution, which lands as a merge commit with both parents. Merging and landing wait until then. Add a note to have it resolved again with your guidance; if you merge by hand instead, the issue closes itself.

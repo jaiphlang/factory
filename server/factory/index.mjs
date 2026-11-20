@@ -194,9 +194,20 @@ export class Factory {
       // A sync that failed is not repeated until your branch moves again.
       if (!this.syncProblem()) {
         await this.dispatch("sync", { upstream: this.config.workspace, branch: this.baseBranch }, { by: "factory", lane: true });
+        return;
       }
+      // A conflict waits for its resolution (conflicts.mjs); nothing else
+      // merges or lands until it is in.
+      const resolved = issues.find((issue) => issue.type === "sync" && issue.state === "approved");
+      if (!resolved) return;
+      if (resolved.patch.base_sha !== this.repo.head()) {
+        this.store.transition(resolved, "ready", "factory", "the clone moved since the resolution; resolving again");
+        return;
+      }
+      await this.startStage("land", resolved);
       return;
     }
+    this.closeStaleConflict();
     const head = this.repo.head();
     const approved = issues.find((issue) => issue.state === "approved");
     if (approved) {

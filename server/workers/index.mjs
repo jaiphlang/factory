@@ -23,7 +23,7 @@ export class WorkerBusy extends Error {}
 // capacity runs here too: a `claude setup-token` token can run agents but
 // cannot see the plan's usage, so the reading uses the stored `claude` and
 // `cursor-agent` logins on this machine.
-export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue", "capacity"];
+export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_issues", "report_issue", "capacity", "land_merge"];
 const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
 
 function freePort() {

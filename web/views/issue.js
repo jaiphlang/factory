@@ -46,7 +46,7 @@ function issueMeta(issue) {
   const origin = issue.external?.url
     ? h("a", { href: issue.external.url, target: "_blank", rel: "noopener noreferrer" }, `${issue.external.type} #${issue.external.id}`)
     : issue.source ? chip(approving ? `Created by: ${issue.source}` : issue.source) : null;
-  const workflow = issue.type === "flows" ? chip("workflow edit", "agent") : null;
+  const workflow = issue.type === "flows" ? chip("workflow edit", "agent") : issue.type === "sync" ? chip("merge conflict", "you") : null;
   const severity = issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null;
   const opened = h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`);
   if (approving) {

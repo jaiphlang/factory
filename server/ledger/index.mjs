@@ -103,7 +103,7 @@ export class Store {
       if (!name.endsWith(".md")) continue;
       const issue = parseIssue(readFileSync(join(dir, "issues", name), "utf8"));
       // Files written before a field existed do not have it.
-      for (const field of ["parent", "after", "untrusted", "tier", "effort"]) issue[field] ??= "";
+      for (const field of ["parent", "after", "untrusted", "tier", "effort", "upstream"]) issue[field] ??= "";
       issue.children ??= [];
       issue.delegated ??= null;
       this.issues.set(issue.id, issue);
@@ -142,7 +142,7 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", note = "" }) {
+  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", upstream = "", note = "" }) {
     const id = this.nextId();
     const now = new Date().toISOString();
     const issue = {
@@ -175,6 +175,7 @@ export class Store {
       after, // an issue that must be done before this one is built
       delegated: null, // when delegated: the child factory, its issue id, and that issue's last known state
       untrusted, // set when untrusted input was folded into or referenced by this issue: it never merges without a human
+      upstream, // type "sync": your commit the clone could not take (see conflicts.mjs)
       approved_patch_id: "",
       commit: "",
       landed_at: null,

@@ -12,6 +12,15 @@ export function settleSync(factory, run, status, text) {
   const record = { at: new Date().toISOString(), ok: status === "succeeded", status: "", error: "", upstream: factory.repo.upstreamHead() };
   if (record.ok) record.status = String(run.result_text ?? "").split("|")[0];
   else record.error = clip(text, 1500) || `sync ${status}`;
+  if (record.status === "conflict") {
+    // Both sides changed the same lines: an agent resolves it in an issue.
+    const [, ours, upstream, list] = String(run.result_text).split("|");
+    const files = String(list ?? "").split(",").filter(Boolean);
+    const issue = factory.openConflictIssue({ ours, upstream, files });
+    record.ok = false;
+    record.conflict = { issue: issue.id, files };
+    record.error = `your ${factory.baseBranch} and the factory's commits change the same lines (${files.join(", ")}); ${issue.id} resolves it`;
+  }
   factory.store.state.sync = record;
   factory.store.saveState();
   if (record.ok && record.status !== "in-sync" && record.status !== "ahead") factory.flowsChanged = true;

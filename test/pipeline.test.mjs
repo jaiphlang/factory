@@ -104,6 +104,39 @@ test("the clone takes your new commits before the next merge", async () => {
   assert.match(cloneGit("log", "--format=%s"), /human commit/);
 });
 
+test("a sync conflict is resolved by an agent and lands as a merge after approval", async () => {
+  // The factory lands a line in FACTORY_DEMO.md; you add a different line
+  // at the same place in your checkout, without pulling first.
+  const { id } = await newIssue("Before a conflict");
+  await waitForState(id, ["done"]);
+  const path = join(repo, "FACTORY_DEMO.md");
+  writeFileSync(path, `${existsSync(path) ? readFileSync(path, "utf8") : ""}- a line written by a human\n`);
+  git("add", "FACTORY_DEMO.md");
+  git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "human edit of the demo file");
+  const mine = git("rev-parse", "HEAD");
+
+  const conflict = await waitFor("the conflict issue to reach review", async () => {
+    const issue = app.store.listIssues().find((item) => item.type === "sync");
+    return issue && issue.state === "review" ? issue : null;
+  });
+  assert.equal(conflict.upstream, mine);
+  assert.match(conflict.review.notes, /FACTORY_DEMO\.md/);
+  assert.equal(conflict.patch.check, "passed");
+  assert.equal(conflict.merge.auto, false);
+  assert.match((await api("/api/status")).json.clone.sync_error, new RegExp(`${conflict.id} resolves it`));
+
+  assert.equal((await act(conflict.id, "approve")).status, 200);
+  await waitForState(conflict.id, ["done"]);
+  assert.equal(cloneGit("rev-parse", "HEAD^2"), mine, "a merge commit with your commit as its second parent");
+  const merged = readFileSync(inClone("FACTORY_DEMO.md"), "utf8");
+  assert.match(merged, /a line written by a human/);
+  assert.match(merged, /built: Before a conflict/);
+  assert.doesNotMatch(merged, /^(<<<<<<<|=======|>>>>>>>)/m);
+  const status = (await api("/api/status")).json.clone;
+  assert.equal(status.needs_sync, false);
+  assert.equal(status.sync_error, "");
+});
+
 test("a high-risk plan waits for approval, and its patch always comes to a human", async () => {
   const created = await newIssue("Risky change", "DEMO_HIGH_RISK");
   const planned = await waitForState(created.id, ["plan_review"]);

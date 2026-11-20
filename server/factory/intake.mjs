@@ -155,7 +155,7 @@ export function settleTriage(factory, issue, result) {
   for (const task of tasks) {
     if (!task.existing) continue;
     const target = factory.store.getIssue(task.existing);
-    const fits = target && target.id !== issue.id && target.type !== "flows" && FOLDABLE.includes(target.state) && !taken.has(target.id);
+    const fits = target && target.id !== issue.id && !["flows", "sync"].includes(target.type) && FOLDABLE.includes(target.state) && !taken.has(target.id);
     if (fits) {
       taken.add(target.id);
     } else {
