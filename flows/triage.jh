@@ -141,7 +141,9 @@ export def run(id, title, body, context) {
     Decide one of:
     - "plan": the item is clear and belongs in this repository.
     - "ask": you cannot plan without an answer only the requester has. Ask
-      one precise question.
+      one precise question. When the answer is a choice among a few
+      discrete options, also give a form (see below) so the requester can
+      answer by clicking.
     - "decline": out of scope, not actionable, harmful, or already done or
       in progress (name the issue). If the change belongs in a related
       repository, say which one and what should change there.
@@ -175,12 +177,27 @@ export def run(id, title, body, context) {
     - summary: one or two sentences a human reads in the inbox; for several
       tasks, say how you cut the work and why
     - question: the question, or "" unless decision is "ask"
+    - form: "" unless decision is "ask" and the choices are discrete.
+      Otherwise a JSON array, written as one string, of at most 8 fields.
+      Each field is an object with:
+      - id: letters, digits, - or _, unique in the form
+      - label: plain text, at most 200 characters, no HTML or Markdown
+      - type: "radio" or "select" (pick one), "checkbox" (pick any), or
+        "text" (a short free answer)
+      - options: 2 to 12 plain-text choices (1 is enough for a checkbox);
+        [] for text
+      - required: true or false
+      - default: optional; an option for radio and select, a list of
+        options for checkbox, text for text
+      Example: [{"id":"db","label":"Which database?","type":"radio","options":["Postgres","SQLite"],"required":true}]
+      Ask the question in the question field as well: a form that does
+      not fit these rules is dropped and the question is shown alone.
     - tasks: "" unless decision is "plan". Otherwise a JSON array, written as
       one string, of objects with the fields title, kind, risk, tier, effort,
       summary, plan, existing ("" for a new issue), and after ("" for none)
     </task>
   """
-  returns "{ decision: string, kind: string, risk: string, tier: string, effort: string, title: string, summary: string, question: string, tasks: string }"
+  returns "{ decision: string, kind: string, risk: string, tier: string, effort: string, title: string, summary: string, question: string, form: string, tasks: string }"
 
   common.assert_untouched(before, "Triage")
 
@@ -189,5 +206,5 @@ export def run(id, title, body, context) {
   const tier = normalize_tier(result.tier)
   const effort = normalize_effort(result.effort)
   log "Triage ${id}: ${decision} (${result.kind}, risk ${risk}) ${result.title}"
-  return common.to_json("decision", decision, "kind", result.kind, "risk", risk, "tier", tier, "effort", effort, "title", result.title, "summary", result.summary, "question", result.question, "tasks", result.tasks)
+  return common.to_json("decision", decision, "kind", result.kind, "risk", risk, "tier", tier, "effort", effort, "title", result.title, "summary", result.summary, "question", result.question, "form", result.form, "tasks", result.tasks)
 }

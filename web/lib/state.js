@@ -6,6 +6,8 @@ export const ui = {
   status: null,
   inboxFilter: "you",
   newIssue: false,
+  createAnother: true,
+  created: null,
   focusNewIssue: false,
   runTab: "steps",
   step: null,

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ariaKeys, CHORD_TIMEOUT_MS, filterItems, fuzzyScore, hintFor, keyLabel, matchKey, pendingScope } from "../web/lib/shortcuts.js";
+import { ariaKeys, neighbourIssue, CHORD_TIMEOUT_MS, filterItems, fuzzyScore, hintFor, keyLabel, matchKey, pendingScope } from "../web/lib/shortcuts.js";
 
 const commands = [
   { id: "issues", label: "Go to Issues", keys: ["g", "i"] },
@@ -190,4 +190,28 @@ test("mod+Enter primaries are the submit actions, not Retry", async () => {
   assert.doesNotMatch(issue, /"data-cmd": "retry", "data-primary"/);
   assert.doesNotMatch(issue, /keyAttrs\("primary", "Retry"\)/);
   assert.doesNotMatch(issue, /"issue-retry"/);
+});
+
+test("mod+arrow keys: Ctrl or Cmd, not with Shift or Alt, not while typing", () => {
+  const nav = [{ id: "prev", label: "Previous issue", keys: "mod+arrowleft" }, { id: "next", label: "Next issue", keys: "mod+arrowright" }];
+  assert.equal(matchKey(nav, key("ArrowLeft", { ctrlKey: true })).command.id, "prev");
+  assert.equal(matchKey(nav, key("ArrowRight", { metaKey: true })).command.id, "next");
+  assert.equal(matchKey(nav, key("ArrowRight", { ctrlKey: true, shiftKey: true })).handled, false);
+  assert.equal(matchKey(nav, key("ArrowRight", { ctrlKey: true, altKey: true })).handled, false);
+  for (const target of [{ tagName: "TEXTAREA" }, { tagName: "DIV", isContentEditable: true }]) {
+    assert.equal(matchKey(nav, { key: "ArrowLeft", ctrlKey: true, target }).handled, false);
+  }
+  assert.equal(matchKey([{ ...nav[0], when: () => false }], key("ArrowLeft", { ctrlKey: true })).handled, false);
+  assert.equal(keyLabel(nav[0]), "Ctrl ←");
+  assert.equal(ariaKeys(nav, "next"), "Control+ArrowRight Meta+ArrowRight");
+});
+
+test("neighbourIssue follows list order and stops at the ends", () => {
+  const ids = ["I-3", "I-2", "I-1"];
+  assert.equal(neighbourIssue(ids, "I-2", -1), "I-3");
+  assert.equal(neighbourIssue(ids, "I-2", 1), "I-1");
+  assert.equal(neighbourIssue(ids, "I-3", -1), null);
+  assert.equal(neighbourIssue(ids, "I-1", 1), null);
+  assert.equal(neighbourIssue(["I-1"], "I-1", 1), null);
+  assert.equal(neighbourIssue(ids, "I-9", 1), null);
 });

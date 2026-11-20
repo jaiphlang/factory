@@ -4,8 +4,8 @@
 // clicks that button: the keyboard and the mouse run the same handler.
 
 import { closeDialog, openCheatSheet, openPalette, paletteOpen } from "./palette.js";
-import { GO_KEYS, LINKS, STATION_KEYS } from "../lib/shortcuts.js";
-import { hooks, ui, view } from "../lib/state.js";
+import { GO_KEYS, LINKS, neighbourIssue, STATION_KEYS } from "../lib/shortcuts.js";
+import { hooks, route, ui, view } from "../lib/state.js";
 import { STATIONS } from "./parts.js";
 
 // [button, label, second key of "a <key>"]
@@ -32,11 +32,19 @@ const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) =
 
 // Opens the New issue form on the Issues screen and focuses its message; it never closes the form.
 function openNewIssue() {
+  if (!ui.newIssue) {
+    ui.createAnother = true;
+    ui.created = null;
+  }
   ui.newIssue = true;
   ui.focusNewIssue = true;
   if (/^#\/issues(\/|$)/.test(location.hash)) hooks.refresh(true);
   else location.hash = "#/issues";
 }
+
+const openIssueId = () => (route().name === "issue" ? route().arg : "");
+const goIssue = (step) => () => { location.hash = `#/issue/${neighbourIssue(ui.issueIds, openIssueId(), step)}`; };
+const hasIssue = (step) => () => neighbourIssue(ui.issueIds, openIssueId(), step) !== null;
 
 export function buildCommands() {
   const commands = [];
@@ -47,6 +55,9 @@ export function buildCommands() {
     { id: "close", label: "Close", keys: "Escape", when: paletteOpen, run: closeDialog });
   commands.push({ id: "new-issue", label: "New issue", keys: "n", run: openNewIssue });
   commands.push({ id: "primary", label: "Submit", keys: "mod+enter", when: () => Boolean(primary()), run: () => primary()?.click() });
+  commands.push(
+    { id: "prev-issue", label: "Previous issue", keys: "mod+arrowleft", when: hasIssue(-1), run: goIssue(-1) },
+    { id: "next-issue", label: "Next issue", keys: "mod+arrowright", when: hasIssue(1), run: goIssue(1) });
   for (const [name, label] of LINKS) {
     if (GO_KEYS[name]) commands.push({ id: `go-${name}`, label: `Go to ${label}`, keys: ["g", GO_KEYS[name]], run: () => { location.hash = `#/${name === "floor" ? "" : name}`; } });
   }

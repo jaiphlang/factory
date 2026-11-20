@@ -162,6 +162,7 @@ export class Store {
       summary,
       plan,
       question: "",
+      form: null, // the fields triage asked the question with, or null for free text
       feedback: "",
       review_fixes: 0, // rounds the reviewing agent has sent this back to build
       fresh: false,

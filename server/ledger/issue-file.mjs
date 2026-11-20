@@ -32,7 +32,7 @@ import { normalizeRisk } from "../core/risk.mjs";
 const HEADER_FIELDS = [
   "id", "type", "title", "state", "source", "kind", "risk", "tier", "effort", "severity", "fingerprint", "summary",
   "attempts", "fresh", "review_fixes", "failed_from", "limit_retries", "interruptions", "approved_patch_id", "commit", "landed_at", "reverted_by",
-  "patch", "review", "merge", "external", "parent", "children", "after", "delegated", "untrusted", "upstream", "created_at", "updated_at",
+  "patch", "review", "merge", "external", "parent", "children", "after", "delegated", "untrusted", "upstream", "form", "created_at", "updated_at",
 ];
 const MARK = "<!-- factory:";
 

@@ -111,6 +111,24 @@ test("triage can ask a question, and can decline", async () => {
   assert.equal((await waitForState(declined.id, ["rejected"])).history.at(-1).by, "agent");
 });
 
+test("triage can ask with a form, and a bad form leaves the plain question", async () => {
+  const formed = await newIssue("Pick a module", "DEMO_FORM");
+  const asked = await waitForState(formed.id, ["needs_info"]);
+  assert.match(asked.question, /Which module/);
+  assert.deepEqual(asked.form.map((field) => field.type), ["radio", "checkbox", "select", "text"]);
+  // The page sends the picked answers as text, through the same action as a typed reply.
+  await act(formed.id, "answer", { text: "- Which module? server\n- Which checks? unit\n- Tier: deep\n- Anything else? (no answer)" });
+  const resumed = await waitForState(formed.id, ["done"]);
+  assert.match(resumed.thread.find((entry) => entry.kind === "answer").text, /Which module\? server/);
+  assert.equal(resumed.form, null, "the plan clears the form");
+
+  const bad = await newIssue("Pick badly", "DEMO_BAD_FORM");
+  const plain = await waitForState(bad.id, ["needs_info"]);
+  assert.match(plain.question, /Which module/);
+  assert.equal(plain.form, null);
+  await act(bad.id, "reject");
+});
+
 // A 1×1 PNG.
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 

@@ -33,6 +33,7 @@ class Element extends FakeNode {
     this.parent?.dispatchEvent?.(event);
   }
   click() { this.dispatchEvent({ type: "click" }); }
+  focus() {}
   all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
   matches(selector) {
     const id = /^#(.+)$/.exec(selector);
@@ -75,3 +76,39 @@ test("the New issue form is a message box with a green Send button", async () =>
   const filled = view.all().filter((node) => node.tag === "button" && node.classList.contains("primary"));
   assert.equal(filled.length, 0);
 });
+
+test("the action row is Send, Cancel, then a Create another box checked by default", async () => {
+  ui.newIssue = true;
+  ui.createAnother = true;
+  await issuesView();
+  const row = view.querySelector("form").all().find((node) => node.classList.contains("actions"));
+  const kids = row.children.filter((node) => node instanceof Element);
+  assert.deepEqual(kids.map((node) => node.tag), ["button", "button", "label"]);
+  assert.ok(kids[0].textContent.startsWith("Send"));
+  assert.equal(kids[1].textContent, "Cancel");
+  assert.equal(kids[2].textContent, "Create another");
+  assert.ok("checked" in kids[2].querySelector("input").attrs);
+});
+
+for (const another of [true, false]) {
+  test(`sending with Create another ${another ? "checked stays on the form" : "unchecked opens the issue"}`, async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, options) => (options?.method === "POST"
+      ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0099" }) }
+      : real(url, options));
+    ui.newIssue = true;
+    ui.createAnother = another;
+    ui.created = null;
+    location.hash = "#/issues";
+    await issuesView();
+    const form = view.querySelector("form");
+    form.querySelector("#body").value = "hello";
+    form.reset = () => { form.querySelector("#body").value = ""; };
+    form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    globalThis.fetch = real;
+    assert.equal(ui.newIssue, another);
+    assert.equal(ui.created, another ? "I-0099" : null);
+    assert.equal(location.hash, another ? "#/issues" : "#/issue/I-0099");
+  });
+}

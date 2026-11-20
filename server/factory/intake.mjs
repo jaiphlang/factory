@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
+import { checkForm } from "../core/form.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 
@@ -130,6 +131,7 @@ function applyPlan(factory, issue, task, by, note) {
   issue.summary = task.summary || issue.summary;
   issue.plan = task.plan;
   issue.question = "";
+  issue.form = null;
   const to = factory.planGate(task.risk);
   factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : "plan auto-approved"} (risk ${task.risk})`);
 }
@@ -140,6 +142,10 @@ export function settleTriage(factory, issue, result) {
   issue.summary = String(result.summary ?? "");
   if (result.decision === "ask") {
     issue.question = String(result.question ?? "");
+    // A form that does not pass the checks is dropped: the question stays free text.
+    const { form, problem } = checkForm(result.form);
+    issue.form = form;
+    if (problem) factory.log(`${issue.id}: triage's form was dropped, the question stays free text (${problem})`);
     factory.store.say(issue, "agent", "question", issue.question);
     factory.store.transition(issue, "needs_info", "agent", "triage needs an answer");
     return;
