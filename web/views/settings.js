@@ -8,7 +8,7 @@ import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js
 import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners, pauseControl, toggleTheme } from "./chrome.js";
-import { usageDetails, usageLine } from "./floor.js";
+import { capacityBlock } from "./floor.js";
 import { select, slider } from "./parts.js";
 
 // Saves a setting into factory.json (a commit to the factory's clone); a
@@ -74,8 +74,7 @@ export async function settingsView() {
           h("section", { class: "panel" }, h("h2", {}, "Usage"),
             h("dl", { class: "facts" },
               h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
-              h("dt", {}, "Capacity"), h("dd", {}, usageLine(status.usage), usageDetails(status.usage), " ",
-                h("button", { class: "small", onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") }, "Check now")))),
+              h("dt", {}, "Capacity"), h("dd", {}, capacityBlock(status.usage)))),
           h("section", { class: "panel" }, h("h2", {}, "Where agents run"),
             h("dl", { class: "facts" },
               h("dt", {}, "Isolation"), h("dd", {}, status.isolation === "docker"

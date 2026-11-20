@@ -63,35 +63,28 @@ export async function floorView() {
           landed(status),
           h("section", { class: "panel" },
             h("dl", { class: "facts" },
-              h("dt", {}, "Capacity"), h("dd", {}, usageLine(status.usage))))))];
+              h("dt", {}, "Capacity"), h("dd", {}, capacityBlock(status.usage))))))];
   });
 }
 
-// Tier chips and when they were read. Settings adds usageDetails next to this.
-export function usageLine(usage) {
+// The capacity block Floor and Settings share: tier tags, then one small
+// Usage line with the readings, when they were read, and a Check again link.
+export function capacityBlock(usage) {
   if (!usage.enabled) return chip("check off");
   const last = usage.last;
   if (!last) return "not checked yet";
   const tiers = Object.entries(last.tiers ?? {});
-  return [
-    tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "none"}`, agent ? "ok" : "bad"), " "]) : chip("held", "bad"),
-    h("span", { class: "muted" }, `read ${ago(last.at)}`),
-  ];
-}
-
-// Claude's last numbers, whether Cursor can log in, and why work is held.
-export function usageDetails(usage) {
-  const last = usage.last;
-  if (!usage.enabled || !last) return null;
   const claude = last.readings?.claude ?? {};
   const cursor = last.readings?.cursor;
   const claudeLine = claude.error ? `Claude: ${claude.error}`
     : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}`
     : "";
   const cursorLine = cursor ? `Cursor ${cursor.ok ? "logged in" : cursor.error ?? "not logged in"}` : "";
-  const reading = [claudeLine, cursorLine].filter(Boolean).join(" · ");
-  return [
-    reading ? h("div", { class: "muted usage-detail" }, reading) : null,
-    last.why ? h("div", { class: "muted usage-detail" }, last.why) : null,
-  ];
+  const reading = [claudeLine, cursorLine, `read ${ago(last.at)}`].filter(Boolean).join(" · ");
+  return h("div", { class: "capacity" },
+    h("div", {}, tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "none"}`, agent ? "ok" : "bad"), " "]) : chip("held", "bad")),
+    h("div", { class: "muted usage-detail" }, h("strong", {}, "Usage"), h("br"), reading, " · ",
+      h("button", { class: "link", disabled: usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
+        usage.probing ? "Checking…" : "Check again")),
+    last.why ? h("div", { class: "muted usage-detail" }, last.why) : null);
 }

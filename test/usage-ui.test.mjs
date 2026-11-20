@@ -1,4 +1,4 @@
-// Floor shows Capacity chips only; Settings keeps Usage details. Cursor
+// Floor and Settings share one capacity block; Settings adds Agent runs. Cursor
 // success copy is "logged in", never the env key that made the check.
 
 import assert from "node:assert/strict";
@@ -109,47 +109,43 @@ globalThis.fetch = async (url) => {
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
 
-const { floorView, usageDetails, usageLine } = await import("../web/views/floor.js");
+const { capacityBlock, floorView } = await import("../web/views/floor.js");
 const { settingsView } = await import("../web/views/settings.js");
 const { forgetSignature, view } = await import("../web/lib/state.js");
 const { h } = await import("../web/lib/dom.js");
 
 const textOf = (nodes) => h("div", {}, nodes).textContent;
 
-test("usageLine is the tier chips and read time, without Claude or Cursor lines", () => {
-  const text = textOf(usageLine(usage));
+test("capacityBlock has tags, one Usage line, and never prints the env key", () => {
+  const text = textOf(capacityBlock(usage));
   assert.match(text, /deep: cursor grok-4\.7/);
   assert.match(text, /quick: cursor grok-4\.6/);
-  assert.match(text, /read /);
-  assert.doesNotMatch(text, /Claude/);
-  assert.doesNotMatch(text, /Cursor/);
-  assert.doesNotMatch(text, /logged in/);
-  assert.doesNotMatch(text, /CURSOR_API_KEY/);
-});
-
-test("usageDetails names Cursor as logged in and never prints the env key", () => {
-  const text = textOf(usageDetails(usage));
+  assert.match(text, /Usage/);
   assert.match(text, /Claude session 8%, week 98%/);
   assert.match(text, /Cursor logged in/);
+  assert.match(text, /read /);
+  assert.match(text, /Check again/);
   assert.match(text, /Claude is at 98%/);
   assert.doesNotMatch(text, /CURSOR_API_KEY/);
   assert.doesNotMatch(text, /logged in \(/);
 });
 
-test("Floor shows Capacity chips and hides Usage, runs, and detail lines", async () => {
+test("Floor shows the capacity block without Agent runs", async () => {
   forgetSignature();
   await floorView();
   const text = view.textContent;
   assert.match(text, /Capacity/);
   assert.match(text, /deep: cursor grok-4\.7/);
-  assert.doesNotMatch(text, /Usage/);
+  assert.match(text, /Usage/);
+  assert.match(text, /Claude session 8%, week 98%/);
+  assert.match(text, /Cursor logged in/);
+  assert.match(text, /Check again/);
+  assert.doesNotMatch(text, /Check now/);
   assert.doesNotMatch(text, /Agent runs/);
-  assert.doesNotMatch(text, /Claude session/);
-  assert.doesNotMatch(text, /logged in/);
   assert.doesNotMatch(text, /CURSOR_API_KEY/);
 });
 
-test("Settings shows Usage with runs, Capacity details, and Check now", async () => {
+test("Settings shows Usage with runs, the capacity block", async () => {
   forgetSignature();
   await settingsView();
   const text = view.textContent;
@@ -157,7 +153,8 @@ test("Settings shows Usage with runs, Capacity details, and Check now", async ()
   assert.match(text, /Agent runs/);
   assert.match(text, /53 of 512 in the last 24 hours/);
   assert.match(text, /Capacity/);
-  assert.match(text, /Check now/);
+  assert.match(text, /Check again/);
+  assert.doesNotMatch(text, /Check now/);
   assert.match(text, /Claude session 8%, week 98%/);
   assert.match(text, /Cursor logged in/);
   assert.doesNotMatch(text, /CURSOR_API_KEY/);

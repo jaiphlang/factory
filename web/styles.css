@@ -1892,6 +1892,22 @@ a.tree-file:hover {
   overflow-wrap: anywhere;
 }
 
+button.link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, inherit);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.link:disabled {
+  cursor: default;
+  text-decoration: none;
+}
+
 .more-notices {
   margin-bottom: var(--space-16);
 }
