@@ -2140,3 +2140,39 @@ button .key-hint {
 @media (prefers-reduced-motion: reduce) {
   .dropzone .mic.listening { animation: none; }
 }
+
+/* ---- factories ------------------------------------------------------------------ */
+
+/* The tree of factories: one row per factory, each level indented along a guide line. */
+.factory-tree {
+  margin: 0;
+  padding: 0 0 0 var(--space-24);
+  list-style: none;
+  border-left: 1px solid var(--line);
+}
+
+.factory-tree.root {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.factory-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 32px;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius);
+}
+
+.factory-row.current {
+  background: var(--sunken);
+}
+
+.factory-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin-left: auto;
+}

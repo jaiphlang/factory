@@ -30,7 +30,8 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   "children": [
     { "id": "web", "url": "http://127.0.0.1:7434", "token_env": "WEB_FACTORY_TOKEN" }
   ],
-  "worker_image": "registry.example/team/worker:1"
+  "worker_image": "registry.example/team/worker:1",
+  "parent": { "url": "http://127.0.0.1:7432", "token_env": "TOP_FACTORY_TOKEN" }
 }
 ```
 
@@ -48,7 +49,8 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.
 - `children` lists child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's `FACTORY_TOKEN`. Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Settings page; a child listed in this file is removed by editing the file.
 - `worker_image` is the image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). It wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image).
-- **Child tokens.** A child's token is sent only to that child, as a bearer header from the control plane. It is never returned by the API (Settings shows only whether one is set), never logged, and never written to an issue. `factory.json` lives in the clone, which is mounted into the agent container, so an inline token there would be readable by the agent; name `token_env` instead. That variable is removed from the worker's environment. A token added in Settings stays in the ledger's `state.json`, which is not mounted into the agent container.
+- `parent` (optional) names the factory this one is a child of, so the [Factories tab](factories.md) can show the tree above it: the parent's `url` and `token_env`, with the same rules as a child. It is only read.
+- **Child tokens.** A child's token is sent only to that child, as a bearer header from the control plane. It is never returned by the API (Settings shows only whether one is set), never logged, and never written to an issue. `factory.json` lives in the clone, which is mounted into the agent container, so an inline token there would be readable by the agent; name `token_env` instead. That variable is removed from the worker's environment, and so is the parent's `token_env`. A token added in Settings stays in the ledger's `state.json`, which is not mounted into the agent container.
 
 Environment:
 

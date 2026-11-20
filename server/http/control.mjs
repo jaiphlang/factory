@@ -1,6 +1,6 @@
 // Routes for the factory as a whole: its status and activity feed, the pause
-// switch, settings (child factories among them), schedules, connectors, the
-// clone, and the related repositories.
+// switch, the tree of factories, settings (child factories among them),
+// schedules, connectors, the clone, and the related repositories.
 
 import { join } from "node:path";
 
@@ -69,16 +69,31 @@ function activity({ store }) {
   }
   for (const entry of store.dispatches().slice(-200)) {
     if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
+    else if (entry.kind === "child") events.push({ at: entry.at, by: entry.by, text: entry.note });
     else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id });
   }
   return events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 80);
 }
 
-export async function controlRoutes(ctx, { method, head, id, sub, body, send }) {
+// A level count from the query string; anything else is left to the default.
+const levels = (value) => (value === null || value === "" ? undefined : Number(value));
+
+export async function controlRoutes(ctx, { method, head, id, sub, url, body, send }) {
   const { factory, repo, context } = ctx;
   if (head === "status" && method === "GET") return send(200, status(ctx));
   if (head === "activity" && method === "GET") return send(200, { events: activity(ctx) });
 
+  // The tree of factories, and starting or stopping a direct child.
+  if (head === "factories") {
+    if (!id && method === "GET") {
+      const { searchParams } = url;
+      return send(200, await factory.factoryTree({ down: levels(searchParams.get("down")), up: levels(searchParams.get("up")) }));
+    }
+    if (id && (sub === "start" || sub === "stop") && method === "POST") {
+      const child = await (sub === "start" ? factory.startChild(id) : factory.stopChild(id));
+      return send(200, { child });
+    }
+  }
   if (head === "pause" && method === "POST") {
     factory.setPaused(body.paused);
     return send(200, { paused: factory.paused });

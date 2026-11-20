@@ -139,26 +139,27 @@ function validateConnector(connector) {
 // token's environment variable, never the token itself: that file is in the
 // clone mounted into the agent container. `allowToken` is only for a child
 // added in Settings, whose token is stored in the ledger.
-export function validateChild(child, { allowToken = false } = {}) {
+export function validateChild(child, { allowToken = false, label = "" } = {}) {
   if (!child || typeof child !== "object") throw new Error("a child is an object with id and url");
   if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(child.id ?? "")) {
     throw new Error(`child id must be lowercase letters, digits, "-" or "_": "${child.id}"`);
   }
+  const name = label || `child "${child.id}"`;
   let url;
   try {
     url = new URL(String(child.url ?? ""));
   } catch {
-    throw new Error(`child "${child.id}" url must be an http or https address`);
+    throw new Error(`${name} url must be an http or https address`);
   }
-  if (!["http:", "https:"].includes(url.protocol)) throw new Error(`child "${child.id}" url must be an http or https address`);
-  if (url.username || url.password) throw new Error(`child "${child.id}" url must not hold credentials; set a token`);
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error(`${name} url must be an http or https address`);
+  if (url.username || url.password) throw new Error(`${name} url must not hold credentials; set a token`);
   if (child.token_env !== undefined && child.token_env !== "" && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(child.token_env))) {
-    throw new Error(`child "${child.id}" token_env must be the name of an environment variable`);
+    throw new Error(`${name} token_env must be the name of an environment variable`);
   }
-  if (child.token !== undefined && typeof child.token !== "string") throw new Error(`child "${child.id}" token must be a string`);
+  if (child.token !== undefined && typeof child.token !== "string") throw new Error(`${name} token must be a string`);
   const token = child.token ?? "";
   if (token && !allowToken) {
-    throw new Error(`child "${child.id}" cannot store its token in factory.json; that file is in the clone the agent reads. Use token_env, or add the child in Settings`);
+    throw new Error(`${name} cannot store its token in factory.json; that file is in the clone the agent reads. Use token_env, or add the child in Settings`);
   }
   return { id: child.id, url: url.href.replace(/\/+$/, ""), token_env: String(child.token_env ?? ""), token: allowToken ? token : "" };
 }
@@ -204,6 +205,15 @@ export function savedWorkerImage(env) {
   } catch {
     return "";
   }
+}
+
+// The factory this one is a child of, for the Factories tab: only read, to
+// show the tree above this factory. Same rules as a child; no token in the file.
+export function validateParent(parent) {
+  if (parent === undefined || parent === null) return null;
+  if (typeof parent !== "object" || Array.isArray(parent)) throw new Error("parent is an object with url and token_env");
+  const { id: _id, ...valid } = validateChild({ ...parent, id: "parent" }, { label: "parent" });
+  return valid;
 }
 
 // Paths, secrets, and process settings. Known before the clone exists.
@@ -256,6 +266,7 @@ export function loadConfig(env = process.env) {
     githubApi: env.FACTORY_GITHUB_API ?? "",
     connectors: [],
     children: [],
+    parent: null,
     demo: env.FACTORY_DEMO === "1",
     // A launcher starts the factory again when it exits with RESTART_EXIT.
     supervised: env.FACTORY_SUPERVISED === "1",
@@ -317,6 +328,7 @@ export function applyBehaviour(config, raw) {
   }
   config.children = validateChildren(raw.children ?? []);
   config.workerImageSetting = raw.worker_image === undefined || raw.worker_image === "" ? "" : validateWorkerImage(raw.worker_image);
+  config.parent = validateParent(raw.parent);
   config.context = (raw.context ?? []).map((entry) => validateContext(entry, config.workspace));
   if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) {
     throw new Error("context names must be unique");

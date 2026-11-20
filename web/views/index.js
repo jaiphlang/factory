@@ -2,6 +2,7 @@
 // To add a page: write its module here in views/, add it to this map, and
 // link it from LINKS in lib/shortcuts.js.
 
+import { factoriesView } from "./factories.js";
 import { floorView } from "./floor.js";
 import { flowsView } from "./flows.js";
 import { helpView } from "./help.js";
@@ -21,6 +22,7 @@ export const VIEWS = {
   run: runView,
   flows: flowsView,
   skills: skillsView,
+  factories: factoriesView,
   settings: settingsView,
   help: helpView,
 };

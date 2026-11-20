@@ -43,7 +43,7 @@ function exec(command, args) {
   });
 }
 
-// The worker does not receive this factory's token or a child factory's.
+// The worker does not receive this factory's token, a child factory's, or the parent's.
 // A token_env value is stripped here. A token added in Settings is not in
 // the environment at all; it stays in the ledger.
 function workerEnv(config, extra = {}) {
@@ -51,7 +51,7 @@ function workerEnv(config, extra = {}) {
   delete env.FACTORY_TOKEN;
   // What a worker starts is not supervised by our launcher.
   delete env.FACTORY_SUPERVISED;
-  for (const child of config.children ?? []) if (child.token_env) delete env[child.token_env];
+  for (const child of [...(config.children ?? []), config.parent].filter(Boolean)) if (child.token_env) delete env[child.token_env];
   return env;
 }
 

@@ -8,14 +8,12 @@
 import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { validateChildren } from "../workspace/index.mjs";
+import { allChildren, failure, isSelf, request, tokenOf } from "./remote.mjs";
 
 // The inbox: the states an issue can be delegated from.
 export const DELEGABLE = ["proposed", "queued", "needs_info"];
 // Child states that end the delegation without a result.
 const FAILED = ["rejected", "attention", "reverted", "split"];
-const TIMEOUT_MS = 10000;
-
-const failure = (message, status = 0) => Object.assign(new Error(message), { status });
 
 // Issue ids whose child POST is still open in this process. An empty child
 // issue id on one of these is the accept in flight, not a claim left by a
@@ -33,29 +31,6 @@ function filingOf(factory) {
 // find the child issue when this factory died before storing its id.
 function markerFor(factory, issue) {
   return `_Delegated by ${factory.config.project} as ${issue.id}._`;
-}
-
-// Children from factory.json, then the ones added on the Settings page.
-function allChildren(factory) {
-  return [
-    ...factory.config.children.map((child) => ({ ...child, source: "config" })),
-    ...(factory.store.state.children ?? []).map((child) => ({ ...child, source: "settings" })),
-  ];
-}
-
-function tokenOf(factory, child) {
-  return child.token_env ? factory.config.env[child.token_env] ?? "" : child.token ?? "";
-}
-
-// True when the address is this factory's own API.
-function isSelf(factory, href) {
-  const url = new URL(href);
-  const { host, port, publicHosts } = factory.config;
-  if (publicHosts.includes(url.host)) return true;
-  // Node's hostname for an IPv6 address may or may not keep the brackets.
-  const name = url.hostname.replace(/^\[|\]$/g, "");
-  const local = ["127.0.0.1", "localhost", "::1", String(host).replace(/^\[|\]$/g, "")].includes(name);
-  return local && Number(url.port || (url.protocol === "https:" ? 443 : 80)) === Number(port);
 }
 
 // The children as the API shows them: never the token, only whether one is set.
@@ -93,38 +68,6 @@ export function removeChild(factory, id) {
   factory.store.state.children = saved.filter((child) => child.id !== id);
   factory.store.saveState();
   factory.log(`removed child factory ${id}`);
-}
-
-// One call to a child's API. A failure carries the HTTP status, or 0 when
-// the child could not be reached. No message contains the token.
-async function request(factory, child, method, path, body) {
-  const token = tokenOf(factory, child);
-  let response;
-  let text;
-  try {
-    response = await fetch(`${child.url}/api${path}`, {
-      method,
-      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      // A redirect could carry the token somewhere else.
-      redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    text = await response.text();
-  } catch (error) {
-    throw failure(`cannot reach child "${child.id}" at ${child.url}: ${error.cause?.message ?? error.message}`);
-  }
-  let data = null;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    // Not JSON: the text is the message.
-  }
-  if (response.status === 401) {
-    throw failure(token ? `child "${child.id}" refused its token; check the token set for it` : `child "${child.id}" needs a token; set one for it`, 401);
-  }
-  if (!response.ok) throw failure(`child "${child.id}" answered ${response.status}: ${clip(String(data?.error ?? text), 300)}`, response.status);
-  return data;
 }
 
 // Files the issue on the child and records where it went.

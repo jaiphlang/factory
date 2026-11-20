@@ -48,6 +48,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 |---|---|
 | [The pipeline and its gates](docs/pipeline.md) | The stages, the issue states, when a patch merges without you, where the work lands. |
 | [Workflows and skills](docs/workflows.md) | `init`, adapting the workflows to a repository, the convention a workflow set must keep, editing, skills. |
+| [The tree of factories](docs/factories.md) | The Factories tab: parent and child factories, their stages, start, stop and open. |
 | [Connectors and other ways in](docs/connectors.md) | The GitHub connector, the API, the drop folder, audits. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |

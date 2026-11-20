@@ -56,7 +56,7 @@ All three are CSV with a header row and RFC 4180 quoting, so a multi-line note i
 |---|---|---|
 | `history.csv` | `at, issue, from, to, by, note` | an issue changes state |
 | `runs.csv` | `at, issue, run_id, def, status` | a run starts, and again when its status changes; the last row for a `run_id` wins |
-| `dispatch.csv` | `at, kind, def, run_id, issue, stage, schedule, connector, by, note` | the factory starts any run (`kind` is `run` for agent work, `system` for scripts) or is paused or resumed (`control`) |
+| `dispatch.csv` | `at, kind, def, run_id, issue, stage, schedule, connector, by, note` | the factory starts any run (`kind` is `run` for agent work, `system` for scripts) or is paused or resumed (`control`), or starts or stops a child factory (`child`) |
 
 The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`.
 

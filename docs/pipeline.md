@@ -106,7 +106,7 @@ A factory can hand an issue that is waiting (proposed, queued or needs your answ
 - **Restart before the child id is saved:** the next tick lists the child's issues and opens each one with the same title until the delegation line in its body matches. A match continues the poll. A list with no match returns this issue to the inbox. A child that cannot be reached leaves the issue delegated, and the next tick tries again.
 - **Accept still in flight:** the issue stays delegated with an empty child issue id, and the tick leaves that claim. Listing the child for an empty id is only for a claim left by a restart. When the child accepts, the id is stored. If the issue was sent back to the inbox before that accept, it returns to delegated with the child's id, so this factory follows the child.
 
-An issue cannot be delegated to this factory itself, and a workflow edit cannot be delegated.
+An issue cannot be delegated to this factory itself, and a workflow edit cannot be delegated. The [Factories tab](factories.md) shows every child with what it is doing, and starts and stops them.
 
 ## Where a human decides
 
