@@ -93,7 +93,8 @@ def verify(dir, check_cmd, title, model, effort) {
 
       Find the root cause and fix it in the task directory. Fix the code,
       not the test, unless the test itself encodes a wrong expectation.
-      Rerun the command yourself to confirm before you finish.
+      Rerun the tests that failed to confirm; the factory runs the whole
+      command again when you finish.
       </task>
     """
   }
@@ -150,8 +151,9 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
     address every requested change. Images linked in the plan are files you
     can open.
 
-    Before you finish, run the project's check command and fix what it
-    reports:
+    Run the tests that cover what you changed and fix what they report.
+    You do not need to run the whole check command yourself: when you
+    finish, the factory runs it and sends any failure back to you.
       ${check_cmd}
     </task>
   """
