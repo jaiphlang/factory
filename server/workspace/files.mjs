@@ -16,11 +16,14 @@ const RUNTIME = [".jaiph/runs", ".jaiph/tmp", ".jaiph/factory/state"];
 const TEXT = /\.(jh|md|json|txt|ya?ml|sh|py|js|mjs|cjs|ts|toml|lock|gitignore)$|(^|\/)(LICENSE|NOTICE|README)[^/]*$/i;
 
 
-export function checkPath(path) {
+// A path the UI may open: under .jaiph/, or under the workflows directory
+// `flowsRel` when the "flows" setting puts it elsewhere.
+export function checkPath(path, flowsRel = ".jaiph/factory/flows") {
   const value = String(path ?? "");
   const parts = value.split("/");
-  if (parts[0] !== ".jaiph" || parts.length < 2 || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"))) {
-    throw new FileError("only files under .jaiph/ can be opened here");
+  const inside = parts[0] === ".jaiph" || value.startsWith(`${flowsRel}/`);
+  if (!inside || parts.length < 2 || parts.some((part) => !part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"))) {
+    throw new FileError(`only files under .jaiph/ or ${flowsRel}/ can be opened here`);
   }
   if (parts.includes(".git")) throw new FileError("not a workflow file");
   if (RUNTIME.some((dir) => value === dir || value.startsWith(`${dir}/`))) {
@@ -54,11 +57,19 @@ export class Files {
       }
     };
     if (existsSync(join(root, ".jaiph"))) walk(".jaiph");
+    // Served workflows outside .jaiph (the "flows" setting) are listed too.
+    const flows = this.config.flowsRel;
+    if (!flows.startsWith(".jaiph/") && existsSync(join(root, flows))) {
+      const parts = flows.split("/");
+      for (let index = 1; index < parts.length; index += 1) entries.push({ path: parts.slice(0, index).join("/"), dir: true });
+      entries.push({ path: flows, dir: true });
+      walk(flows);
+    }
     return entries;
   }
 
   read(path) {
-    const file = join(this.config.cloneDir, checkPath(path));
+    const file = join(this.config.cloneDir, checkPath(path, this.config.flowsRel));
     if (!existsSync(file) || !statSync(file).isFile()) throw new FileError(`no such file: ${path}`);
     if (statSync(file).size > MAX_BYTES) throw new FileError("this file is too large to edit here");
     const data = readFileSync(file);
@@ -77,7 +88,7 @@ export class Files {
   // Compiles an unsaved edit and returns the diagnostics for that file.
   // The edit is written into a private copy of .jaiph, never into the clone.
   check(path, content, head) {
-    const job = this.queue.then(() => this.checkNow(checkPath(path), String(content), head));
+    const job = this.queue.then(() => this.checkNow(checkPath(path, this.config.flowsRel), String(content), head));
     this.queue = job.catch(() => {});
     return job;
   }
@@ -88,10 +99,12 @@ export class Files {
     if (this.checkHead !== head || !existsSync(this.checkDir)) {
       rmSync(this.checkDir, { recursive: true, force: true });
       mkdirSync(this.checkDir, { recursive: true });
-      cpSync(join(this.config.cloneDir, ".jaiph"), join(this.checkDir, ".jaiph"), {
-        recursive: true,
-        filter: (source) => !RUNTIME.some((dir) => source.endsWith(dir)) && !source.endsWith("/.git"),
-      });
+      const filter = (source) => !RUNTIME.some((dir) => source.endsWith(dir)) && !source.endsWith("/.git");
+      cpSync(join(this.config.cloneDir, ".jaiph"), join(this.checkDir, ".jaiph"), { recursive: true, filter });
+      const flows = this.config.flowsRel;
+      if (!flows.startsWith(".jaiph/") && existsSync(join(this.config.cloneDir, flows))) {
+        cpSync(join(this.config.cloneDir, flows), join(this.checkDir, flows), { recursive: true, filter });
+      }
       this.checkHead = head;
     }
     const file = join(this.checkDir, path);
@@ -101,8 +114,8 @@ export class Files {
     try {
       // An edit to a factory flow can break a file that imports it, so the
       // whole flows directory is compiled.
-      const inFlows = path.startsWith(".jaiph/factory/flows/");
-      const target = inFlows ? join(this.checkDir, ".jaiph", "factory", "flows") : file;
+      const inFlows = path.startsWith(`${this.config.flowsRel}/`);
+      const target = inFlows ? join(this.checkDir, this.config.flowsRel) : file;
       const [command, ...prefix] = this.config.jaiph;
       const output = await new Promise((done) => {
         execFile(command, [...prefix, "compile", "--json", "--workspace", this.checkDir, target],

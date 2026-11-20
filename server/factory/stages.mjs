@@ -129,7 +129,7 @@ export function stageCall(factory, stage, issue) {
       effort: issue.effort ?? "",
     }];
   }
-  return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: issue.type }];
+  return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: factory.changesWorkflows(issue) ? "flows" : issue.type }];
 }
 
 export async function startStage(factory, stage, issue) {

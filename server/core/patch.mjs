@@ -83,11 +83,17 @@ export function forbiddenForChange(paths) {
   return paths.filter((path) => path === ".jaiph" || path.startsWith(".jaiph/"));
 }
 
-// Paths a workflow edit may not touch: anything outside .jaiph, plus the
-// run journal and the ledger.
-export function forbiddenForFlows(paths) {
+// Paths in the workflows directory `flowsRel` (the factory's served
+// workflows, wherever the "flows" setting puts them).
+export function workflowPaths(paths, flowsRel) {
+  return paths.filter((path) => path.startsWith(`${flowsRel}/`));
+}
+
+// Paths a workflow edit may not touch: anything outside .jaiph and the
+// workflows directory, plus the run journal and the ledger.
+export function forbiddenForFlows(paths, flowsRel = ".jaiph/factory/flows") {
   return paths.filter((path) =>
-    !path.startsWith(".jaiph/") ||
+    (!path.startsWith(".jaiph/") && !path.startsWith(`${flowsRel}/`)) ||
     path.startsWith(".jaiph/runs/") ||
     path.startsWith(".jaiph/tmp/") ||
     path.startsWith(".jaiph/factory/state/"));

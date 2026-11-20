@@ -12,6 +12,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 
+import { applyFlowsSetting } from "./config.mjs";
+
 // What `jaiph-factory init` copies into a repository.
 export const SHIPPED = ["flows", "skills"];
 
@@ -75,11 +77,19 @@ export class Repo {
       throw new Error(`branch "${this.branch}" does not exist in ${config.workspace}`);
     }
 
-    // The factory runs the workflows that are committed on your branch.
-    const entry = ".jaiph/factory/flows/factory.jh";
+    // The factory runs the workflows that are committed on your branch, in
+    // the directory its committed factory.json names ("flows").
+    let settings = {};
+    try {
+      settings = JSON.parse(this.tryGit(config.workspace, "show", `refs/heads/${this.branch}:.jaiph/factory/factory.json`) ?? "{}");
+    } catch {
+      // An unreadable file is reported when the behaviour is loaded.
+    }
+    applyFlowsSetting(config, settings.flows);
+    const entry = `${config.flowsRel}/factory.jh`;
     if (this.tryGit(config.workspace, "cat-file", "-e", `refs/heads/${this.branch}:${entry}`) === null) {
       throw new Error(existsSync(join(config.workspace, entry))
-        ? `the factory's workflows are in ${config.workspace}/.jaiph/factory but not committed on ${this.branch}; review and commit them, then start again`
+        ? `the factory's workflows are in ${config.workspace}/${config.flowsRel} but not committed on ${this.branch}; review and commit them, then start again`
         : `this repository has no factory workflows yet; run "jaiph-factory init" in ${config.workspace}, commit .jaiph/factory, then start again`);
     }
 
@@ -152,6 +162,18 @@ export class Repo {
 
   // Shipped workflow files whose shipped version changed since they were
   // copied into this repository.
+  // Where a shipped file ("flows/x.jh", "skills/…") lives in this
+  // repository: shipped flows go to the workflows directory.
+  localShippedPath(key) {
+    return key.startsWith("flows/") ? `${this.config.flowsRel}/${key.slice(6)}` : `.jaiph/factory/${key}`;
+  }
+
+  // The shipped name of a repository path, or null.
+  shippedKeyFor(path) {
+    if (path.startsWith(`${this.config.flowsRel}/`)) return `flows/${path.slice(this.config.flowsRel.length + 1)}`;
+    return path.startsWith(".jaiph/factory/skills/") ? path.slice(".jaiph/factory/".length) : null;
+  }
+
   shippedDrift() {
     const recordFile = join(this.config.cloneDir, ".jaiph", "factory", "shipped.json");
     if (!existsSync(recordFile)) return [];
@@ -164,11 +186,11 @@ export class Repo {
     const drift = [];
     for (const [path, hash] of Object.entries(this.shippedFiles())) {
       if (recorded[path] === hash) continue;
-      const local = join(this.config.cloneDir, ".jaiph", "factory", path);
+      const local = join(this.config.cloneDir, this.localShippedPath(path));
       const localHash = existsSync(local) ? sha256(readFileSync(local)) : "";
       if (localHash === hash) continue;
       drift.push({
-        path: `.jaiph/factory/${path}`,
+        path: this.localShippedPath(path),
         shipped: path,
         status: recorded[path] === undefined ? "new" : "changed",
         edited_here: Boolean(localHash) && localHash !== recorded[path],

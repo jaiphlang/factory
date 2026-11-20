@@ -58,7 +58,7 @@ export async function helpView() {
           `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Pull into my checkout** button on the Floor page (fast-forward only, and only when your checkout is clean). The clone takes your new commits by itself before each merge.`,
         ]),
         section("Workflows and skills live in your repository", [
-          `${code("jaiph-factory init")} copied the default workflows into ${code(".jaiph/factory/flows")}. This repository owns them. On its first start the factory proposes an issue that adapts them to the repository.`,
+          `The factory runs the workflows in ${code(status.flows)}, which this repository owns (${code("jaiph-factory init")} copies the defaults to ${code(".jaiph/factory/flows")}; the ${code("flows")} setting in factory.json can name another directory). On its first start the factory proposes an issue that adapts them to the repository.`,
           "",
           `- **Agents working on issues cannot change them.** A patch that touches ${code(".jaiph/")} is refused.`,
           `- **You can**, on the Flows page: by hand, or with a prompt. A prompted edit may read the whole repository and change only ${code(".jaiph/")}, and it always needs your approval.`,
@@ -85,7 +85,7 @@ export async function helpView() {
           ? "This factory runs with **Docker isolation**. Agents run in a container that sees the repository **read-only**, can write only to a scratch directory and the run journal, and holds the Claude credential. The scripts that commit run outside it, without that credential. The container has outbound network access."
           : `This factory runs **on the host**: agents run as you, with your permissions. The patch rules are still enforced, but nothing stops an agent process from touching other files on this machine. Start with ${code("--isolation docker")} to sandbox them.`,
           "",
-          `Before starting agent work the factory asks the workflows whether an agent has capacity: ${code("capacity")} reads Claude's usage and Cursor's login on this machine, and ${code(".jaiph/factory/flows/agents.jh")} decides which agent takes each tier of work and up to what usage. When none can, it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. A run that stops on a usage limit goes back in line instead of failing.${policy.usage_gate ? "" : " **The gate is currently off.**"}`,
+          `Before starting agent work the factory asks the workflows whether an agent has capacity: ${code("capacity")} reads Claude's usage and Cursor's login on this machine, and ${code(`${status.flows}/agents.jh`)} decides which agent takes each tier of work and up to what usage. When none can, it holds the line: runs in flight finish, nothing new starts, and it checks again every ten minutes. A run that stops on a usage limit goes back in line instead of failing.${policy.usage_gate ? "" : " **The gate is currently off.**"}`,
         ])),
       h("details", { class: "panel help-section" }, h("summary", {}, "Shortcuts"),
         h("ul", { class: "plain-list keys" }, hooks.commands.filter((command) => command.id !== "close")

@@ -6,11 +6,14 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { forbiddenForFlows, forbiddenForChange, inspectPatch, sensitivePaths } from "../core/patch.mjs";
+import { forbiddenForFlows, forbiddenForChange, inspectPatch, sensitivePaths, workflowPaths } from "../core/patch.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { STAGES } from "./stages.mjs";
+
+// Where init puts the workflows; the "flows" setting can move them.
+const DEFAULT_FLOWS = ".jaiph/factory/flows";
 
 const MAX_INTERRUPTIONS = 3;
 const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit your [a-z ]*limit|out of (extra )?usage|quota exceeded|credit balance is too low/i;
@@ -76,13 +79,14 @@ export function takePatch(factory, issue, run, result, stage) {
 // workflow edit out of the project. Returns true when the patch broke it.
 export function refusesPaths(factory, issue, facts, stage) {
   const flows = issue.type === "flows";
-  const bad = flows ? forbiddenForFlows(facts.paths) : forbiddenForChange(facts.paths);
+  const flowsRel = factory.config?.flowsRel ?? DEFAULT_FLOWS;
+  const bad = flows ? forbiddenForFlows(facts.paths, flowsRel) : forbiddenForChange(facts.paths);
   if (bad.length === 0) return false;
   factory.needsAttention(
     issue,
     "ready",
     `${flows
-      ? "A workflow edit may only change files under .jaiph/ (and not the run journal or the ledger)."
+      ? `A workflow edit may only change files under .jaiph/ and ${flowsRel}/ (and not the run journal or the ledger).`
       : "An issue may not change anything under .jaiph/: those are the factory's own workflows. Use \"Edit with a prompt\" on the Flows page for that."}\n\nThe patch touches:\n${bad.slice(0, 30).map((path) => `- ${path}`).join("\n")}`,
     `patch refused after ${stage}: it touches ${flows ? "files outside .jaiph" : ".jaiph"}`,
   );
@@ -117,6 +121,9 @@ export function mergeDecision(factory, issue, facts) {
   if (facts.lines > policy.auto_merge_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_merge_max_lines}`);
   const sensitive = sensitivePaths(facts.paths, policy.sensitive_paths);
   if (sensitive.length) reasons.push(`it touches ${sensitive.slice(0, 5).join(", ")}${sensitive.length > 5 ? ", …" : ""}`);
+  // The served workflows define the factory's gates, wherever they live.
+  const workflows = workflowPaths(facts.paths, factory.config?.flowsRel ?? DEFAULT_FLOWS);
+  if (workflows.length) reasons.push(`it changes the factory's own workflows (${workflows.slice(0, 3).join(", ")}${workflows.length > 3 ? ", …" : ""}), which always need a human`);
   return { auto: reasons.length === 0, reasons };
 }
 
@@ -196,11 +203,18 @@ export function settleMerge(factory, issue, result, run) {
   }
 }
 
+// Whether a landed patch changes the served workflows: a workflow edit, or a
+// change whose patch touches the workflows directory. Landing it validates
+// the workflows and rolls back when they break; the worker then restarts.
+export function changesWorkflows(factory, issue) {
+  return issue.type === "flows" || workflowPaths(issue.patch?.paths ?? [], factory.config?.flowsRel ?? DEFAULT_FLOWS).length > 0;
+}
+
 export function settleLand(factory, issue, result) {
   issue.commit = String(result.commit ?? "");
   issue.landed_at = new Date().toISOString();
   rmSync(join(factory.config.handoffDir, `${issue.id}.patch`), { force: true });
-  if (issue.type === "flows") factory.flowsChanged = true;
+  if (factory.changesWorkflows(issue)) factory.flowsChanged = true;
   factory.store.transition(issue, "done", "factory", `landed as ${issue.commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
 }
 

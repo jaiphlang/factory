@@ -13,7 +13,7 @@ test "with no readings each tier uses its first agent" {
 test "Claude over its limit hands the work to Cursor" {
   const out = agents.has_capacity("{\"claude\": {\"session\": 95, \"week\": 20}, \"cursor\": {\"ok\": true}}")
   expect_contain out "\"ok\": true"
-  expect_contain out "\"deep\": \"cursor:sonnet-4-thinking\""
+  expect_contain out "\"deep\": \"cursor:grok-4.7\""
   expect_contain out "Claude is at 95%"
 }
 
@@ -36,5 +36,5 @@ test "an unreadable Claude reading counts as no capacity" {
 
 test "a quick job falls to the quick Cursor agent" {
   const out = agents.has_capacity("{\"claude\": {\"session\": 99}, \"cursor\": {\"ok\": true}}")
-  expect_contain out "\"quick\": \"cursor:gpt-5\""
+  expect_contain out "\"quick\": \"cursor:grok-4.6\""
 }

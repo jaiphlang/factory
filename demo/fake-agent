@@ -135,7 +135,7 @@ elif "<flow_edit" in prompt:  # edit the factory's workflows
 elif "check command failed" in prompt:
     append_work("check repaired")
     print("Repaired.")
-elif "Implement the approved plan" in prompt:
+elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
     if "DEMO_SLOW" in title():
         import time
         time.sleep(20)

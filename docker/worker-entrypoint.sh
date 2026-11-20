@@ -6,7 +6,9 @@ set -euo pipefail
 
 : "${JAIPH_SERVE_TOKEN:?JAIPH_SERVE_TOKEN is required: the control plane authenticates with it}"
 
-entry=/repo/.jaiph/factory/flows/factory.jh
+# The control plane names the entry file (its "flows" setting); the default
+# is where init puts the workflows.
+entry="${FACTORY_ENTRY:-/repo/.jaiph/factory/flows/factory.jh}"
 [ -f "$entry" ] || { echo "worker: $entry is missing; mount the factory's clone at /repo" >&2; exit 1; }
 
 mkdir -p "$HOME"

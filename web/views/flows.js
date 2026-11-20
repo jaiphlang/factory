@@ -9,7 +9,8 @@ import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { editor } from "./editor.js";
 
-const DEFAULT_FILE = ".jaiph/factory/flows/factory.jh";
+// The workflows directory comes from the server ("flows" setting).
+const DEFAULT_FLOWS = ".jaiph/factory/flows";
 
 async function openFile(path) {
   const flow = ui.flow;
@@ -134,7 +135,8 @@ export async function flowsView(arg) {
   const flow = ui.flow;
   const [status, listing] = await Promise.all([api("/status"), api("/files")]);
   ui.status = status;
-  const wanted = arg || flow.path || DEFAULT_FILE;
+  flow.flowsDir = listing.flows || DEFAULT_FLOWS;
+  const wanted = arg || flow.path || `${flow.flowsDir}/factory.jh`;
   // A commit landed in the clone: reload the open file unless it has edits.
   if (flow.head && flow.head !== listing.head && flow.draft === flow.content && flow.save?.status !== "running") flow.loaded = false;
   flow.head = listing.head;
@@ -188,7 +190,7 @@ export async function flowsView(arg) {
             h("button", { class: "primary", id: "save-file", onclick: saveFile }, "Save"))),
         h("div", { id: "save-error" }, saveFailure ? h("div", { class: "field-error", role: "alert" }, saveFailure,
           failed && !flow.saveError ? h("pre", { class: "out" }, flow.save.error) : flow.saveError ? " Your edits are kept." : null) : null),
-        h("p", { class: "note" }, flow.path.startsWith(".jaiph/factory/flows/")
+        h("p", { class: "note" }, flow.path.startsWith(`${flow.flowsDir}/`)
           ? "Saving checks the workflows, then commits. An invalid edit is refused."
           : "Saving commits this file to the factory's clone."),
       ];

@@ -4,7 +4,8 @@
 //
 // Layout inside the repository the factory works on:
 //
-//   .jaiph/factory/flows/        the factory's workflows (versioned)
+//   .jaiph/factory/flows/        the factory's workflows (versioned); the
+//                                "flows" setting can name another directory
 //   .jaiph/factory/skills/       skills the audits use (versioned)
 //   .jaiph/factory/factory.json  behaviour (versioned)
 //   .jaiph/factory/state/        ledger, the factory's clone, scratch, related repositories (ignored)
@@ -194,8 +195,10 @@ export function loadConfig(env = process.env) {
     contextDir: join(stateDir, "context"),
     context: [],
     runsDir: resolve(env.FACTORY_RUNS ?? join(workspace, ".jaiph", "runs")),
-    flowsDir: join(cloneDir, ".jaiph", "factory", "flows"),
-    entry: join(cloneDir, ".jaiph", "factory", "flows", "factory.jh"),
+    // Set by applyFlowsSetting from factory.json's "flows".
+    flowsRel: DEFAULT_FLOWS,
+    flowsDir: join(cloneDir, DEFAULT_FLOWS),
+    entry: join(cloneDir, DEFAULT_FLOWS, "factory.jh"),
     contractFile: join(FACTORY_HOME, "contract.json"),
     configFile: "",
     isolation,
@@ -218,6 +221,24 @@ export function loadConfig(env = process.env) {
   };
 }
 
+export const DEFAULT_FLOWS = ".jaiph/factory/flows";
+
+// Where the factory's workflows live, relative to the repository:
+// factory.json's "flows", or .jaiph/factory/flows. A repository can serve
+// workflows it keeps elsewhere (this engine serves its own flows/).
+export function applyFlowsSetting(config, value = DEFAULT_FLOWS) {
+  const rel = String(value ?? "").replace(/\/+$/, "");
+  const parts = rel.split("/");
+  if (!rel || rel.startsWith("/") || parts.some((part) => !part || part === "." || part === "..")
+    || rel.startsWith(".jaiph/runs") || rel.startsWith(".jaiph/factory/state") || rel.startsWith(".jaiph/factory/skills")) {
+    throw new Error(`"flows" must be a directory inside the repository, like flows or .jaiph/factory/flows; got "${value}"`);
+  }
+  config.flowsRel = rel;
+  config.flowsDir = join(config.cloneDir, rel);
+  config.entry = join(config.cloneDir, rel, "factory.jh");
+  return config;
+}
+
 // Behaviour. Read after the clone exists: FACTORY_CONFIG if set, else the
 // repository's own .jaiph/factory/factory.json, else the shipped defaults.
 export function loadBehaviour(config) {
@@ -229,6 +250,7 @@ export function loadBehaviour(config) {
       : join(FACTORY_HOME, "factory.config.json");
   const raw = readJson(file);
   config.configFile = file;
+  applyFlowsSetting(config, raw.flows);
   config.base_branch = raw.base_branch ?? config.base_branch;
   config.check = String(raw.check ?? "");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;

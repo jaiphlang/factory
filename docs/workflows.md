@@ -1,6 +1,6 @@
 # Workflows and skills
 
-**Summary.** The factory's workflows are Jaiph files in the repository's `.jaiph/factory/flows`. `init` copies the defaults, an agent can adapt them to the project, and you edit them from the UI. Any set of workflows works if it keeps the convention described here. Skills are instructions assigned to steps.
+**Summary.** The factory's workflows are Jaiph files in the repository's `.jaiph/factory/flows`, or the directory factory.json's `flows` names. `init` copies the defaults, an agent can adapt them to the project, and you edit them from the UI. Any set of workflows works if it keeps the convention described here. Skills are instructions assigned to steps.
 
 ## Adopting the factory
 
@@ -47,7 +47,8 @@ To add an agent, change the order or move the threshold, edit `agents.jh`; nothi
 
 The **Flows** page browses the whole `.jaiph` directory. Files open in an editor with Jaiph syntax highlighting and compile errors as you type; each `.jh` file also has a graph of its defs. Runs and the ledger are linked to their own pages instead of shown as files.
 
-- **Agents doing issues cannot change workflows.** An issue patch that touches `.jaiph/` is refused.
+- **Agents doing issues cannot change workflows under `.jaiph/`.** An issue patch that touches `.jaiph/` is refused.
+- **Workflows kept elsewhere** (`"flows": "flows"` in factory.json; this engine serves its own `flows/` that way) can change in an ordinary issue, together with the code that needs it. Such a patch never merges without you, and landing it checks the workflows like an edit below, rolling back when they break.
 - **You can, by hand or with a prompt.** "Edit with a prompt" starts an agent that may read the whole repository and change only `.jaiph/`. Its patch is refused if it touches anything else, and it always needs your approval.
 - **An edit goes live only if it is valid:** the files compile, `factory.jh` still has every def in [contract.json](../contract.json) with the same parameters, and the flow tests pass. Otherwise the clone is left as it was and the running version stays.
 

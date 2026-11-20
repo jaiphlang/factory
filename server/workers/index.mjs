@@ -1,5 +1,6 @@
 // Clients for the work plane: `jaiph serve` processes exposing the defs in
-// .jaiph/factory/flows/factory.jh of the factory's clone.
+// factory.jh of the workflows directory (config.flowsRel) of the factory's
+// clone.
 //
 // Isolation "host": one local process runs every def.
 // Isolation "docker": two workers.
@@ -159,6 +160,7 @@ export class Worker {
       "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
       ...pass.flatMap((key) => ["-e", key]),
       "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
+      "-e", `FACTORY_ENTRY=/repo/${config.flowsRel}/factory.jh`,
       "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
       ...(config.demo ? ["-e", "FACTORY_DEMO=1"] : []),
       config.workerImage,

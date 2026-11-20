@@ -220,14 +220,15 @@ export def land(patch, expected) {
   return land_script(patch, expected)
 }
 
-# Puts the clone back at commit $1 after a landing that failed validation.
+# Puts the clone back at commit $1 after a landing that failed validation,
+# removing files left behind under .jaiph and the workflows directory $2.
 script rollback_script = '''
   git reset --quiet --hard "$1"
-  git clean -fdq -- .jaiph
+  git clean -fdq -- .jaiph "$2"
 '''
 
-export def rollback(commit) {
-  rollback_script(commit)
+export def rollback(commit, flows) {
+  rollback_script(commit, flows)
 }
 
 # Reverts commit $1 with a new commit and prints it.
@@ -273,8 +274,8 @@ export def pull_into(target, branch) {
 }
 
 # Copies the files under directory $1 into the clone at the same relative
-# paths and stages them. Only paths under .jaiph/ are accepted, and never the
-# run journal or the factory's ledger.
+# paths and stages them. Only paths under .jaiph/ or the workflows directory
+# $2 are accepted, and never the run journal or the factory's ledger.
 script stage_files_script = python3'''
   import os
   import shutil
@@ -282,11 +283,13 @@ script stage_files_script = python3'''
   import sys
 
   source = os.path.realpath(sys.argv[1])
+  flows = sys.argv[2].strip("/")
 
   def allowed(rel):
       parts = rel.split("/")
-      if parts[0] != ".jaiph" or ".." in parts or "" in parts or len(parts) < 2:
-          sys.exit(f"refusing to touch a path outside .jaiph: {rel}")
+      inside = parts[0] == ".jaiph" or (rel + "/").startswith(flows + "/")
+      if not inside or ".." in parts or "" in parts or len(parts) < 2:
+          sys.exit(f"refusing to touch a path outside .jaiph and {flows}: {rel}")
       if (rel + "/").startswith((".jaiph/runs/", ".jaiph/factory/state/", ".jaiph/tmp/")):
           sys.exit(f"refusing to touch a runtime file: {rel}")
       return rel
@@ -316,8 +319,8 @@ script stage_files_script = python3'''
   print("\n".join(sorted(copied + removed)), end="")
 '''
 
-export def stage_files(source_dir) {
-  return stage_files_script(source_dir)
+export def stage_files(source_dir, flows) {
+  return stage_files_script(source_dir, flows)
 }
 
 script commit_staged_script = '''

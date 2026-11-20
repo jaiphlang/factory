@@ -41,6 +41,7 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     },
     context: context ? context.list() : [],
     config_file: config.configFile,
+    flows: config.flowsRel,
     budget: factory.budget(),
     counts,
     needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map(issueCard),

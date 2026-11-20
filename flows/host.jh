@@ -21,7 +21,7 @@ script validate_script use FACTORY_JAIPH FACTORY_CONTRACT = python3'''
   import sys
 
   jaiph = shlex.split(os.environ.get("FACTORY_JAIPH") or "jaiph")
-  flows = os.path.join(".jaiph", "factory", "flows")
+  flows = sys.argv[1]
   entry = os.path.join(flows, "factory.jh")
   if not os.path.isfile(entry):
       sys.exit(f"{entry} is missing")
@@ -80,8 +80,14 @@ script validate_script use FACTORY_JAIPH FACTORY_CONTRACT = python3'''
   print(f"{len(contract)} defs match the contract; flows compile; tests pass", end="")
 '''
 
+# The workflows directory: where this file lives, relative to the clone.
+export def flows_dir() {
+  return common.repo_relative("${module.dir}")
+}
+
 export def validate() {
-  return validate_script()
+  const flows = flows_dir()
+  return validate_script(flows)
 }
 
 # Bring the clone up to date with the user's checkout.
@@ -93,8 +99,9 @@ export def sync(upstream, branch) {
 }
 
 def validated_or_rollback(expected) {
+  const flows = flows_dir()
   validate() catch (problem) {
-    git.rollback(expected)
+    git.rollback(expected, flows)
     fail "the patch was not landed because the workflows would be invalid: ${problem}"
   }
 }
@@ -131,13 +138,14 @@ export def pull_into(target, branch) {
 export def save_files(source_dir, message) {
   git.in_repo()
   const base = git.head(".")
-  git.stage_files(source_dir) catch (problem) {
-    git.rollback(base)
+  const flows = flows_dir()
+  git.stage_files(source_dir, flows) catch (problem) {
+    git.rollback(base, flows)
     fail "${problem}"
   }
   validated_or_rollback(base)
   git.commit_staged(message) catch (problem) {
-    git.rollback(base)
+    git.rollback(base, flows)
     fail "${problem}"
   }
   const commit = git.head(".")

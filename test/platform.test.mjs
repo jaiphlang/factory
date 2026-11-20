@@ -60,7 +60,7 @@ test("held Claude work goes to Cursor when agents.jh lists it and it is logged i
   writeFileSync(usageFile, "95\n");
   writeFileSync(cursorFile, "");
   const open = await gateReaches("open");
-  assert.deepEqual(open.last.tiers, { deep: "cursor:sonnet-4-thinking", quick: "cursor:gpt-5" });
+  assert.deepEqual(open.last.tiers, { deep: "cursor:grok-4.7", quick: "cursor:grok-4.6" });
   assert.equal(open.last.readings.cursor.ok, true);
   const { id } = await newIssue("Built while Claude is full");
   await waitForState(id, ["done"]);
@@ -68,7 +68,7 @@ test("held Claude work goes to Cursor when agents.jh lists it and it is logged i
   const build = app.store.getIssue(id).runs.find((run) => run.def === "build");
   const summary = readFileSync(join(app.config.runsDir, app.runs.keyForRunId(build.run_id).replace("~", "/"), "run_summary.jsonl"), "utf8");
   assert.match(summary, /build_on/);
-  assert.match(summary, /cursor:sonnet-4-thinking|"backend":"cursor"/);
+  assert.match(summary, /"backend":"cursor"/);
   rmSync(cursorFile, { force: true });
   writeFileSync(usageFile, "20\n");
   await gateReaches("open");

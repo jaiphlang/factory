@@ -33,6 +33,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 }
 ```
 
+- `flows` (default `.jaiph/factory/flows`) is the directory, inside the repository, whose `factory.jh` the factory serves. Point it at workflows you keep elsewhere, so there is one copy. A patch that changes them always needs a human and is validated when it lands; see [workflows](workflows.md#editing-workflows).
 - `check` is required. It can also be set on the Settings page; that setting is stored in the ledger and overrides the file, as do the gates and each schedule's cron and on/off switch.
 
 Pause is a Settings control (the paused banner has Resume). The colour theme (light or dark) and the page background gradient are set under Appearance. Each theme has its own gradient, kept in this browser only (`localStorage` keys `jaiph-theme`, `jaiph-background` for light, and `jaiph-background-dark` for dark), not in the ledger; invalid stored values are ignored and that theme's default shows.

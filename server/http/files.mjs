@@ -8,7 +8,7 @@ export async function fileRoutes({ config, store, factory, repo, files, skills }
   if (head === "files") {
     if (!id && method === "GET") {
       const path = url.searchParams.get("path");
-      if (!path) return send(200, { files: files.tree(), head: repo.head(), drift: repo.shippedDrift(), runs_dir: config.runsDir });
+      if (!path) return send(200, { files: files.tree(), head: repo.head(), drift: repo.shippedDrift(), runs_dir: config.runsDir, flows: config.flowsRel });
       return send(200, { path, content: files.read(path), head: repo.head() });
     }
     if (id === "shipped" && method === "GET") {
@@ -20,15 +20,15 @@ export async function fileRoutes({ config, store, factory, repo, files, skills }
     if (id === "save" && method === "POST") {
       const list = Array.isArray(body.files) ? body.files : [];
       if (list.length === 0 || list.length > 20) throw new HttpError(400, "send 1 to 20 files");
-      const saving = list.map((file) => ({ path: checkPath(file.path), content: String(file.content ?? "") }));
+      const saving = list.map((file) => ({ path: checkPath(file.path, config.flowsRel), content: String(file.content ?? "") }));
       // Adopting a shipped file as it ships now also records that, so the
       // "shipped version changed" notice goes away.
       const shipped = repo.shippedFiles();
       const recordPath = ".jaiph/factory/shipped.json";
       let record = null;
       for (const file of saving) {
-        const key = file.path.replace(/^\.jaiph\/factory\//, "");
-        if (shipped[key] && shipped[key] === sha256(Buffer.from(file.content))) {
+        const key = repo.shippedKeyFor(file.path);
+        if (key && shipped[key] && shipped[key] === sha256(Buffer.from(file.content))) {
           record ??= JSON.parse(files.read(recordPath));
           record.files[key] = shipped[key];
         }
