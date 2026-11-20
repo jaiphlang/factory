@@ -1,4 +1,4 @@
-// Floor and Settings share one capacity block; Settings adds Agent runs. Cursor
+// Floor and Settings share one Usage panel. Cursor
 // success copy is "logged in", never the env key that made the check.
 
 import assert from "node:assert/strict";
@@ -112,57 +112,51 @@ globalThis.fetch = async (url) => {
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
 
-const { capacityBlock, floorView } = await import("../web/views/floor.js");
+const { usagePanel, floorView } = await import("../web/views/floor.js");
 const { settingsView } = await import("../web/views/settings.js");
 const { forgetSignature, view } = await import("../web/lib/state.js");
 const { h } = await import("../web/lib/dom.js");
 
 const textOf = (nodes) => h("div", {}, nodes).textContent;
 
-test("capacityBlock has tags, one Usage line, and never prints the env key", () => {
-  const text = textOf(capacityBlock(usage));
+const rows = (node) => node.querySelectorAll("dt").map((dt) => [dt.textContent, dt.nextElementSibling.textContent]);
+
+test("usagePanel has Agent runs, Capacity and Usage as sibling rows, and never prints the env key", () => {
+  const panel = usagePanel(status);
+  assert.deepEqual(rows(panel).map(([label]) => label), ["Agent runs", "Capacity", "Usage"]);
+  const text = panel.textContent;
+  assert.match(text, /53 of 512 in the last 24 hours/);
   assert.match(text, /deep: cursor grok-4\.7/);
-  assert.match(text, /quick: cursor grok-4\.6/);
-  assert.match(text, /Usage/);
   assert.match(text, /Claude session 8%, week 98%/);
   assert.match(text, /Cursor logged in/);
-  assert.match(text, /read /);
   assert.match(text, /Check again/);
   assert.match(text, /Claude is at 98%/);
   assert.doesNotMatch(text, /CURSOR_API_KEY/);
   assert.doesNotMatch(text, /logged in \(/);
 });
 
-test("Floor shows the capacity block without Agent runs", async () => {
-  forgetSignature();
-  await floorView();
-  const text = view.textContent;
-  assert.match(text, /Capacity/);
-  assert.match(text, /deep: cursor grok-4\.7/);
-  assert.match(text, /Usage/);
-  assert.match(text, /Claude session 8%, week 98%/);
-  assert.match(text, /Cursor logged in/);
-  assert.match(text, /Check again/);
-  assert.doesNotMatch(text, /Check now/);
-  assert.doesNotMatch(text, /Agent runs/);
-  assert.doesNotMatch(text, /CURSOR_API_KEY/);
+test("usagePanel falls back in Capacity and Usage when the check is off or not run", () => {
+  for (const [u, fallback] of [[{ enabled: false }, /check off/], [{ enabled: true }, /not checked yet/]]) {
+    const r = rows(usagePanel({ ...status, usage: u }));
+    assert.deepEqual(r.map(([label]) => label), ["Agent runs", "Capacity", "Usage"]);
+    assert.match(r[1][1], fallback);
+    assert.match(r[2][1], fallback);
+  }
 });
 
-test("Settings shows Usage with runs, the capacity block", async () => {
-  forgetSignature();
-  await settingsView();
-  const text = view.textContent;
-  assert.match(text, /Usage/);
-  assert.match(text, /Agent runs/);
-  assert.match(text, /53 of 512 in the last 24 hours/);
-  assert.match(text, /Capacity/);
-  assert.match(text, /Check again/);
-  assert.doesNotMatch(text, /Check now/);
-  assert.match(text, /Claude session 8%, week 98%/);
-  assert.match(text, /Cursor logged in/);
-  assert.doesNotMatch(text, /CURSOR_API_KEY/);
-  assert.doesNotMatch(text, /logged in \(/);
-  assert.doesNotMatch(text, /Agent capacity/);
-  // The worker image in use needs no restart: no notice beside Usage.
-  assert.doesNotMatch(text, /until the factory restarts/);
-});
+for (const [name, render] of [["Floor", floorView], ["Settings", settingsView]]) {
+  test(`${name} shows the same Usage panel`, async () => {
+    forgetSignature();
+    await render();
+    const text = view.textContent;
+    assert.deepEqual(rows(view).map(([label]) => label).filter((l) => ["Agent runs", "Capacity", "Usage"].includes(l)), ["Agent runs", "Capacity", "Usage"]);
+    assert.match(text, /53 of 512 in the last 24 hours/);
+    assert.match(text, /deep: cursor grok-4\.7/);
+    assert.match(text, /Claude session 8%, week 98%/);
+    assert.match(text, /Check again/);
+    assert.doesNotMatch(text, /Check now/);
+    assert.doesNotMatch(text, /CURSOR_API_KEY/);
+    // The worker image in use needs no restart: no notice beside Usage.
+    assert.doesNotMatch(text, /until the factory restarts/);
+  });
+}

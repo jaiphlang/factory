@@ -61,19 +61,29 @@ export async function floorView() {
                     chip("running", "run", true))))
               : emptyState("Nothing is running.")),
           landed(status),
-          h("section", { class: "panel" },
-            h("dl", { class: "facts" },
-              h("dt", {}, "Capacity"), h("dd", {}, capacityBlock(status.usage))))))];
+          usagePanel(status)))];
   });
 }
 
-// The capacity block Floor and Settings share: tier tags, then one small
-// Usage line with the readings, when they were read, and a Check again link.
-export function capacityBlock(usage) {
-  if (!usage.enabled) return chip("check off");
-  const last = usage.last;
-  if (!last) return "not checked yet";
+// The Usage panel Floor and Settings share: Agent runs, Capacity and Usage rows.
+export function usagePanel(status) {
+  const usage = status.usage;
+  const fallback = !usage.enabled ? chip("check off") : !usage.last ? "not checked yet" : null;
+  return h("section", { class: "panel" }, h("h2", {}, "Usage"),
+    h("dl", { class: "facts" },
+      h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
+      h("dt", {}, "Capacity"), h("dd", {}, fallback ?? capacityTiers(usage.last)),
+      h("dt", {}, "Usage"), h("dd", {}, fallback ?? usageReadings(usage))));
+}
+
+function capacityTiers(last) {
   const tiers = Object.entries(last.tiers ?? {});
+  return tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "none"}`, agent ? "ok" : "bad"), " "]) : chip("held", "bad");
+}
+
+// Readings, when they were read, a Check again link, and why.
+function usageReadings(usage) {
+  const last = usage.last;
   const claude = last.readings?.claude ?? {};
   const cursor = last.readings?.cursor;
   const claudeLine = claude.error ? `Claude: ${claude.error}`
@@ -82,8 +92,7 @@ export function capacityBlock(usage) {
   const cursorLine = cursor ? `Cursor ${cursor.ok ? "logged in" : cursor.error ?? "not logged in"}` : "";
   const reading = [claudeLine, cursorLine, `read ${ago(last.at)}`].filter(Boolean).join(" · ");
   return h("div", { class: "capacity" },
-    h("div", {}, tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "none"}`, agent ? "ok" : "bad"), " "]) : chip("held", "bad")),
-    h("div", { class: "muted usage-detail" }, h("strong", {}, "Usage"), h("br"), reading, " · ",
+    h("div", { class: "muted usage-detail" }, reading, " · ",
       h("button", { class: "link", disabled: usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
         usage.probing ? "Checking…" : "Check again")),
     last.why ? h("div", { class: "muted usage-detail" }, last.why) : null);

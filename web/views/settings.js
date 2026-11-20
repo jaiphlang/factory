@@ -8,7 +8,7 @@ import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js
 import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners, pauseControl, toggleTheme } from "./chrome.js";
-import { capacityBlock } from "./floor.js";
+import { usagePanel } from "./floor.js";
 import { imageControl, select, slider } from "./parts.js";
 
 // Saves a setting into factory.json (a commit to the factory's clone); a
@@ -71,10 +71,7 @@ export async function settingsView() {
                 h("input", { type: "number", min: "1", step: "1", class: "mono", "data-keep": "max-runs", value: policy.max_runs_per_day, "aria-label": "Agent runs per 24 hours",
                   onchange: (event) => { if (event.target.value !== "") save({ policy: { max_runs_per_day: Number(event.target.value) } }, event.target); } }))))),
         h("div", { class: "stack" },
-          h("section", { class: "panel" }, h("h2", {}, "Usage"),
-            h("dl", { class: "facts" },
-              h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
-              h("dt", {}, "Capacity"), h("dd", {}, capacityBlock(status.usage)))),
+          usagePanel(status),
           h("section", { class: "panel" }, h("h2", {}, "Where agents run"),
             h("dl", { class: "facts" },
               h("dt", {}, "Isolation"), h("dd", {}, status.isolation === "docker"
