@@ -34,3 +34,25 @@ test("no two workflow files define a script of the same name", () => {
     }
   }
 });
+
+// A change issue updates the shipped flows/ but cannot touch .jaiph/, so a
+// new field an agent is asked to return (the reviewer's highlights, triage's
+// tier) never reached this repository's copy. Every field a shipped prompt
+// returns must also be returned by the copy; the copy may add its own.
+test("the repository's own workflows return every field the shipped ones do", () => {
+  const fields = (text) => new Set([...text.matchAll(/returns "\{([^}]*)\}"/g)]
+    .flatMap(([, body]) => [...body.matchAll(/(\w+)\s*:/g)].map(([, name]) => name)));
+  const shipped = new URL("../flows/", import.meta.url);
+  const own = new URL("../.jaiph/factory/flows/", import.meta.url);
+  for (const name of readdirSync(shipped, { recursive: true }).filter((file) => file.endsWith(".jh"))) {
+    const theirs = fields(readFileSync(new URL(name, shipped), "utf8"));
+    let mine;
+    try {
+      mine = fields(readFileSync(new URL(name, own), "utf8"));
+    } catch {
+      continue;
+    }
+    const missing = [...theirs].filter((field) => !mine.has(field));
+    assert.deepEqual(missing, [], `.jaiph/factory/flows/${name} does not return ${missing.join(", ")}; port the change from flows/${name}`);
+  }
+});

@@ -144,10 +144,15 @@ def review(id, title, plan, dir, out, conflicts, check, model, effort) {
       and how it was verified. Plain language, no praise.
     - notes: for "reject" or "unsure", the specific problems, one per line.
       For "merge", anything a human should still look at closely, or "".
+    - highlights: the changed files that matter most to a human reviewing
+      this change, most important first, at most 5. A JSON array, written
+      as one string, of objects with the fields path (a file the patch
+      changes, exactly as it appears in the patch) and note (one line on
+      why it matters). "[]" when no file stands out.
     </task>
   """
-  returns "{ recommendation: string, summary: string, notes: string }"
-  return common.to_json("recommendation", normalize(verdict.recommendation), "summary", verdict.summary, "notes", verdict.notes)
+  returns "{ recommendation: string, summary: string, notes: string, highlights: string }"
+  return common.to_json("recommendation", normalize(verdict.recommendation), "summary", verdict.summary, "notes", verdict.notes, "highlights", verdict.highlights)
 }
 
 script field = python3'''
@@ -179,12 +184,12 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
 
   if check == "failed" {
     git.drop_scratch("merge-${id}")
-    return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.")
+    return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.", "highlights", "[]")
   }
   if mode == "rebase" {
     if conflicts == "none" {
       git.drop_scratch("merge-${id}")
-      return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "merge", "summary", "Replayed on the new base without conflicts; the check command passes.", "notes", "")
+      return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "merge", "summary", "Replayed on the new base without conflicts; the check command passes.", "notes", "", "highlights", "[]")
     }
   }
 
@@ -194,6 +199,7 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const recommendation = field(verdict, "recommendation")
   const summary = field(verdict, "summary")
   const notes = field(verdict, "notes")
+  const highlights = field(verdict, "highlights")
   log "Task ${id}: check ${check}, conflicts ${conflicts}, agent recommends ${recommendation}"
-  return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "summary", summary, "notes", notes)
+  return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "summary", summary, "notes", notes, "highlights", highlights)
 }
