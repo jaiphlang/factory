@@ -228,6 +228,7 @@ async function pollOne(factory, issue) {
     record.state = state;
     record.error = "";
     const reason = reasonOf(remote);
+    issue.form = null;
     issue.question = `${where} is ${state}${reason ? `: ${reason}` : "."}\n\nAnswer to have it triaged here, delegate it again, or reject it.`;
     factory.store.transition(issue, "needs_info", "factory", `${where} is ${state}`);
   } else if (state !== record.state || record.error) {

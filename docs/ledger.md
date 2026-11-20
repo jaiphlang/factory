@@ -43,7 +43,7 @@ The parser.
 - **Header.** Every short field is `key: <JSON value>`, so the file is readable and exact. The fields are listed in [issue-file.mjs](../server/ledger/issue-file.mjs).
 - **Sections.** The long texts (request, plan, question, requested changes, error) follow, each introduced by an HTML comment that does not show when the file is rendered.
 - **Messages.** The conversation, in order, each with who said it and when.
-- **Links.** `parent` is the request triage split this issue from, `children` where a split request went, `after` the issue this one waits for, `untrusted` the untrusted request that was folded in or referenced, and `delegated` the child factory and child issue id an issue was delegated to, with that issue's last known state.
+- **Links.** `parent` is the request triage split this issue from, `children` where a split request went, `after` the issue this one waits for, `untrusted` the untrusted request that was folded in or referenced, and `delegated` the child factory and child issue id an issue was delegated to, with that issue's last known state. `form` holds the checked fields of a question triage asked with a form ([the pipeline](pipeline.md#questions-with-a-form)), or null.
 - **Images.** Text refers to an image with an ordinary Markdown image whose target is `attachments/<hash>.png`. Only PNG, JPEG, GIF and WebP are kept, judged by their content, up to 10 MB each.
 - **Forgery.** A line of free text that looks like one of these markers is written with a leading backslash, so no request or agent answer can add a section.
 

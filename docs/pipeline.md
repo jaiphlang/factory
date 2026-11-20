@@ -65,6 +65,23 @@ Images can be dropped or pasted into a request, an answer or a note. They are st
 
 **A note on an open issue sends it back to triage.** Adding a note on the issue page records the comment and re-queues the issue, cancelling an in-flight run if one is running. A patch already on the issue stays. A delegated issue is the exception: the note is recorded and the issue stays delegated, so the child keeps the work and this factory does not build it. Closed issues (`done`, `rejected`, `reverted`, `split`) keep the note and stay as they are. Triage may send the issue on again immediately, to plan review or past it when risk is within the threshold.
 
+### Questions with a form
+
+When triage asks (`needs_info`) and the answer is a choice among a few options, its result may carry a `form` next to the `question`: a JSON array of fields, written as one string, which the issue page draws as inputs (`""` means no form; triage always returns the field). Each field is an object with exactly these keys:
+
+| Key | Rule |
+|---|---|
+| `id` | letters, digits, `-` and `_`, at most 40 characters, unique in the form |
+| `label` | plain text, one line, at most 200 characters |
+| `type` | `radio` or `select` (pick one), `checkbox` (pick any), or `text` |
+| `options` | 2 to 12 distinct plain-text choices of at most 120 characters (1 is enough for a checkbox); none for `text` |
+| `required` | optional, `true` or `false` |
+| `default` | optional: one option for `radio` and `select`, a list of options for `checkbox`, text for `text` |
+
+A form has at most 8 fields and 12,000 characters. Text that looks like markup (`<b`, `&amp;`) or holds a control character breaks the rules. The control plane checks the form strictly (`server/core/form.mjs`) and stores it on the issue only when every part passes; otherwise it logs the reason and the question is shown as plain text, so a form that breaks a rule never fails triage. A plan, a new question, or a child factory's failure replaces it. The page builds every label and option as a text node.
+
+The page keeps the text box under the form, for a comment or an answer in your own words. **Send answer** needs every required field, or that text. It sends one line per field (`- Which database? Postgres`, `(no answer)` for an empty one), then the text, as an ordinary answer: the same action, the same History entry, and triage runs again with it.
+
 ### What runs at once
 
 - **Triage** runs for every new issue at once.

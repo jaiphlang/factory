@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { triageTasks } from "./intake.mjs";
+import { settleTriage, triageTasks } from "./intake.mjs";
 import { stageCall } from "./stages.mjs";
 
 const plan = "### Goal\nDo it.";
@@ -34,4 +34,55 @@ test("build and merge are called with the issue's tier and effort", () => {
 test("an issue created before tier and effort existed passes empty values", () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change" };
   assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "merge", issue)[1].effort], ["", ""]);
+});
+
+// Just enough of the factory for settleTriage: it records what was said and
+// where the issue went.
+function triageFactory() {
+  const said = [];
+  const logged = [];
+  const fake = {
+    policy: { risk_threshold: 3 },
+    log: (message) => logged.push(message),
+    planGate: () => "plan_review",
+    dependency: () => "",
+    triageTasks: (result) => triageTasks(fake, result),
+    store: {
+      say: (issue, by, kind, text) => said.push({ by, kind, text }),
+      transition: (issue, to) => { issue.state = to; },
+      getIssue: () => null,
+    },
+  };
+  return { fake, said, logged };
+}
+const asking = (form) => ({ decision: "ask", kind: "feature", risk: "5", summary: "s", question: "Which database?", form });
+
+test("a question with a valid form keeps the form on the issue", () => {
+  const { fake, logged } = triageFactory();
+  const issue = { id: "I-1", state: "triaging", form: null };
+  settleTriage(fake, issue, asking(JSON.stringify([{ id: "db", label: "Which database?", type: "radio", options: ["Postgres", "SQLite"] }])));
+  assert.equal(issue.state, "needs_info");
+  assert.equal(issue.question, "Which database?");
+  assert.deepEqual(issue.form.map((field) => [field.id, field.type, field.options]), [["db", "radio", ["Postgres", "SQLite"]]]);
+  assert.deepEqual(logged, []);
+});
+
+test("a bad or missing form leaves the plain question, with no error", () => {
+  for (const form of ["[{\"id\":\"db\",\"label\":\"<b>x</b>\",\"type\":\"radio\"}]", "{not json", undefined, ""]) {
+    const { fake, said, logged } = triageFactory();
+    const issue = { id: "I-1", state: "triaging", form: [{ id: "old" }] };
+    settleTriage(fake, issue, asking(form));
+    assert.equal(issue.state, "needs_info");
+    assert.equal(issue.form, null, "an earlier form does not linger either");
+    assert.deepEqual(said.map((entry) => entry.text), ["Which database?"]);
+    assert.equal(logged.length, form ? 1 : 0);
+  }
+});
+
+test("a plan clears the question and its form", () => {
+  const { fake } = triageFactory();
+  const issue = { id: "I-1", state: "triaging", question: "Which database?", form: [{ id: "db" }] };
+  settleTriage(fake, issue, { decision: "plan", kind: "feature", risk: "5", summary: "s", title: "t", plan, question: "", form: "", tasks: "" });
+  assert.equal(issue.state, "plan_review");
+  assert.deepEqual([issue.question, issue.form], ["", null]);
 });

@@ -6,7 +6,7 @@
 import "./triage.jh" as triage_flow
 
 test "triage returns a normalized plan decision with its task list" {
-  mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"title\":\"Fix typo in README\",\"summary\":\"One word is misspelled.\",\"question\":\"\",\"tasks\":\"[1, 2]\"}"
+  mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"title\":\"Fix typo in README\",\"summary\":\"One word is misspelled.\",\"question\":\"\",\"form\":\"\",\"tasks\":\"[1, 2]\"}"
   const out = triage_flow.run("T-1", "typo", "readme has a typo", "")
   expect_contain out "\"decision\": \"plan\""
   expect_contain out "\"risk\": \"2\""
@@ -17,27 +17,33 @@ test "triage returns a normalized plan decision with its task list" {
 }
 
 test "triage treats an unknown risk as 10" {
-  mock prompt "{\"decision\":\"plan\",\"kind\":\"feature\",\"risk\":\"trivial\",\"tier\":\"deep\",\"effort\":\"high\",\"title\":\"Add a flag\",\"summary\":\"s\",\"question\":\"\",\"tasks\":\"\"}"
+  mock prompt "{\"decision\":\"plan\",\"kind\":\"feature\",\"risk\":\"trivial\",\"tier\":\"deep\",\"effort\":\"high\",\"title\":\"Add a flag\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
   const out = triage_flow.run("T-2", "flag", "add a flag", "")
   expect_contain out "\"risk\": \"10\""
 }
 
 test "triage maps a clarifying question to ask" {
-  mock prompt "{\"decision\":\"needs clarification\",\"kind\":\"feature\",\"risk\":\"5\",\"tier\":\"deep\",\"effort\":\"high\",\"title\":\"Unclear\",\"summary\":\"s\",\"question\":\"Which module?\",\"tasks\":\"\"}"
+  mock prompt "{\"decision\":\"needs clarification\",\"kind\":\"feature\",\"risk\":\"5\",\"tier\":\"deep\",\"effort\":\"high\",\"title\":\"Unclear\",\"summary\":\"s\",\"question\":\"Which module?\",\"form\":\"\",\"tasks\":\"\"}"
   const out = triage_flow.run("T-3", "thing", "do the thing", "")
   expect_contain out "\"decision\": \"ask\""
   expect_contain out "Which module?"
 }
 
+test "triage passes a question's form through for the control plane to check" {
+  mock prompt "{\"decision\":\"ask\",\"kind\":\"feature\",\"risk\":\"5\",\"tier\":\"deep\",\"effort\":\"high\",\"title\":\"Unclear\",\"summary\":\"s\",\"question\":\"Which module?\",\"form\":\"[{}, 2]\",\"tasks\":\"\"}"
+  const out = triage_flow.run("T-6", "thing", "do the thing", "")
+  expect_contain out "\"form\": \"[{}, 2]\""
+}
+
 test "triage replaces an unknown tier or effort with the default" {
-  mock prompt "{\"decision\":\"plan\",\"kind\":\"feature\",\"risk\":\"2\",\"tier\":\"huge\",\"effort\":\"extreme\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"tasks\":\"\"}"
+  mock prompt "{\"decision\":\"plan\",\"kind\":\"feature\",\"risk\":\"2\",\"tier\":\"huge\",\"effort\":\"extreme\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
   const out = triage_flow.run("T-4", "t", "body", "")
   expect_contain out "\"tier\": \"deep\""
   expect_contain out "\"effort\": \"high\""
 }
 
 test "triage maps a legacy risk label to a number" {
-  mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"medium\",\"tier\":\"deep\",\"effort\":\"high\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"tasks\":\"\"}"
+  mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"medium\",\"tier\":\"deep\",\"effort\":\"high\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
   const out = triage_flow.run("T-5", "t", "b", "")
   expect_contain out "\"risk\": \"5\""
 }

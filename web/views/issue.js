@@ -8,7 +8,7 @@ import { emptyState, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { annotatedPlan, commandButton, issueItem, keyAttrs } from "./parts.js";
+import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs } from "./parts.js";
 import { stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
@@ -112,11 +112,19 @@ function decision(issue) {
         note("dismiss", "Optional: why it is dismissed"),
         buttons(commandButton({ "data-cmd": "accept", "data-primary": "", class: "go", onclick: () => act("accept", {}, "Accepted") }, "Accept", "primary"),
           h("button", { "data-cmd": "dismiss", class: "danger", onclick: () => act("dismiss", { text: read("dismiss") }, "Dismissed") }, "Dismiss")));
-    case "needs_info":
+    case "needs_info": {
+      // With a form, the text box is an optional comment or an answer of your own.
+      const form = answerForm(issue);
+      const send = async () => {
+        const text = form ? form.answer(read("answer")) : read("answer");
+        if (text !== null && await act("answer", { text }, "Answer sent")) form?.forget();
+      };
       return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", issue.question,
-        note("answer", "Your answer"),
-        buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: () => act("answer", { text: read("answer") }, "Answer sent") }, "Send answer", "primary"),
+        form?.node,
+        form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), note("answer")) : note("answer", "Your answer"),
+        buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: send }, "Send answer", "primary"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
+    }
     case "plan_review": {
       // The plan reads as rendered markdown. Select a phrase and type to
       // comment on it, or press Delete or Backspace to strike it out; the

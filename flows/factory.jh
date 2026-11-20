@@ -54,7 +54,7 @@ config {
 
 # Read one inbox item and decide: plan it, ask the requester a question, or
 # decline it. Read-only. Returns JSON {decision, kind, risk, title, summary,
-# plan, question}. `context` holds earlier answers or feedback, or "".
+# plan, question, form}. `context` holds earlier answers or feedback, or "".
 export def triage(id, title, body, context, readings) {
   const backend = agents.backend_for("deep", readings)
   const model = agents.model_for("deep", readings)
