@@ -59,8 +59,9 @@ def verified(dir, check_cmd) {
       Last lines of its output:
       ${tail}
 
-      Fix the resolution so both sides work together. Rerun the command to
-      confirm before you finish.
+      Fix the resolution so both sides work together. Rerun the tests that
+      failed to confirm; the factory runs the whole command again when you
+      finish.
       </task>
     """
   }

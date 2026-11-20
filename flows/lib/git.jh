@@ -238,6 +238,7 @@ script start_merge_script = '''
   git fetch --quiet origin refs/factory/upstream >&2
   [ "$(git rev-parse FETCH_HEAD)" = "$2" ] || { echo "the clone keeps $(git rev-parse FETCH_HEAD), not $2; open a new conflict issue" >&2; exit 1; }
   git merge --quiet --no-ff --no-commit "$2" >&2 || true
+  git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "could not start merging $2" >&2; exit 1; }
   git diff --name-only --diff-filter=U
 '''
 
@@ -291,7 +292,11 @@ script land_merge_script = '''
   head="$(git rev-parse HEAD)"
   [ "$head" = "$expected" ] || { echo "base moved: the clone is at $head but the conflict was resolved against $expected" >&2; exit 1; }
   git cat-file -e "$upstream^{commit}" || { echo "your commit $upstream is not in the clone" >&2; exit 1; }
-  git merge --quiet --no-ff --no-commit "$upstream" >/dev/null 2>&1 || true
+  # Conflicts make the merge exit non-zero; that is expected. Anything that
+  # stops it from starting (no MERGE_HEAD) is a real failure.
+  git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+    merge --quiet --no-ff --no-commit "$upstream" >/dev/null 2>&1 || true
+  git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "could not start merging $upstream into $head" >&2; exit 1; }
   git read-tree --reset -u HEAD
   if ! git apply --index --whitespace=nowarn "$patch" >&2; then
     git merge --abort >/dev/null 2>&1 || git reset --quiet --hard "$head"
