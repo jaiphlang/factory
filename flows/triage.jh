@@ -43,6 +43,14 @@ const model_rubric = """
   tier to the agents that may run it.
 """
 
+const priority_rubric = """
+  The context starts with the issue's current priority: the requester's
+  choice, or medium. Keep it by answering "". Give "low", "medium" or
+  "high" only to change it, for example high for a broken build or a
+  security fix, low for a nice-to-have, and say why in the summary.
+  Priority decides only which waiting issue is built first.
+"""
+
 def normalize_decision(decision) {
   return match decision {
     /ask|question|clarif/ => "ask"
@@ -59,6 +67,16 @@ def normalize_risk(risk) {
     /^low$/ => "2"
     /^medium$/ => "5"
     _ => "10"
+  }
+}
+
+# A priority triage did not set, or one it cannot name, keeps the issue's.
+export def normalize_priority(priority) {
+  return match priority {
+    /^(low|LOW|Low)$/ => "low"
+    /^(medium|MEDIUM|Medium)$/ => "medium"
+    /^(high|HIGH|High)$/ => "high"
+    _ => ""
   }
 }
 
@@ -106,6 +124,10 @@ export def run(id, title, body, context) {
     <model_choice>
     ${model_rubric}
     </model_choice>
+
+    <priority>
+    ${priority_rubric}
+    </priority>
 
     <style>
     ${style}
@@ -173,6 +195,8 @@ export def run(id, title, body, context) {
     - risk: an integer from 1 to 10, written as a string (the highest of the tasks)
     - tier: "quick" or "deep" (for the hardest task)
     - effort: "low", "medium", or "high" (for the hardest task)
+    - priority: "low", "medium" or "high" to change the priority, or "" to
+      keep it (see priority)
     - title: an imperative title under 72 characters
     - summary: one or two sentences a human reads in the inbox; for several
       tasks, say how you cut the work and why
@@ -194,10 +218,11 @@ export def run(id, title, body, context) {
       not fit these rules is dropped and the question is shown alone.
     - tasks: "" unless decision is "plan". Otherwise a JSON array, written as
       one string, of objects with the fields title, kind, risk, tier, effort,
-      summary, plan, existing ("" for a new issue), and after ("" for none)
+      priority ("" for the issue's), summary, plan, existing ("" for a new
+      issue), and after ("" for none)
     </task>
   """
-  returns "{ decision: string, kind: string, risk: string, tier: string, effort: string, title: string, summary: string, question: string, form: string, tasks: string }"
+  returns "{ decision: string, kind: string, risk: string, tier: string, effort: string, priority: string, title: string, summary: string, question: string, form: string, tasks: string }"
 
   common.assert_untouched(before, "Triage")
 
@@ -205,6 +230,7 @@ export def run(id, title, body, context) {
   const risk = normalize_risk(result.risk)
   const tier = normalize_tier(result.tier)
   const effort = normalize_effort(result.effort)
+  const priority = normalize_priority(result.priority)
   log "Triage ${id}: ${decision} (${result.kind}, risk ${risk}) ${result.title}"
-  return common.to_json("decision", decision, "kind", result.kind, "risk", risk, "tier", tier, "effort", effort, "title", result.title, "summary", result.summary, "question", result.question, "form", result.form, "tasks", result.tasks)
+  return common.to_json("decision", decision, "kind", result.kind, "risk", risk, "tier", tier, "effort", effort, "priority", priority, "title", result.title, "summary", result.summary, "question", result.question, "form", result.form, "tasks", result.tasks)
 }

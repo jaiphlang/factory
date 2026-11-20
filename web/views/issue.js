@@ -8,7 +8,7 @@ import { emptyState, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs } from "./parts.js";
+import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, priorityField } from "./parts.js";
 import { stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
@@ -51,7 +51,7 @@ function issueMeta(issue) {
   const opened = h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`);
   if (approving) {
     return h("div", { class: "row meta" },
-      riskChip(issue.risk),
+      riskChip(issue.risk), priorityField(issue),
       issue.kind ? chip(`Type: ${issue.kind}`) : null,
       agent ? chip(`Agent: ${agent}`) : null,
       origin, workflow, severity, opened);
@@ -59,7 +59,7 @@ function issueMeta(issue) {
   return h("div", { class: "row meta" },
     stateChip(issue.state), workflow,
     issue.kind ? chip(issue.kind) : null,
-    riskChip(issue.risk),
+    riskChip(issue.risk), priorityField(issue),
     agent ? chip(agent) : null,
     severity, origin, opened);
 }

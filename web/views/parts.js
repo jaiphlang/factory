@@ -1,8 +1,9 @@
 // Pieces more than one page shows.
 
+import { api, attempt } from "../lib/api.js";
 import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
 import { fieldError, h, toast } from "../lib/dom.js";
-import { chip, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
+import { chip, PRIORITIES, priorityChip, priorityRank, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks } from "../lib/state.js";
 
@@ -44,13 +45,16 @@ function ordinal(n) {
 
 // Why each issue is where it is: an agent works on it ("running"), it waits
 // for you ("yours"), for another issue ("blocked"), or for its turn
-// ("queued", with its place in line). Turns follow the factory's order,
-// oldest first, within each waiting state.
+// ("queued", with its place in line). Turns follow the factory's order
+// within each waiting state: by priority for triage and build, then oldest first.
+export const lineOrder = (a, b) => takenFirst(a) - takenFirst(b) || String(a.created_at).localeCompare(String(b.created_at));
+const takenFirst = (issue) => (["queued", "ready"].includes(issue.state) ? priorityRank(issue) : 0);
+
 export function positions(issues) {
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const turns = new Map();
   const out = new Map();
-  for (const issue of [...issues].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
+  for (const issue of [...issues].sort(lineOrder)) {
     const dependency = issue.after ? byId.get(issue.after) : null;
     let place = { tone: issue.state === "done" ? "done" : "", note: "" };
     if (RUNNING.includes(issue.state)) place = { tone: "running", note: "" };
@@ -88,9 +92,25 @@ export function issueItem(issue, options) {
       issue.type === "flows" ? chip("workflow edit", "agent") : null,
       issue.external ? chip(`${issue.external.type} #${issue.external.id}`) : null,
       issue.severity ? chip(issue.severity, SEVERITY_TONE[issue.severity]) : null,
+      priorityChip(issue.priority),
       riskChip(issue.risk),
       note ? chip(note) : null,
       stateChip(issue.state)));
+}
+
+// The priority as a picker, medium unless set. Give it a visible label.
+export function prioritySelect(value, attrs = {}) {
+  return h("select", attrs, PRIORITIES.map((key) =>
+    h("option", { value: key, selected: key === (PRIORITIES.includes(value) ? value : "medium") }, key[0].toUpperCase() + key.slice(1))));
+}
+
+// The priority on the issue page: a picker while the issue is open, the
+// badge once it is closed.
+export function priorityField(issue) {
+  if (["done", "rejected", "reverted", "split"].includes(issue.state)) return priorityChip(issue.priority);
+  return h("label", { class: "row priority" }, h("span", { class: "muted" }, "Priority"),
+    prioritySelect(issue.priority, { class: "small", onchange: (event) =>
+      attempt(() => api(`/issues/${issue.id}/action`, { action: "priority", priority: event.target.value }), "Priority saved") }));
 }
 
 export function select(value, options, onchange) {

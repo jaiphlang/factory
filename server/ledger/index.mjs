@@ -18,6 +18,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renam
 import { join } from "node:path";
 
 import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
+import { normalizePriority } from "../core/priority.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { csvLine, parseCsv } from "../core/csv.mjs";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
@@ -157,7 +158,7 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", upstream = "", note = "" }) {
+  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", upstream = "", note = "" }) {
     const id = this.nextId();
     const now = new Date().toISOString();
     const issue = {
@@ -171,6 +172,7 @@ export class Store {
       fingerprint,
       state,
       kind,
+      priority: normalizePriority(priority), // "high", "medium" or "low": which waiting issue is taken first
       risk: risk === "" ? "" : normalizeRisk(risk),
       tier, // chosen by triage: "quick", "deep" or "" (deep); agents.jh maps it to agents
       effort, // chosen by triage: "low", "medium", "high" or ""

@@ -269,20 +269,7 @@ export class Factory {
         }
       }
       if (ready) await this.driveLane(issues, agentsAllowed);
-      if (agentsAllowed) {
-        const building = issues.filter((issue) => issue.state === "building").length;
-        let slots = this.policy.max_parallel_builds - building;
-        for (const issue of issues) {
-          if (this.budget().exhausted) break;
-          if (issue.state === "queued") await this.startStage("triage", issue);
-          else if (issue.state === "ready" && slots > 0 && ready) {
-            // Triage can order the issues it splits a request into.
-            if (this.waitingFor(issue) || issue.state !== "ready") continue;
-            slots -= 1;
-            await this.startStage("build", issue);
-          }
-        }
-      }
+      if (agentsAllowed) await this.startWaiting(issues, ready);
       this.lastError = "";
     } catch (error) {
       if (!(error instanceof WorkerBusy)) {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
-import { STAGES, startStage } from "./stages.mjs";
+import { STAGES, startStage, startWaiting } from "./stages.mjs";
 
 function fakeFactory(dispatch) {
   const factory = {
@@ -59,4 +59,50 @@ test("a real start failure still records starting and could not start", async ()
   assert.equal(issue.history.at(-1).note, "could not start triage: worker unreachable");
   assert.equal(issue.history.at(-1).from, "triaging");
   assert.equal(issue.history.at(-1).to, "queued");
+});
+
+// Just enough of the factory for startWaiting: it records what it started.
+function queueFactory(issues, { slots = 1, budget = Infinity } = {}) {
+  const started = [];
+  const factory = {
+    policy: { max_parallel_builds: slots },
+    budget: () => ({ exhausted: started.length >= budget }),
+    waitingFor: (issue) => (issue.after && issues.find((other) => other.id === issue.after)?.state !== "done" ? issue.after : null),
+    async startStage(stage, issue) {
+      started.push(`${stage} ${issue.id}`);
+      issue.state = STAGES[stage].during;
+    },
+  };
+  return { factory, started };
+}
+
+test("waiting issues start high, then medium, then low, oldest first within a priority", async () => {
+  const issues = [
+    { id: "I-1", state: "queued", priority: "low" },
+    { id: "I-2", state: "queued" },
+    { id: "I-3", state: "queued", priority: "high" },
+    { id: "I-4", state: "queued", priority: "medium" },
+    { id: "I-5", state: "queued", priority: "high" },
+  ];
+  const { factory, started } = queueFactory(issues, { budget: 3 });
+  await startWaiting(factory, issues, true);
+  assert.deepEqual(started, ["triage I-3", "triage I-5", "triage I-2"]);
+});
+
+test("the build slot goes to the highest priority, never to an issue still waiting for another", async () => {
+  const issues = [
+    { id: "I-1", state: "ready", priority: "low" },
+    { id: "I-2", state: "ready", priority: "medium" },
+    { id: "I-3", state: "ready", priority: "high", after: "I-1" },
+    { id: "I-4", state: "building", priority: "low" },
+  ];
+  const { factory, started } = queueFactory(issues, { slots: 2 });
+  await startWaiting(factory, issues, true);
+  assert.deepEqual(started, ["build I-2"], "one slot is taken by the running low-priority build, which keeps running");
+  assert.equal(issues[3].state, "building");
+
+  issues[3].state = "done";
+  issues[1].state = "done";
+  await startWaiting(factory, issues, true);
+  assert.deepEqual(started, ["build I-2", "build I-1"], "a high-priority issue waits for its dependency, which builds first");
 });

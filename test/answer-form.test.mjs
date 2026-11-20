@@ -102,7 +102,7 @@ test("a question with a form shows radio, checkbox, select and text inputs, and 
   await load(FORM);
   assert.deepEqual(inputs("radio").map((input) => input.value), ["server", "<b>web</b>"]);
   assert.deepEqual(inputs("checkbox").map((input) => [input.value, "checked" in input.attrs]), [["unit", true], ["end to end", false]]);
-  const select = view.querySelector("select");
+  const select = view.querySelector("#form-I-1-tier");
   assert.deepEqual(select.children.map((option) => option.textContent), ["Choose…", "quick", "deep"]);
   assert.equal(select.value, "deep");
   assert.equal(inputs("text").length, 1);

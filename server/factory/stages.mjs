@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { referencedAttachments, rewriteAttachments } from "../core/attachments.mjs";
+import { byPriority } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
@@ -17,7 +18,7 @@ export const STAGES = {
 };
 
 export function triageContext(factory, issue) {
-  const parts = [];
+  const parts = [`Priority: ${issue.priority ?? "medium"}`];
   if (issue.plan) parts.push(`Previous plan:\n${issue.plan}`);
   if (issue.question) parts.push(`You asked: ${issue.question}`);
   for (const entry of issue.thread.filter((item) => item.by === "human").slice(-6)) {
@@ -136,6 +137,25 @@ export function stageCall(factory, stage, issue) {
     }];
   }
   return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: factory.changesWorkflows(issue) ? "flows" : issue.type }];
+}
+
+// Starts triage for queued issues and builds for ready ones while there are
+// build slots, higher priority first and oldest first within a priority
+// (`issues` comes oldest first). Runs already going are never touched, and an
+// issue waiting for another (`after`) is skipped whatever its priority.
+export async function startWaiting(factory, issues, ready) {
+  const building = issues.filter((issue) => issue.state === "building").length;
+  let slots = factory.policy.max_parallel_builds - building;
+  for (const issue of byPriority(issues)) {
+    if (factory.budget().exhausted) break;
+    if (issue.state === "queued") await factory.startStage("triage", issue);
+    else if (issue.state === "ready" && slots > 0 && ready) {
+      // Triage can order the issues it splits a request into.
+      if (factory.waitingFor(issue) || issue.state !== "ready") continue;
+      slots -= 1;
+      await factory.startStage("build", issue);
+    }
+  }
 }
 
 export async function startStage(factory, stage, issue) {

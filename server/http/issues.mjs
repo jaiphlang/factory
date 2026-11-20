@@ -8,6 +8,7 @@ import { Readable } from "node:stream";
 
 import { contentTypeOf } from "../core/attachments.mjs";
 import { HttpError } from "../core/errors.mjs";
+import { isPriority, PRIORITIES } from "../core/priority.mjs";
 import { ACTIVE_STATES } from "../ledger/index.mjs";
 
 // The short form of an issue used in lists.
@@ -19,6 +20,7 @@ export function issueCard(issue) {
     source: issue.source,
     severity: issue.severity,
     kind: issue.kind,
+    priority: issue.priority,
     risk: issue.risk,
     summary: issue.summary,
     attempts: issue.attempts,
@@ -127,7 +129,9 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       const text = String(body.body ?? "");
       const title = String(body.title ?? "").trim() || provisionalTitle(text);
       if (!title) throw new HttpError(400, "a message is required");
-      const issue = store.createIssue({ title, body: text, source: body.source === "api" ? "api" : "human" });
+      const priority = body.priority ?? "";
+      if (priority !== "" && !isPriority(priority)) throw new HttpError(400, `priority must be one of ${PRIORITIES.join(", ")}`);
+      const issue = store.createIssue({ title, body: text, source: body.source === "api" ? "api" : "human", priority });
       return send(201, issue);
     }
     const issue = store.getIssue(id);

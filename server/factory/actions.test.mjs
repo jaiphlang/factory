@@ -170,3 +170,17 @@ test("an empty note is refused", async () => {
   assert.equal(current.state, "ready");
   assert.equal(current.thread.length, 0);
 });
+
+test("the priority changes in any open state, a run in flight included, and nowhere else", async () => {
+  for (const state of ["queued", "ready", "building"]) {
+    const current = issue(state, { priority: "medium" });
+    const app = factory(current);
+    let saved = 0;
+    app.store.saveIssue = () => { saved += 1; };
+    await act(app, current.id, "priority", { priority: "high" });
+    assert.deepEqual([current.priority, current.state, saved], ["high", state, 1]);
+    assert.deepEqual(app.cancelled, []);
+  }
+  await assert.rejects(() => act(factory(issue("queued")), "I-1", "priority", { priority: "urgent" }), ActionError);
+  await assert.rejects(() => act(factory(issue("done")), "I-1", "priority", { priority: "high" }), ActionError);
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { settleTriage, triageTasks } from "./intake.mjs";
+import { settleTriage, splitIssue, triageTasks } from "./intake.mjs";
 import { stageCall } from "./stages.mjs";
 
 const plan = "### Goal\nDo it.";
@@ -85,4 +85,40 @@ test("a plan clears the question and its form", () => {
   settleTriage(fake, issue, { decision: "plan", kind: "feature", risk: "5", summary: "s", title: "t", plan, question: "", form: "", tasks: "" });
   assert.equal(issue.state, "plan_review");
   assert.deepEqual([issue.question, issue.form], ["", null]);
+});
+
+const planned = (extra) => ({ decision: "plan", kind: "feature", risk: "5", summary: "s", title: "t", plan, question: "", form: "", tasks: "", ...extra });
+
+test("triage sets the priority it gives, and the plan shows the change", () => {
+  const { fake } = triageFactory();
+  const issue = { id: "I-1", state: "triaging", priority: "medium" };
+  settleTriage(fake, issue, planned({ priority: "High" }));
+  assert.equal(issue.priority, "high");
+  assert.match(issue.plan, /\nPriority: high \(was medium\)\.$/);
+});
+
+test("a priority chosen in the inbox is kept when triage gives none or an unknown one", () => {
+  for (const priority of [undefined, "", "urgent"]) {
+    const { fake } = triageFactory();
+    const issue = { id: "I-1", state: "triaging", priority: "low" };
+    settleTriage(fake, issue, planned({ priority }));
+    assert.equal(issue.priority, "low");
+    assert.equal(issue.plan, plan, "nothing changed, so the plan says nothing");
+  }
+});
+
+test("each task of a split takes its own priority, or the request's", () => {
+  const { fake } = triageFactory();
+  const created = [];
+  fake.store.createIssue = (fields) => {
+    const made = { ...fields, id: `I-${created.length + 2}`, thread: [] };
+    created.push(made);
+    return made;
+  };
+  fake.store.saveIssue = () => {};
+  fake.splitIssue = (target, tasks) => splitIssue(fake, target, tasks);
+  const issue = { id: "I-1", state: "triaging", priority: "low", body: "", title: "t" };
+  settleTriage(fake, issue, planned({ tasks: JSON.stringify([{ title: "a", plan, priority: "high" }, { title: "b", plan }]) }));
+  assert.deepEqual(created.map((task) => task.priority), ["high", "low"]);
+  assert.equal(issue.state, "split");
 });

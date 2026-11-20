@@ -1,6 +1,7 @@
 // What a human can do to an issue, and in which states.
 
 import { ActionError } from "../core/errors.mjs";
+import { isPriority, PRIORITIES } from "../core/priority.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 async function cancelActiveRun(factory, issue) {
@@ -18,7 +19,7 @@ async function cancelActiveRun(factory, issue) {
 // the child's result, so a passing or failing check on it does not decide.
 const delegatedResult = (issue) => issue.delegated?.state === "done";
 
-export async function act(factory, id, action, { text = "", plan, fresh = false } = {}) {
+export async function act(factory, id, action, { text = "", plan, fresh = false, priority = "" } = {}) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const note = String(text).trim();
@@ -56,6 +57,13 @@ export async function act(factory, id, action, { text = "", plan, fresh = false 
       }
       break;
     }
+    case "priority":
+      // Only the order among waiting issues changes; a running one keeps running.
+      if (CLOSED_STATES.includes(issue.state)) throw new ActionError(`the priority of ${issue.id} cannot change while it is ${issue.state}`);
+      if (!isPriority(priority)) throw new ActionError(`priority must be one of ${PRIORITIES.join(", ")}`);
+      issue.priority = priority;
+      factory.store.saveIssue(issue);
+      break;
     case "accept":
       expect("proposed");
       // A workflow edit has no triage: the instruction is the plan.

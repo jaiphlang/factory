@@ -27,10 +27,11 @@ const SECTIONS = [
   ["requested changes", "feedback"],
   ["error", "error"],
 ];
+import { normalizePriority } from "../core/priority.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 
 const HEADER_FIELDS = [
-  "id", "type", "title", "state", "source", "kind", "risk", "tier", "effort", "severity", "fingerprint", "summary",
+  "id", "type", "title", "state", "source", "kind", "priority", "risk", "tier", "effort", "severity", "fingerprint", "summary",
   "attempts", "fresh", "review_fixes", "failed_from", "limit_retries", "interruptions", "approved_patch_id", "commit", "landed_at", "reverted_by",
   "patch", "review", "merge", "external", "parent", "children", "after", "delegated", "untrusted", "upstream", "form", "created_at", "updated_at",
 ];
@@ -67,6 +68,8 @@ export function parseIssue(text) {
     issue[line.slice(0, at)] = JSON.parse(line.slice(at + 2));
   }
   if (issue.risk) issue.risk = normalizeRisk(issue.risk);
+  // Files written before priorities existed are medium.
+  issue.priority = normalizePriority(issue.priority);
   // Older files named the model triage chose; it is now a tier of work that
   // agents.jh maps to agents. "sonnet" was the quick tier, "opus" the deep.
   if ("model" in issue) {

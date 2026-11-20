@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
-  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", risk: 2, tier: "deep", effort: "high",
+  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, tier: "deep", effort: "high",
   severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", limit_retries: 0, interruptions: 1,
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
@@ -41,6 +41,13 @@ test("a file written before tier, effort, delegation and forms existed still loa
   assert.equal(back.delegated, undefined);
   assert.equal(back.form, undefined);
   assert.equal(back.title, issue.title);
+});
+
+test("a file written before priorities existed loads as medium; a set one round-trips", () => {
+  const old = serializeIssue(issue).replace(/^priority: .*\n/m, "");
+  assert.equal(parseIssue(old).priority, "medium");
+  assert.equal(parseIssue(serializeIssue({ ...issue, priority: "low" })).priority, "low");
+  assert.match(serializeIssue(issue), /\npriority: "high"\n/);
 });
 
 test("a file that named a model loads it as a tier", () => {

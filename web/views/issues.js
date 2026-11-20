@@ -7,7 +7,7 @@ import { emptyState, h, icon, toast } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { issueItem, keyAttrs, keyHint, issuesAt, line, positions, STATIONS } from "./parts.js";
+import { issueItem, keyAttrs, keyHint, issuesAt, line, lineOrder, positions, prioritySelect, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -19,14 +19,15 @@ const FILTERS = {
 };
 
 // Order within a station: what an agent works on, then each queue in the
-// factory's order (oldest first), then what waits on another issue or on you.
+// factory's order (by priority, then oldest first), then what waits on
+// another issue or on you.
 const RANK = { running: 0, queued: 1, blocked: 2, yours: 3 };
 
 // The issues at one station of the line (#/issues/build), in line order.
 function atStation(station, issues, policy) {
   const place = positions(issues);
   const here = issuesAt(station, issues)
-    .sort((a, b) => (RANK[place.get(a.id)?.tone] ?? 4) - (RANK[place.get(b.id)?.tone] ?? 4) || String(a.created_at).localeCompare(String(b.created_at)));
+    .sort((a, b) => (RANK[place.get(a.id)?.tone] ?? 4) - (RANK[place.get(b.id)?.tone] ?? 4) || lineOrder(a, b));
   const building = here.filter((issue) => issue.state === "building").length;
   const how = {
     build: `${building} of ${policy.max_parallel_builds} building at once`,
@@ -58,7 +59,7 @@ export async function issuesView(arg = "") {
       event.preventDefault();
       const form = event.target;
       attempt(async () => {
-        const issue = await api("/issues", { body: form.querySelector("#body").value });
+        const issue = await api("/issues", { body: form.querySelector("#body").value, priority: form.querySelector("#priority").value });
         form.reset();
         if (ui.createAnother) {
           ui.focusNewIssue = true;
@@ -77,6 +78,7 @@ export async function issuesView(arg = "") {
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall" }),
           h("div", { class: "hint" }, "Refer to other issues by id, like I-0042")),
+        h("div", { class: "field" }, h("label", { for: "priority" }, "Priority"), prioritySelect("medium", { id: "priority", name: "priority" })),
         h("div", { class: "row gap-top actions" },
           h("button", { ...keyAttrs("primary", "Send"), type: "submit", class: "send", "data-cmd": "send-issue", "data-primary": "" },
             icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")),

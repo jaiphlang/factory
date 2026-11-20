@@ -257,6 +257,21 @@ export function riskChip(risk) {
   return h("span", { class: "chip risk", style: `--risk-sat: ${((level - 1) / 9).toFixed(3)}` }, `Risk: ${risk}`);
 }
 
+// Priorities, first taken first; the server's order (server/core/priority.mjs).
+export const PRIORITIES = ["high", "medium", "low"];
+// A missing or unknown priority is medium.
+export function priorityRank(issue) {
+  const rank = PRIORITIES.indexOf(issue.priority);
+  return rank === -1 ? 1 : rank;
+}
+
+// A badge for a priority other than the default; medium shows nothing.
+export function priorityChip(priority) {
+  if (priority === "high") return chip("High priority", "plan");
+  if (priority === "low") return chip("Low priority");
+  return null;
+}
+
 // The id of the first issue waiting for the human other than `currentId`, or null.
 export function nextNeedsYou(needsYou, currentId) {
   return (needsYou ?? []).find((item) => item.id !== currentId)?.id ?? null;

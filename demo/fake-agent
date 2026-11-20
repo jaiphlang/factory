@@ -103,7 +103,7 @@ if "- decision:" in prompt:  # triage
                 tasks = [task(f"{name} and {title()}", existing=target)]
                 summary = f"Belongs with {target}, so it was folded in."
         result = {"decision": "plan", "risk": risk, "question": "", "summary": summary, "tasks": json.dumps(tasks)}
-    print(json.dumps({"kind": "chore", "tier": "quick", "effort": "low", "title": title()[:70], "form": "", **result}))
+    print(json.dumps({"kind": "chore", "tier": "quick", "effort": "low", "priority": "", "title": title()[:70], "form": "", **result}))
 elif "- recommendation:" in prompt:  # review & merge step
     if "DEMO_REVIEW_REJECT" in prompt:
         print(json.dumps({"recommendation": "reject", "verdict_reason": "The demo asked for a rejected review.", "summary": "Appends a line to FACTORY_DEMO.md.",

@@ -536,7 +536,8 @@ button.danger {
 }
 
 button.small,
-.button.small {
+.button.small,
+select.small {
   padding: var(--space-4) var(--space-8);
   font-size: 13px;
 }

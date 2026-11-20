@@ -116,3 +116,28 @@ for (const another of [true, false]) {
     assert.equal(location.hash, another ? "#/issues" : "#/issue/I-0099");
   });
 }
+
+test("the form has a labelled Priority picker, medium by default, and sends what is picked", async () => {
+  let sent = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === "POST") sent = JSON.parse(options.body);
+    return options?.method === "POST" ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0100" }) } : real(url, options);
+  };
+  ui.newIssue = true;
+  ui.createAnother = true;
+  await issuesView();
+  const form = view.querySelector("form");
+  const picker = form.querySelector("#priority");
+  assert.equal(picker.tag, "select");
+  assert.ok(form.querySelectorAll("label").some((node) => node.attrs.for === "priority" && node.textContent === "Priority"));
+  const options = picker.children.map((node) => [node.value, node.textContent, "selected" in node.attrs]);
+  assert.deepEqual(options, [["high", "High", false], ["medium", "Medium", true], ["low", "Low", false]]);
+  form.querySelector("#body").value = "hello";
+  picker.value = "high";
+  form.reset = () => {};
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = real;
+  assert.deepEqual(sent, { body: "hello", priority: "high" });
+});

@@ -53,7 +53,7 @@ globalThis.fetch = async (path) => {
 
 const { ui } = await import("../web/lib/state.js");
 const { issuesView } = await import("../web/views/issues.js");
-const { issueItem, line, STATIONS, issuesAt } = await import("../web/views/parts.js");
+const { issueItem, line, positions, priorityField, STATIONS, issuesAt } = await import("../web/views/parts.js");
 const { STATION_KEYS } = await import("../web/lib/shortcuts.js");
 
 const tabs = () => root.all((node) => node.attrs.role === "tab");
@@ -164,4 +164,34 @@ test("proposed is at Inbox; queued, triaging and needs_info are at Triage; queue
   const { positions } = await import("../web/views/parts.js");
   assert.equal(positions(all).get("I-092").tone, "queued");
   assert.equal(positions(all).get("I-091").tone, "yours");
+});
+
+test("a row shows a badge for high and low priority, none for medium", () => {
+  const badge = (priority) => issueItem({ id: "I-0010", title: "Ten", state: "queued", created_at: "10", priority })
+    .all((node) => node.className.startsWith("chip") && /priority/.test(node.textContent)).map((node) => node.textContent);
+  assert.deepEqual(badge("high"), ["High priority"]);
+  assert.deepEqual(badge("low"), ["Low priority"]);
+  assert.deepEqual(badge("medium"), []);
+  assert.deepEqual(badge(undefined), []);
+});
+
+test("places in line follow priority, then age, as the factory takes them", () => {
+  const waiting = [
+    { id: "I-0011", state: "ready", created_at: "11", priority: "low" },
+    { id: "I-0012", state: "ready", created_at: "12" },
+    { id: "I-0013", state: "ready", created_at: "13", priority: "high" },
+    { id: "I-0014", state: "ready", created_at: "14", priority: "high", after: "I-0011" },
+  ];
+  const place = positions(waiting);
+  assert.deepEqual(waiting.map((issue) => place.get(issue.id).note), ["3rd in line", "2nd in line", "next", "after I-0011"]);
+});
+
+test("the issue page picks the priority while the issue is open and shows the badge once it is closed", () => {
+  const open = priorityField({ id: "I-0015", state: "building", priority: "low" });
+  assert.equal(open.tag, "label");
+  assert.match(open.textContent, /^Priority/);
+  const picker = open.all((node) => node.tag === "select")[0];
+  assert.deepEqual(picker.children.filter((node) => "selected" in node.attrs).map((node) => node.value), ["low"]);
+  assert.equal(priorityField({ id: "I-0016", state: "done", priority: "high" }).textContent, "High priority");
+  assert.equal(priorityField({ id: "I-0017", state: "done", priority: "medium" }), null);
 });

@@ -84,6 +84,13 @@ A form has at most 8 fields and 12,000 characters. Text that looks like markup (
 
 The page keeps the text box under the form, for a comment or an answer in your own words. **Send answer** needs every required field, or that text. It sends one line per field (`- Which database? Postgres`, `(no answer)` for an empty one), then the text, as an ordinary answer: the same action, the same History entry, and triage runs again with it.
 
+### Priority
+
+Every issue has a priority: `high`, `medium` (the default) or `low`. You can pick it on the New issue form (or send `priority` to `POST /api/issues`) and change it on the issue page while the issue is open. Lists show a badge for high and low.
+
+- **Triage** sees the current priority in its context and keeps it unless it returns another (`priority` in its result, or per task; `""` keeps it). A change is added to the plan as a last line, `Priority: high (was medium).`, so you see it at plan review. The issues a split creates take the request's priority unless their task names one.
+- **Order.** When the factory picks what to triage or build next, it takes high before medium before low, and oldest first within one priority. An issue waiting for another (`after`) is still not built until that one is done, whatever its priority. Priority never stops, pauses or cancels a run in flight; it only orders what waits. Merging and landing ignore it.
+
 ### What runs at once
 
 - **Triage** runs for every new issue at once.
@@ -92,7 +99,7 @@ The page keeps the text box under the form, for a comment or an answer in your o
 
 If the worker is at its concurrency limit, the issue stays in its prior state (queued, ready, built, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
 
-Waiting happens in line order, oldest first. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). Inbox holds only proposed issues, which wait for you to accept them; an issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. Inbox's lamp is a white plus on a dark circle: it opens a new issue; every other lamp is a count. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
+Waiting happens in line order: by [priority](#priority) for triage and build, oldest first otherwise and within a priority. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). Inbox holds only proposed issues, which wait for you to accept them; an issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. Inbox's lamp is a white plus on a dark circle: it opens a new issue; every other lamp is a count. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
 
 A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. A run you cancel goes there too, marked as cancelled by you rather than failed. To change course instead, add a note: that cancels a running stage by itself and sends the issue back to triage with your note. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build or review & merge cut off by a restart of the factory or its worker (the worker reports it as interrupted, or as its service process exiting), up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
 

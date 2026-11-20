@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
 import { checkForm } from "../core/form.mjs";
+import { isPriority, normalizePriority } from "../core/priority.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 
@@ -108,6 +109,8 @@ export function triageTasks(factory, result) {
       risk: normalizeRisk(task.risk),
       tier: normalizeTier(String(task.tier ?? result.tier ?? task.model ?? result.model ?? "")),
       effort: normalizeEffort(String(task.effort ?? result.effort ?? "")),
+      // "" keeps the issue's priority: the requester's choice, or medium.
+      priority: [task.priority, result.priority].map((value) => String(value ?? "").trim().toLowerCase()).find(isPriority) ?? "",
       summary: String(task.summary ?? ""),
       plan,
       existing: String(task.existing ?? "").trim().toUpperCase(),
@@ -130,6 +133,10 @@ function applyPlan(factory, issue, task, by, note) {
   issue.effort = task.effort;
   issue.summary = task.summary || issue.summary;
   issue.plan = task.plan;
+  // Triage changes the priority only when it says so, and the plan shows it.
+  const was = normalizePriority(issue.priority);
+  if (task.priority && task.priority !== was) issue.plan = `${task.plan.trimEnd()}\n\nPriority: ${task.priority} (was ${was}).`;
+  issue.priority = task.priority || was;
   issue.question = "";
   issue.form = null;
   const to = factory.planGate(task.risk);
@@ -209,6 +216,7 @@ export function splitIssue(factory, issue, tasks) {
       risk: task.risk,
       tier: task.tier,
       effort: task.effort,
+      priority: issue.priority,
       summary: task.summary,
       parent: issue.id,
       external: issue.external ? { ...issue.external, reported: "" } : null,
