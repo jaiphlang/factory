@@ -26,3 +26,15 @@
     // Nothing saved, or storage is blocked or invalid; the default gradient shows.
   }
 })();
+
+// The saved page image (see lib/background-image.js, which writes it).
+(function () {
+  try {
+    var image = localStorage.getItem("jaiph-background-image");
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+=*$/.test(image)) return;
+    document.documentElement.style.setProperty("--bg-image", 'url("' + image + '")');
+    document.documentElement.setAttribute("data-bg-image", "");
+  } catch (error) {
+    // Nothing saved, or storage is blocked; the gradient shows.
+  }
+})();

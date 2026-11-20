@@ -9,7 +9,7 @@ import { ago, chip } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners, pauseControl, toggleTheme } from "./chrome.js";
 import { capacityBlock } from "./floor.js";
-import { select, slider } from "./parts.js";
+import { imageControl, select, slider } from "./parts.js";
 
 // Saves a setting into factory.json (a commit to the factory's clone); a
 // failure stays under the control that was changed, and what the person
@@ -193,6 +193,7 @@ function appearancePanel(gate) {
       toast("Saved");
     })),
     gate("Background start", from), gate("Background end", to), gate("Angle", angle), preview,
+    imageControl(gate),
     h("button", { class: "small", onclick: () => {
       resetBackground(theme);
       from.value = fallback.from; to.value = fallback.to; angle.value = String(fallback.angle);

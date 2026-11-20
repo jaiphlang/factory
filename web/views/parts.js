@@ -1,6 +1,7 @@
 // Pieces more than one page shows.
 
-import { h } from "../lib/dom.js";
+import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
+import { fieldError, h, toast } from "../lib/dom.js";
 import { chip, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks } from "../lib/state.js";
@@ -175,4 +176,28 @@ export function keyAttrs(command, label) {
 // A button, with the shortcut of `command` (a registry id) when it has one.
 export function commandButton(attrs, label, command) {
   return h("button", { ...keyAttrs(command, label), ...attrs }, label, keyHint(command));
+}
+
+// Choose a picture from this computer to replace the gradient; Remove brings the gradient back.
+export function imageControl(gate) {
+  const file = h("input", { type: "file", accept: "image/*", "aria-label": "Background image" });
+  const remove = h("button", { class: "small", type: "button", onclick: () => {
+    clearImage();
+    remove.hidden = true;
+    toast("Saved");
+  } }, "Remove image");
+  remove.hidden = !savedImage();
+  file.addEventListener("change", async () => {
+    const chosen = file.files[0];
+    if (!chosen) return;
+    try {
+      saveImage(await encodeImage(chosen));
+      remove.hidden = false;
+      toast("Saved");
+    } catch (error) {
+      fieldError(file, error.message);
+    }
+    file.value = "";
+  });
+  return gate("Background image", h("div", { class: "row" }, file, remove), "Replaces the gradient; kept in this browser only");
 }

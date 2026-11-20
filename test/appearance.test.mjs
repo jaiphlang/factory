@@ -17,7 +17,7 @@ globalThis.localStorage = {
 };
 globalThis.document = {
   documentElement: {
-    getAttribute: () => null,
+    getAttribute: () => null, setAttribute() {}, removeAttribute() {},
     style: { setProperty() {}, removeProperty() {} },
   },
 };
@@ -91,4 +91,39 @@ test("feed pin grid applies to timeline rows only, not list items inside bubbles
   const css = read("web/styles.css");
   assert.match(css, /\.feed > li \{/);
   assert.doesNotMatch(css, /\.feed li \{/);
+});
+
+test("background image: validates, saves, loads, clears and rejects", async () => {
+  const mod = await import("../web/lib/background-image.js");
+  const mem = {};
+  const storage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } };
+  const url = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  assert.equal(mod.savedImage(storage), null);
+  mod.saveImage(url, storage);
+  assert.equal(mem[mod.IMAGE_KEY], url);
+  assert.equal(mod.savedImage(storage), url);
+  mod.clearImage(storage);
+  assert.equal(mod.savedImage(storage), null);
+  mem[mod.IMAGE_KEY] = 'data:text/html;base64,AAAA"); x';
+  assert.equal(mod.savedImage(storage), null);
+  assert.throws(() => mod.saveImage("javascript:alert(1)", storage), /could not be used/);
+  const full = { ...storage, setItem() { throw new Error("quota"); } };
+  assert.throws(() => mod.saveImage(url, full), /too large/);
+  assert.equal(mod.savedImage(storage), null);
+  assert.ok(mod.rejectFile({ type: "text/plain", size: 10 }));
+  assert.ok(mod.rejectFile({ type: "image/png", size: mod.MAX_FILE_BYTES + 1 }));
+  assert.equal(mod.rejectFile({ type: "image/png", size: 10 }), null);
+  assert.deepEqual(mod.fitSize(3840, 2160), { width: 1920, height: 1080 });
+  assert.deepEqual(mod.fitSize(800, 600), { width: 800, height: 600 });
+  const png = { type: "image/png", size: 10 };
+  let drawn;
+  assert.equal(await mod.encodeImage(png, async () => ({ width: 4000, height: 1000 }), (b, w, h) => { drawn = [w, h]; return url; }), url);
+  assert.deepEqual(drawn, [1920, 480]);
+  await assert.rejects(mod.encodeImage(png, async () => { throw new Error("x"); }), /could not be read/);
+  await assert.rejects(mod.encodeImage({ type: "text/plain", size: 1 }), /image file/);
+});
+
+test("image background styles and pre-paint script exist", () => {
+  assert.match(read("web/styles.css"), /html\[data-bg-image\] body \{[^}]*var\(--bg-image\) center \/ cover no-repeat fixed/);
+  assert.match(read("web/theme.js"), /jaiph-background-image/);
 });
