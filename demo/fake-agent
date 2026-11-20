@@ -106,10 +106,11 @@ if "- decision:" in prompt:  # triage
     print(json.dumps({"kind": "chore", "tier": "quick", "effort": "low", "title": title()[:70], "form": "", **result}))
 elif "- recommendation:" in prompt:  # review & merge step
     if "DEMO_REVIEW_REJECT" in prompt:
-        print(json.dumps({"recommendation": "reject", "summary": "Appends a line to FACTORY_DEMO.md.",
+        print(json.dumps({"recommendation": "reject", "verdict_reason": "The demo asked for a rejected review.", "summary": "Appends a line to FACTORY_DEMO.md.",
                           "notes": "The demo asked for a rejected review.", "highlights": "[]"}))
     else:
         print(json.dumps({"recommendation": "merge", "notes": "",
+                          "verdict_reason": "A one-line change that the check command passed.",
                           "summary": "Appends one line to FACTORY_DEMO.md naming the task. "
                                      "The check command passed on the rebased tree.",
                           "highlights": "[]"}))

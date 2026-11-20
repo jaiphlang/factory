@@ -85,14 +85,29 @@ test("settling a review stores the highlights and leaves the merge decision alon
     };
     factory.mergeDecision = (issue, seen) => mergeDecision(factory, issue, seen);
     const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
-    settleMerge(factory, issue, { recommendation: "merge", summary: "s", notes: "", check: "passed", highlights }, { run_id: "r1" });
+    settleMerge(factory, issue, { recommendation: "merge", verdict_reason: "  Small and checked.  ", summary: "s", notes: "", check: "passed", highlights }, { run_id: "r1" });
     return { issue, moves };
   };
   const plain = settle(undefined);
   const marked = settle(JSON.stringify([{ path: "b.js", note: "why" }, { path: "nope.js", note: "no" }]));
+  assert.equal(plain.issue.review.verdict_reason, "Small and checked.");
   assert.deepEqual(plain.issue.review.highlights, []);
   assert.deepEqual(marked.issue.review.highlights, [{ path: "b.js", note: "why" }]);
   assert.deepEqual(marked.issue.merge, plain.issue.merge);
   assert.deepEqual(marked.moves, plain.moves);
   assert.equal(marked.issue.merge.auto, true);
+});
+
+test("a review result without verdict_reason stores an empty reason", () => {
+  const facts = { id: "p1", paths: ["a.js"], lines: 2, insertions: 1, deletions: 1 };
+  const factory = {
+    policy: { risk_threshold: 3, auto_merge: "off", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
+    takePatch: (issue) => { issue.patch = { check: "passed" }; return facts; },
+    refusesPaths: () => false,
+    store: { transition() {} },
+  };
+  factory.mergeDecision = (issue, seen) => mergeDecision(factory, issue, seen);
+  const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
+  settleMerge(factory, issue, { recommendation: "unsure", summary: "s", notes: "", check: "passed" }, { run_id: "r1" });
+  assert.equal(issue.review.verdict_reason, "");
 });

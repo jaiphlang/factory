@@ -141,6 +141,8 @@ def review(id, title, plan, dir, out, conflicts, check, model, effort) {
 
     Respond with JSON fields:
     - recommendation: "merge", "reject", or "unsure"
+    - verdict_reason: one to three sentences saying why you chose merge,
+      reject or unsure. This is the first thing a human reads.
     - summary: two to four sentences telling a human what this change does
       and how it was verified. Open with a one-sentence lead saying what
       the change does, then how it was verified.
@@ -155,8 +157,8 @@ def review(id, title, plan, dir, out, conflicts, check, model, effort) {
       why it matters). "[]" when no file stands out.
     </task>
   """
-  returns "{ recommendation: string, summary: string, notes: string, highlights: string }"
-  return common.to_json("recommendation", normalize(verdict.recommendation), "summary", verdict.summary, "notes", verdict.notes, "highlights", verdict.highlights)
+  returns "{ recommendation: string, verdict_reason: string, summary: string, notes: string, highlights: string }"
+  return common.to_json("recommendation", normalize(verdict.recommendation), "verdict_reason", verdict.verdict_reason, "summary", verdict.summary, "notes", verdict.notes, "highlights", verdict.highlights)
 }
 
 script field = python3'''
@@ -188,12 +190,12 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
 
   if check == "failed" {
     git.drop_scratch("merge-${id}")
-    return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.", "highlights", "[]")
+    return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "verdict_reason", "The check command fails once this patch is replayed on the current commit.", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.", "highlights", "[]")
   }
   if mode == "rebase" {
     if conflicts == "none" {
       git.drop_scratch("merge-${id}")
-      return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "merge", "summary", "Replayed on the new base without conflicts; the check command passes.", "notes", "", "highlights", "[]")
+      return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "merge", "verdict_reason", "Replayed on the new base without conflicts, and the check command passes.", "summary", "Replayed on the new base without conflicts; the check command passes.", "notes", "", "highlights", "[]")
     }
   }
 
@@ -201,9 +203,10 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   common.assert_untouched(before, "The merge step")
   git.drop_scratch("merge-${id}")
   const recommendation = field(verdict, "recommendation")
+  const verdict_reason = field(verdict, "verdict_reason")
   const summary = field(verdict, "summary")
   const notes = field(verdict, "notes")
   const highlights = field(verdict, "highlights")
   log "Task ${id}: check ${check}, conflicts ${conflicts}, agent recommends ${recommendation}"
-  return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "summary", summary, "notes", notes, "highlights", highlights)
+  return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "verdict_reason", verdict_reason, "summary", summary, "notes", notes, "highlights", highlights)
 }

@@ -105,6 +105,23 @@ test("the card stacks recommendation, reasons, a labeled field, and no agent bub
   assert.ok(decision.all().indexOf(why) < decision.all().indexOf(field));
 });
 
+test("the verdict reason sits above the summary for merge, reject and unsure", async () => {
+  issue.review.verdict_reason = "Because of the reason.";
+  for (const rec of ["merge", "reject", "unsure"]) {
+    await load(rec);
+    const rec_ = view.all().find((node) => node.className.split(/\s+/).includes("rec"));
+    const all = rec_.all();
+    const reason = all.find((node) => node.className === "verdict-reason");
+    const summary = all.find((node) => node.textContent === "Looks fine.");
+    assert.equal(reason.textContent, "Because of the reason.");
+    assert.ok(all.indexOf(reason) < all.indexOf(summary));
+  }
+  delete issue.review.verdict_reason;
+  await load();
+  assert.ok(!view.all().some((node) => node.className === "verdict-reason"));
+  assert.ok(view.textContent.includes("Looks fine."));
+});
+
 test("approval meta chips drop the state and label risk, type, agent, and author", async () => {
   await load();
   const meta = view.all().find((node) => node.className.includes("meta"));

@@ -962,6 +962,11 @@ dl.facts dd {
   padding: var(--space-4) var(--space-12);
 }
 
+.decision .rec .verdict-reason {
+  margin: var(--space-8) 0 0;
+  font-weight: 600;
+}
+
 .decision .rec .prose {
   margin: var(--space-8) 0 0;
 }

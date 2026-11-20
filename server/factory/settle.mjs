@@ -176,6 +176,7 @@ export function settleMerge(factory, issue, result, run) {
   const facts = factory.takePatch(issue, run, result, "merged");
   issue.review = {
     recommendation: String(result.recommendation ?? "unsure"),
+    verdict_reason: String(result.verdict_reason ?? "").trim(),
     summary: String(result.summary ?? ""),
     notes: String(result.notes ?? ""),
     conflicts: String(result.conflicts ?? "none"),

@@ -213,6 +213,7 @@ function decision(issue) {
       return kindCard("merge", null, "Merge this patch?", "",
         rec ? h("header", { class: "rec" },
           chip(`Recommended: ${rec}`, recTone),
+          review.verdict_reason ? h("p", { class: "verdict-reason" }, review.verdict_reason) : null,
           prose(review.summary), review.notes ? prose(review.notes) : null,
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
         issue.merge?.reasons?.length ? h("div", { class: "why" },
