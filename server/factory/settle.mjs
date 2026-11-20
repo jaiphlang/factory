@@ -6,7 +6,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { forbiddenForFlows, forbiddenForChange, inspectPatch, sensitivePaths, workflowPaths } from "../core/patch.mjs";
+import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, sensitivePaths, workflowPaths } from "../core/patch.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
@@ -56,8 +56,12 @@ export function failIssue(factory, issue, stage, message) {
 // runs directory is writable by later agent runs; the ledger is not.
 export function takePatch(factory, issue, run, result, stage) {
   const key = factory.runs.keyForRunId(run.run_id);
-  const text = key ? factory.runs.readArtifact(key, "changes.patch") : null;
-  if (text === null) throw new Error("the run finished but its changes.patch artifact is missing or too large to review");
+  const found = key ? factory.runs.artifactFile(key, "changes.patch") : null;
+  if (!found) throw new Error("the run finished without writing its changes.patch artifact");
+  if (found.size > PATCH_MAX_BYTES) {
+    throw new Error(`the patch is ${megabytes(found.size)}, over the ${megabytes(PATCH_MAX_BYTES)} the factory accepts. Download it from the run's artifacts to see what made it so large.`);
+  }
+  const text = factory.runs.readArtifact(key, "changes.patch", PATCH_MAX_BYTES);
   const facts = inspectPatch(text);
   if (facts.paths.length === 0) throw new Error("the run produced a patch that changes no file");
   factory.store.savePatch(issue.id, text);
@@ -71,8 +75,16 @@ export function takePatch(factory, issue, run, result, stage) {
     check: String(result.check ?? ""),
     id: facts.id,
     run_id: run.run_id,
+    // Too large to show by default: the page says so and offers it anyway.
+    oversize: found.size > PATCH_SHOW_LIMIT
+      ? { bytes: found.size, limit: PATCH_SHOW_LIMIT, largest: patchFileSizes(text).slice(0, 3) }
+      : null,
   };
   return facts;
+}
+
+function megabytes(bytes) {
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
 // The rule that keeps agents out of the factory's own workflows, and a
@@ -120,6 +132,7 @@ export function mergeDecision(factory, issue, facts) {
   if (issue.review.recommendation !== "merge") reasons.push(`the reviewing agent says "${issue.review.recommendation}"`);
   if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
   if (facts.lines > policy.auto_merge_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_merge_max_lines}`);
+  if (issue.patch.oversize) reasons.push(`the patch is ${megabytes(issue.patch.oversize.bytes)}, too large to review on the page (largest: ${issue.patch.oversize.largest[0]?.path ?? "?"})`);
   const sensitive = sensitivePaths(facts.paths, policy.sensitive_paths);
   if (sensitive.length) reasons.push(`it touches ${sensitive.slice(0, 5).join(", ")}${sensitive.length > 5 ? ", …" : ""}`);
   // The served workflows define the factory's gates, wherever they live.

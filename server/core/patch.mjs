@@ -22,6 +22,21 @@ function unquote(path) {
   return path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
 }
 
+// A patch over SHOW_LIMIT bytes is too large to show and review on the
+// page by default: it is kept, flagged, and never merged without a human.
+// One over MAX_BYTES is refused.
+export const PATCH_SHOW_LIMIT = 2_000_000;
+export const PATCH_MAX_BYTES = 64_000_000;
+
+// The size of each file's part of a patch, largest first: [{ path, bytes }].
+export function patchFileSizes(text) {
+  const parts = text.split(/^(?=diff --git )/m).filter((part) => part.startsWith("diff --git "));
+  return parts.map((part) => {
+    const match = /^diff --git a\/(.+?) b\//.exec(part);
+    return { path: match ? unquote(match[1]) : "?", bytes: Buffer.byteLength(part) };
+  }).sort((one, other) => other.bytes - one.bytes);
+}
+
 export function inspectPatch(text) {
   const paths = new Set();
   let insertions = 0;

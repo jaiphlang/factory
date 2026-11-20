@@ -313,12 +313,27 @@ function pager(issue) {
   return h("div", { class: "pager" }, button("Previous", prev), button("Next", next));
 }
 
+const MB = (bytes) => (bytes >= 100_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`);
+
+// A patch over the size the page shows by default: say why, name the
+// largest files, and offer it anyway.
+function largePatch(issue, large) {
+  return h("div", { class: "field-error gap-top", role: "alert" },
+    `This patch is ${MB(large.bytes)}, more than the ${MB(large.limit)} the page shows by default, so it is not shown and it never merges without you. Largest: `,
+    large.largest.map((file, index) => [index ? ", " : "", h("span", { class: "mono" }, file.path), ` (${MB(file.bytes)})`]),
+    ". ",
+    h("button", { class: "small", onclick: () => { ui.showLargePatch = `${issue.id}:${issue.patch.id}`; hooks.refresh(true); } }, "Show anyway"));
+}
+
 export async function issueView(id) {
   const issue = await api(`/issues/${id}`);
-  const patch = issue.has_patch ? await api(`/issues/${id}/patch`) : null;
+  // A patch too large to show is loaded only after "Show anyway".
+  const large = issue.patch?.oversize ?? null;
+  const shown = ui.showLargePatch === `${issue.id}:${issue.patch?.id}`;
+  const patch = issue.has_patch && (!large || shown) ? await api(`/issues/${id}/patch`) : null;
   ui.status = await api("/status");
   ui.issueIds = ((await api("/issues")).issues ?? []).map((entry) => entry.id);
-  paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused, ui.status.children], () => {
+  paint([issue, patch?.length, shown, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused, ui.status.children], () => {
     const facts = issue.patch;
     const comment = () => attempt(() => api(`/issues/${issue.id}/action`, { action: "comment", text: view.querySelector("#note-comment").value })
       .then(() => { view.querySelector("#note-comment").value = ""; }), "Note added");
@@ -343,6 +358,7 @@ export async function issueView(id) {
               issue.review ? chip(`agent: ${issue.review.recommendation}`, issue.review.recommendation === "merge" ? "ok" : "you") : chip("not reviewed yet"),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`)),
             issue.review && issue.state !== "review" ? h("div", { class: "after" }, prose(issue.review.summary)) : null,
+            large && !shown ? largePatch(issue, large) : null,
             patch !== null ? diffView(patch, { key: `${issue.id}:${facts.id}`, load: (path) => api(`/issues/${issue.id}/file?path=${encodeURIComponent(path)}`),
               rawUrl: (path, side) => `/api/issues/${issue.id}/raw?path=${encodeURIComponent(path)}&side=${side}`, highlights: issue.review?.highlights }) : null) : null,
           issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,

@@ -131,7 +131,7 @@ Only when **all** of these hold. The control plane computes them from the patch 
 - the patch changes at most `policy.auto_merge_max_lines` lines (default 200),
 - it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`.
 
-Anything else waits for you, with the reasons shown on the issue. The review card leads with the agent's recommendation. A reject recommendation keeps Approve inactive until you check Ignore recommended rejection.
+Anything else waits for you, with the reasons shown on the issue. A patch over 2 MB (usually a vendored or generated file) also always waits: the issue page names its largest files and shows the diff only after **Show anyway**. One over 64 MB is refused. The review card leads with the agent's recommendation. A reject recommendation keeps Approve inactive until you check Ignore recommended rejection.
 
 **A rejected patch goes back to build first.** When the reviewing agent says reject, the issue returns to `ready` with the reviewer's notes as feedback and a comment, and the rebuilt patch gets a full new review. This repeats up to `policy.max_review_fixes` times (default 2, 0 turns it off); after that the issue waits in Review for you. Workflow edits never loop, and a human request for changes, retry or reopen starts the count again.
 

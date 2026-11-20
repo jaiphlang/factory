@@ -137,6 +137,17 @@ test("a sync conflict is resolved by an agent and lands as a merge after approva
   assert.equal(status.sync_error, "");
 });
 
+test("a patch too large to show is kept, flagged, and waits for a human", async () => {
+  const { id } = await newIssue("Vendor a big file DEMO_LARGE");
+  const issue = await waitForState(id, ["review"]);
+  assert.ok(issue.patch.oversize.bytes > issue.patch.oversize.limit);
+  assert.equal(issue.patch.oversize.largest[0].path, "vendor/large.js");
+  assert.match(issue.merge.reasons.join(" "), /too large to review on the page \(largest: vendor\/large\.js\)/);
+  const full = await api(`/api/issues/${id}/patch`);
+  assert.equal(full.status, 200, "the whole patch can still be loaded");
+  await act(id, "reject");
+});
+
 test("a high-risk plan waits for approval, and its patch always comes to a human", async () => {
   const created = await newIssue("Risky change", "DEMO_HIGH_RISK");
   const planned = await waitForState(created.id, ["plan_review"]);
