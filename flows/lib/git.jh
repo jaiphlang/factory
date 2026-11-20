@@ -31,8 +31,8 @@ script open_scratch_script use FACTORY_SCRATCH = '''
   rm -rf "$dir"
   mkdir -p "$root"
   git clone --quiet --shared "$JAIPH_WORKSPACE" "$dir" >&2
-  git -C "$dir" config user.name jaiph-factory
-  git -C "$dir" config user.email factory@jaiph.invalid
+  git -C "$dir" config user.name "Jaiph Factory"
+  git -C "$dir" config user.email no-reply@jaiph.org
   git -C "$dir" config commit.gpgsign false
   printf '%s' "$dir"
 '''
@@ -177,7 +177,7 @@ script sync_script = '''
   elif git merge-base --is-ancestor "$theirs" "$ours"; then
     status="ahead"
   else
-    if ! git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+    if ! git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
         merge --quiet --no-verify --no-edit -m "Merge $branch into the factory clone" "$theirs" >&2; then
       files="$(git diff --name-only --diff-filter=U | tr '\n' ',' | sed 's/,$//')"
       git merge --abort >&2 || true
@@ -216,7 +216,7 @@ script land_script = '''
     echo "base moved: the clone is at $head but the patch was merged against $expected" >&2
     exit 1
   fi
-  if ! git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+  if ! git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
       -c commit.gpgsign=false am --quiet "$patch" >&2; then
     git am --abort >&2 || true
     echo "the patch does not apply to $head" >&2
@@ -294,7 +294,7 @@ script land_merge_script = '''
   git cat-file -e "$upstream^{commit}" || { echo "your commit $upstream is not in the clone" >&2; exit 1; }
   # Conflicts make the merge exit non-zero; that is expected. Anything that
   # stops it from starting (no MERGE_HEAD) is a real failure.
-  git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+  git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
     merge --quiet --no-ff --no-commit "$upstream" >/dev/null 2>&1 || true
   git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "could not start merging $upstream into $head" >&2; exit 1; }
   git read-tree --reset -u HEAD
@@ -303,7 +303,7 @@ script land_merge_script = '''
     echo "the resolution does not apply to $head" >&2
     exit 1
   fi
-  git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid -c commit.gpgsign=false \
+  git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org -c commit.gpgsign=false \
     commit --quiet --no-verify -m "Merge your main into the factory clone, conflicts resolved" >&2
   [ "$(git rev-parse HEAD^2)" = "$upstream" ] || { git reset --quiet --hard "$head"; echo "the result is not a merge of $upstream" >&2; exit 1; }
   git rev-parse HEAD
@@ -330,7 +330,7 @@ script revert_script = '''
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "the factory clone has uncommitted changes" >&2; exit 1
   fi
-  if ! git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+  if ! git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
       -c commit.gpgsign=false revert --no-edit "$1" >&2; then
     git revert --abort >&2 || true
     echo "later commits changed the same lines; revert $1 by hand" >&2
@@ -422,7 +422,7 @@ script commit_staged_script = '''
     echo "the files are identical to what is already committed" >&2
     exit 1
   fi
-  git -c user.name=jaiph-factory -c user.email=factory@jaiph.invalid \
+  git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
     -c commit.gpgsign=false commit --quiet --no-verify -m "$1"
   git rev-parse HEAD
 '''

@@ -32,7 +32,7 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.match(patch, /^From [0-9a-f]{40} /, "the artifact is a git patch");
   assert.match(patch, /\+\+\+ b\/FACTORY_DEMO\.md/);
   assert.equal(cloneGit("rev-parse", "HEAD"), done.commit);
-  assert.match(cloneGit("log", "-1", "--format=%an %s"), /jaiph-factory Record the first issue/);
+  assert.match(cloneGit("log", "-1", "--format=%an %s"), /Jaiph Factory Record the first issue/);
   assert.match(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /built: Record the first issue/);
   assert.equal(existsSync(join(repo, "FACTORY_DEMO.md")), false, "your checkout is never written to");
   assert.equal(existsSync(join(app.config.scratchDir, `build-${id}`)), false, "scratch clones are removed");
