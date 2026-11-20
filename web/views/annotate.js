@@ -1,8 +1,8 @@
-// The plan as rendered text a reviewer marks up. Select a phrase and type to
-// comment on it, or press Delete or Backspace to strike it out. The note sits
-// in that block's right margin, beside later blocks if it is taller than its
-// paragraph. Notes stay in memory across redraws and go back to triage as
-// text with the free feedback, including a comment not yet saved.
+// The plan as rendered text a reviewer marks up. Select a phrase and its note
+// opens at once, focused; clicking away or Escape keeps what was typed. The
+// note sits in that block's right margin, beside later blocks if it is taller
+// than its paragraph. Notes stay in memory across redraws and go back to
+// triage as text with the free feedback, including a comment still open.
 
 import { h } from "../lib/dom.js";
 import { prose } from "../lib/format.js";
@@ -28,12 +28,18 @@ function onPlanKey(event) {
   active?.onKey(event);
 }
 
+function onPlanSelect(event) {
+  active?.onSelect(event);
+}
+
 function bindKeys() {
   // Issue views are also drawn on the suite's fake document, which has no
   // listeners. A real page, and the plan tests, bind once.
   if (document[KEYS] || typeof document.addEventListener !== "function") return;
   document[KEYS] = true;
   document.addEventListener("keydown", onPlanKey);
+  document.addEventListener("mouseup", onPlanSelect);
+  document.addEventListener("keyup", onPlanSelect);
 }
 
 function textNodes(node, out = []) {
@@ -132,7 +138,7 @@ function wrap(body, start, end, create) {
 }
 
 // The annotated plan of one issue. `render(markdown)` draws it; `onChange`
-// runs after every comment or removal.
+// runs after every comment change.
 export function annotatedPlan(id, onChange = () => {}) {
   const draft = draftOf(id);
   const root = h("div", { class: "annotated" });
@@ -151,7 +157,7 @@ export function annotatedPlan(id, onChange = () => {}) {
   }
   const notesFor = (index, block) => [...draft.notes.values()]
     .filter((note) => note.index === index && note.blockText === block.text)
-    .filter((note) => draft.editing === note.id || note.removed || note.comment.trim())
+    .filter((note) => draft.editing === note.id || note.comment.trim())
     .sort((a, b) => a.start - b.start);
   const drop = (note) => {
     draft.notes.delete(note.id);
@@ -160,8 +166,7 @@ export function annotatedPlan(id, onChange = () => {}) {
   const focusOf = (note) => {
     if (!note || !draft.notes.has(note.id)) return null;
     if (draft.editing === note.id) return `${note.id}-input`;
-    if (note.comment.trim()) return `${note.id}-mark`;
-    return note.removed ? `${note.id}-restore` : null;
+    return note.comment.trim() ? `${note.id}-mark` : null;
   };
   const redraw = (focus) => {
     draw();
@@ -170,16 +175,22 @@ export function annotatedPlan(id, onChange = () => {}) {
     if (String(focus).endsWith("-input")) node?.setSelectionRange?.(node.value.length, node.value.length);
     onChange();
   };
-  const close = (note) => {
+  // Keep the comment as typed, trimmed. `refocus` returns the caret to the
+  // phrase (Escape); clicking away leaves focus where the reviewer put it.
+  const close = (note, refocus = true) => {
     note.comment = note.comment.trim();
     draft.editing = null;
-    if (!note.removed && !note.comment) drop(note);
-    redraw(focusOf(note));
+    if (!note.comment) drop(note);
+    redraw(refocus ? focusOf(note) : null);
   };
   const edit = (note) => {
     draft.editing = note.id;
     redraw(`${note.id}-input`);
   };
+
+  // A press on a note must not blur the open field first: the redraw would
+  // replace the control before its click lands.
+  const keepFocus = (event) => event.preventDefault?.();
 
   const marginNote = (note) => {
     const short = flat(note.quote).slice(0, 40);
@@ -198,35 +209,28 @@ export function annotatedPlan(id, onChange = () => {}) {
         onkeydown: (event) => {
           if (event.key === "Escape") close(note);
         },
+        // A poll replaces this field and may blur it; only this plan's live
+        // field closes the note.
+        onblur: () => {
+          if (input.isConnected === false || active?.onKey !== onKey || draft.editing !== note.id) return;
+          close(note, false);
+        },
       });
-      return h("div", { class: "anno-note", "data-anno": note.id }, input,
-        h("div", { class: "row" }, h("button", { class: "small", "data-anno": `${note.id}-save`, onclick: () => close(note) }, "Save")));
+      return h("div", { class: "anno-note", "data-anno": note.id }, input);
     }
     return h("div", { class: "anno-note", "data-anno": note.id },
-      note.comment.trim()
-        ? h("p", { "data-anno": `${note.id}-text`, onclick: () => edit(note) }, note.comment.trim())
-        : h("p", { class: "muted" }, "Removed"),
+      h("p", { "data-anno": `${note.id}-text`, onmousedown: keepFocus, onclick: () => edit(note) }, note.comment.trim()),
       h("div", { class: "anno-actions" },
-        note.removed ? h("button", {
-          class: "small",
-          "data-anno": `${note.id}-restore`,
-          "aria-label": `Restore "${short}"`,
-          onclick: () => {
-            note.removed = false;
-            if (!note.comment.trim()) drop(note);
-            redraw(focusOf(note));
-          },
-        }, "Restore") : null,
-        note.comment.trim() ? h("button", {
+        h("button", {
           class: "small",
           "data-anno": `${note.id}-delete`,
           "aria-label": `Delete comment on "${short}"`,
+          onmousedown: keepFocus,
           onclick: () => {
-            note.comment = "";
-            if (!note.removed) drop(note);
-            redraw(focusOf(note));
+            drop(note);
+            redraw(null);
           },
-        }, "Delete") : null));
+        }, "Delete")));
   };
 
   const markFor = (note) => {
@@ -234,8 +238,9 @@ export function annotatedPlan(id, onChange = () => {}) {
     const open = () => edit(note);
     return () => {
       const attrs = {
-        class: ["anno-mark", note.comment.trim() ? "comment" : "", note.removed ? "removed" : ""].filter(Boolean).join(" "),
+        class: draft.editing === note.id || note.comment.trim() ? "anno-mark comment" : "anno-mark",
         "data-anno": `${note.id}-mark`,
+        onmousedown: keepFocus,
         onclick: open,
         onkeydown: (event) => {
           if (event.key !== "Enter") return;
@@ -298,51 +303,50 @@ export function annotatedPlan(id, onChange = () => {}) {
     const range = sel.getRangeAt(0);
     return inPlan(range.startContainer) && inPlan(range.endContainer);
   };
+  // A selection or focus inside the plan swallows keys that would otherwise
+  // reach the shortcut layer (reject, send back, leave the page).
   const onKey = (event) => {
     if (root.isConnected === false) return;
     const tag = event.target?.tagName;
     if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || tag === "BUTTON") return;
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-    const spec = picked();
-    // Issue ids are links. A focused link with no selection, or a link outside
-    // the plan, still takes shortcuts. Any other selection or focus inside the
-    // plan consumes the key, so a phrase that crosses blocks, or a selection
-    // in the margin, cannot reject, send the plan back, or leave the page.
-    if (tag === "A" && (!spec || !inPlan(event.target))) return;
-    if (!spec && !selectionInside() && !(tag !== "A" && inPlan(event.target))) return;
+    // Issue ids are links. A focused link takes shortcuts unless the
+    // selection sits in the plan too.
+    if (tag === "A" && !(inPlan(event.target) && selectionInside())) return;
+    if (!selectionInside() && !(tag !== "A" && inPlan(event.target))) return;
     const typing = event.key.length === 1 && event.key.trim();
-    const striking = event.key === "Delete" || event.key === "Backspace";
-    if (!typing && !striking) return;
+    if (!typing && event.key !== "Delete" && event.key !== "Backspace") return;
     event.preventDefault?.();
     event.stopPropagation?.();
+  };
+
+  // The end of a selection (mouse up, or Shift plus a cursor key) opens the
+  // note. The same phrase reopens its note; one overlapping another is ignored.
+  const onSelect = (event) => {
+    if (root.isConnected === false) return;
+    if (event.type === "keyup" && !(event.shiftKey && /^(Arrow|Home$|End$|Page)/.test(event.key))) return;
+    const tag = event.target?.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+    const spec = picked();
     if (!spec) return;
-    // A second phrase that overlaps one already marked would nest highlights.
-    // The same phrase updates its own note.
     const exact = findNote(spec);
     const overlaps = [...draft.notes.values()].some((note) => note !== exact && note.index === spec.index
       && note.blockText === spec.blockText && note.start < spec.end && spec.start < note.end);
     if (overlaps) return;
-    let note = exact;
-    if (!note) {
-      note = { id: `n${draft.seq += 1}`, comment: "", removed: false, ...spec };
-      draft.notes.set(note.id, note);
+    const note = exact ?? { id: `n${draft.seq += 1}`, comment: "", ...spec };
+    const previous = draft.editing && draft.editing !== note.id ? draft.notes.get(draft.editing) : null;
+    if (previous) {
+      previous.comment = previous.comment.trim();
+      if (!previous.comment) drop(previous);
     }
-    if (striking) note.removed = true;
-    else {
-      const previous = draft.editing && draft.editing !== note.id ? draft.notes.get(draft.editing) : null;
-      if (previous) {
-        previous.comment = previous.comment.trim();
-        if (!previous.removed && !previous.comment) drop(previous);
-      }
-      note.comment += event.key;
-      draft.editing = note.id;
-    }
+    draft.notes.set(note.id, note);
+    draft.editing = note.id;
     document.getSelection?.()?.removeAllRanges?.();
-    redraw(draft.editing === note.id ? `${note.id}-input` : `${note.id}-restore`);
+    redraw(`${note.id}-input`);
   };
 
   bindKeys();
-  active = { onKey };
+  active = { onKey, onSelect };
   let drawn = null;
   return {
     node: root,

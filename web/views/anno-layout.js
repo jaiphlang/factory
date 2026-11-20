@@ -1,6 +1,6 @@
 // Place plan-approval margin notes so a tall note continues beside later
 // blocks instead of stretching its paragraph, and draw a line from the
-// highlighted phrase to the note. No-op where the DOM has no layout.
+// highlighted phrase, along its underline and across the gutter, to the note. No-op where the DOM has no layout.
 
 const NS = "http://www.w3.org/2000/svg";
 export const NOTE_GAP = 4;
@@ -47,7 +47,7 @@ function ensureLinks(root) {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1");
+  svg.setAttribute("stroke-width", "1.5");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   root.append(svg);
@@ -104,10 +104,11 @@ export function layoutNotes(root) {
     items.push({
       note,
       markTop: markRect.top - originY,
-      markMid: markRect.top + markRect.height / 2 - originY,
       noteHeight: note.getBoundingClientRect().height || note.offsetHeight || 0,
       marginTop: marginRect.top - originY,
-      fromX: bodyRect.right - originX,
+      markRight: markRect.right - originX,
+      markBottom: markRect.bottom - originY,
+      bodyRight: bodyRect.right - originX,
       toX: marginRect.left - originX,
     });
   }
@@ -131,7 +132,11 @@ export function layoutNotes(root) {
   for (const item of placed) {
     const path = document.createElementNS(NS, "path");
     path.setAttribute("d", linkPath({
-      fromX: item.fromX, fromY: item.markMid, toX: item.toX, toY: item.top + NOTE_INSET,
+      fromX: item.markRight,
+      fromY: item.markBottom - 1,
+      elbowX: Math.max(item.markRight, (item.bodyRight + item.toX) / 2),
+      toX: item.toX,
+      toY: item.top + NOTE_INSET,
     }));
     svg.append(path);
   }

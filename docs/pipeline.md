@@ -113,7 +113,7 @@ An issue cannot be delegated to this factory itself, and a workflow edit cannot 
 | Gate | Default | Can it be turned off? |
 |---|---|---|
 | Accept an audit finding | every finding | Yes: critical and high can queue automatically. |
-| Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first, or select a phrase and type a margin note, or press Delete or Backspace to strike that phrase out; those notes (saved or not) and your free text go back to triage as one change request. |
+| Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first, or select a phrase, which opens a margin note to type in (click away or press Escape to keep it); those comments and your free text go back to triage as one change request. |
 | Answer a question | when triage asks | No. |
 | Approve a patch | every patch that fails a guardrail | You can require it for every patch. You cannot remove the guardrails. |
 | Approve a workflow edit | always | No. |

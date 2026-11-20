@@ -1,5 +1,5 @@
 // The plan's margin notes as data: how a plan splits into blocks and how
-// comments, removals and free text become the change request. Also the
+// comments and free text become the change request. Also the
 // reserved comment column, stacking, the gold connector, and html-review
 // highlight styles.
 
@@ -29,27 +29,25 @@ test("a plan splits into headings, paragraphs, list items and code blocks", () =
 test("notes match a phrase by place and block text, in plan order", () => {
   const blocks = planBlocks(PLAN);
   const notes = new Map([
-    ["n1", { index: 3, blockText: "change `foo.js`", start: 7, quote: "foo.js", removed: false, comment: " use bar.js " }],
-    ["n2", { index: 3, blockText: "change `foo.js`", start: 0, quote: "change", removed: true, comment: "" }],
-    ["n3", { index: 0, blockText: "Goal", start: 0, quote: "Goal", removed: true, comment: "" }],
-    ["n4", { index: 1, blockText: "Something else", start: 0, quote: "else", removed: true, comment: "" }],
-    ["n5", { index: 2, blockText: "First line second line", start: 0, quote: "line", removed: false, comment: "  " }],
+    ["n1", { index: 3, blockText: "change `foo.js`", start: 7, quote: "foo.js", comment: " use bar.js " }],
+    ["n2", { index: 3, blockText: "change `foo.js`", start: 0, quote: "change", comment: "fewer" }],
+    ["n3", { index: 1, blockText: "Something else", start: 0, quote: "else", comment: "stale" }],
+    ["n4", { index: 2, blockText: "First line second line", start: 0, quote: "line", comment: "  " }],
   ]);
   assert.deepEqual(annotations(blocks, notes), [
-    { text: "Goal", removed: true, comment: "" },
-    { text: "change", removed: true, comment: "" },
-    { text: "foo.js", removed: false, comment: "use bar.js" },
+    { text: "change", comment: "fewer" },
+    { text: "foo.js", comment: "use bar.js" },
   ]);
 });
 
-test("toText lists removals and comments, then the free text", () => {
+test("toText lists comments, then the free text", () => {
   const list = [
-    { index: 0, text: "Goal", removed: true, comment: "" },
-    { index: 3, text: "change `foo.js`", removed: true, comment: "why?\nkeep it" },
+    { text: "Goal", comment: "why?\nkeep it" },
+    { text: "change `foo.js`", comment: "rename" },
   ];
   assert.equal(toText(list, " use a queue \n"),
-    '- Remove: "Goal"\n- Remove: "change `foo.js`"\n- Comment on "change `foo.js`": why?\n  keep it\n\nOther feedback:\nuse a queue');
-  assert.equal(toText(list.slice(0, 1), "  "), '- Remove: "Goal"');
+    '- Comment on "Goal": why?\n  keep it\n- Comment on "change `foo.js`": rename\n\nOther feedback:\nuse a queue');
+  assert.equal(toText(list.slice(1), "  "), '- Comment on "change `foo.js`": rename');
 });
 
 test("toText is the free text alone without notes, and empty with nothing", () => {
@@ -76,7 +74,7 @@ test("the connector is a gutter elbow from the phrase to the note", () => {
   assert.equal(linkPath({ fromX: 100, fromY: 10, toX: 120, toY: 40 }), "M100.0,10.0 H110.0 V40.0 H120.0");
 });
 
-test("the note column is 240px, comments are yellow, removals stay red", () => {
+test("the note column is 240px, comments are yellow, and nothing is struck out", () => {
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.anno-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) 240px/s);
   assert.match(css, /\.anno-margin \{[^}]*\n  height: 0;/s);
@@ -89,8 +87,7 @@ test("the note column is 240px, comments are yellow, removals stay red", () => {
   assert.match(css, /\.anno-note \{[^}]*color: #713f12/s);
   assert.match(css, /\.anno-note \{[^}]*border-left: 4px solid #d69e2e/s);
   assert.match(css, /\.anno-links \{[^}]*color: #d69e2e/s);
-  assert.match(css, /\.anno-links \{[^}]*stroke-dasharray:/s);
-  assert.match(css, /\.anno-mark\.removed \{[^}]*text-decoration: line-through/s);
-  assert.match(css, /\.anno-mark\.removed \{[^}]*var\(--red\)/s);
+  assert.doesNotMatch(css, /\.anno-links \{[^}]*stroke-dasharray/s);
+  assert.doesNotMatch(css, /anno-mark\.removed/);
   assert.match(css, /\.anno-row\[data-kind="item"\]:not\(:has\(\+ \.anno-row\[data-kind="item"\]\)\)/);
 });

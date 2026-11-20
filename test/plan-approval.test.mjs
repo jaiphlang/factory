@@ -243,7 +243,7 @@ test("the history note is indented with the feed and warns that triage may advan
   assert.ok(compose.all().some((node) => node.tag === "button" && node.textContent === "Add note"));
 });
 
-// Select a rendered phrase, then press a key the way a reviewer would.
+// Select a rendered phrase, release the mouse, then press keys the way a reviewer would.
 function textNodesOf(node, out = []) {
   if (node instanceof Text) out.push(node);
   else for (const child of node.children ?? []) textNodesOf(child, out);
@@ -292,117 +292,153 @@ function press(key, target = view) {
   if (key === "Backspace" && !event.defaultPrevented) location.hash = "#/away";
   return event;
 }
+// The end of a selection: the browser fires mouseup on the element under the pointer.
+function release(target = view) {
+  document.dispatchEvent({ type: "mouseup", target });
+}
+// Select a phrase and release, as a reviewer drags across it.
+function pick(phrase, target = view) {
+  select(phrase);
+  release(target);
+}
+const blur = (node) => node.dispatchEvent({ type: "blur" });
 const anno = (suffix) => view.all().find((node) => node.attrs?.["data-anno"]?.endsWith(suffix));
 const marks = () => view.all().filter((node) => node.tag === "mark");
 const namedButtons = (label) => view.all().filter((node) => node.tag === "button" && node.textContent === label);
 
-test("selecting a phrase and typing comments, with no per-block Comment button", async () => {
+test("selecting a phrase opens a focused comment field, with no Save, Remove or Restore", async () => {
   await load();
   const rows = view.all().filter((node) => node.className.split(" ").includes("anno-row"));
   assert.equal(rows.length, 4);
   assert.deepEqual(rows.map((row) => row.attrs["data-kind"]), ["heading", "item", "item", "code"]);
-  assert.equal(namedButtons("Comment").length, 0);
-  assert.equal(namedButtons("Remove").length, 0);
-  press("u");
   assert.equal(anno("-input"), undefined);
   assert.equal(button("approve").hidden, false);
-  select("change foo.js");
-  press("u");
+  pick("change foo.js");
   const input = anno("-input");
-  assert.equal(input.value, "u");
+  assert.equal(input.value, "");
+  assert.equal(document.activeElement, input);
   assert.equal(marks().map((node) => node.textContent).join(""), "change foo.js");
   assert.ok(marks().every((node) => node.className.includes("comment")));
-  assert.equal(button("approve").hidden, true);
-  assert.equal(button("send-back").hidden, false);
-  // Typing in the composer must not start a second note on whatever is selected.
+  for (const label of ["Save", "Remove", "Restore", "Comment"]) assert.equal(namedButtons(label).length, 0);
+  assert.equal(anno("-save"), undefined);
+  // Typing in the field must not start a second note on whatever is selected.
   select("add a test");
-  document.dispatchEvent({
-    type: "keydown", key: "z", target: input, metaKey: false, ctrlKey: false, altKey: false, isComposing: false,
-    preventDefault() {}, stopPropagation() {},
-  });
-  assert.equal(anno("-input").value, "u");
+  release(input);
+  assert.equal(anno("-input"), input);
   assert.equal(marks().some((node) => node.textContent === "add a test"), false);
-  anno("-save").click();
-  anno("-delete").click();
+  blur(input);
+  assert.equal(anno("-input"), undefined);
+  assert.equal(marks().length, 0);
 });
 
-test("Send feedback includes a typed comment before Save, plus free text", async () => {
+test("a typed comment is kept when the field loses focus and goes out with the free text", async () => {
   await load();
   posts.length = 0;
-  select("change foo.js");
-  press("u");
-  type(anno("-input"), "use bar.js ");
-  const free = view.querySelector("#note-revise");
-  type(free, "also the docs");
-  assert.equal(free.value, "also the docs");
+  pick("change foo.js");
+  type(anno("-input"), " use bar.js ");
+  assert.equal(button("approve").hidden, true);
+  assert.equal(button("send-back").hidden, false);
+  blur(anno("-input"));
+  assert.equal(anno("-input"), undefined);
+  assert.ok(view.all().some((node) => node.tag === "p" && node.textContent === "use bar.js"));
+  type(view.querySelector("#note-revise"), "also the docs");
   button("send-back").click();
   await tick();
   assert.deepEqual(posts[0], {
     action: "revise_plan",
     text: "- Comment on \"change foo.js\": use bar.js\n\nOther feedback:\nalso the docs",
   });
-});
-
-test("comments and removals swap Approve for Send feedback and are sent with the free text", async () => {
-  await load();
-  posts.length = 0;
-  select("change foo.js");
-  press("u");
-  type(anno("-input"), "use bar.js ");
-  assert.equal(button("approve").hidden, true);
-  assert.equal(button("send-back").hidden, false);
-  anno("-save").click();
-  assert.ok(view.all().some((node) => node.tag === "p" && node.textContent === "use bar.js"));
-  assert.equal(namedButtons("Comment").length, 0);
-  select("add a test");
-  press("Delete");
-  assert.ok(marks().some((node) => node.textContent === "add a test" && node.className.includes("removed")));
-  assert.equal(anno("-restore").textContent, "Restore");
-  type(view.querySelector("#note-revise"), "also the docs");
-  button("send-back").click();
-  await tick();
-  assert.deepEqual(posts[0], { action: "revise_plan", text: '- Comment on "change foo.js": use bar.js\n- Remove: "add a test"\n\nOther feedback:\nalso the docs' });
   await load();
   assert.equal(button("approve").hidden, false);
   assert.equal(marks().length, 0);
 });
 
-test("deleting the comment and restoring the phrase brings Approve back", async () => {
+test("a comment still open is sent, and Escape trims it and keeps it", async () => {
   await load();
-  select("Approach");
-  press("r");
+  posts.length = 0;
+  pick("Approach");
+  const input = anno("-input");
+  type(input, " rename ");
+  input.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(anno("-input"), undefined);
+  assert.equal(anno("-text").textContent, "rename");
+  assert.equal(document.activeElement, anno("-mark"));
+  anno("-text").click();
+  assert.equal(anno("-input").value, "rename");
+  type(anno("-input"), "rename it");
+  button("send-back").click();
+  await tick();
+  assert.equal(posts[0].text, '- Comment on "Approach": rename it');
+});
+
+test("an empty note is dropped on blur and on Escape", async () => {
+  await load();
+  pick("Approach");
+  blur(anno("-input"));
+  assert.equal(marks().length, 0);
+  assert.equal(button("approve").hidden, false);
+  pick("Approach");
+  type(anno("-input"), "   ");
+  anno("-input").dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(marks().length, 0);
+  assert.equal(anno("-input"), undefined);
+  assert.equal(button("approve").hidden, false);
+});
+
+test("selecting another phrase closes the open note, and drops it when empty", async () => {
+  await load();
+  pick("Approach");
+  pick("foo.js");
+  assert.equal(marks().map((node) => node.textContent).join(""), "foo.js");
+  type(anno("-input"), "b");
+  pick("Approach");
+  assert.equal(marks().map((node) => node.textContent).sort().join(","), "Approach,foo.js");
+  assert.ok(view.all().some((node) => node.tag === "p" && node.textContent === "b"));
+  blur(anno("-input"));
+  assert.equal(marks().map((node) => node.textContent).join(""), "foo.js");
+  assert.equal(button("approve").hidden, true);
+  anno("-delete").click();
+  assert.equal(button("approve").hidden, false);
+});
+
+test("Delete removes a comment, and Backspace or Delete never strike plan text", async () => {
+  await load();
+  pick("Approach");
   type(anno("-input"), "rename");
-  anno("-save").click();
+  blur(anno("-input"));
   anno("-mark").click();
   assert.equal(anno("-input").value, "rename");
-  anno("-save").click();
+  blur(anno("-input"));
   anno("-delete").click();
   assert.equal(button("approve").hidden, false);
   select("npm test");
-  press("Backspace");
-  assert.equal(button("approve").hidden, true);
-  anno("-restore").click();
-  assert.equal(marks().some((node) => node.className.includes("removed")), false);
+  const back = press("Backspace");
+  const del = press("Delete");
+  assert.equal(back.defaultPrevented, true);
+  assert.equal(del.defaultPrevented, true);
+  assert.equal(marks().length, 0);
+  assert.equal(anno("-restore"), undefined);
   assert.equal(button("approve").hidden, false);
-  assert.equal(button("send-back").hidden, true);
+  assert.equal(location.hash, "#/issue/I-1");
 });
 
 test("a redraw keeps the notes and the button swap", async () => {
   await load();
-  select("add a test");
-  press("Delete");
+  pick("add a test");
+  type(anno("-input"), "why");
+  blur(anno("-input"));
   await draw();
-  assert.equal(anno("-restore").textContent, "Restore");
-  assert.ok(marks().some((node) => node.textContent === "add a test" && node.className.includes("removed")));
+  assert.ok(marks().some((node) => node.textContent === "add a test" && node.className.includes("comment")));
   assert.equal(button("approve").hidden, true);
-  anno("-restore").click();
+  anno("-delete").click();
   assert.equal(button("approve").hidden, false);
 });
 
 test("a note on a block the plan edit changed is dropped", async () => {
   await load();
-  select("foo.js");
-  press("Delete");
+  pick("foo.js");
+  type(anno("-input"), "x");
+  blur(anno("-input"));
   text("Edit plan").click();
   type(view.querySelector("#plan-edit"), PLAN.replace("change", "rewrite"));
   text("Done").click();
@@ -411,22 +447,19 @@ test("a note on a block the plan edit changed is dropped", async () => {
   text("Edit plan").click();
   type(view.querySelector("#plan-edit"), PLAN);
   text("Done").click();
-  assert.ok(marks().some((node) => node.textContent === "foo.js" && node.className.includes("removed")));
-  anno("-restore").click();
+  assert.ok(marks().some((node) => node.textContent === "foo.js"));
+  anno("-delete").click();
 });
 
 test("comment fields do not share a data-keep key", async () => {
   await load();
-  select("Approach");
-  press("f");
+  pick("Approach");
   assert.equal(anno("-input").attrs["data-keep"], undefined);
   type(anno("-input"), "first");
-  anno("-save").click();
-  select("foo.js");
-  press("b");
-  assert.equal(anno("-input").value, "b");
+  pick("foo.js");
   assert.equal(anno("-input").attrs["data-keep"], undefined);
-  anno("-save").click();
+  type(anno("-input"), "b");
+  blur(anno("-input"));
   anno("-delete").click();
   anno("-delete").click();
 });
@@ -436,59 +469,53 @@ test("a poll with an edited plan keeps an open comment", async () => {
   text("Edit plan").click();
   type(view.querySelector("#plan-edit"), `${PLAN}\n\nExtra.`);
   text("Done").click();
-  select("Approach");
-  press("k");
+  pick("Approach");
   type(anno("-input"), "keep me");
   await draw();
   assert.equal(anno("-input").value, "keep me");
   assert.equal(button("approve").hidden, true);
-  anno("-save").click();
+  blur(anno("-input"));
   anno("-delete").click();
   text("Edit plan").click();
   type(view.querySelector("#plan-edit"), PLAN);
   text("Done").click();
 });
 
-test("typing the same phrase again edits it, and an overlapping phrase does not", async () => {
+test("selecting the same phrase reopens its note, and an overlapping phrase is ignored", async () => {
   await load();
-  select("change foo.js");
-  press("a");
-  anno("-save").click();
-  select("change foo.js");
-  press("b");
-  assert.equal(anno("-input").value, "ab");
-  anno("-save").click();
-  select("foo");
-  const mark = marks().find((node) => node.textContent.includes("foo"));
-  const leaked = press("c", mark);
-  assert.equal(leaked.stopped, true);
-  assert.equal(leaked.defaultPrevented, true);
+  pick("change foo.js");
+  type(anno("-input"), "a");
+  blur(anno("-input"));
+  pick("change foo.js");
+  assert.equal(anno("-input").value, "a");
+  type(anno("-input"), "ab");
+  blur(anno("-input"));
+  pick("foo");
   assert.equal(anno("-input"), undefined);
   assert.ok(view.all().some((node) => node.tag === "p" && node.textContent === "ab"));
   assert.equal(marks().some((node) => node.textContent === "foo"), false);
   anno("-delete").click();
 });
 
-test("a repeated word is struck only in the block that was selected", async () => {
+test("a repeated word opens a note only in the block that was selected", async () => {
   await load();
-  select("test");
-  press("Delete");
-  const struck = marks().filter((node) => node.className.includes("removed"));
-  assert.equal(struck.length, 1);
-  assert.equal(struck[0].textContent, "test");
-  assert.equal(struck[0].parent.tag, "li");
-  anno("-restore").click();
+  pick("test");
+  const open = marks();
+  assert.equal(open.length, 1);
+  assert.equal(open[0].textContent, "test");
+  assert.equal(open[0].parent.tag, "li");
+  blur(anno("-input"));
 });
 
-test("Reject sends margin notes and clears them", async () => {
+test("Reject sends the comments and clears them", async () => {
   await load();
   posts.length = 0;
-  select("foo.js");
-  press("Backspace");
+  pick("foo.js");
+  type(anno("-input"), "no");
   button("reject").click();
   await tick();
   assert.equal(posts[0].action, "reject");
-  assert.equal(posts[0].text, '- Remove: "foo.js"');
+  assert.equal(posts[0].text, '- Comment on "foo.js": no');
   await load();
   assert.equal(marks().length, 0);
   assert.equal(button("approve").hidden, false);
@@ -497,64 +524,45 @@ test("Reject sends margin notes and clears them", async () => {
 test("an overlapping phrase does not reject, send the plan back, or leave the page", async () => {
   await load();
   posts.length = 0;
-  select("change foo.js");
-  press("u");
-  anno("-save").click();
+  pick("change foo.js");
+  type(anno("-input"), "u");
+  blur(anno("-input"));
   assert.equal(button("send-back").hidden, false);
-  assert.equal(button("reject").hidden, false);
   const mark = marks().find((node) => node.textContent.includes("foo"));
   select("foo");
-  // "around" starts with a, then r: the Reject chord, while Send feedback is up.
+  release(mark);
+  assert.equal(anno("-input"), undefined);
+  // "ar" is the Reject chord, while Send feedback is up.
   const started = press("a", mark);
   const rejected = press("r", mark);
   assert.equal(started.stopped, true);
-  assert.equal(started.defaultPrevented, true);
   assert.equal(rejected.stopped, true);
   assert.equal(posts.length, 0);
-  assert.equal(button("reject").hidden, false);
-  press("a", mark);
-  const sent = press("b", mark);
-  assert.equal(sent.stopped, true);
-  assert.equal(posts.length, 0);
-  assert.equal(button("send-back").hidden, false);
-  assert.equal(anno("-input"), undefined);
   const back = press("Backspace", mark);
-  const removed = press("Delete", mark);
   assert.equal(back.defaultPrevented, true);
-  assert.equal(back.stopped, true);
-  assert.equal(removed.defaultPrevented, true);
   assert.equal(location.hash, "#/issue/I-1");
   assert.equal(marks().some((node) => node.textContent === "foo"), false);
   anno("-delete").click();
 });
 
-test("selecting an issue id and typing comments on that link", async () => {
+test("selecting an issue id comments on that link", async () => {
   issue.plan = `${PLAN}\n\nSee I-0042.`;
   try {
     await load();
     posts.length = 0;
     const link = view.all().find((node) => node.tag === "a" && node.textContent === "I-0042");
     assert.ok(link, "the issue id is a link");
-    select("I-0042");
-    const typed = press("a", link);
-    assert.equal(typed.stopped, true);
-    assert.equal(typed.defaultPrevented, true);
-    assert.equal(anno("-input").value, "a");
+    pick("I-0042", link);
+    assert.equal(document.activeElement, anno("-input"));
     assert.ok(marks().some((node) => node.textContent === "I-0042"));
+    type(anno("-input"), "a");
     assert.equal(button("approve").hidden, true);
-    // The first key must not leave the Reject chord pending.
-    press("r", link);
-    assert.equal(posts.length, 0);
-    assert.equal(button("reject").hidden, false);
-    anno("-save").click();
+    blur(anno("-input"));
     select("I-0042");
     const back = press("Backspace", view.all().find((node) => node.tag === "a" && node.textContent === "I-0042"));
     assert.equal(back.defaultPrevented, true);
-    assert.equal(back.stopped, true);
     assert.equal(location.hash, "#/issue/I-1");
-    assert.ok(marks().some((node) => node.textContent === "I-0042" && node.className.includes("removed")));
     anno("-delete").click();
-    anno("-restore").click();
   } finally {
     issue.plan = PLAN;
     location.hash = "#/issue/I-1";
@@ -579,19 +587,28 @@ test("a link outside the plan still rejects with a then r", async () => {
   await load();
 });
 
-test("a selection stored on the element still comments on that phrase", async () => {
+test("a selection stored on the element still opens a note on that phrase", async () => {
   await load();
   const body = view.all().find((node) => node.className.split(/\s+/).includes("anno-body") && node.textContent.includes("Approach"));
   const heading = body.all().find((node) => node.tag === "h4");
   selection.range = { startContainer: heading, startOffset: 0, endContainer: heading, endOffset: heading.childNodes.length };
-  press("q");
-  assert.equal(anno("-input").value, "q");
+  release();
   assert.equal(marks().map((node) => node.textContent).join(""), "Approach");
-  anno("-save").click();
-  anno("-delete").click();
+  assert.equal(document.activeElement, anno("-input"));
+  blur(anno("-input"));
 });
 
-test("a selection across blocks does not reject, send feedback, or leave the page", async () => {
+test("a keyboard selection (Shift plus an arrow) opens the note on key up", async () => {
+  await load();
+  select("Approach");
+  document.dispatchEvent({ type: "keyup", key: "a", shiftKey: false, target: view });
+  assert.equal(anno("-input"), undefined);
+  document.dispatchEvent({ type: "keyup", key: "ArrowRight", shiftKey: true, target: view });
+  assert.equal(document.activeElement, anno("-input"));
+  blur(anno("-input"));
+});
+
+test("a selection across blocks opens nothing and does not reject, send feedback, or leave the page", async () => {
   await load();
   posts.length = 0;
   const bodies = view.all().filter((node) => node.className.split(/\s+/).includes("anno-body"));
@@ -599,44 +616,37 @@ test("a selection across blocks does not reject, send feedback, or leave the pag
   const endNodes = textNodesOf(bodies[2]);
   const end = endNodes[endNodes.length - 1];
   selection.range = { startContainer: start, startOffset: 0, endContainer: end, endOffset: end.text.length };
+  release();
+  assert.equal(anno("-input"), undefined);
   const started = press("a");
   const rejected = press("r");
   assert.equal(started.stopped, true);
-  assert.equal(started.defaultPrevented, true);
   assert.equal(rejected.stopped, true);
   assert.equal(posts.length, 0);
-  assert.equal(anno("-input"), undefined);
   assert.equal(button("reject").hidden, false);
   const back = press("Backspace");
   assert.equal(back.defaultPrevented, true);
   assert.equal(location.hash, "#/issue/I-1");
 });
 
-test("selecting a saved note does not leave the page or start another note", async () => {
+test("selecting text inside a saved note does not open another note", async () => {
   await load();
   posts.length = 0;
-  select("Approach");
-  press("a");
-  anno("-save").click();
-  anno("-text").click();
-  assert.equal(anno("-input").value, "a");
-  anno("-save").click();
+  pick("Approach");
+  type(anno("-input"), "a");
+  blur(anno("-input"));
   const text = textNodesOf(anno("-text"))[0];
   selection.range = { startContainer: text, startOffset: 0, endContainer: text, endOffset: text.text.length };
-  const back = press("Backspace", anno("-text"));
-  assert.equal(back.defaultPrevented, true);
-  assert.equal(location.hash, "#/issue/I-1");
-  press("b", anno("-text"));
-  assert.equal(posts.length, 0);
+  release(anno("-text"));
   assert.equal(anno("-input"), undefined);
   assert.equal(anno("-text").textContent, "a");
+  assert.equal(marks().length, 1);
   anno("-delete").click();
 });
 
 test("a poll restores the comment caret and leaves another field focused", async () => {
   await load();
-  select("Approach");
-  press("k");
+  pick("Approach");
   const input = anno("-input");
   type(input, "keep me");
   input.setSelectionRange(2, 2);
@@ -649,14 +659,15 @@ test("a poll restores the comment caret and leaves another field focused", async
   await draw();
   assert.equal(anno("-input").value, "keep me");
   assert.equal(document.activeElement, view.querySelector("#note-revise"));
-  anno("-save").click();
+  blur(anno("-input"));
   anno("-delete").click();
 });
 
 test("Approve clears orphaned notes so they do not return later", async () => {
   await load();
-  select("foo.js");
-  press("Delete");
+  pick("foo.js");
+  type(anno("-input"), "x");
+  blur(anno("-input"));
   text("Edit plan").click();
   type(view.querySelector("#plan-edit"), PLAN.replace("change", "rewrite"));
   text("Done").click();

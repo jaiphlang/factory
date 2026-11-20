@@ -981,9 +981,9 @@ dl.facts dd {
    column so the first note does not reflow the text. A comment highlight
    is pale yellow with a gold underscore; the note card is cream with a
    gold bar. Those tokens stay in dark theme, with dark text on the
-   highlight. Removals stay red strike-through. Notes do not stretch the
+   highlight. Notes do not stretch the
    text: a tall note continues beside later blocks, later notes stack
-   under it, and a dotted gold elbow joins the phrase to the note. Gold
+   under it, and a solid gold elbow runs from the phrase's underline to the note. Gold
    here is the review highlight, not a status hue. */
 .annotated {
   position: relative;
@@ -1031,7 +1031,6 @@ dl.facts dd {
   overflow: visible;
   pointer-events: none;
   color: #d69e2e;
-  stroke-dasharray: 2 3;
 }
 
 .anno-mark {
@@ -1051,12 +1050,6 @@ dl.facts dd {
   border-bottom: 2px solid #d69e2e;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-}
-
-.anno-mark.removed {
-  color: inherit;
-  text-decoration: line-through;
-  background: color-mix(in oklch, var(--red) var(--tint), transparent);
 }
 
 .anno-note p[data-anno] {

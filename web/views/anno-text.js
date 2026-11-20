@@ -1,5 +1,5 @@
 // How a plan splits into blocks, and how margin notes become the change
-// request. The quoting rule lives here; the select-and-type interaction does not.
+// request. The quoting rule lives here; the select-to-comment interaction does not.
 
 export const flat = (text) => text.replace(/\s+/g, " ").trim();
 
@@ -39,27 +39,25 @@ export function planBlocks(markdown) {
 }
 
 // Notes that still match a block, in plan order. A note is
-// { index, blockText, start, quote, removed, comment }. It belongs to the
+// { index, blockText, start, quote, comment }. It belongs to the
 // block at that place with that text, so an edited plan drops it until the
 // same block text is back. `quote` is the rendered phrase the reviewer selected.
 export function annotations(blocks, notes) {
   const list = [];
   blocks.forEach((block, index) => {
     const matched = [...notes.values()]
-      .filter((note) => note.index === index && note.blockText === block.text && (note.removed || note.comment.trim()))
+      .filter((note) => note.index === index && note.blockText === block.text && note.comment.trim())
       .sort((a, b) => a.start - b.start);
-    for (const note of matched) list.push({ text: flat(note.quote), removed: Boolean(note.removed), comment: note.comment.trim() });
+    for (const note of matched) list.push({ text: flat(note.quote), comment: note.comment.trim() });
   });
   return list;
 }
 
-// The change request: one line per removal and comment, then the free text
+// The change request: one line per comment, then the free text
 // under "Other feedback:". Free text alone is sent as it was typed.
 export function toText(list, free = "") {
-  const lines = list.flatMap((note) => [
-    note.removed ? `- Remove: "${note.text}"` : null,
-    note.comment ? `- Comment on "${note.text}": ${note.comment.replace(/\n/g, "\n  ")}` : null,
-  ].filter(Boolean));
+  const lines = list.filter((note) => note.comment)
+    .map((note) => `- Comment on "${note.text}": ${note.comment.replace(/\n/g, "\n  ")}`);
   if (!lines.length) return free;
   return free.trim() ? `${lines.join("\n")}\n\nOther feedback:\n${free.trim()}` : lines.join("\n");
 }
