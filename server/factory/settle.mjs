@@ -16,6 +16,8 @@ import { STAGES } from "./stages.mjs";
 const DEFAULT_FLOWS = ".jaiph/factory/flows";
 
 const MAX_INTERRUPTIONS = 3;
+// What the worker reports for a run whose service process died with it.
+const SERVICE_EXITED = /service process exited/i;
 const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit your [a-z ]*limit|out of (extra )?usage|quota exceeded|credit balance is too low/i;
 
 export function needsAttention(factory, issue, from, message, note) {
@@ -24,7 +26,8 @@ export function needsAttention(factory, issue, from, message, note) {
   factory.store.transition(issue, "attention", "factory", note);
 }
 
-// A run cut off by a restart of the factory or its worker failed through no
+// A run cut off by a restart of the factory or its worker (gone, marked
+// interrupted, or failed with the service-exited text) failed through no
 // fault of its own. Triage, build and review & merge redo their work from
 // scratch, so they go back in line, a few times at most in a row. Landing
 // waits for a human: it may have committed before it was cut off.
@@ -264,7 +267,8 @@ export async function settle(factory, entry) {
         `${label} cancelled by you`);
       return;
     }
-    if (!run) {
+    // The text is only trusted on a failed run: a finished one may mention it.
+    if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text))) {
       factory.requeueInterrupted(issue, entry.stage, text);
       return;
     }

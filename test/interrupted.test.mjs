@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { failIssue, needsAttention, requeueInterrupted } from "../server/factory/settle.mjs";
+import { failIssue, needsAttention, requeueInterrupted, settle } from "../server/factory/settle.mjs";
 
 function fakeFactory() {
   const factory = {
@@ -61,4 +61,57 @@ test("an interrupted landing waits for a human", () => {
   requeueInterrupted(factory, landing, "land", "gone");
   assert.equal(landing.state, "attention");
   assert.equal(landing.failed_from, "approved");
+});
+
+// Settles one run of `stage` through the real settle(), with a worker that
+// reports the given run.
+async function settleRun(stage, state, run, interruptions = 0) {
+  const factory = fakeFactory();
+  const target = { ...issue(state), interruptions, runs: [] };
+  factory.requeueInterrupted = (item, name, message) => requeueInterrupted(factory, item, name, message);
+  factory.parseResult = () => {
+    throw new Error("parsed");
+  };
+  factory.workers = { byRole: () => ({ getRun: async () => run }) };
+  factory.store.removeActive = () => {};
+  factory.store.getIssue = () => target;
+  await settle(factory, { role: "agent", run_id: "r1", issue: target.id, stage, def: stage });
+  return target;
+}
+
+const EXITED = "The service process exited unexpectedly.";
+
+test("an interrupted run requeues triage, build and merge", async () => {
+  for (const [stage, during, back] of [["triage", "triaging", "queued"], ["build", "building", "ready"], ["merge", "merging", "built"]]) {
+    const target = await settleRun(stage, during, { status: "interrupted", result_text: "" });
+    assert.equal(target.state, back);
+    assert.equal(target.interruptions, 1);
+  }
+});
+
+test("a failed run whose service process exited requeues", async () => {
+  const target = await settleRun("build", "building", { status: "failed", result_text: EXITED });
+  assert.equal(target.state, "ready");
+  assert.equal(target.interruptions, 1);
+});
+
+test("the fourth interruption in a row and any landing wait for a human", async () => {
+  const fourth = await settleRun("build", "building", { status: "interrupted", result_text: "" }, 3);
+  assert.equal(fourth.state, "attention");
+  const landing = await settleRun("land", "landing", { status: "interrupted", result_text: "" });
+  assert.equal(landing.state, "attention");
+  const landingExited = await settleRun("land", "landing", { status: "failed", result_text: EXITED });
+  assert.equal(landingExited.state, "attention");
+});
+
+test("an ordinary failure still waits for a human", async () => {
+  const target = await settleRun("build", "building", { status: "failed", result_text: "step check exited with code 1" });
+  assert.equal(target.state, "attention");
+  assert.equal(target.interruptions, 0);
+});
+
+test("a succeeded run that mentions the service exiting is not requeued", async () => {
+  const target = await settleRun("build", "building", { status: "succeeded", result_text: EXITED });
+  assert.notEqual(target.state, "ready");
+  assert.equal(target.interruptions, 0);
 });
