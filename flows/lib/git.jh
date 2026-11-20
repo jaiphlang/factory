@@ -159,7 +159,7 @@ export def write_patch(dir, base, subject, id, out_dir, force_path) {
 # Brings the clone up to date with the user's checkout ($1 = path, $2 =
 # branch). Fast-forwards when it can, merges when both sides have commits,
 # and aborts a conflicted merge so the clone stays usable. Prints
-# "status|head|upstream".
+# "status|head|upstream|previous head".
 script sync_script = '''
   set -euo pipefail
   upstream="$1"; branch="$2"
@@ -194,7 +194,7 @@ script sync_script = '''
     fi
     status="merged"
   fi
-  printf '%s|%s|%s' "$status" "$(git rev-parse HEAD)" "$theirs"
+  printf '%s|%s|%s|%s' "$status" "$(git rev-parse HEAD)" "$theirs" "$ours"
 '''
 
 export def sync(upstream, branch) {
