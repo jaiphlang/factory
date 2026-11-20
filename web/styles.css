@@ -2042,6 +2042,19 @@ details.help-section > summary {
   color: var(--muted);
 }
 
+/* An issue that matched outside its title: one line of where, under the title. */
+.palette-row {
+  min-width: 0;
+}
+
+.palette-row small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* ---- flows and editor: layout helpers ------------------------------------------------------- */
 
 .flows-grid .pane {

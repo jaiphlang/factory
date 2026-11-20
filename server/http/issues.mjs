@@ -1,4 +1,4 @@
-// Routes for issues: the inbox list, one issue with its history and runs,
+// Routes for issues: the inbox list, search, one issue with its history and runs,
 // its patch, the actions a human can take on it, delegating it to a child
 // factory, and the images issues refer to.
 
@@ -79,6 +79,8 @@ const MEDIA_TYPES = {
   ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp4": "video/mp4", ".webm": "video/webm",
 };
 const MAX_MEDIA_BYTES = 10_000_000;
+// As many issues as the palette shows rows.
+const SEARCH_LIMIT = 8;
 
 // One image, audio or video file of a patch as raw bytes, for the Patch panel.
 function mediaFile(repo, store, issue, path, side) {
@@ -113,6 +115,11 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       if (!path) throw new HttpError(404, `no such attachment: ${id}`);
       return image(createReadStream(path), statSync(path).size, contentTypeOf(id));
     }
+  }
+  // The palette's issue search: a short ranked list, read from the search
+  // index rather than the issues list.
+  if (head === "search" && !id && method === "GET") {
+    return send(200, { results: store.searchIssues(String(url.searchParams.get("q") ?? "").slice(0, 200), SEARCH_LIMIT) });
   }
   if (head === "issues") {
     if (!id && method === "GET") return send(200, { issues: store.listIssues().map(issueCard) });

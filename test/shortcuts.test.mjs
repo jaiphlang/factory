@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ariaKeys, neighbourIssue, CHORD_TIMEOUT_MS, filterItems, fuzzyScore, hintFor, keyLabel, matchKey, pendingScope } from "../web/lib/shortcuts.js";
+import { ariaKeys, neighbourIssue, CHORD_TIMEOUT_MS, filterItems, hintFor, keyLabel, matchKey, pendingScope } from "../web/lib/shortcuts.js";
+import { fuzzyScore } from "../web/lib/fuzzy.js";
 
 const commands = [
   { id: "issues", label: "Go to Issues", keys: ["g", "i"] },

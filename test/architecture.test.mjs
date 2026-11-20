@@ -33,6 +33,11 @@ const MAY_IMPORT = {
   "server/factory/": ["server/workers/", "server/workspace/"],
   "server/http/": ["server/ledger/", "server/workspace/"],
 };
+// The only web files the server may load, and which packages may: pure leaves
+// that import nothing, so the browser and the server run the same code.
+const SHARED = {
+  "web/lib/fuzzy.js": ["server/ledger/"],
+};
 
 function walk(dir, out = []) {
   for (const name of readdirSync(join(root, dir)).sort()) {
@@ -69,6 +74,10 @@ test("imports point downward through the layers, through public entries", () => 
       assert.ok(existsSync(join(root, target)), `${path} imports ${target}, which does not exist`);
       if (!sources.includes(target)) continue;
       assert.ok(layerOf(target) <= layerOf(path), `${path} (layer ${layerOf(path)}) imports ${target} (layer ${layerOf(target)})`);
+      if (path.startsWith("server/") && target.startsWith("web/")) {
+        assert.ok(SHARED[target]?.includes(packageOf(path)), `${path} imports ${target}; the server may load only the web files in SHARED`);
+        continue;
+      }
       const from = packageOf(path);
       const to = packageOf(target);
       if (!from || !to || from === to || to === "server/core/") continue;
@@ -76,6 +85,7 @@ test("imports point downward through the layers, through public entries", () => 
       if (PACKAGES.includes(to)) assert.equal(target, `${to}index.mjs`, `${path} reaches into ${to}; import its index.mjs`);
     }
   }
+  for (const file of Object.keys(SHARED)) assert.deepEqual(imports.get(file).all, [], `${file} is shared with the server, so it imports nothing`);
   const main = imports.get("server/main.mjs").local;
   for (const target of main) {
     const to = packageOf(target);

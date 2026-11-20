@@ -3,6 +3,8 @@
 // (["g", "i"]), or "mod+k" for Ctrl or Cmd. `when` (optional) says whether
 // the command is available right now.
 
+import { fuzzyScore } from "./fuzzy.js";
+
 export const CHORD_TIMEOUT_MS = 1000;
 
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
@@ -86,27 +88,6 @@ export function ariaKeys(commands, id) {
   const part = key.slice(4);
   const letter = part.startsWith("arrow") ? `Arrow${part.slice(5)[0].toUpperCase()}${part.slice(6)}` : named(part);
   return `Control+${letter} Meta+${letter}`;
-}
-
-// Subsequence match, case-insensitive. Null when `query` is not in `text`;
-// otherwise a score, higher is better: runs of consecutive letters and
-// matches at the start of a word count most, shorter text wins ties.
-export function fuzzyScore(query, text) {
-  const needle = query.trim().toLowerCase();
-  const hay = text.toLowerCase();
-  if (!needle) return 0;
-  let score = 0;
-  let at = -1;
-  let run = 0;
-  for (const letter of needle) {
-    const found = hay.indexOf(letter, at + 1);
-    if (found === -1) return null;
-    run = found === at + 1 ? run + 1 : 0;
-    const wordStart = found === 0 || /[^a-z0-9]/.test(hay[found - 1]);
-    score += 1 + run * 2 + (wordStart ? 3 : 0);
-    at = found;
-  }
-  return score - hay.length / 100;
 }
 
 // Items ({ text, ... }) that match the query, best first; ties keep their order.

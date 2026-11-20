@@ -9,17 +9,19 @@
 //   attachments/        images issues refer to, named by their content
 //   state.json         small machine state: settings, runs in flight, last readings
 //   inbox/             drop folder for new issues
+//   search-index.json  which issues hold which words: a cache, safe to delete
 //
 // The control plane is the only writer. Agents never see this directory, so
 // an agent cannot approve its own work.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { csvLine, parseCsv } from "../core/csv.mjs";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
+import { SearchIndex } from "./search.mjs";
 
 export const STATES = [
   "proposed", // filed by an audit or a connector; a human accepts or dismisses it
@@ -68,6 +70,12 @@ function writeAtomic(path, text) {
   renameSync(temp, path);
 }
 
+// What tells the search index that an issue file changed.
+function stampOf(path) {
+  const { size, mtimeMs } = statSync(path);
+  return `${size}:${mtimeMs}`;
+}
+
 // An append-only CSV log with a fixed header.
 class Log {
   constructor(file, columns) {
@@ -98,10 +106,17 @@ export class Store {
     // How much of each issue's history and runs is already in the logs.
     this.logged = new Map();
 
+    const issuesDir = join(dir, "issues");
+    // Search reads the issue files, not the issues held here.
+    this.index = new SearchIndex(join(dir, "search-index.json"), {
+      list: () => readdirSync(issuesDir).filter((name) => name.endsWith(".md")).map((name) => ({ id: name.slice(0, -3), stamp: stampOf(join(issuesDir, name)) })),
+      read: (id) => parseIssue(readFileSync(join(issuesDir, `${id}.md`), "utf8")),
+    });
+
     this.issues = new Map();
-    for (const name of readdirSync(join(dir, "issues"))) {
+    for (const name of readdirSync(issuesDir)) {
       if (!name.endsWith(".md")) continue;
-      const issue = parseIssue(readFileSync(join(dir, "issues", name), "utf8"));
+      const issue = parseIssue(readFileSync(join(issuesDir, name), "utf8"));
       // Files written before a field existed do not have it.
       for (const field of ["parent", "after", "untrusted", "tier", "effort", "upstream"]) issue[field] ??= "";
       issue.children ??= [];
@@ -210,10 +225,24 @@ export class Store {
     return null;
   }
 
-  // Writes the issue's file and appends whatever is new to the logs.
+  // Issues whose id, title or text match the query, best first:
+  // [{ id, title, snippet }]. See search.mjs.
+  searchIssues(query, limit) {
+    return this.index.search(query, limit);
+  }
+
+  // Writes the issue's file, updates the search index, and appends whatever
+  // is new to the logs. The issue is saved even when the index is not: the
+  // next search reads the file again.
   saveIssue(issue) {
     issue.updated_at = new Date().toISOString();
-    writeAtomic(join(this.dir, "issues", `${issue.id}.md`), serializeIssue(issue));
+    const file = join(this.dir, "issues", `${issue.id}.md`);
+    writeAtomic(file, serializeIssue(issue));
+    try {
+      this.index.put(issue, stampOf(file));
+    } catch (error) {
+      console.warn(`search index not updated for ${issue.id}: ${error.message}`);
+    }
     const logged = this.logged.get(issue.id);
     for (const entry of issue.history.slice(logged.history)) this.history.append({ ...entry, issue: issue.id });
     for (const run of issue.runs) {
