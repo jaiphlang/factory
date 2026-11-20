@@ -59,6 +59,8 @@ test("the first start proposes adapting the workflows, and runs the committed on
   assert.equal(status.clone.ahead, 0);
   assert.equal(status.isolation, "host");
   assert.equal(status.worker_image, app.config.workerImage);
+  assert.equal(status.worker_image_next, status.worker_image, "nothing saved: no restart pending");
+  assert.equal(status.restartable, false, "started in-process, not by the launcher");
   assert.deepEqual(status.setup, []);
 
   const [proposal] = (await api("/api/issues")).json.issues;

@@ -7,7 +7,7 @@ For what the factory does, see [The pipeline and its gates](pipeline.md). For th
 ## The parts
 
 ```
-bin/factory          launcher: init, start, demo
+bin/factory          launcher: init, start, demo; starts the factory again on Restart
 server/              the control plane
 web/                 the UI: static files, ES modules, no build step
 flows/               the default workflows, copied into a repository by init

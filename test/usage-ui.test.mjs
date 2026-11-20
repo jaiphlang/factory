@@ -91,6 +91,9 @@ const status = {
   last_error: null,
   isolation: "docker",
   worker_image: "jaiph-factory/worker:latest",
+  worker_image_saved: "",
+  worker_image_next: "jaiph-factory/worker:latest",
+  restartable: true,
   demo: true,
   agent: { ok: true, at: new Date().toISOString() },
   check: "npm test",
@@ -160,4 +163,6 @@ test("Settings shows Usage with runs, the capacity block", async () => {
   assert.doesNotMatch(text, /CURSOR_API_KEY/);
   assert.doesNotMatch(text, /logged in \(/);
   assert.doesNotMatch(text, /Agent capacity/);
+  // The worker image in use needs no restart: no notice beside Usage.
+  assert.doesNotMatch(text, /until the factory restarts/);
 });

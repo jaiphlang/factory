@@ -31,7 +31,7 @@ async function saveSetting(patch, field) {
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.setup, status.paused, status.context, status.children], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.context, status.children], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -81,16 +81,13 @@ export async function settingsView() {
                 ? "Agents run in a container with the repository mounted read-only."
                 : "Agents run as you, with no sandbox."),
               status.isolation === "docker"
-                ? [h("dt", {}, "Worker image"), h("dd", { class: "mono" }, status.worker_image)]
+                ? [h("dt", {}, "Worker image"), h("dd", {}, workerImageRow(status, save))]
                 : null,
               h("dt", {}, "Agent"), h("dd", {},
                 status.demo ? "deterministic demo agent" : status.agent ? (status.agent.ok ? chip(`answered ${ago(status.agent.at)}`, "ok") : chip("not reachable", "bad")) : "not tested yet", " ",
                 h("button", { class: "small", onclick: () => attempt(() => api("/agent-ping", {}), "Asked the agent to answer") }, "Test")),
               status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null),
-            h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION"),
-            status.isolation === "docker"
-              ? h("p", { class: "muted hint" }, "Change the image with FACTORY_WORKER_IMAGE or JAIPH_RUNTIME and a restart")
-              : null),
+            h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION")),
           relatedPanel(status),
           childrenPanel(status, save, gate),
           appearancePanel(gate),
@@ -104,6 +101,40 @@ export async function settingsView() {
               h("dt", {}, "Config"), h("dd", { class: "mono" }, status.config_file))))),
     ];
   });
+}
+
+// The image agents run in under Docker. Saved in factory.json; this run keeps
+// the image it started with, so a change waits for a restart. The input is
+// keyed by the next start's image: after a save or reset lands it shows the
+// new value instead of what was typed before.
+function workerImageRow(status, save) {
+  const input = h("input", { type: "text", name: "worker_image", class: "mono grow", spellcheck: "false", "data-keep": `worker-image:${status.worker_image_next}`, value: status.worker_image_next, "aria-label": "Worker image" });
+  const submit = (event) => {
+    event.preventDefault();
+    const value = input.value.trim();
+    if (value) save({ worker_image: value }, input);
+    else fieldError(input, "Enter an image such as registry/name:tag");
+  };
+  return [
+    h("form", { class: "row", onsubmit: submit }, input,
+      h("button", { type: "submit" }, "Save"),
+      status.worker_image_saved
+        ? h("button", { type: "button", class: "small", title: "Use FACTORY_WORKER_IMAGE or the default", onclick: () => save({ worker_image: null }, input) }, "Reset")
+        : null),
+    h("p", { class: "muted hint" }, "This setting, else FACTORY_WORKER_IMAGE, else jaiph-factory/worker:latest; applies on restart"),
+    status.worker_image_next !== status.worker_image
+      ? h("div", { class: "banner", role: "status" }, `Agents use ${status.worker_image} until the factory restarts. `,
+          status.restartable
+            ? h("button", { class: "small", onclick: restartFactory }, "Restart")
+            : "Restart it yourself: it was not started by bin/factory or a supervisor that restarts it.")
+      : null,
+  ];
+}
+
+// The launcher starts the factory again; until then the page keeps what it showed.
+function restartFactory() {
+  if (!confirm("Restart the factory? Runs in progress stop and go back in line; an interrupted landing waits for you.")) return;
+  attempt(() => api("/restart", {}), "Restarting the factory");
 }
 
 // Other repositories agents may read but never change.

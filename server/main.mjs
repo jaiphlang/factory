@@ -10,7 +10,7 @@ import { Factory, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
-import { ContextRepos, Files, Repo, RunsReader, Skills, loadBehaviour, loadConfig } from "./workspace/index.mjs";
+import { ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, loadBehaviour, loadConfig, resolveWorkerImage } from "./workspace/index.mjs";
 
 function log(message) {
   console.error(`${new Date().toISOString()} factory: ${message}`);
@@ -32,6 +32,8 @@ export async function start(env = process.env) {
   const repo = new Repo(config, log);
   repo.bootstrap();
   loadBehaviour(config);
+  // The worker image is fixed for this process; a saved change waits for a restart.
+  config.workerImage = resolveWorkerImage(config.workerImageSetting, env);
 
   const store = new Store(join(config.stateDir, "ledger"));
   const workers = new Workers(config, log);
@@ -66,9 +68,19 @@ export async function start(env = process.env) {
     await factory.dispatch("selfcheck", {}, { by: "startup" }).catch((error) => log(`selfcheck: ${error.message}`));
   }
 
+  // Restart: stop as on a signal, then exit with the status that asks the
+  // launcher to start the factory again. The caller has already answered.
+  let restarting = false;
+  const restart = () => {
+    if (restarting) return;
+    restarting = true;
+    log("restarting: stopping, then exiting for the launcher to start again");
+    setTimeout(() => stop().finally(() => process.exit(RESTART_EXIT)), 200);
+  };
+
   const vendored = join(config.home, "web", "vendor", "mermaid.min.js");
   const handler = createHandler(
-    { config, store, factory, workers, runs, repo, files, skills, context },
+    { config, store, factory, workers, runs, repo, files, skills, context, restart },
     { webDir: join(config.home, "web"), mermaid: existsSync(vendored) ? vendored : null },
   );
   const server = createServer(handler);
@@ -84,7 +96,7 @@ export async function start(env = process.env) {
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);
   if (config.context.length) log(`related repositories (read-only): ${config.context.map((entry) => entry.name).join(", ")}`);
-  log(`isolation "${config.isolation}", ${config.schedules.length} schedule(s), ${config.connectors.length} connector(s), risk threshold ${factory.policy.risk_threshold}, auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
+  log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}, ${config.schedules.length} schedule(s), ${config.connectors.length} connector(s), risk threshold ${factory.policy.risk_threshold}, auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
   log(`open http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}${config.token ? " (token required)" : ""}`);
 

@@ -29,7 +29,8 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   ],
   "children": [
     { "id": "web", "url": "http://127.0.0.1:7434", "token_env": "WEB_FACTORY_TOKEN" }
-  ]
+  ],
+  "worker_image": "registry.example/team/worker:1"
 }
 ```
 
@@ -46,6 +47,7 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `cron` uses five fields in the server's local time zone.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.
 - `children` lists child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's `FACTORY_TOKEN`. Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Settings page; a child listed in this file is removed by editing the file.
+- `worker_image` is the image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). It wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image).
 - **Child tokens.** A child's token is sent only to that child, as a bearer header from the control plane. It is never returned by the API (Settings shows only whether one is set), never logged, and never written to an issue. `factory.json` lives in the clone, which is mounted into the agent container, so an inline token there would be readable by the agent; name `token_env` instead. That variable is removed from the worker's environment. A token added in Settings stays in the ledger's `state.json`, which is not mounted into the agent container.
 
 Environment:
@@ -60,11 +62,14 @@ Environment:
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |
 | `FACTORY_STATE` | The ledger, the clone and scratch space. Default `<workspace>/.jaiph/factory/state`. |
 | `FACTORY_RUNS` | Runs directory. Default `<workspace>/.jaiph/runs`. |
-| `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image, the base image to build it from, and a memory limit. |
+| `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image when `worker_image` is not set, the base image the default image is built from, and a memory limit. |
+| `FACTORY_SUPERVISED` | `1` when something starts the factory again after it exits with status 75. The launcher sets it for the process it runs; set it yourself under a supervisor of your own. |
 | `FACTORY_JAIPH` | Jaiph command. Default `jaiph`. |
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |
 | `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | GitHub connector: token (else a logged-in `gh` is used) and API address. |
+
+**Restarting.** Settings offers Restart when a saved change waits for one (the worker image). The factory records it in Activity, stops as on Ctrl-C, and exits with status 75. Runs in flight are cut off and their stages go back in line on the next start, as after any restart (see [the pipeline](pipeline.md)). `jaiph-factory start` and `demo` run the factory in a child process and start it again on that status. Under a supervisor of your own (systemd, a container restart policy), set `FACTORY_SUPERVISED=1` and have it restart on status 75. Without either, the restart is refused and Settings says to restart the factory yourself.
 
 The UI and API are guarded even on loopback: the `Host` header must match (stops DNS rebinding), cross-origin requests are refused, and writes must be JSON. A non-loopback bind requires `FACTORY_TOKEN`.

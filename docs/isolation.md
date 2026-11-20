@@ -11,10 +11,16 @@ Related repositories (`context` in [configuration](configuration.md)) are mounte
 
 In Docker mode the scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
 
-The launcher builds the worker image `jaiph-factory/worker:latest` the first time, from [docker/Dockerfile](../docker/Dockerfile). It is the Jaiph runtime image plus Node. The base is `ghcr.io/jaiphlang/jaiph-runtime:latest`; set `JAIPH_RUNTIME` to pin another one (the Jaiph version in it must match the one on the host), or build your own image with the toolchain your check command needs and set `FACTORY_WORKER_IMAGE`.
-
 What Docker mode does not do:
 
 - **The container has outbound network access.** Agents need the model API, and check commands usually need a package registry. Put an egress proxy in front if you need an allowlist.
 - **The Claude credential is visible to the agents.** That is inherent.
 - **A prompt-injected agent can still write a bad patch.** The guardrails, the reviewing agent, and your review are the defence; none is a proof.
+
+## The worker image
+
+The image agents run in is, in order: the Worker image saved in Settings (`worker_image` in [factory.json](configuration.md)), else `FACTORY_WORKER_IMAGE`, else `jaiph-factory/worker:latest`. It is chosen when the factory starts. A change saved in Settings does not touch the running factory or its runs: Settings shows the image in use until a restart, with a Restart button (see [restarting](configuration.md)).
+
+The launcher builds the default image `jaiph-factory/worker:latest` when it is missing, and again when [docker/Dockerfile](../docker/Dockerfile) changes. It is the Jaiph runtime image plus Node. The base is `ghcr.io/jaiphlang/jaiph-runtime:latest`; set `JAIPH_RUNTIME` to pin another one (the Jaiph version in it must match the one on the host).
+
+To add the toolchain your check command needs, build your own image and name it in Settings or `FACTORY_WORKER_IMAGE`. Such an image is never built or pulled for you: when it is not on the machine, the factory does not start, says which image is missing, and does not fall back to the default. Restart refuses to go ahead while it is missing.

@@ -27,7 +27,7 @@ import { cronMatches, nextRun, parseCron } from "../core/cron.mjs";
 import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { migratePolicy, validatePolicy } from "../workspace/index.mjs";
+import { DEFAULT_WORKER_IMAGE, migratePolicy, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
 import { TOPICS } from "./topics.mjs";
 
 export { STAGES } from "./stages.mjs";
@@ -82,6 +82,27 @@ export class Factory {
     this.store.state.paused = Boolean(paused);
     this.store.saveState();
     this.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: paused ? "paused" : "resumed", by });
+  }
+
+  // The worker image the next start uses: the saved setting, else
+  // FACTORY_WORKER_IMAGE, else the default. config.workerImage is this run's.
+  nextWorkerImage() {
+    return resolveWorkerImage(this.config.workerImageSetting, this.config.env);
+  }
+
+  // Checks that a restart can happen and records it. The process then exits
+  // for its launcher (bin/factory or a supervisor) to start it again; runs
+  // in flight are cut off and their stages go back in line on the next start.
+  async prepareRestart(by = "human") {
+    if (!this.config.supervised) {
+      throw new ActionError("This factory was not started by bin/factory or a supervisor that restarts it. Restart it yourself.");
+    }
+    const image = this.nextWorkerImage();
+    // The launcher builds the default image; any other must already be here.
+    if (this.config.isolation === "docker" && image !== DEFAULT_WORKER_IMAGE && !(await this.workers.imageExists(image))) {
+      throw new ActionError(`The worker image ${image} is not on this machine. Build or pull it, then restart.`);
+    }
+    this.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "restarting", by });
   }
 
   schedules() {

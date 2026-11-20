@@ -70,8 +70,10 @@ export async function writeSettings(factory, change, message) {
   return run;
 }
 
-export function updateSettings(factory, { policy, check }) {
-  const changed = [...Object.keys(policy ?? {}), ...(check === undefined ? [] : ["check"])];
+// worker_image: a string sets it, null or "" removes it (the environment or
+// the default applies). applyBehaviour validates it with the rest.
+export function updateSettings(factory, { policy, check, worker_image: image }) {
+  const changed = [...Object.keys(policy ?? {}), ...(check === undefined ? [] : ["check"]), ...(image === undefined ? [] : ["worker_image"])];
   return factory.writeSettings((raw) => {
     if (policy) {
       raw.policy ??= {};
@@ -80,6 +82,8 @@ export function updateSettings(factory, { policy, check }) {
       if (policy.usage_gate !== undefined) raw.policy.usage_gate = Boolean(policy.usage_gate);
     }
     if (check !== undefined) raw.check = String(check).trim();
+    if (image === null || image === "") delete raw.worker_image;
+    else if (image !== undefined) raw.worker_image = image;
   }, `Change settings: ${changed.join(", ") || "none"}`);
 }
 
@@ -97,10 +101,16 @@ export function updateSchedule(factory, id, { enabled, cron }) {
 // legacy ledger values once a settings write (which folded them in) landed.
 export function settingsSaved(factory, entry, ok) {
   if (ok && (entry.files ?? []).includes(FILE)) {
-    const { flowsRel, flowsDir, entry: served } = factory.config;
+    const { flowsRel, flowsDir, entry: served, workerImageSetting: image } = factory.config;
     try {
       applyBehaviour({ ...factory.config }, JSON.parse(readFileSync(factory.config.configFile, "utf8")));
       loadBehaviour(factory.config);
+      // The running workers keep their image; Settings offers the restart.
+      const saved = factory.config.workerImageSetting;
+      if (saved !== image) {
+        const note = saved ? `worker image set to ${saved}` : "worker image setting cleared";
+        factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `${note}; used after a restart`, by: entry.by ?? "human" });
+      }
       // The workers serve the directory they started with; switch on restart.
       if (factory.config.flowsRel !== flowsRel) factory.log(`factory.json now names ${factory.config.flowsRel} for the workflows; restart the factory to switch`);
       Object.assign(factory.config, { flowsRel, flowsDir, entry: served });

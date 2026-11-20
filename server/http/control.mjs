@@ -18,7 +18,13 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     demo: config.demo,
     auth: Boolean(config.token),
     isolation: config.isolation,
+    // This run's image; the saved setting ("" for none) and the image the
+    // next start uses. When next differs, a restart applies it.
     worker_image: config.workerImage,
+    worker_image_saved: config.workerImageSetting,
+    worker_image_next: factory.nextWorkerImage(),
+    // Whether the launcher starts the factory again after POST /api/restart.
+    restartable: config.supervised,
     worker: { restarts: workers.restarts, log: workers.lines.slice(-40) },
     env: store.state.env,
     agent: store.state.agent ?? null,
@@ -77,12 +83,19 @@ export async function controlRoutes(ctx, { method, head, id, sub, body, send }) 
     factory.setPaused(body.paused);
     return send(200, { paused: factory.paused });
   }
+  if (head === "restart" && method === "POST") {
+    await factory.prepareRestart();
+    send(202, { restarting: true });
+    ctx.restart();
+    return true;
+  }
   if (head === "settings" && method === "POST") {
     if (body.add_child !== undefined) factory.addChild(body.add_child ?? {});
     if (body.remove_child !== undefined) factory.removeChild(String(body.remove_child));
-    // Policy and check are factory.json: the change is a commit (202 with
-    // the save run). Child factories carry tokens, so they stay in the ledger.
-    if (body.policy !== undefined || body.check !== undefined) {
+    // Policy, check and the worker image are factory.json: the change is a
+    // commit (202 with the save run). Child factories carry tokens, so they
+    // stay in the ledger.
+    if (body.policy !== undefined || body.check !== undefined || body.worker_image !== undefined) {
       const run = await factory.updateSettings(body);
       return run ? send(202, { run_id: run.run_id }) : send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
     }

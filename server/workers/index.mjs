@@ -49,8 +49,15 @@ function exec(command, args) {
 function workerEnv(config, extra = {}) {
   const env = { ...config.env, ...extra };
   delete env.FACTORY_TOKEN;
+  // What a worker starts is not supervised by our launcher.
+  delete env.FACTORY_SUPERVISED;
   for (const child of config.children ?? []) if (child.token_env) delete env[child.token_env];
   return env;
+}
+
+// Whether Docker has `image` on this machine. Nothing is pulled.
+export async function imageExists(image) {
+  return (await exec("docker", ["image", "inspect", "--format", "{{.Id}}", image])).ok;
 }
 
 export class Worker {
@@ -133,7 +140,8 @@ export class Worker {
     for (const key of [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"]) if (env[key]) pass.push(key);
     const uid = typeof process.getuid === "function" ? `${process.getuid()}:${process.getgid()}` : "10001:10001";
     const args = [
-      "run", "--rm", "--init",
+      // A missing image fails the start; it is never pulled in its place.
+      "run", "--rm", "--init", "--pull", "never",
       "--name", this.container,
       "--read-only",
       "--cap-drop", "ALL",
@@ -327,8 +335,16 @@ export class Workers {
   }
 
   async start() {
+    const image = this.config.workerImage;
+    if (this.docker && !(await imageExists(image))) {
+      throw new Error(`the worker image ${image} is not on this machine; build or pull it, or clear the worker image in Settings (factory.json "worker_image") or FACTORY_WORKER_IMAGE`);
+    }
     await this.host.start();
     if (this.docker) await this.agent.start();
+  }
+
+  imageExists(image) {
+    return imageExists(image);
   }
 
   async stop() {

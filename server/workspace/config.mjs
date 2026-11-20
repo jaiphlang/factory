@@ -24,6 +24,7 @@ export const PROPOSAL_MODES = ["manual", "auto"];
 export const AUTO_MERGE = ["low", "off"];
 export const ISOLATION = ["host", "docker"];
 export const CONNECTOR_TYPES = ["github"];
+export const DEFAULT_WORKER_IMAGE = "jaiph-factory/worker:latest";
 
 const DEFAULTS = {
   project: "",
@@ -169,6 +170,42 @@ export function validateChildren(list, options) {
   return children;
 }
 
+// The worker image a Docker factory runs agents in: factory.json's
+// "worker_image" (set in Settings), else FACTORY_WORKER_IMAGE, else the image
+// the launcher builds. Resolved once at start; a change waits for a restart.
+// The reference ends up as an argument to `docker run`, so it is a single
+// word of the characters image names use, and cannot start with "-".
+const IMAGE_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._\/:@-]{0,254}$/;
+
+export function validateWorkerImage(value) {
+  if (typeof value !== "string" || !IMAGE_REFERENCE.test(value)) {
+    throw new Error("worker_image must be one image reference like registry/name:tag, with no spaces or shell characters");
+  }
+  return value;
+}
+
+export function resolveWorkerImage(saved, env = {}) {
+  return saved || env.FACTORY_WORKER_IMAGE || DEFAULT_WORKER_IMAGE;
+}
+
+// The saved "worker_image" the next start will read, for the launcher, which
+// runs before the factory opens its clone: the file loadBehaviour picks, or
+// the repository's own before the clone exists. "" when there is none or the
+// file cannot be read; the start then reports the problem.
+export function savedWorkerImage(env) {
+  try {
+    const config = loadConfig(env);
+    const inClone = join(config.cloneDir, ".jaiph", "factory", "factory.json");
+    const file = env.FACTORY_CONFIG
+      ? resolve(env.FACTORY_CONFIG)
+      : existsSync(inClone) ? inClone : join(config.workspace, ".jaiph", "factory", "factory.json");
+    const value = readJson(file).worker_image;
+    return value ? validateWorkerImage(value) : "";
+  } catch {
+    return "";
+  }
+}
+
 // Paths, secrets, and process settings. Known before the clone exists.
 export function loadConfig(env = process.env) {
   if (!env.FACTORY_WORKSPACE) {
@@ -205,7 +242,9 @@ export function loadConfig(env = process.env) {
     contractFile: join(FACTORY_HOME, "contract.json"),
     configFile: "",
     isolation,
-    workerImage: env.FACTORY_WORKER_IMAGE ?? "jaiph-factory/worker:latest",
+    // Until factory.json is read; main.mjs then resolves it with the setting.
+    workerImage: resolveWorkerImage("", env),
+    workerImageSetting: "",
     workerMemory: env.FACTORY_WORKER_MEMORY ?? "",
     host,
     port: Number(env.FACTORY_PORT ?? 7433),
@@ -218,6 +257,8 @@ export function loadConfig(env = process.env) {
     connectors: [],
     children: [],
     demo: env.FACTORY_DEMO === "1",
+    // A launcher starts the factory again when it exits with RESTART_EXIT.
+    supervised: env.FACTORY_SUPERVISED === "1",
     tickMs: Number(env.FACTORY_TICK_MS ?? 5000),
     maxConcurrent: Number(env.FACTORY_MAX_CONCURRENT ?? 4),
     env,
@@ -225,6 +266,9 @@ export function loadConfig(env = process.env) {
 }
 
 export const DEFAULT_FLOWS = ".jaiph/factory/flows";
+// The exit status that asks the launcher (bin/factory or a supervisor) to
+// start the factory again.
+export const RESTART_EXIT = 75;
 
 // Where the factory's workflows live, relative to the repository:
 // factory.json's "flows", or .jaiph/factory/flows. A repository can serve
@@ -272,6 +316,7 @@ export function applyBehaviour(config, raw) {
     throw new Error("connector ids must be unique");
   }
   config.children = validateChildren(raw.children ?? []);
+  config.workerImageSetting = raw.worker_image === undefined || raw.worker_image === "" ? "" : validateWorkerImage(raw.worker_image);
   config.context = (raw.context ?? []).map((entry) => validateContext(entry, config.workspace));
   if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) {
     throw new Error("context names must be unique");

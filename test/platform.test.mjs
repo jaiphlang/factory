@@ -91,6 +91,49 @@ test("agent runs per 24 hours default to 80 and take any positive integer", asyn
   await setPolicy({ max_runs_per_day: before });
 });
 
+test("the worker image is saved to factory.json, validated, and waits for a restart", async () => {
+  const fileImage = () => JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8")).worker_image;
+  const events = async () => (await api("/api/activity")).json.events.map((event) => event.text);
+  const running = app.config.workerImage;
+  assert.equal(running, "jaiph-factory/worker:latest", "the harness clears FACTORY_WORKER_IMAGE: the default runs");
+  let status = (await api("/api/status")).json;
+  assert.deepEqual([status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable], [running, "", running, false]);
+
+  for (const bad of ["worker; rm -rf /", "two words", "$(id)", "-v", 7]) {
+    const refused = await saveSettings({ worker_image: bad });
+    assert.equal(refused.status, 409, `accepted ${JSON.stringify(bad)}`);
+    assert.match(refused.json.error, /worker_image must be one image reference/);
+  }
+  assert.equal(fileImage(), undefined, "a refused image is not stored");
+
+  assert.equal((await saveSettings({ worker_image: "example/worker:2" })).status, 200);
+  assert.equal(fileImage(), "example/worker:2");
+  assert.match(cloneGit("log", "-1", "--format=%s"), /Change settings: worker_image/);
+  status = (await api("/api/status")).json;
+  assert.equal(status.worker_image, running, "this run keeps the image it started with");
+  assert.equal(status.worker_image_saved, "example/worker:2");
+  assert.equal(status.worker_image_next, "example/worker:2", "the next start uses the saved image");
+  assert.ok((await events()).includes("factory worker image set to example/worker:2; used after a restart"));
+
+  // A refused change leaves the stored one alone.
+  assert.equal((await saveSettings({ worker_image: "example/worker:3 extra" })).status, 409);
+  assert.equal(fileImage(), "example/worker:2");
+  assert.equal((await api("/api/status")).json.worker_image_saved, "example/worker:2");
+
+  // Started without a launcher that restarts it: the restart is refused and not recorded.
+  const restart = await api("/api/restart", {});
+  assert.equal(restart.status, 409);
+  assert.match(restart.json.error, /not started by bin\/factory or a supervisor.*Restart it yourself/);
+  assert.equal((await events()).some((text) => /restarting/.test(text)), false);
+
+  // Clearing it goes back to FACTORY_WORKER_IMAGE or the default.
+  assert.equal((await saveSettings({ worker_image: null })).status, 200);
+  assert.equal(fileImage(), undefined);
+  status = (await api("/api/status")).json;
+  assert.deepEqual([status.worker_image, status.worker_image_saved, status.worker_image_next], [running, "", running]);
+  assert.ok((await events()).includes("factory worker image setting cleared; used after a restart"));
+});
+
 test("settings an older factory kept in the ledger move into factory.json", async () => {
   app.store.state.policy = { max_parallel_builds: 3, fallback: "cursor" };
   app.store.state.check = "true";
@@ -212,6 +255,15 @@ test("with a token set, the API needs it as a bearer header or the login cookie"
     const cookie = login.headers.get("set-cookie").split(";")[0];
     assert.match(login.headers.get("set-cookie"), /HttpOnly; SameSite=Strict/);
     assert.equal((await fetch(`${url}/api/status`, { headers: { cookie } })).status, 200);
+    // The worker image and the restart are guarded like every settings write.
+    const write = (path, body, headers = {}) => fetch(`${url}/api${path}`, { method: "POST", headers: { ...json, ...headers }, body: JSON.stringify(body) });
+    assert.equal((await write("/settings", { worker_image: "example/worker:2" })).status, 401);
+    assert.equal((await write("/restart", {})).status, 401);
+    assert.equal((await write("/restart", {}, { authorization: "Bearer wrong" })).status, 401);
+    assert.equal(locked.config.workerImageSetting, "", "a refused write stores nothing");
+    assert.equal(locked.store.dispatches().some((entry) => entry.note === "restarting"), false, "a refused restart is not recorded");
+    const allowed = await write("/restart", {}, { authorization: "Bearer s3cret-token" });
+    assert.equal(allowed.status, 409, "authorised, but nothing here would start it again");
   } finally {
     await locked.stop();
     rmSync(state, { recursive: true, force: true });

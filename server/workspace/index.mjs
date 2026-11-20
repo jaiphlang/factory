@@ -4,7 +4,10 @@
 // not from the files next to it.
 
 export { ContextRepos, validateContext } from "./context.mjs";
-export { FACTORY_HOME, POLICY_KEYS, applyBehaviour, loadBehaviour, loadConfig, migratePolicy, validateChildren, validatePolicy } from "./config.mjs";
+export {
+  DEFAULT_WORKER_IMAGE, FACTORY_HOME, POLICY_KEYS, RESTART_EXIT, applyBehaviour, loadBehaviour, loadConfig, migratePolicy, resolveWorkerImage, savedWorkerImage,
+  validateChildren, validatePolicy, validateWorkerImage,
+} from "./config.mjs";
 export { Files, checkPath } from "./files.mjs";
 export { graphOf, resolveSource } from "./graph.mjs";
 export { detectCheck, initRepository } from "./init.mjs";

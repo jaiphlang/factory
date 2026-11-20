@@ -43,6 +43,11 @@ export const settings = {
   FACTORY_CURSOR_CMD: `test -f ${cursorFile}`,
   FACTORY_JAIPH: process.env.FACTORY_JAIPH ?? "jaiph",
   GITHUB_TOKEN: "test-token",
+  // A suite run by a factory's builder inherits that factory's launcher
+  // variables: this factory must not think a launcher restarts it, and its
+  // worker image comes from factory.json or the default alone.
+  FACTORY_SUPERVISED: "",
+  FACTORY_WORKER_IMAGE: "",
   // The tests use stand-in agents. Real keys in the environment (as when a
   // factory's builder runs this suite in its worker) must not change what
   // the capacity check sees.

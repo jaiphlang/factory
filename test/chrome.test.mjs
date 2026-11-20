@@ -1,4 +1,4 @@
-// Top bar, Settings pause/theme/isolation, and the paused banner's Resume.
+// Top bar, Settings pause/theme/isolation/worker image, and the paused banner's Resume.
 // Drawn on a small fake DOM (there is no browser in the test suite).
 
 import assert from "node:assert/strict";
@@ -26,6 +26,8 @@ class Element extends FakeNode {
   }
   append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  after(node) { node.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node); }
+  remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
   setAttribute(key, value) { this.attrs[key] = String(value); }
   getAttribute(key) { return this.attrs[key] ?? null; }
   removeAttribute(key) { delete this.attrs[key]; }
@@ -92,6 +94,9 @@ const status = {
   last_error: null,
   isolation: "docker",
   worker_image: "example/worker:9",
+  worker_image_saved: "",
+  worker_image_next: "example/worker:9",
+  restartable: true,
   demo: true,
   agent: { ok: true, at: new Date().toISOString() },
   check: "npm test",
@@ -102,11 +107,25 @@ const status = {
 };
 
 let posted = null;
+// Every POST to settings or restart, in order; `refuse` answers the next one with an error.
+const writes = [];
+let refuse = null;
+let confirmed = true;
+globalThis.confirm = () => confirmed;
 globalThis.fetch = async (url, opts = {}) => {
   if (url === "/api/pause") {
     posted = JSON.parse(opts.body);
     status.paused = posted.paused;
     return { ok: true, status: 200, text: async () => JSON.stringify({ paused: status.paused }) };
+  }
+  if (url === "/api/settings" || url === "/api/restart") {
+    writes.push({ url, body: JSON.parse(opts.body) });
+    if (refuse) {
+      const error = refuse;
+      refuse = null;
+      return { ok: false, status: 409, text: async () => JSON.stringify({ error }) };
+    }
+    return { ok: true, status: url === "/api/restart" ? 202 : 200, text: async () => "{}" };
   }
   const body = url === "/api/status" ? status : {};
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -175,19 +194,95 @@ test("Settings switches theme into jaiph-theme", async () => {
   assert.equal(document.documentElement.getAttribute("data-theme"), null);
 });
 
-test("Settings explains Docker isolation and shows the worker image", async () => {
-  status.isolation = "docker";
-  status.paused = false;
+const imageInput = () => view.querySelector('[name="worker_image"]');
+const imageForm = () => imageInput().parent;
+const submit = (form) => form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+const drawImage = async (fields) => {
+  Object.assign(status, { isolation: "docker", paused: false, worker_image: "example/worker:9", worker_image_saved: "", worker_image_next: "example/worker:9", restartable: true }, fields);
+  writes.length = 0;
   forgetSignature();
   await settingsView();
+};
+
+test("Settings explains Docker isolation and edits the worker image", async () => {
+  await drawImage({});
   const text = view.textContent;
   assert.match(text, /Agents run in a container with the repository mounted read-only/);
-  assert.match(text, /example\/worker:9/);
+  assert.equal(imageInput().value, "example/worker:9");
+  assert.equal(imageInput().getAttribute("aria-label"), "Worker image");
+  assert.ok(buttonsNamed(imageForm(), "Save")[0], "the image has Save");
   assert.match(text, /--isolation/);
   assert.match(text, /FACTORY_ISOLATION/);
-  assert.match(text, /FACTORY_WORKER_IMAGE/);
-  assert.match(text, /JAIPH_RUNTIME/);
+  // The precedence, and when a change applies, replace the old env-only hint.
+  assert.match(text, /This setting, else FACTORY_WORKER_IMAGE, else jaiph-factory\/worker:latest; applies on restart/);
+  assert.doesNotMatch(text, /JAIPH_RUNTIME/);
   assert.doesNotMatch(text, /sandboxed/);
+  // Nothing saved and nothing pending: no Reset, no restart notice.
+  assert.equal(buttonsNamed(view, "Reset").length, 0);
+  assert.equal(buttonsNamed(view, "Restart").length, 0);
+  assert.doesNotMatch(text, /until the factory restarts/);
+});
+
+test("saving the worker image sends it trimmed; an empty one is refused before sending", async () => {
+  await drawImage({});
+  imageInput().value = "  registry.example/team/worker:2 ";
+  submit(imageForm());
+  await flush();
+  assert.deepEqual(writes, [{ url: "/api/settings", body: { worker_image: "registry.example/team/worker:2" } }]);
+
+  await drawImage({});
+  imageInput().value = "   ";
+  submit(imageForm());
+  await flush();
+  assert.equal(writes.length, 0);
+  assert.equal(imageInput().getAttribute("aria-invalid"), "true");
+  assert.match(imageInput().nextElementSibling.textContent, /Enter an image such as registry\/name:tag/);
+});
+
+test("a refused worker image stays in the field with the server's message under it", async () => {
+  await drawImage({});
+  refuse = "worker_image must be one image reference like registry/name:tag";
+  imageInput().value = "bad;image";
+  submit(imageForm());
+  await flush();
+  await flush();
+  assert.equal(writes.length, 1);
+  assert.equal(imageInput().value, "bad;image");
+  assert.match(imageInput().nextElementSibling.textContent, /must be one image reference/);
+});
+
+test("a saved worker image waits for a restart, offered with a confirmed Restart", async () => {
+  await drawImage({ worker_image_saved: "example/worker:10", worker_image_next: "example/worker:10" });
+  assert.equal(imageInput().value, "example/worker:10");
+  assert.match(view.textContent, /Agents use example\/worker:9 until the factory restarts/);
+  const restart = buttonsNamed(view, "Restart")[0];
+  assert.ok(restart, "the notice has Restart");
+
+  confirmed = false;
+  restart.click();
+  await flush();
+  assert.equal(writes.length, 0, "a declined confirmation sends nothing");
+
+  confirmed = true;
+  restart.click();
+  await flush();
+  assert.deepEqual(writes, [{ url: "/api/restart", body: {} }]);
+});
+
+test("Reset clears the saved worker image", async () => {
+  await drawImage({ worker_image: "example/worker:10", worker_image_saved: "example/worker:10", worker_image_next: "example/worker:10" });
+  // In use already: no restart notice.
+  assert.equal(buttonsNamed(view, "Restart").length, 0);
+  buttonsNamed(view, "Reset")[0].click();
+  await flush();
+  assert.deepEqual(writes, [{ url: "/api/settings", body: { worker_image: null } }]);
+});
+
+test("a factory its launcher cannot restart says to restart it yourself, with no Restart", async () => {
+  await drawImage({ worker_image_saved: "example/worker:10", worker_image_next: "example/worker:10", restartable: false });
+  assert.match(view.textContent, /until the factory restarts/);
+  assert.match(view.textContent, /Restart it yourself/);
+  assert.equal(buttonsNamed(view, "Restart").length, 0);
 });
 
 test("Settings explains host isolation and hides the worker image", async () => {
@@ -200,4 +295,6 @@ test("Settings explains host isolation and hides the worker image", async () => 
   assert.match(text, /--isolation/);
   assert.doesNotMatch(text, /example\/worker:9/);
   assert.doesNotMatch(text, /Worker image/);
+  assert.equal(view.querySelector('[name="worker_image"]'), null);
+  assert.doesNotMatch(text, /FACTORY_WORKER_IMAGE/);
 });
