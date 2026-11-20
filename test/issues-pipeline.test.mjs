@@ -151,12 +151,17 @@ test("a reverted issue is listed in Closed, not Done", () => {
   assert.ok(issuesAt(STATIONS.find((s) => s.key === "closed"), issues).some((issue) => issue.state === "reverted"));
 });
 
-test("a needs_info issue is listed in Triage, not Inbox; proposed and queued stay in Inbox", () => {
-  const at = (key) => issuesAt(STATIONS.find((s) => s.key === key), [
-    ...issues,
-    ...["needs_info", "proposed", "queued"].map((state, i) => ({ id: `I-09${i}`, title: state, state, created_at: "9" })),
-  ]).map((issue) => issue.state);
-  assert.ok(at("triage").includes("needs_info"));
-  assert.ok(!at("inbox").includes("needs_info"));
-  assert.ok(at("inbox").includes("proposed") && at("inbox").includes("queued"));
+test("proposed is at Inbox; queued, triaging and needs_info are at Triage; queued is an empty circle", async () => {
+  const states = ["needs_info", "proposed", "queued", "triaging"];
+  const all = [...issues, ...states.map((state, i) => ({ id: `I-09${i}`, title: state, state, created_at: "9" }))];
+  const at = (key) => issuesAt(STATIONS.find((s) => s.key === key), all).map((issue) => issue.state);
+  assert.ok(at("inbox").includes("proposed"));
+  for (const state of ["queued", "triaging", "needs_info"]) {
+    assert.ok(at("triage").includes(state));
+    assert.ok(!at("inbox").includes(state));
+  }
+  assert.ok(!at("triage").includes("proposed"));
+  const { positions } = await import("../web/views/parts.js");
+  assert.equal(positions(all).get("I-092").tone, "queued");
+  assert.equal(positions(all).get("I-091").tone, "yours");
 });
