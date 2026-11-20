@@ -1788,6 +1788,15 @@ a.tree-file:hover {
   transform: translate(-50%, 0);
 }
 
+#toast.link {
+  pointer-events: auto;
+}
+
+#toast a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 #toast.bad {
   color: #fff;
   background: oklch(48% 0.19 27);

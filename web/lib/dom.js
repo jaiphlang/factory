@@ -31,12 +31,14 @@ export function icon(...paths) {
 }
 
 // Confirmations that need no action. Errors go inline (fieldError) or in a banner.
-export function toast(message, bad = false) {
+// `link` ({ text, href }) adds a clickable link after the message and keeps the toast up longer.
+export function toast(message, bad = false, link = null) {
   const node = document.getElementById("toast");
   node.textContent = message;
-  node.className = `show${bad ? " bad" : ""}`;
+  if (link) node.append(document.createTextNode(" "), h("a", { href: link.href }, link.text));
+  node.className = `show${bad ? " bad" : ""}${link ? " link" : ""}`;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (node.className = ""), bad ? 7000 : 2500);
+  toast.timer = setTimeout(() => (node.className = ""), bad ? 7000 : link ? 5000 : 2500);
 }
 
 // A persistent error under a field: it stays until the user edits the field

@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { emptyState, h, icon } from "../lib/dom.js";
+import { emptyState, h, icon, toast } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
@@ -45,7 +45,6 @@ function atStation(station, issues, policy) {
 const toggleForm = () => {
   ui.newIssue = !ui.newIssue;
   ui.createAnother = true;
-  ui.created = null;
   hooks.refresh(true);
 };
 
@@ -53,7 +52,7 @@ export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
   const station = STATIONS.find((entry) => entry.key === arg);
-  paint([issues, arg, ui.inboxFilter, ui.issueLimit, ui.newIssue, ui.createAnother, ui.created, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
+  paint([issues, arg, ui.inboxFilter, ui.issueLimit, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
     const shown = issues.filter(FILTERS[ui.inboxFilter][1]);
     const submit = (event) => {
       event.preventDefault();
@@ -62,13 +61,14 @@ export async function issuesView(arg = "") {
         const issue = await api("/issues", { body: form.querySelector("#body").value });
         form.reset();
         if (ui.createAnother) {
-          ui.created = issue.id;
           ui.focusNewIssue = true;
+          toast("Created", false, { text: issue.id, href: `#/issue/${issue.id}` });
           return;
         }
         ui.newIssue = false;
         location.hash = `#/issue/${issue.id}`;
-      }, "Sent");
+        toast("Sent");
+      });
     };
     return [
       oneBanner(banners()),
@@ -84,7 +84,7 @@ export async function issuesView(arg = "") {
           h("label", { class: "check" },
             h("input", { type: "checkbox", id: "create-another", checked: ui.createAnother, onchange: (event) => { ui.createAnother = event.target.checked; } }),
             "Create another")),
-        ui.created ? h("div", { class: "hint", role: "status" }, "Created ", h("a", { href: `#/issue/${ui.created}` }, ui.created)) : null) : null,
+        ) : null,
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
           h("button", { role: "tab", "aria-selected": String(!station && ui.inboxFilter === key), onclick: () => {

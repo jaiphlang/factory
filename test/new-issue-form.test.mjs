@@ -98,7 +98,6 @@ for (const another of [true, false]) {
       : real(url, options));
     ui.newIssue = true;
     ui.createAnother = another;
-    ui.created = null;
     location.hash = "#/issues";
     await issuesView();
     const form = view.querySelector("form");
@@ -108,7 +107,12 @@ for (const another of [true, false]) {
     await new Promise((resolve) => setTimeout(resolve, 20));
     globalThis.fetch = real;
     assert.equal(ui.newIssue, another);
-    assert.equal(ui.created, another ? "I-0099" : null);
+    assert.ok(!view.all().some((node) => /Created/.test(node.textContent)));
+    const toastNode = slots.toast;
+    if (another) {
+      assert.equal(toastNode.textContent, "Created I-0099");
+      assert.equal(toastNode.querySelector("a").attrs.href, "#/issue/I-0099");
+    } else assert.equal(toastNode.textContent, "Sent");
     assert.equal(location.hash, another ? "#/issues" : "#/issue/I-0099");
   });
 }

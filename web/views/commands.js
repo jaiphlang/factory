@@ -34,7 +34,6 @@ const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) =
 function openNewIssue() {
   if (!ui.newIssue) {
     ui.createAnother = true;
-    ui.created = null;
   }
   ui.newIssue = true;
   ui.focusNewIssue = true;
