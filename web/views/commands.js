@@ -32,6 +32,10 @@ const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) =
 
 // Opens the New issue form on the Issues screen and focuses its message; it never closes the form.
 function openNewIssue() {
+  if (!ui.newIssue) {
+    ui.createAnother = true;
+    ui.created = null;
+  }
   ui.newIssue = true;
   ui.focusNewIssue = true;
   if (/^#\/issues(\/|$)/.test(location.hash)) hooks.refresh(true);

@@ -44,6 +44,8 @@ function atStation(station, issues, policy) {
 
 const toggleForm = () => {
   ui.newIssue = !ui.newIssue;
+  ui.createAnother = true;
+  ui.created = null;
   hooks.refresh(true);
 };
 
@@ -51,7 +53,7 @@ export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
   const station = STATIONS.find((entry) => entry.key === arg);
-  paint([issues, arg, ui.inboxFilter, ui.issueLimit, ui.newIssue, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
+  paint([issues, arg, ui.inboxFilter, ui.issueLimit, ui.newIssue, ui.createAnother, ui.created, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
     const shown = issues.filter(FILTERS[ui.inboxFilter][1]);
     const submit = (event) => {
       event.preventDefault();
@@ -59,6 +61,11 @@ export async function issuesView(arg = "") {
       attempt(async () => {
         const issue = await api("/issues", { body: form.querySelector("#body").value });
         form.reset();
+        if (ui.createAnother) {
+          ui.created = issue.id;
+          ui.focusNewIssue = true;
+          return;
+        }
         ui.newIssue = false;
         location.hash = `#/issue/${issue.id}`;
       }, "Sent");
@@ -70,10 +77,14 @@ export async function issuesView(arg = "") {
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall" }),
           h("div", { class: "hint" }, "Refer to other issues by id, like I-0042")),
-        h("div", { class: "row gap-top end" },
-          h("button", { type: "button", onclick: toggleForm }, "Cancel"),
+        h("div", { class: "row gap-top actions" },
           h("button", { ...keyAttrs("primary", "Send"), type: "submit", class: "send", "data-cmd": "send-issue", "data-primary": "" },
-            icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")))) : null,
+            icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")),
+          h("button", { type: "button", onclick: toggleForm }, "Cancel"),
+          h("label", { class: "check" },
+            h("input", { type: "checkbox", id: "create-another", checked: ui.createAnother, onchange: (event) => { ui.createAnother = event.target.checked; } }),
+            "Create another")),
+        ui.created ? h("div", { class: "hint", role: "status" }, "Created ", h("a", { href: `#/issue/${ui.created}` }, ui.created)) : null) : null,
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
           h("button", { role: "tab", "aria-selected": String(!station && ui.inboxFilter === key), onclick: () => {
