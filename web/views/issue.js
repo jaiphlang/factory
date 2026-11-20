@@ -309,6 +309,7 @@ export async function issueView(id) {
   const issue = await api(`/issues/${id}`);
   const patch = issue.has_patch ? await api(`/issues/${id}/patch`) : null;
   ui.status = await api("/status");
+  ui.issueIds = ((await api("/issues")).issues ?? []).map((entry) => entry.id);
   paint([issue, patch?.length, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused, ui.status.children], () => {
     const facts = issue.patch;
     const comment = () => attempt(() => api(`/issues/${issue.id}/action`, { action: "comment", text: view.querySelector("#note-comment").value })

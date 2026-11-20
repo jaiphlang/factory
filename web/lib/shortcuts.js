@@ -25,7 +25,7 @@ export function matchKey(commands, event, state = { pending: null }, now = Date.
   const live = commands.filter(available);
 
   if (event.ctrlKey || event.metaKey) {
-    if (event.altKey) return idle;
+    if (event.altKey || (event.shiftKey && event.key.startsWith("Arrow"))) return idle;
     const command = live.find((item) => sequence(item).length === 1 && sequence(item)[0] === `mod+${event.key.toLowerCase()}`);
     return command ? { command, state: idle.state, handled: true } : idle;
   }
@@ -52,7 +52,8 @@ export function pendingScope(state, now = Date.now()) {
 }
 
 // The part after "mod+": a letter in capitals, a named key as "Enter".
-const named = (name) => (name.length === 1 ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1));
+const ARROWS = { arrowleft: "←", arrowright: "→" };
+const named = (name) => (ARROWS[name] ?? (name.length === 1 ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1)));
 
 // One mod key for a label: readable ("Ctrl K", "⌘ Enter") or compact for a
 // button chip ("⌃K", "⌘↵") — Enter becomes ↵, no space between mod and key.
@@ -82,7 +83,8 @@ export function ariaKeys(commands, id) {
   if (!command || sequence(command).length !== 1) return null;
   const [key] = sequence(command);
   if (!key.startsWith("mod+")) return key;
-  const letter = named(key.slice(4));
+  const part = key.slice(4);
+  const letter = part.startsWith("arrow") ? `Arrow${part.slice(5)[0].toUpperCase()}${part.slice(6)}` : named(part);
   return `Control+${letter} Meta+${letter}`;
 }
 
@@ -138,4 +140,10 @@ export const STATION_KEYS = { inbox: "i", triage: "t", plan: "p", build: "b", me
 export function underlineKey(label, key) {
   const at = label.toLowerCase().indexOf(key);
   return at < 0 ? [label, "", ""] : [label.slice(0, at), label[at], label.slice(at + 1)];
+}
+
+// The ids either side of `id` in the issues list order; null at the ends (no wrap) or when there is nothing to move to.
+export function neighbourIssue(ids, id, step) {
+  const at = (ids ?? []).indexOf(id);
+  return at < 0 ? null : ids[at + step] ?? null;
 }
