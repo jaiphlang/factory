@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 
 import { ActionError } from "../core/errors.mjs";
-import { applyBehaviour, loadBehaviour, migratePolicy } from "../workspace/index.mjs";
+import { POLICY_KEYS, applyBehaviour, loadBehaviour, migratePolicy } from "../workspace/index.mjs";
 
 const FILE = ".jaiph/factory/factory.json";
 const NUMBERS = ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "risk_threshold"];
@@ -40,7 +40,11 @@ export async function writeSettings(factory, change, message) {
   const text = readFileSync(factory.config.configFile, "utf8");
   const raw = JSON.parse(text);
   const old = legacy(factory);
-  if (old.policy) raw.policy = { ...raw.policy, ...migratePolicy(old.policy) };
+  if (old.policy) {
+    const known = POLICY_KEYS();
+    const kept = Object.entries(migratePolicy(old.policy)).filter(([key]) => known.includes(key));
+    raw.policy = { ...raw.policy, ...Object.fromEntries(kept) };
+  }
   if (old.check !== undefined) raw.check = old.check;
   for (const [id, saved] of old.schedules) {
     const schedule = (raw.schedules ?? []).find((entry) => entry.id === id);

@@ -59,6 +59,9 @@ function oneOf(value, allowed, label) {
   return value;
 }
 
+// The policy keys factory.json has; anything else is left over and dropped.
+export const POLICY_KEYS = () => Object.keys(DEFAULTS.policy);
+
 export function validatePolicy(policy) {
   if (!Number.isInteger(policy.risk_threshold) || policy.risk_threshold < 0 || policy.risk_threshold > 10) {
     throw new Error("policy.risk_threshold must be a whole number from 0 to 10");

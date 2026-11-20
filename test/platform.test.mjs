@@ -92,13 +92,14 @@ test("agent runs per 24 hours default to 80 and take any positive integer", asyn
 });
 
 test("settings an older factory kept in the ledger move into factory.json", async () => {
-  app.store.state.policy = { max_parallel_builds: 3 };
+  app.store.state.policy = { max_parallel_builds: 3, fallback: "cursor" };
   app.store.state.check = "true";
   app.store.saveState();
   const run = await app.factory.writeSettings(() => {}, "Move settings from the ledger into factory.json");
   await waitFor("the move to land", async () => (await api(`/api/files/saves/${run.run_id}`)).json.status === "succeeded");
   const file = JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8"));
   assert.equal(file.policy.max_parallel_builds, 3);
+  assert.equal("fallback" in file.policy, false, "keys the factory no longer knows are dropped");
   assert.equal(file.check, "true");
   assert.equal(app.store.state.policy, undefined, "the ledger no longer keeps settings");
   assert.equal(app.store.state.check, undefined);
