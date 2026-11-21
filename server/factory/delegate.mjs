@@ -10,8 +10,8 @@ import { clip } from "../core/text.mjs";
 import { validateChildren } from "../workspace/index.mjs";
 import { allChildren, failure, isSelf, request, tokenOf } from "./remote.mjs";
 
-// The inbox: the states an issue can be delegated from.
-export const DELEGABLE = ["proposed", "queued", "needs_info"];
+// The states an issue can be delegated from: waiting for triage or an answer.
+export const DELEGABLE = ["queued", "needs_info"];
 // Child states that end the delegation without a result.
 const FAILED = ["rejected", "attention", "reverted", "split"];
 
@@ -74,7 +74,7 @@ export function removeChild(factory, id) {
 export async function delegate(factory, id, childId) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
-  if (!DELEGABLE.includes(issue.state)) throw new ActionError(`only an issue in the inbox can be delegated; ${id} is ${issue.state}`);
+  if (!DELEGABLE.includes(issue.state)) throw new ActionError(`only an issue waiting for triage or an answer can be delegated; ${id} is ${issue.state}`);
   if (issue.type === "flows") throw new ActionError("a workflow edit changes this factory; it cannot be delegated");
   if (issue.type === "sync") throw new ActionError("a sync conflict is in this factory's clone; it cannot be delegated");
   const child = allChildren(factory).find((entry) => entry.id === childId);
@@ -118,8 +118,8 @@ export async function delegate(factory, id, childId) {
     }
     const record = { child: child.id, issue: String(created.id), state: String(created.state ?? ""), error: "" };
     issue.delegated = record;
-    // The accept succeeded after the claim was sent back to the inbox.
-    // Follow the child. Leaving the id on an inbox issue would build it
+    // The accept succeeded after the claim was sent back to waiting.
+    // Follow the child. Leaving the id on a waiting issue would build it
     // here and never poll the child.
     if (DELEGABLE.includes(issue.state)) {
       factory.store.transition(issue, "delegated", "factory", `delegated to ${child.id} as ${created.id}`);

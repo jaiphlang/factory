@@ -111,7 +111,6 @@ test("Retry has no shortcut chip, tooltip, or Cmd/Ctrl+Enter, including from the
 
 test("the remaining primaries still match Cmd/Ctrl+Enter from their text fields", async () => {
   const cases = [
-    ["proposed", "accept"],
     ["needs_info", "answer"],
     ["plan_review", "approve"],
     ["review", "approve"],

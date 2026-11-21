@@ -195,7 +195,7 @@ elif "findings.json: one JSON object" in prompt:  # report-style audits
         "summary": f"Demo {kind} audit: one finding.",
         "findings": [{"title": finding[0], "severity": finding[1], "location": finding[2],
                       "fingerprint": finding[3],
-                      "body": "Found by the demo agent so the inbox has a proposal to act on."}],
+                      "body": "Found by the demo agent so triage has a finding to act on."}],
     }))
     print("Audit complete.")
 else:

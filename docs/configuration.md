@@ -10,7 +10,6 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   "check": "npm ci && npm test",
   "policy": {
     "risk_threshold": 3,
-    "proposals": "manual",
     "auto_merge": "low",
     "auto_merge_max_lines": 200,
     "sensitive_paths": ["deploy/", "migrations/"],

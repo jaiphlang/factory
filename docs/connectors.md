@@ -4,7 +4,7 @@
 
 ## Connectors
 
-A connector polls a tracker and files matching issues in the inbox. GitHub is built in:
+A connector polls a tracker and files matching issues for triage. GitHub is built in:
 
 ```json
 "connectors": [
@@ -14,7 +14,7 @@ A connector polls a tracker and files matching issues in the inbox. GitHub is bu
 ```
 
 - **What is imported:** open issues carrying `label` (default `factory`; `""` imports every open issue). Pull requests are skipped. Each issue is filed once. `project` defaults to the GitHub repository your checkout's `origin` points at.
-- **Trust:** an issue is text written by someone else. It arrives as a **proposal** you accept or dismiss, and its patch never merges without you. Issues opened by a login in `trusted_authors` are queued straight away and may auto-merge like your own issues.
+- **Trust:** an issue is text written by someone else. Every imported issue goes to triage, but one opened by a login outside `trusted_authors` is marked untrusted and its patch never merges without you. Issues opened by a login in `trusted_authors` may auto-merge like your own issues.
 - **Status back:** when the issue lands, is rejected, or is reverted, the factory comments on the issue (turn off with `"write_back": false`).
 - **Credentials:** `GITHUB_TOKEN` from the environment, or the token of a logged-in `gh`. Connectors run in the host worker; the token never enters the agent container. `FACTORY_GITHUB_API` points at GitHub Enterprise.
 - **Schedules page:** shows each connector's last import and an **Import now** button.

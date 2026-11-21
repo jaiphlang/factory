@@ -1,5 +1,5 @@
 // How issues enter besides the UI, the API and connectors: the drop folder,
-// workflow edits by prompt, and the first-start proposal. And what triage
+// workflow edits by prompt, and the first-start workflow edit. And what triage
 // makes of a request once it has read it against the backlog.
 
 import { readFileSync, readdirSync, renameSync } from "node:fs";
@@ -33,7 +33,7 @@ Keep the factory's convention:
 
 Keep the change small and say in a comment why each adjustment was made. If the defaults already fit, change nothing and say so.`;
 
-// Any *.md or *.txt file dropped into the inbox folder becomes an issue:
+// Any *.md or *.txt file dropped into the drop folder becomes an issue:
 // first line is the title, the rest is the body.
 export function ingestDropFolder(factory) {
   const dir = join(factory.store.dir, "inbox");
@@ -61,13 +61,13 @@ export function createFlowEdit(factory, instruction) {
   return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, risk: 10, by: "human" });
 }
 
-// On the first start in a repository, propose adapting the default
-// workflows to it. It is a proposal: nothing runs until a human accepts,
-// and the result is a patch the human reviews like any workflow edit.
+// On the first start in a repository, file a workflow edit that adapts the
+// default workflows to it. Like any workflow edit it skips triage, and the
+// result is a patch a human reviews; rejecting it keeps the defaults.
 export function proposeAdaptation(factory) {
   if (factory.store.state.adapt_proposed || factory.store.listIssues().length) return;
   factory.store.state.adapt_proposed = true;
-  factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "proposed", type: "flows", plan: ADAPT_INSTRUCTION, risk: 10, by: "factory" });
+  factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "ready", type: "flows", plan: ADAPT_INSTRUCTION, risk: 10, by: "factory" });
 }
 
 // ---- triage --------------------------------------------------------------

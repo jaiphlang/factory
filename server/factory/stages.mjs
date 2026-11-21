@@ -33,7 +33,7 @@ export function triageContext(factory, issue) {
 // show their title and summary. A delegated issue is built by a child
 // factory, never here; it shows its request so triage sees it is covered.
 export function backlog(factory, issue) {
-  const OPEN_TEXT = { proposed: "body", queued: "body", needs_info: "body", plan_review: "plan", ready: "plan", delegated: "body" };
+  const OPEN_TEXT = { queued: "body", needs_info: "body", plan_review: "plan", ready: "plan", delegated: "body" };
   const open = factory.store.listIssues().filter((other) => other.id !== issue.id && !["flows", "sync"].includes(other.type) && !CLOSED_STATES.includes(other.state));
   const done = factory.store.listIssues().filter((other) => other.state === "done").slice(0, 15);
   const line = (other) => `- ${other.id} [${other.state}] ${other.title}${other.summary ? `: ${clip(other.summary, 300)}` : ""}${other.after ? ` (after ${other.after})` : ""}`;

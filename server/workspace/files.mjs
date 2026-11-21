@@ -27,7 +27,7 @@ export function checkPath(path, flowsRel = ".jaiph/factory/flows") {
   }
   if (parts.includes(".git")) throw new FileError("not a workflow file");
   if (RUNTIME.some((dir) => value === dir || value.startsWith(`${dir}/`))) {
-    throw new FileError("runtime files are not edited here; see the Runs and Inbox pages");
+    throw new FileError("runtime files are not edited here; see the Runs and Issues pages");
   }
   return value;
 }

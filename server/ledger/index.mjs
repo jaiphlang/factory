@@ -25,8 +25,7 @@ import { parseIssue, serializeIssue } from "./issue-file.mjs";
 import { SearchIndex } from "./search.mjs";
 
 export const STATES = [
-  "proposed", // filed by an audit or a connector; a human accepts or dismisses it
-  "queued", // waiting for triage
+  "queued", // waiting for triage: where every new issue starts
   "triaging",
   "needs_info", // triage asked the requester a question
   "plan_review", // a human approves, revises, or rejects the plan
@@ -46,7 +45,7 @@ export const STATES = [
 ];
 
 // States in which a human, not the factory, has the next move.
-export const HUMAN_STATES = ["proposed", "needs_info", "plan_review", "review", "attention"];
+export const HUMAN_STATES = ["needs_info", "plan_review", "review", "attention"];
 export const ACTIVE_STATES = ["triaging", "building", "merging", "landing"];
 
 const HISTORY = ["at", "issue", "from", "to", "by", "note"];
@@ -137,6 +136,14 @@ export class Store {
       else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status });
     }
     for (const issue of this.issues.values()) this.markLogged(issue);
+    // Older ledgers kept new issues in "proposed" until a human accepted them.
+    // That state is gone: such an issue goes where accepting it did, to
+    // triage, or straight to build for a workflow edit, which has no triage.
+    for (const issue of this.issues.values()) {
+      if (issue.state !== "proposed") continue;
+      const flows = issue.type === "flows";
+      this.transition(issue, flows ? "ready" : "queued", "factory", `sent to ${flows ? "build" : "triage"}: issues no longer wait to be accepted`);
+    }
 
     const stateFile = join(dir, "state.json");
     this.state = { ...DEFAULT_STATE, ...(existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : {}) };

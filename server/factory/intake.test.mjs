@@ -97,7 +97,7 @@ test("triage sets the priority it gives, and the plan shows the change", () => {
   assert.match(issue.plan, /\nPriority: high \(was medium\)\.$/);
 });
 
-test("a priority chosen in the inbox is kept when triage gives none or an unknown one", () => {
+test("a priority chosen with the new issue is kept when triage gives none or an unknown one", () => {
   for (const priority of [undefined, "", "urgent"]) {
     const { fake } = triageFactory();
     const issue = { id: "I-1", state: "triaging", priority: "low" };
@@ -110,9 +110,11 @@ test("a priority chosen in the inbox is kept when triage gives none or an unknow
 test("each task of a split takes its own priority, or the request's", () => {
   const { fake } = triageFactory();
   const created = [];
+  const states = [];
   fake.store.createIssue = (fields) => {
     const made = { ...fields, id: `I-${created.length + 2}`, thread: [] };
     created.push(made);
+    states.push(fields.state);
     return made;
   };
   fake.store.saveIssue = () => {};
@@ -120,5 +122,6 @@ test("each task of a split takes its own priority, or the request's", () => {
   const issue = { id: "I-1", state: "triaging", priority: "low", body: "", title: "t" };
   settleTriage(fake, issue, planned({ tasks: JSON.stringify([{ title: "a", plan, priority: "high" }, { title: "b", plan }]) }));
   assert.deepEqual(created.map((task) => task.priority), ["high", "low"]);
+  assert.deepEqual(states, ["queued", "queued"], "a split-off issue is created waiting for triage");
   assert.equal(issue.state, "split");
 });

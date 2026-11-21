@@ -12,7 +12,7 @@ import { issueItem, keyAttrs, keyHint, issuesAt, line, lineOrder, positions, pri
 const PAGE = 25;
 
 const FILTERS = {
-  you: ["Needs you", (issue) => ["proposed", "needs_info", "plan_review", "review", "attention"].includes(issue.state)],
+  you: ["Needs you", (issue) => ["needs_info", "plan_review", "review", "attention"].includes(issue.state)],
   open: ["Open", (issue) => !["done", "rejected", "reverted", "split"].includes(issue.state)],
   closed: ["Closed", (issue) => ["rejected", "reverted", "split"].includes(issue.state)],
   all: ["All", () => true],
@@ -53,8 +53,8 @@ export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
   const station = STATIONS.find((entry) => entry.key === arg);
-  paint([issues, arg, ui.inboxFilter, ui.issueLimit, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
-    const shown = issues.filter(FILTERS[ui.inboxFilter][1]);
+  paint([issues, arg, ui.listFilter, ui.issueLimit, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
+    const shown = issues.filter(FILTERS[ui.listFilter][1]);
     const submit = (event) => {
       event.preventDefault();
       const form = event.target;
@@ -89,8 +89,8 @@ export async function issuesView(arg = "") {
         ) : null,
       h("section", { class: "panel" },
         h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
-          h("button", { role: "tab", "aria-selected": String(!station && ui.inboxFilter === key), onclick: () => {
-            ui.inboxFilter = key;
+          h("button", { role: "tab", "aria-selected": String(!station && ui.listFilter === key), onclick: () => {
+            ui.listFilter = key;
             ui.issueLimit = PAGE;
             if (station) location.hash = "#/issues";
             else hooks.refresh(true);

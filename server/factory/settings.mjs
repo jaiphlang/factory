@@ -14,7 +14,7 @@ import { POLICY_KEYS, applyBehaviour, loadBehaviour, migratePolicy } from "../wo
 
 const FILE = ".jaiph/factory/factory.json";
 const NUMBERS = ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "risk_threshold"];
-const CHOICES = ["proposals", "auto_merge"];
+const CHOICES = ["auto_merge"];
 
 // Ledger values from older factories that the file does not have yet.
 function legacy(factory) {

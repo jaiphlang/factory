@@ -14,7 +14,7 @@ jaiph-factory start
 
 `init` runs no agent and commits nothing. It copies the default workflows and the audit skills, guesses the **check command** from the project (override with `--check "<command>"`), writes `.jaiph/factory/factory.json`, and adds the run journal to `.gitignore`. You review what you are adopting and commit it. The factory runs the workflows that are committed on your branch and refuses to start without them.
 
-**The first start proposes one issue: adapt the default workflows to this repository.** Accept it and an agent reads your agent instructions, build and test setup, CI, docs layout, and any Jaiph workflows you already have under `.jaiph/`, then adjusts the factory's prompts and scripts to fit, reusing your existing workflows where they already do a step well. It may change only `.jaiph/`, it must keep the factory's convention (below), and its patch comes to you for review like any workflow edit. Dismiss the proposal to keep the defaults.
+**The first start files one workflow edit: adapt the default workflows to this repository.** An agent reads your agent instructions, build and test setup, CI, docs layout, and any Jaiph workflows you already have under `.jaiph/`, then adjusts the factory's prompts and scripts to fit, reusing your existing workflows where they already do a step well. It may change only `.jaiph/`, it must keep the factory's convention (below), and its patch comes to you for review like any workflow edit. Reject it to keep the defaults.
 
 The factory supports Claude only for now. The token is read from the environment and is never stored or shown in the UI.
 

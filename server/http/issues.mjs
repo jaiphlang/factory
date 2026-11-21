@@ -1,4 +1,4 @@
-// Routes for issues: the inbox list, search, one issue with its history and runs,
+// Routes for issues: the list, search, one issue with its history and runs,
 // its patch, the actions a human can take on it, delegating it to a child
 // factory, and the images issues refer to.
 

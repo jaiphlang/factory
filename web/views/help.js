@@ -58,7 +58,7 @@ export async function helpView() {
           `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Pull into my checkout** button on the Floor page (fast-forward only, and only when your checkout is clean). The clone takes your new commits by itself before each merge.`,
         ]),
         section("Workflows and skills live in your repository", [
-          `The factory runs the workflows in ${code(status.flows)}, which this repository owns (${code("jaiph-factory init")} copies the defaults to ${code(".jaiph/factory/flows")}; the ${code("flows")} setting in factory.json can name another directory). On its first start the factory proposes an issue that adapts them to the repository.`,
+          `The factory runs the workflows in ${code(status.flows)}, which this repository owns (${code("jaiph-factory init")} copies the defaults to ${code(".jaiph/factory/flows")}; the ${code("flows")} setting in factory.json can name another directory). On its first start the factory files a workflow edit that adapts them to the repository.`,
           "",
           `- **Agents working on issues cannot change them.** A patch that touches ${code(".jaiph/")} is refused.`,
           `- **You can**, on the Flows page: by hand, or with a prompt. A prompted edit may read the whole repository and change only ${code(".jaiph/")}, and it always needs your approval.`,

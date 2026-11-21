@@ -54,7 +54,7 @@ test("init copies the workflows, guesses a check command, and commits nothing", 
   }
 });
 
-test("the first start proposes adapting the workflows, and runs the committed ones", async () => {
+test("the first start files a workflow edit adapting the workflows, and runs the committed ones", async () => {
   assert.ok(existsSync(inClone(".jaiph/factory/flows/factory.jh")));
   assert.equal(git("status", "--porcelain"), "", "the state directory ignores itself");
   const status = (await api("/api/status")).json;
@@ -65,15 +65,15 @@ test("the first start proposes adapting the workflows, and runs the committed on
   assert.equal(status.restartable, false, "started in-process, not by the launcher");
   assert.deepEqual(status.setup, []);
 
-  const [proposal] = (await api("/api/issues")).json.issues;
-  assert.equal(proposal.title, "Adapt the factory workflows to this repository");
-  assert.equal(proposal.state, "proposed");
-  assert.equal(proposal.type, "flows");
-  await act(proposal.id, "accept");
-  const adapted = await waitForState(proposal.id, ["review"]);
+  const [adapt] = (await api("/api/issues")).json.issues;
+  assert.equal(adapt.title, "Adapt the factory workflows to this repository");
+  assert.equal(adapt.type, "flows");
+  // A workflow edit has no triage: it goes to build, and the patch to a human.
+  const adapted = await waitForState(adapt.id, ["review"]);
+  assert.equal(adapted.history[0].to, "ready");
   assert.ok(adapted.patch.paths.every((path) => path.startsWith(".jaiph/")));
-  await act(proposal.id, "approve");
-  await waitForState(proposal.id, ["done"]);
+  await act(adapt.id, "approve");
+  await waitForState(adapt.id, ["done"]);
 });
 
 test("an issue patch that touches .jaiph is refused", async () => {

@@ -36,9 +36,9 @@ export async function runConnector(factory, connector, by) {
   return factory.dispatch("import_issues", { connector: connector.type, project: connector.project, filter: connector.label }, { connector: connector.id, by });
 }
 
-// Files each issue the factory has not seen. An issue is text written by
-// someone else: it arrives as a proposal for a human to accept, unless its
-// author is on the connector's trusted list.
+// Files each issue the factory has not seen, for triage. An issue is text
+// written by someone else: unless its author is on the connector's trusted
+// list it is marked untrusted, and its patch never merges without a human.
 export function settleImport(factory, entry, run, status, text) {
   const connector = factory.connectors().find((item) => item.id === entry.connector);
   const saved = (factory.store.state.connectors[entry.connector] ??= {});
@@ -59,7 +59,6 @@ export function settleImport(factory, entry, run, status, text) {
         title: item.title || `${connector.type} issue ${item.id}`,
         body: `${item.body || "(The issue has no description.)"}\n\n_Imported from ${item.url || key}, opened by ${author || "unknown"}._`,
         source: connector.type,
-        state: trusted ? "queued" : "proposed",
         by: "factory",
         external: { connector: connector.id, type: connector.type, project: String(result.project), id: String(item.id), url: String(item.url ?? ""), author, trusted, reported: "" },
       });

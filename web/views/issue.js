@@ -15,8 +15,8 @@ const NEXT_KEY = "jaiph-next-after-approve";
 // Checked "Ignore recommended rejection" boxes, by issue id, so a poll
 // redraw does not lock Approve again.
 const ignoredReject = new Set();
-// The inbox: an issue there can be delegated to a child factory.
-const DELEGABLE = ["proposed", "queued", "needs_info"];
+// An issue waiting for triage or an answer can be delegated to a child factory.
+const DELEGABLE = ["queued", "needs_info"];
 
 function wantsNext() {
   try {
@@ -101,17 +101,6 @@ function decision(issue) {
   };
 
   switch (issue.state) {
-    case "proposed":
-      return card(
-        issue.type === "flows" ? "Let an agent adapt the workflows?" : issue.external ? "Take this issue?" : "Accept this finding?",
-        issue.type === "flows"
-          ? "An agent adjusts the default workflows to this repository and sends you the patch."
-          : issue.external
-            ? "Imported from a tracker; its author is not trusted."
-            : "An audit filed this. Dismissing stops it being filed again.",
-        note("dismiss", "Optional: why it is dismissed"),
-        buttons(commandButton({ "data-cmd": "accept", "data-primary": "", class: "go", onclick: () => act("accept", {}, "Accepted") }, "Accept", "primary"),
-          h("button", { "data-cmd": "dismiss", class: "danger", onclick: () => act("dismiss", { text: read("dismiss") }, "Dismissed") }, "Dismiss")));
     case "needs_info": {
       // With a form, the text box is an optional comment or an answer of your own.
       const form = answerForm(issue);
@@ -293,7 +282,7 @@ function related(issue) {
   return parts.length ? h("div", { class: "related" }, parts) : null;
 }
 
-// Hands an inbox issue to a child factory. Shown only when one is set up.
+// Hands a waiting issue to a child factory. Shown only when one is set up.
 function delegateTo(issue) {
   const children = ui.status?.children ?? [];
   if (!DELEGABLE.includes(issue.state) || issue.type === "flows" || children.length === 0) return null;
@@ -375,7 +364,7 @@ export async function issueView(id) {
               placeholder: issue.state === "delegated" ? "Add a note" : "Add a note for triage",
               hint: issue.state === "delegated"
                 ? "Stays delegated; the child keeps the work"
-                : ["done", "rejected", "reverted", "split", "proposed"].includes(issue.state)
+                : ["done", "rejected", "reverted", "split"].includes(issue.state)
                   ? undefined
                   : "Moves the issue back to triage, which may send it on immediately to Approve scope or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
             }),

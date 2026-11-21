@@ -1,9 +1,9 @@
 #
 # Audits: scheduled, read-only passes over the repository. An audit never
 # fixes anything. It writes a report into the run's artifacts and returns
-# findings; the control plane files each new finding in the inbox as a
-# proposal a human accepts or dismisses. Fixes then go through the same
-# triage, build, review, and merge gates as any other task.
+# findings; the control plane files each new finding as an issue for
+# triage. Fixes then go through the same triage, build, review, and merge
+# gates as any other task.
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git

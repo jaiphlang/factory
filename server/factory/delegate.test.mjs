@@ -71,7 +71,7 @@ after(() => {
 
 const fresh = (title = "Add a button") => factory.store.createIssue({ title, body: "Make it blue." });
 
-test("delegating an inbox issue files it on the child with the token", async () => {
+test("delegating a waiting issue files it on the child with the token", async () => {
   const issue = fresh();
   await delegate(factory, issue.id, "web");
   assert.equal(issue.state, "delegated");
@@ -177,7 +177,7 @@ test("a network error keeps the state and the poll retries on the next tick", as
   assert.equal(issue.delegated.error, "");
 });
 
-test("a bad token is a clear error and leaves the issue in the inbox", async () => {
+test("a bad token is a clear error and leaves the issue waiting", async () => {
   const issue = fresh();
   await assert.rejects(delegate(factory, issue.id, "wrong"), (error) => {
     assert.ok(error instanceof ActionError);
@@ -188,7 +188,7 @@ test("a bad token is a clear error and leaves the issue in the inbox", async () 
   assert.equal(issue.delegated, null);
 });
 
-test("delegation refuses this factory, unknown children and issues past the inbox", async () => {
+test("delegation refuses this factory, unknown children and issues no longer waiting", async () => {
   factory.store.state.children = [{ id: "me", url: "http://localhost:7433", token: "" }];
   await assert.rejects(delegate(factory, fresh().id, "me"), /is this factory/);
   factory.store.state.children = [{ id: "v6", url: "http://[::1]:7433", token: "" }];
@@ -196,7 +196,7 @@ test("delegation refuses this factory, unknown children and issues past the inbo
   factory.store.state.children = [];
   await assert.rejects(delegate(factory, fresh().id, "nobody"), /unknown child: nobody/);
   const done = factory.store.transition(fresh(), "review", "human");
-  await assert.rejects(delegate(factory, done.id, "web"), /only an issue in the inbox/);
+  await assert.rejects(delegate(factory, done.id, "web"), /only an issue waiting for triage or an answer/);
 });
 
 function claimWithoutChildId(title) {
@@ -266,7 +266,7 @@ test("a restart before the child issue id is saved finds that issue and follows 
   assert.equal(issue.summary, "Recovered.");
 });
 
-test("a delegation the child never filed returns to the inbox", async () => {
+test("a delegation the child never filed returns to waiting", async () => {
   const issue = claimWithoutChildId("Never filed");
   child.issues.set("I-other", { id: "I-other", title: issue.title, state: "queued", body: "unrelated" });
   await pollDelegated(factory);

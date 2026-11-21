@@ -36,7 +36,7 @@ globalThis.document = {
 };
 
 const issues = [
-  { id: "I-0001", title: "One", state: "proposed", created_at: "1" },
+  { id: "I-0001", title: "One", state: "needs_info", created_at: "1" },
   { id: "I-0002", title: "Two", state: "building", created_at: "2" },
   { id: "I-0003", title: "Three", state: "done", created_at: "3", updated_at: new Date().toISOString() },
   { id: "I-0004", title: "Four", state: "done", created_at: "4", updated_at: "2020-01-01T00:00:00.000Z" },
@@ -60,7 +60,7 @@ const tabs = () => root.all((node) => node.attrs.role === "tab");
 const stations = () => root.all((node) => node.className.split(" ").includes("station"));
 
 test("Needs you is the default filter", () => {
-  assert.equal(ui.inboxFilter, "you");
+  assert.equal(ui.listFilter, "you");
 });
 
 test("the list is headed by the pipeline, then tabs in order", async () => {
@@ -103,23 +103,24 @@ test("every station has a unique chord letter inside its label", () => {
   for (const station of STATIONS) assert.ok(station.label.toLowerCase().includes(STATION_KEYS[station.key]));
 });
 
-test("the Inbox plus is white on a dark lamp in both themes", () => {
+test("the new-issue plus is white on a dark lamp in both themes", () => {
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
   const add = css.match(/\.station button\.lamp\.add \{[^}]+\}/);
-  assert.ok(add, "Inbox add lamp has its own rule");
+  assert.ok(add, "the add lamp has its own rule");
   assert.match(add[0], /color: #fff;/);
   assert.match(add[0], /background: #3a4655;/);
   assert.doesNotMatch(add[0], /var\(--primary-/);
 });
 
-test("the Inbox lamp is a plus button, not a count, and the page has no header", async () => {
-  const inbox = line(issues, status.policy).children[0];
-  const add = inbox.all((node) => node.tag === "button");
+test("the line starts with a plus button that counts nothing, and the page has no header", async () => {
+  const first = line(issues, status.policy).children[0];
+  const add = first.all((node) => node.tag === "button");
   assert.equal(add.length, 1);
   assert.equal(add[0].textContent, "+");
   assert.equal(add[0].attrs["aria-label"], "New issue");
-  assert.equal(inbox.all((node) => node.tag === "a" && node.all((child) => child.tag === "button").length).length, 0, "no button inside the link");
-  assert.equal(inbox.all((node) => node.tag === "a")[0].attrs.href, "#/issues/inbox");
+  assert.equal(first.tag, "div", "not a link to a list");
+  assert.equal(first.all((node) => node.tag === "a" || node.className === "lamp").length, 0, "no list and no count");
+  assert.ok(!STATIONS.some((station) => station.key === "inbox"));
   await issuesView();
   assert.equal(root.all((node) => node.tag === "h1").length, 0);
   assert.equal(root.all((node) => node.className === "head").length, 0);
@@ -151,19 +152,15 @@ test("a reverted issue is listed in Closed, not Done", () => {
   assert.ok(issuesAt(STATIONS.find((s) => s.key === "closed"), issues).some((issue) => issue.state === "reverted"));
 });
 
-test("proposed is at Inbox; queued, triaging and needs_info are at Triage; queued is an empty circle", async () => {
-  const states = ["needs_info", "proposed", "queued", "triaging"];
+test("queued, triaging and needs_info are at Triage, the first station; queued is an empty circle", async () => {
+  const states = ["needs_info", "queued", "triaging"];
   const all = [...issues, ...states.map((state, i) => ({ id: `I-09${i}`, title: state, state, created_at: "9" }))];
+  assert.equal(STATIONS[0].key, "triage");
   const at = (key) => issuesAt(STATIONS.find((s) => s.key === key), all).map((issue) => issue.state);
-  assert.ok(at("inbox").includes("proposed"));
-  for (const state of ["queued", "triaging", "needs_info"]) {
-    assert.ok(at("triage").includes(state));
-    assert.ok(!at("inbox").includes(state));
-  }
-  assert.ok(!at("triage").includes("proposed"));
+  for (const state of states) assert.ok(at("triage").includes(state));
   const { positions } = await import("../web/views/parts.js");
-  assert.equal(positions(all).get("I-092").tone, "queued");
-  assert.equal(positions(all).get("I-091").tone, "yours");
+  assert.equal(positions(all).get("I-091").tone, "queued");
+  assert.equal(positions(all).get("I-090").tone, "yours");
 });
 
 test("a row shows a badge for high and low priority, none for medium", () => {

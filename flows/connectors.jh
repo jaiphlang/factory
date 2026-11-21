@@ -6,7 +6,7 @@
 #
 #   { "source", "project", "items": [ { id, url, title, body, labels, author } ] }
 #
-# The control plane files each new item in the inbox and remembers which it
+# The control plane files each new item for triage and remembers which it
 # has seen. To add a tracker, add its scripts here and a line to each match
 # below; nothing else in the factory changes.
 #

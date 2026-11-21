@@ -42,7 +42,8 @@ test("plan_approval in an old config becomes a threshold, and the threshold is v
   assert.equal(migratePolicy({ plan_approval: "never" }).risk_threshold, 10);
   assert.equal(migratePolicy({ plan_approval: "never", risk_threshold: 6 }).risk_threshold, 6);
   assert.equal("plan_approval" in migratePolicy({ plan_approval: "never" }), false);
-  const policy = { proposals: "manual", auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, max_runs_per_day: 1, max_review_fixes: 0, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
+  assert.equal("proposals" in migratePolicy({ proposals: "auto" }), false, "an older proposals setting is ignored");
+  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, max_runs_per_day: 1, max_review_fixes: 0, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
   for (const bad of [-1, 11, 2.5, "3"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: bad }), /risk_threshold/);
   assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 0 }));
 });

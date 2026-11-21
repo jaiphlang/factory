@@ -1,10 +1,9 @@
-// Scheduled audits: read-only runs whose findings become proposals.
+// Scheduled audits: read-only runs whose findings become issues for triage.
 
 import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 
 export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health"];
-const AUTO_SEVERITIES = ["critical", "high"];
 
 export function settleAudit(factory, entry, run) {
   const scheduleId = entry.schedule;
@@ -17,7 +16,7 @@ export function settleAudit(factory, entry, run) {
     last.summary = String(result.summary ?? "");
     last.findings = findings.length;
     for (const finding of findings) {
-      if (factory.fileProposal(finding, result.source ?? entry.def, run.run_id)) last.filed += 1;
+      if (factory.fileFinding(finding, result.source ?? entry.def, run.run_id)) last.filed += 1;
     }
   } catch (error) {
     last.status = "failed";
@@ -30,15 +29,14 @@ export function settleAudit(factory, entry, run) {
   factory.log(`${entry.def} ${last.status}: ${last.findings} finding(s), ${last.filed} new`);
 }
 
-// Files one audit finding in the inbox unless the same root cause is
-// already there. A finding a human dismissed stays dismissed; one whose
-// fix was delivered is filed again, because it has come back.
-export function fileProposal(factory, finding, source, runId) {
+// Files one audit finding for triage unless the same root cause is
+// already filed. A finding a human or triage rejected stays rejected; one
+// whose fix was delivered is filed again, because it has come back.
+export function fileFinding(factory, finding, source, runId) {
   const fingerprint = String(finding.fingerprint ?? "");
   // The newest issue filed for the same root cause, if any.
   const known = fingerprint && factory.store.listIssues().find((issue) => issue.fingerprint === fingerprint);
   if (known && known.state !== "done") return false;
-  const auto = factory.policy.proposals === "auto" && AUTO_SEVERITIES.includes(finding.severity);
   const body = [
     finding.body,
     finding.location ? `**Location:** \`${finding.location}\`` : "",
@@ -49,7 +47,6 @@ export function fileProposal(factory, finding, source, runId) {
     title: finding.title,
     body,
     source: `audit:${source}`,
-    state: auto ? "queued" : "proposed",
     severity: finding.severity,
     fingerprint,
     by: "factory",

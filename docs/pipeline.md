@@ -4,10 +4,10 @@
 
 ```
                            you
-                            │  accept · approve plan · approve patch · undo
+                            │  approve plan · approve patch · undo
                             ▼
 ┌───────────────── control plane ─────────────────┐       ┌──────────── agent worker ────────────┐
-│ inbox + ledger   cron clock   web UI + API      │ HTTP  │ jaiph serve .jaiph/factory/flows     │
+│ intake + ledger  cron clock   web UI + API      │ HTTP  │ jaiph serve .jaiph/factory/flows     │
 │ state machine, gates, guardrails                │──────▶│ triage · build · review_merge        │
 │ reads every patch as data                       │       │ edit_flows · audits · agent_ping     │
 └───────────────┬─────────────────────────────────┘       │ repository: read-only   output: patch│
@@ -38,7 +38,7 @@
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `agents.jh` whether an agent can take work. Runs on the host. |
 
 ```
-proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
+new issue ───────▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
                       ▲   ├─ask─▶ needs_info ─answer─┘   (risk within the threshold skips scope approval)
                       │   └─▶ split: the request went to other issues
 
@@ -46,9 +46,11 @@ built ─review & merge─▶ review ─approve─▶ approved ─land─▶ don
                 │                         └─ agent says reject ─▶ ready (to build, with notes)
                 └─ risk within threshold, agent says merge, guardrails pass ─┘
 
-inbox ─delegate─▶ delegated ─child done─▶ review ─approve─▶ done
-                      └─ child rejected or failed ─▶ needs_info
+queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─approve─▶ done
+                                     └─ child rejected or failed ─▶ needs_info
 ```
+
+**Every new issue starts in `queued`**, waiting for triage, whichever way it came in: the UI, the API, the drop folder, a connector (untrusted authors too), an audit, or a split. Nothing waits to be accepted first. A workflow edit has no triage and starts in `ready`. Older ledgers kept some issues in a `proposed` state until a human accepted them; on start, the factory moves each one to `queued` (a workflow edit to `ready`) and records that in its history.
 
 ### How triage cuts the work
 
@@ -99,19 +101,19 @@ Every issue has a priority: `high`, `medium` (the default) or `low`. You can pic
 
 If the worker is at its concurrency limit, the issue stays in its prior state (queued, ready, built, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
 
-Waiting happens in line order: by [priority](#priority) for triage and build, oldest first otherwise and within a priority. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). Inbox holds only proposed issues, which wait for you to accept them; an issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. Inbox's lamp is a white plus on a dark circle: it opens a new issue; every other lamp is a count. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
+Waiting happens in line order: by [priority](#priority) for triage and build, oldest first otherwise and within a priority. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). The line starts with **New**, a white plus on a dark circle that opens a new issue; it counts nothing, because a new issue goes straight to Triage. Every station's lamp is a count. An issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
 
 A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. A run you cancel goes there too, marked as cancelled by you rather than failed. To change course instead, add a note: that cancels a running stage by itself and sends the issue back to triage with your note. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build or review & merge cut off by a restart of the factory or its worker (the worker reports it as interrupted, or as its service process exiting), up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
 
 ### Delegating to a child factory
 
-A factory can hand an issue that is waiting (proposed, queued or needs your answer) to a child factory, chosen with **Delegate to…** on the issue. Children are configured as described in [Configuration](configuration.md). The control plane files the issue on the child through the child's API, records the child's issue id, and moves the issue to **Delegated**. Nothing is triaged or built here while it is delegated; on each tick the factory reads the child issue's state, which the issue shows as "Delegated to web as I-0004".
+A factory can hand an issue that is waiting (queued or needs your answer) to a child factory, chosen with **Delegate to…** on the issue. Children are configured as described in [Configuration](configuration.md). The control plane files the issue on the child through the child's API, records the child's issue id, and moves the issue to **Delegated**. Nothing is triaged or built here while it is delegated; on each tick the factory reads the child issue's state, which the issue shows as "Delegated to web as I-0004".
 
 - **Child done:** the issue moves to **Review** with the child's summary. You check the result on the child, then approve (the issue is done) or reject it. Nothing is merged in this repository. A patch already on the issue is kept, and it is not the child's result: Approve does not merge it when its check passed, and does not refuse when the check did not pass.
 - **Child rejected, failed (needs attention), split or reverted:** the issue moves to **Needs your answer** with the reason. Answer to have it triaged here, delegate it again, or reject it. Answering, a note on that question, or reopening after a rejection clears the delegation, so a later question is this factory's.
-- **Child unreachable:** the issue stays delegated, shows the error, and the next tick tries again. A connection that fails while the issue is being filed keeps that claim, because the child may already have it. A refused token while filing returns the issue to the inbox with the error; a refused token while polling stays delegated and retries. Rejecting a delegated issue here does not close the child's issue.
-- **Restart before the child id is saved:** the next tick lists the child's issues and opens each one with the same title until the delegation line in its body matches. A match continues the poll. A list with no match returns this issue to the inbox. A child that cannot be reached leaves the issue delegated, and the next tick tries again.
-- **Accept still in flight:** the issue stays delegated with an empty child issue id, and the tick leaves that claim. Listing the child for an empty id is only for a claim left by a restart. When the child accepts, the id is stored. If the issue was sent back to the inbox before that accept, it returns to delegated with the child's id, so this factory follows the child.
+- **Child unreachable:** the issue stays delegated, shows the error, and the next tick tries again. A connection that fails while the issue is being filed keeps that claim, because the child may already have it. A refused token while filing returns the issue to the state it was delegated from, with the error; a refused token while polling stays delegated and retries. Rejecting a delegated issue here does not close the child's issue.
+- **Restart before the child id is saved:** the next tick lists the child's issues and opens each one with the same title until the delegation line in its body matches. A match continues the poll. A list with no match returns this issue to the state it was delegated from. A child that cannot be reached leaves the issue delegated, and the next tick tries again.
+- **Accept still in flight:** the issue stays delegated with an empty child issue id, and the tick leaves that claim. Listing the child for an empty id is only for a claim left by a restart. When the child accepts, the id is stored. If the issue was sent back before that accept, it returns to delegated with the child's id, so this factory follows the child.
 
 An issue cannot be delegated to this factory itself, and a workflow edit cannot be delegated. The [Factories tab](factories.md) shows every child with what it is doing, and starts and stops them.
 
@@ -119,7 +121,6 @@ An issue cannot be delegated to this factory itself, and a workflow edit cannot 
 
 | Gate | Default | Can it be turned off? |
 |---|---|---|
-| Accept an audit finding | every finding | Yes: critical and high can queue automatically. |
 | Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first, or select a phrase, which opens a margin note to type in (click away or press Escape to keep it); those comments and your free text go back to triage as one change request. |
 | Answer a question | when triage asks | No. |
 | Approve a patch | every patch that fails a guardrail | You can require it for every patch. You cannot remove the guardrails. |
@@ -146,7 +147,7 @@ Anything else waits for you, with the reasons shown on the issue. A patch over 2
 
 **What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content comes back to you. A landed issue has an **Undo** button that adds a revert commit.
 
-Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 per 24 hours), and a dismissed finding stays dismissed (audits dedupe by fingerprint).
+Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 per 24 hours), and a rejected finding stays rejected (audits dedupe by fingerprint).
 
 ### Capacity gate
 

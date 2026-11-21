@@ -5,9 +5,9 @@ A versatile orchestration layer on top of agentic development, focused on orches
 You give it a repository and a Claude login. It then:
 
 - takes issues from the web UI, an HTTP call, a tracker (GitHub), or a file dropped in a folder,
-- runs scheduled audits (security, docs parity, dependencies, code health) and files what they find as proposals,
+- runs scheduled audits (security, docs parity, dependencies, code health) and files what they find for triage,
 - has an agent plan and build each issue, and a second agent review and merge it,
-- and waits for you at the gates: accepting a proposal, approving a risky plan, and approving any patch that is not safe to merge without you.
+- and waits for you at the gates: approving a risky plan, and approving any patch that is not safe to merge without you.
 
 The product of every build is a **git patch**. Nothing an agent writes reaches the repository directly. All the work is written in [Jaiph](https://jaiph.org) workflows that live in your repository and are yours to change.
 

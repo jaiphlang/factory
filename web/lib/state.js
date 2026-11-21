@@ -4,7 +4,7 @@ export const view = document.getElementById("view");
 
 export const ui = {
   status: null,
-  inboxFilter: "you",
+  listFilter: "you",
   newIssue: false,
   createAnother: true,
   focusNewIssue: false,

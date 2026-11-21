@@ -43,7 +43,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       }
       // Any other open issue goes back to triage. Cancel an in-flight run
       // first so the tick does not start a second one, then record the note.
-      const requeue = !CLOSED_STATES.includes(issue.state) && issue.state !== "proposed";
+      const requeue = !CLOSED_STATES.includes(issue.state);
       if (requeue) await cancelActiveRun(factory, issue);
       // Sending it back ends a finished delegation, so a later question is ours.
       if (requeue) issue.delegated = null;
@@ -63,16 +63,6 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       if (!isPriority(priority)) throw new ActionError(`priority must be one of ${PRIORITIES.join(", ")}`);
       issue.priority = priority;
       factory.store.saveIssue(issue);
-      break;
-    case "accept":
-      expect("proposed");
-      // A workflow edit has no triage: the instruction is the plan.
-      factory.store.transition(issue, issue.type === "flows" ? "ready" : "queued", "human", "proposal accepted");
-      break;
-    case "dismiss":
-      expect("proposed");
-      if (note) factory.store.say(issue, "human", "dismissed", note);
-      factory.store.transition(issue, "rejected", "human", "proposal dismissed");
       break;
     case "answer":
       expect("needs_info");

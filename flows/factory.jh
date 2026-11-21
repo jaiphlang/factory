@@ -5,7 +5,7 @@
 #
 # Every unit of work is one exported def in this file, and one call is one
 # run under the runs directory. The control plane (the factory server) owns
-# the clock, the inbox, and the approvals; it calls these defs over
+# the clock, the intake, and the approvals; it calls these defs over
 # `jaiph serve` and reads their JSON result. Nothing here knows about task
 # states or schedules, so each def is also usable by hand or as an MCP tool.
 #
@@ -53,7 +53,7 @@ config {
   module.description = "Work plane of the Jaiph software factory"
 }
 
-# Read one inbox item and decide: plan it, ask the requester a question, or
+# Read one new issue and decide: plan it, ask the requester a question, or
 # decline it. Read-only. Returns JSON {decision, kind, risk, title, summary,
 # plan, question, form}. `context` holds earlier answers or feedback, or "".
 export def triage(id, title, body, context, readings) {
@@ -179,7 +179,7 @@ export def save_files(source_dir, message) {
   return host.save_files(source_dir, message)
 }
 
-# Host def. List the open issues of a tracker for the inbox. connector:
+# Host def. List the open issues of a tracker to import. connector:
 # "github". project: "owner/repo". filter: a label, or "". Returns JSON
 # {source, project, items[{id, url, title, body, labels, author}]}.
 export def import_issues(connector, project, filter) {

@@ -131,11 +131,10 @@ test("a note on a finished delegated issue keeps the record", async () => {
   assert.equal(current.delegated, record);
 });
 
-test("a note on a proposal does not queue it", async () => {
-  const current = issue("proposed");
-  await comment(current);
-  assert.equal(current.state, "proposed");
-  assert.equal(current.history.length, 0);
+test("accept and dismiss are gone: a new issue never waits to be accepted", async () => {
+  for (const action of ["accept", "dismiss"]) {
+    await assert.rejects(act(factory(issue("queued")), "I-1", action), /unknown action/);
+  }
 });
 
 test("approving a child result does not land a patch the issue already holds", async () => {

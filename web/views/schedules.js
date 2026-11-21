@@ -14,7 +14,7 @@ export async function schedulesView() {
   ui.status = status;
   paint([schedules, connectors, status.paused], () => [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Schedules"),
-      h("p", {}, "Read-only audits on a cron clock (server local time). Each finding arrives as a proposal."))),
+      h("p", {}, "Read-only audits on a cron clock (server local time). Each finding goes to triage."))),
     banners(),
     h("section", { class: "panel" },
       schedules.length ? h("table", {},
@@ -51,7 +51,7 @@ export async function schedulesView() {
         })))
         : emptyState(`No schedules. Add some to ${status.config_file}.`)),
     h("section", { class: "panel" }, h("h2", {}, "Connectors"),
-      h("p", { class: "muted" }, "Imports tracker issues as proposals unless the author is trusted."),
+      h("p", { class: "muted" }, "Imports tracker issues for triage. Those by untrusted authors never merge without you."),
       connectors.length ? h("table", {},
         h("thead", {}, h("tr", {}, ["Source", "Selects", "On", "Next", "Last import", ""].map((label) => h("th", {}, label)))),
         h("tbody", {}, connectors.map((connector) => {

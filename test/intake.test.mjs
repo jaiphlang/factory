@@ -38,9 +38,12 @@ test("the GitHub connector imports labelled issues once and reports back", async
   const issues = (await api("/api/issues")).json.issues;
   const stranger = issues.find((issue) => issue.title === "Crash on empty input");
   const trusted = issues.find((issue) => issue.title === "Tidy the changelog");
-  assert.equal(stranger.state, "proposed", "an issue from an unknown author waits for a human");
   assert.deepEqual(stranger.external, { type: "github", id: "7", url: "https://github.test/acme/widgets/issues/7", trusted: false });
-  assert.match((await api(`/api/issues/${stranger.id}`)).json.body, /Imported from https:\/\/github\.test\/acme\/widgets\/issues\/7, opened by stranger/);
+  const strangerDetail = (await api(`/api/issues/${stranger.id}`)).json;
+  assert.match(strangerDetail.body, /Imported from https:\/\/github\.test\/acme\/widgets\/issues\/7, opened by stranger/);
+  for (const issue of [stranger, trusted]) {
+    assert.equal((await api(`/api/issues/${issue.id}`)).json.history[0].to, "queued", "every imported issue starts waiting for triage");
+  }
 
   // The trusted author's issue runs straight through and is reported.
   const landed = await waitForState(trusted.id, ["done"]);
@@ -48,8 +51,7 @@ test("the GitHub connector imports labelled issues once and reports back", async
   const report = await waitFor("the comment", async () => github.comments.find((comment) => comment.number === "8"));
   assert.match(report.body, new RegExp(`landed a change for this issue as commit \`${landed.commit.slice(0, 12)}\``));
 
-  // An untrusted author's issue never merges without a human.
-  await act(stranger.id, "accept");
+  // An untrusted author's issue is triaged and built, but never merges without a human.
   const held = await waitForState(stranger.id, ["review"]);
   assert.match(held.merge.reasons.join(";"), /github issue by stranger, who is not in the connector's trusted_authors/);
   await act(stranger.id, "reject", { text: "Cannot reproduce." });
@@ -64,7 +66,7 @@ test("the GitHub connector imports labelled issues once and reports back", async
   assert.ok(dispatches.every((entry) => !["import_issues", "report_issue"].includes(entry.def) || entry.kind === "system"), "connectors do not use the agent budget");
 });
 
-test("scheduled audits file proposals once and a human accepts or dismisses them", async () => {
+test("scheduled audits file findings once, for triage, and a rejected one stays rejected", async () => {
   const runAudit = async (id) => {
     assert.equal((await api(`/api/schedules/${id}/run`, {})).status, 202);
     return waitFor(`audit ${id}`, async () => {
@@ -72,6 +74,8 @@ test("scheduled audits file proposals once and a human accepts or dismisses them
       return !schedule.running && schedule.last ? schedule.last : null;
     });
   };
+  // Paused, so the findings stay where they were filed.
+  await api("/api/pause", { paused: true });
   const head = cloneGit("rev-parse", "HEAD");
   const security = await runAudit("security");
   assert.equal(security.status, "succeeded");
@@ -79,24 +83,26 @@ test("scheduled audits file proposals once and a human accepts or dismisses them
   assert.equal((await runAudit("docs")).filed, 1);
   assert.equal(cloneGit("rev-parse", "HEAD"), head, "an audit changes nothing");
 
-  const proposals = (await api("/api/issues")).json.issues.filter((issue) => issue.state === "proposed" && issue.source.startsWith("audit:"));
-  assert.equal(proposals.length, 2);
-  const finding = proposals.find((issue) => issue.source === "audit:security");
+  const findings = (await api("/api/issues")).json.issues.filter((issue) => issue.source.startsWith("audit:"));
+  assert.deepEqual(findings.map((issue) => issue.state), ["queued", "queued"], "findings wait for triage, not for a human");
+  const finding = findings.find((issue) => issue.source === "audit:security");
   assert.equal(finding.severity, "high");
   assert.match(finding.title, /Quote the branch name/);
   assert.equal((await runAudit("security")).filed, 0, "the same root cause is not filed twice");
-  await act(finding.id, "dismiss", { text: "Accepted risk." });
-  assert.equal((await runAudit("security")).filed, 0, "a dismissed finding stays dismissed");
-  const other = proposals.find((issue) => issue.source === "audit:docs");
-  await act(other.id, "accept");
+  assert.equal((await act(finding.id, "accept")).status, 409, "there is nothing to accept");
+  await act(finding.id, "reject", { text: "Accepted risk." });
+  assert.equal((await runAudit("security")).filed, 0, "a rejected finding stays rejected");
+  await api("/api/pause", { paused: false });
+  const other = findings.find((issue) => issue.source === "audit:docs");
   await waitForState(other.id, ["done"]);
 });
 
-test("a file dropped into the inbox folder becomes an issue", async () => {
+test("a file dropped into the drop folder becomes an issue for triage", async () => {
   writeFileSync(join(app.store.dir, "inbox", "idea.md"), "# Dropped in by a script\n\nDEMO_DECLINE so it stops at triage.\n");
   const found = await waitFor("the dropped issue", async () =>
     (await api("/api/issues")).json.issues.find((issue) => issue.title === "Dropped in by a script"));
   assert.equal(found.source, "file");
+  assert.equal((await api(`/api/issues/${found.id}`)).json.history[0].to, "queued");
   assert.equal(existsSync(join(app.store.dir, "inbox", "idea.md")), false);
 });
 

@@ -40,7 +40,6 @@ export function took(ms) {
 }
 
 export const STATE = {
-  proposed: ["Proposed", "you"],
   queued: ["Queued", ""],
   triaging: ["Triaging", "run"],
   needs_info: ["Needs your answer", "you"],

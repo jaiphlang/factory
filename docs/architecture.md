@@ -49,13 +49,13 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
-| `audits.mjs` | Scheduled audits and their proposals. |
+| `audits.mjs` | Scheduled audits and filing their findings. |
 | `connectors.mjs` | Issues in from a tracker, outcomes back. |
 | `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |
 | `factories.mjs` | The tree of factories: each one's stage, the parent and children around this one, starting and stopping a child. |
 | `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, and the agents' read-only copy. |
 | `remote.mjs` | The client for another factory's API, with its token; not a topic. |
-| `intake.mjs` | The drop folder, workflow edits by prompt, the first-start proposal. |
+| `intake.mjs` | The drop folder, workflow edits by prompt, the first-start workflow edit. |
 
 ## Web
 

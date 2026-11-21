@@ -1,4 +1,4 @@
-// Delegation end to end: a child factory is added in Settings, an inbox issue
+// Delegation end to end: a child factory is added in Settings, a waiting issue
 // is delegated to it through the API, and the child's outcome comes back as
 // a state of the parent issue. The child is a stand-in HTTP server.
 

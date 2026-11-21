@@ -11,9 +11,9 @@ export { annotatedPlan } from "./annotate.js";
 export { answerForm } from "./answer-form.js";
 
 // The stations of the line, left to right: a key for the address, a label,
-// the states an issue is in while it is there, and what happens there.
+// the states an issue is in while it is there, and what happens there. A new
+// issue starts at Triage.
 export const STATIONS = [
-  ["inbox", "Inbox", ["proposed"], "arrives"],
   ["triage", "Triage", ["triaging", "needs_info", "queued"], "agent plans, you answer"],
   ["plan", "Plan", ["plan_review"], "you approve"],
   ["build", "Build", ["ready", "building", "delegated"], "agent writes a patch"],
@@ -36,7 +36,7 @@ export function issuesAt(station, issues, now = Date.now()) {
 
 // A delegated issue is being worked on by a child factory.
 const RUNNING = ["triaging", "building", "delegated", "merging", "landing"];
-const YOURS = ["proposed", "needs_info", "plan_review", "review"];
+const YOURS = ["needs_info", "plan_review", "review"];
 const QUEUES = ["queued", "ready", "built", "approved"];
 
 function ordinal(n) {
@@ -137,11 +137,12 @@ function stationLabel(station) {
 }
 const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting its turn" };
 
-// The line: one station per stage, each a link to the issues there. Under
-// the count, a dot per issue says why it is there; Build shows its slots.
+// The line: the new-issue button, then one station per stage, each a link to
+// the issues there. Under the count, a dot per issue says why it is there;
+// Build shows its slots.
 export function line(issues, policy, active = "") {
   const place = positions(issues);
-  return h("div", { class: "line" }, STATIONS.map((station) => {
+  return h("div", { class: "line" }, newIssueCell(), STATIONS.map((station) => {
     const here = issuesAt(station, issues);
     // Done and Closed have no dots; they would only say the same thing many times.
     const dotted = RECENT_ONLY.includes(station.key) ? [] : here;
@@ -157,24 +158,27 @@ export function line(issues, policy, active = "") {
     const caption = station.key === "build" && here.length ? `${building} of ${policy.max_parallel_builds} building${waits}` : station.caption;
     const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
     const current = station.key === active;
-    const inbox = station.key === "inbox";
-    const attrs = { href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false };
     const body = [
-      inbox ? null : h("span", { class: "lamp" }, here.length), h("b", {}, ...stationLabel(station)),
+      h("span", { class: "lamp" }, here.length), h("b", {}, ...stationLabel(station)),
       h("span", { class: "dots", "aria-hidden": "true" },
         dotted.slice(0, DOTS).map((issue) => h("i", { class: `${place.get(issue.id)?.tone ?? ""}${issue.state === "plan_review" ? " plan" : ""}` })),
         dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null),
       h("small", {}, caption)];
     const classes = `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`;
-    // The Inbox lamp is the new-issue button; a button cannot sit inside the link, so it is its sibling.
-    if (inbox) {
-      return h("div", { class: classes },
-        h("button", { type: "button", class: "lamp add", "aria-label": "New issue", ...keyAttrs("new-issue", "New issue"),
-          onclick: () => hooks.commands.find((command) => command.id === "new-issue")?.run() }, "+"),
-        h("a", { class: "station-link", ...attrs, title: breakdown.join(", ") || `Nothing at ${station.label}` }, body));
-    }
-    return h("a", { class: classes, ...attrs, title: breakdown.join(", ") || `Nothing at ${station.label}` }, body);
+    return h("a", { class: classes, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false,
+      title: breakdown.join(", ") || `Nothing at ${station.label}` }, body);
   }));
+}
+
+// The line starts with the new-issue button: a plus on a dark lamp, not a
+// count. Nothing waits here; a new issue goes straight to Triage.
+function newIssueCell() {
+  return h("div", { class: "station new" },
+    h("button", { type: "button", class: "lamp add", "aria-label": "New issue", ...keyAttrs("new-issue", "New issue"),
+      onclick: () => hooks.commands.find((command) => command.id === "new-issue")?.run() }, "+"),
+    h("b", {}, "New"),
+    h("span", { class: "dots", "aria-hidden": "true" }),
+    h("small", {}, "goes to triage"));
 }
 
 export const legend = () => h("p", { class: "line-legend muted" },

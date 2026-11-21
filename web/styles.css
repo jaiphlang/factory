@@ -775,17 +775,6 @@ dl.facts dd {
   text-align: center;
 }
 
-.station-link {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-4);
-  color: var(--text);
-}
-
-.station-link:hover {
-  text-decoration: none;
-}
-
 .station.active b {
   text-decoration: underline;
 }
@@ -829,7 +818,7 @@ dl.facts dd {
   background: color-mix(in oklch, var(--faint) var(--tint), var(--surface));
 }
 
-/* Inbox new-issue: a dark lamp and a white plus, in both themes. Primary
+/* The new-issue button: a dark lamp and a white plus, in both themes. Primary
    tokens flip in dark mode; station tone rules would otherwise paint the
    glyph as body text or faint. `button` in the selector beats those. */
 .station button.lamp.add {

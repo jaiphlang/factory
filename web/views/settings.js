@@ -55,8 +55,6 @@ export async function settingsView() {
               ["A patch merges without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
             gate("Largest patch merged without you (changed lines)",
               select(policy.auto_merge_max_lines, [50, 100, 200, 400, 800].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_merge_max_lines: Number(value) } }, field))),
-            gate("Audit findings",
-              select(policy.proposals, [["manual", "Wait for me to accept each one"], ["auto", "Queue critical and high automatically"]], (value, field) => save({ policy: { proposals: value } }, field))),
             h("details", { class: "more" }, h("summary", {}, "Usage and run limits"),
               gate("Before starting agent work",
                 select(policy.usage_gate ? "on" : "off", [["on", "Check agent capacity"], ["off", "Do not check"]],

@@ -80,7 +80,7 @@ const status = {
   in_flight: [],
   policy: {
     max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200,
-    proposals: "manual", usage_gate: true, max_review_fixes: 2, max_runs_per_day: 512,
+    usage_gate: true, max_review_fixes: 2, max_runs_per_day: 512,
   },
   budget: { used: 53, limit: 512, exhausted: false },
   usage,

@@ -20,7 +20,6 @@ import { validateContext } from "./context.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-export const PROPOSAL_MODES = ["manual", "auto"];
 export const AUTO_MERGE = ["low", "off"];
 export const ISOLATION = ["host", "docker"];
 export const CONNECTOR_TYPES = ["github"];
@@ -33,7 +32,6 @@ const DEFAULTS = {
   docs_paths: "README.md docs/",
   policy: {
     risk_threshold: 3,
-    proposals: "manual",
     auto_merge: "low",
     auto_merge_max_lines: 200,
     sensitive_paths: [],
@@ -67,7 +65,6 @@ export function validatePolicy(policy) {
   if (!Number.isInteger(policy.risk_threshold) || policy.risk_threshold < 0 || policy.risk_threshold > 10) {
     throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
   }
-  oneOf(policy.proposals, PROPOSAL_MODES, "policy.proposals");
   oneOf(policy.auto_merge, AUTO_MERGE, "policy.auto_merge");
   for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines"]) {
     if (!Number.isInteger(policy[key]) || policy[key] < 1) {
@@ -88,8 +85,10 @@ export function validatePolicy(policy) {
 const LEGACY_APPROVAL = { always: 0, risky: 3, never: 10 };
 
 // usage_threshold moved into the workflows (agents.jh) and is ignored.
+// proposals chose which audit findings skipped acceptance; every new issue
+// now goes to triage, so it is ignored too.
 export function migratePolicy(policy = {}) {
-  const { plan_approval: legacy, usage_threshold: _threshold, ...rest } = policy;
+  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, ...rest } = policy;
   if (rest.risk_threshold === undefined && legacy in LEGACY_APPROVAL) rest.risk_threshold = LEGACY_APPROVAL[legacy];
   return rest;
 }
@@ -109,7 +108,7 @@ function validateSchedule(schedule) {
   };
 }
 
-// A connector polls a tracker for issues and files them in the inbox.
+// A connector polls a tracker for issues and files them for triage.
 function validateConnector(connector) {
   if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(connector.id ?? "")) {
     throw new Error(`connector id must be lowercase letters, digits, "-" or "_": "${connector.id}"`);

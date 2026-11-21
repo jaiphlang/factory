@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { Store } from "../ledger/index.mjs";
 import { issueCard, issueRoutes } from "./issues.mjs";
 
 test("a delegated card names the child and shows a network error", () => {
@@ -13,7 +17,7 @@ test("a delegated card names the child and shows a network error", () => {
   assert.equal(JSON.stringify(card).includes("more"), false);
 });
 
-test("a new issue takes the priority chosen in the inbox, medium when none, and refuses an unknown one", async () => {
+test("a new issue takes the priority chosen in the form, medium when none, and refuses an unknown one", async () => {
   const made = [];
   const store = { createIssue: (fields) => { made.push(fields); return { id: "I-0001", ...fields }; } };
   const call = (body) => issueRoutes({ store }, { method: "POST", head: "issues", body, send: (code, value) => ({ code, value }) });
@@ -22,4 +26,19 @@ test("a new issue takes the priority chosen in the inbox, medium when none, and 
   assert.deepEqual(made.map((fields) => fields.priority), ["high", ""]);
   await assert.rejects(() => call({ body: "Fix it", priority: "urgent" }), /priority must be one of high, medium, low/);
   assert.equal(issueCard({ id: "I-1", priority: "low" }).priority, "low");
+});
+
+test("a new issue from the UI or the API starts waiting for triage", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
+  try {
+    const store = new Store(dir);
+    for (const source of ["human", "api"]) {
+      const { code, value } = await issueRoutes({ store }, { method: "POST", head: "issues", body: { body: "Fix it", source }, send: (code, value) => ({ code, value }) });
+      assert.equal(code, 201);
+      assert.equal(value.state, "queued");
+      assert.equal(value.history[0].to, "queued");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

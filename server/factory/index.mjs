@@ -1,16 +1,16 @@
-// The foreman. It owns the clock, the inbox, and the gates between stages; it
+// The foreman. It owns the clock, the intake, and the gates between stages; it
 // does none of the work. Each tick it settles runs that finished, starts the
 // audits that are due, and moves every issue whose next step belongs to the
 // factory. Steps that belong to a human wait until the human acts.
 //
-//   proposed ─accept─▶ queued ─triage─▶ plan_review ─approve─▶ ready
+//   new issue ───────▶ queued ─triage─▶ plan_review ─approve─▶ ready
 //                        ▲         │        │ (risk within the threshold skips plan review)
 //      needs_info ◀──────┘         │        ▼
 //                                  └─▶ split: the request became other issues
 //   ready ─build─▶ built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done
 //                                 └─ risk within threshold, agent says merge, guardrails pass ─┘
 //
-// An inbox issue a human delegates to a child factory is built there, not
+// A waiting issue a human delegates to a child factory is built there, not
 // here: it waits in `delegated` until the child's issue ends, then comes to
 // review (done) or needs_info (rejected or failed).
 //
@@ -252,7 +252,7 @@ export class Factory {
       const due = newMinute
         ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && cronMatches(parseCron(schedule.cron), now))
         : [];
-      // Oldest first: the inbox is a queue, not a stack.
+      // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
       await this.reportOutcomes(issues);
       await this.pollDelegated(issues);

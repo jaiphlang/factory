@@ -1,5 +1,5 @@
 #
-# Triage: turn one inbox item into a decision the control plane can gate on.
+# Triage: turn one new issue into a decision the control plane can gate on.
 # Like a product owner who knows the backlog, it can plan the item as one
 # issue, split it into several, or fold it into issues that have not been
 # built yet. The control plane applies the task list and gates every plan.
@@ -97,7 +97,7 @@ export def normalize_effort(effort) {
   }
 }
 
-# Triage one inbox item. `context` carries earlier answers, review feedback,
+# Triage one new issue. `context` carries earlier answers, review feedback,
 # or a previous plan the human asked to revise, followed by the backlog of
 # other issues; pass "" when there is none.
 export def run(id, title, body, context) {
