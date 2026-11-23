@@ -17,7 +17,10 @@ function landed(status) {
           h("pre", {}, `git pull ${clone.path} ${status.base_branch}`),
           h("div", { class: "row gap-top" },
             h("button", { class: "small", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
-              clone.pull?.pending ? "Pulling…" : "Pull into my checkout"))]
+              clone.pull?.pending ? "Pulling…" : "Pull into my checkout")),
+          clone.pull?.pending && clone.pull.waiting
+            ? h("p", { class: "muted tight" }, `Waiting for ${clone.pull.waiting} to resolve the conflict with your ${status.base_branch}; the pull goes on by itself after it lands.`)
+            : null]
       : h("p", { class: "muted tight" }, "Your checkout has everything the factory has landed."),
     clone.pull && !clone.pull.ok ? h("p", { class: "gap-top", role: "status" }, chip("pull refused", "bad"), " ", clone.pull.error) : null);
 }

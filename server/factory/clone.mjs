@@ -131,7 +131,15 @@ export async function drivePull(factory) {
   if (needsSync ? factory.laneBusy() : factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def))) return;
   if (needsSync) {
     const problem = factory.syncProblem();
-    if (problem) {
+    // A conflict an agent is resolving: the pull waits for the resolution
+    // to land and then goes on by itself.
+    const resolving = problem ? factory.conflictIssue() : null;
+    if (resolving) {
+      if (pull.waiting !== resolving.id) {
+        pull.waiting = resolving.id;
+        factory.store.saveState();
+      }
+    } else if (problem) {
       factory.store.state.pull = { at: new Date().toISOString(), ok: false, error: `the factory's clone cannot take your new commits: ${problem}` };
       factory.store.saveState();
     } else {

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Repo } from "../workspace/repo.mjs";
-import { settleSave, settleSync } from "./clone.mjs";
+import { drivePull, pullIntoWorkspace, settleSave, settleSync } from "./clone.mjs";
 
 function fakeFactory(cloneDir = "") {
   const config = { cloneDir, flowsRel: "flows", handoffDir: mkdtempSync(join(tmpdir(), "factory-handoff-")) };
@@ -20,7 +20,7 @@ function fakeFactory(cloneDir = "") {
     flowsChanged: false,
     baseBranch: "main",
     repo: Object.assign(new Repo(config), { upstreamHead: () => "" }),
-    store: { state: { saves: {} }, saveState() {} },
+    store: { state: { saves: {}, active: [] }, saveState() {} },
     log() {},
     parseResult: (run) => JSON.parse(run.result_text),
     settingsSaved() {},
@@ -71,4 +71,46 @@ test("a sync restarts the worker only when the commits it took change the workfl
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a pull waits for the agent resolving a conflict instead of refusing", async () => {
+  const dispatched = [];
+  let conflict = { id: "I-0007" };
+  let needsSync = true;
+  const factory = {
+    ...fakeFactory(),
+    laneBusy: () => false,
+    syncProblem: () => (conflict ? "your main and the factory's commits change the same lines" : ""),
+    conflictIssue: () => conflict,
+    dispatch: async (def) => dispatched.push(def),
+  };
+  factory.repo = { needsSync: () => needsSync };
+  pullIntoWorkspace(factory);
+
+  await drivePull(factory);
+  assert.equal(factory.store.state.pull.pending, true);
+  assert.equal(factory.store.state.pull.ok, true);
+  assert.equal(factory.store.state.pull.waiting, "I-0007");
+  assert.deepEqual(dispatched, []);
+
+  // The resolution landed: the clone has your commits, so the pull goes on.
+  conflict = null;
+  needsSync = false;
+  await drivePull(factory);
+  assert.deepEqual(dispatched, ["pull_into"]);
+});
+
+test("a pull still refuses a sync problem nobody is resolving", async () => {
+  const factory = {
+    ...fakeFactory(),
+    laneBusy: () => false,
+    syncProblem: () => "the clone has uncommitted changes",
+    conflictIssue: () => null,
+    dispatch: async () => assert.fail("nothing should run"),
+  };
+  factory.repo = { needsSync: () => true };
+  pullIntoWorkspace(factory);
+  await drivePull(factory);
+  assert.equal(factory.store.state.pull.ok, false);
+  assert.match(factory.store.state.pull.error, /uncommitted changes/);
 });
