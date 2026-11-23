@@ -217,3 +217,16 @@ test("agent-run states are blue (running) and human-wait states orange (yours); 
   assert.ok(dots.every((c) => !c.split(" ").includes("plan")));
   assert.ok(!/\.station\.plan\.waiting|\.dots i\.plan/.test(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8")));
 });
+
+test("a station's circles run full, then dotted, then the rest", () => {
+  const mixed = [
+    { id: "I-0010", title: "Queued", state: "ready", created_at: "1" },
+    { id: "I-0011", title: "Blocked", state: "ready", after: "I-0099", created_at: "2" },
+    { id: "I-0012", title: "Building", state: "building", created_at: "3" },
+    { id: "I-0013", title: "Queued too", state: "ready", created_at: "4" },
+    { id: "I-0099", title: "Dependency", state: "building", created_at: "5" },
+  ];
+  const build = line(mixed, status.policy).all((node) => node.className.split(" ").includes("build"))[0];
+  const circles = build.all((node) => node.tag === "i").map((node) => node.className);
+  assert.deepEqual(circles, ["running", "running", "blocked", "queued", "queued"]);
+});

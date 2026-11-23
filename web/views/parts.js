@@ -148,6 +148,9 @@ export function slider(value, onchange) {
 
 const DOTS = 6;
 
+// Circles read left to right: full (filled), then dotted, then the rest.
+const circleGroup = (tone, issue) => (tone === "running" || tone === "yours" || issue.state === "plan_review" ? 0 : tone === "blocked" ? 1 : 2);
+
 // The label with its chord letter underlined, as in the top nav.
 function stationLabel(station) {
   const [before, letter, after] = underlineKey(station.label, STATION_KEYS[station.key]);
@@ -163,7 +166,9 @@ export function line(issues, policy, active = "") {
   return h("div", { class: "line" }, newIssueCell(), STATIONS.map((station) => {
     const here = issuesAt(station, issues);
     // Done and Closed have no dots; they would only say the same thing many times.
-    const dotted = RECENT_ONLY.includes(station.key) ? [] : here;
+    const dotted = RECENT_ONLY.includes(station.key) ? [] : here
+      .map((issue) => [circleGroup(place.get(issue.id)?.tone, issue), issue])
+      .sort((a, b) => a[0] - b[0]).map(([, issue]) => issue);
     const tones = here.map((issue) => place.get(issue.id)?.tone);
     // A station whose issues all wait on other issues is idle, and looks it.
     const tone = tones.includes("running") ? "running" : tones.includes("yours") ? "waiting"
