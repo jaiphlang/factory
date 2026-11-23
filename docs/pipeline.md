@@ -56,7 +56,7 @@ queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─a
 
 ### How triage cuts the work
 
-Triage works like a product owner who knows what everyone is doing. With the request it gets the backlog: every open issue with its state, and the request or plan of each one not built yet, plus what was done recently. It returns a list of tasks, and the control plane applies it:
+Triage works like a product owner who knows what everyone is doing. With the request it gets the backlog: every open issue with its state, and the request or plan of each one not built yet, plus what was done recently. Issues from authors outside `trusted_authors` show only their id, state and a clipped title, marked untrusted; their text never reaches another issue's triage. It returns a list of tasks, and the control plane applies it:
 
 - **One new task** (the usual case): the issue gets the plan.
 - **Several tasks**: each becomes its own issue, linked to the request. The request moves to **Split**.
