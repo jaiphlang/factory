@@ -225,7 +225,7 @@ script sync_script = '''
     status="ahead"
   else
     if ! git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
-        merge --quiet --no-verify --no-edit -m "Merge $branch into the factory clone" "$theirs" >&2; then
+        merge --quiet --strategy ort --no-verify --no-edit -m "Merge $branch into the factory clone" "$theirs" >&2; then
       files="$(git diff --name-only --diff-filter=U | tr '\n' ',' | sed 's/,$//')"
       git merge --abort >&2 || true
       if [ -z "$files" ]; then
@@ -284,7 +284,9 @@ script start_merge_script = '''
   cd "$1"
   git fetch --quiet origin refs/factory/upstream >&2
   [ "$(git rev-parse FETCH_HEAD)" = "$2" ] || { echo "the clone keeps $(git rev-parse FETCH_HEAD), not $2; open a new conflict issue" >&2; exit 1; }
-  git merge --quiet --no-ff --no-commit "$2" >&2 || true
+  # One named strategy: without it git first stashes the (clean) tree, and
+  # that stash fails on some mounted scratch directories.
+  git merge --quiet --strategy ort --no-ff --no-commit "$2" >&2 || true
   git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "could not start merging $2" >&2; exit 1; }
   git diff --name-only --diff-filter=U
 '''
@@ -342,7 +344,7 @@ script land_merge_script = '''
   # Conflicts make the merge exit non-zero; that is expected. Anything that
   # stops it from starting (no MERGE_HEAD) is a real failure.
   git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
-    merge --quiet --no-ff --no-commit "$upstream" >/dev/null 2>&1 || true
+    merge --quiet --strategy ort --no-ff --no-commit "$upstream" >/dev/null 2>&1 || true
   git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "could not start merging $upstream into $head" >&2; exit 1; }
   git read-tree --reset -u HEAD
   if ! git apply --index --whitespace=nowarn "$patch" >&2; then
