@@ -27,7 +27,7 @@ Jaiph Factory is a versatile orchestration layer on top of agentic development, 
 - **Workflows.** After editing anything in `flows/`: `jaiph format flows/*.jh flows/lib/*.jh`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together.
 - **No dependencies, no build step.** Node 20 or later, plain ES modules. Do not add a package or a bundler.
 - **UI audience: expert.** The people using the factory are maintainers who use it daily. When you change the UI, follow the ui-density skill with its expert profile.
-- **The UI inserts text as text.** Build DOM with `h()` from `web/lib/dom.js`; never assign HTML that came from an issue, an agent or a run.
+- **The UI inserts text as text.** Build DOM with `h()` from `web/lib/dom.js`; never assign HTML that came from an issue, an agent or a run. Mermaid diagrams in agent text are drawn as images under the rules in [docs/diagrams.md](docs/diagrams.md).
 - **Names.** The work item is an *issue* everywhere: UI, API, code, ledger. The workflows say "task" only when they talk to an agent about its job.
 - **Leave unrelated files alone.** Report an unrelated failing test instead of fixing it.
 

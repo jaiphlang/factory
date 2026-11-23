@@ -1277,6 +1277,30 @@ textarea.short {
   background: var(--bg);
 }
 
+/* Mermaid diagrams (lib/diagram.js): the picture at its own size, never
+   wider than the text, with its source one click away. */
+.prose .diagram {
+  margin: 0 0 var(--space-8);
+}
+
+.diagram-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.diagram summary {
+  width: fit-content;
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.diagram details pre {
+  margin-top: var(--space-4);
+}
+
 .dropzone {
   border-radius: 8px;
 }

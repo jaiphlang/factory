@@ -51,6 +51,16 @@ const priority_rubric = """
   Priority decides only which waiting issue is built first.
 """
 
+const diagrams = """
+  A small Mermaid diagram often explains a goal, a complex feature or a flow
+  (steps, states, who calls whom) faster than prose; prefer one there. Write
+  it as a fenced code block whose opening line is three backticks followed
+  by the word mermaid. Keep it small: about 12 nodes at most, short
+  plain-text labels, no HTML, links or click actions. The UI draws it; where
+  it does not, it shows as plain text, so the words around it must make
+  sense on their own.
+"""
+
 def normalize_decision(decision) {
   return match decision {
     /ask|question|clarif/ => "ask"
@@ -129,6 +139,10 @@ export def run(id, title, body, context) {
     ${priority_rubric}
     </priority>
 
+    <diagrams>
+    ${diagrams}
+    </diagrams>
+
     <style>
     ${style}
     This applies to the summary and question fields, each task summary, and
@@ -180,7 +194,8 @@ export def run(id, title, body, context) {
 
     Write each plan in markdown:
     ### Goal
-    One or two sentences: what changes for the person using it.
+    One or two sentences: what changes for the person using it. For a
+    complex feature or a flow, follow them with a diagram (see <diagrams>).
     ### Key changes
     Two to five bullets: the decisions a reviewer would want to weigh in on,
     such as behaviour, interfaces, stored data, and anything surprising. Skip
@@ -200,7 +215,8 @@ export def run(id, title, body, context) {
     - title: an imperative title under 72 characters
     - summary: one or two sentences a human reads in the inbox; for several
       tasks, say how you cut the work and why
-    - question: the question, or "" unless decision is "ask"
+    - question: the question, or "" unless decision is "ask". It may include
+      a diagram when the choice is about a flow.
     - form: "" unless decision is "ask" and the choices are discrete.
       Otherwise a JSON array, written as one string, of at most 8 fields.
       Each field is an object with:

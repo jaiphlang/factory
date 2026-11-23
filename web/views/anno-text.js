@@ -4,8 +4,9 @@
 export const flat = (text) => text.replace(/\s+/g, " ").trim();
 
 // The top-level blocks of a plan, split the way prose() draws them: a
-// heading, a paragraph, one list item, or a code block. `source` redraws the
-// block on its own; `text` is the block the note is tied to.
+// heading, a paragraph, one list item, or a code block (a diagram keeps its
+// ```mermaid fence). `source` redraws the block on its own; `text` is the
+// block the note is tied to.
 export function planBlocks(markdown) {
   const lines = String(markdown ?? "").split("\n");
   const blocks = [];
@@ -20,7 +21,7 @@ export function planBlocks(markdown) {
       flush();
       const code = [];
       for (index += 1; index < lines.length && !lines[index].trim().startsWith("```"); index += 1) code.push(lines[index]);
-      blocks.push({ kind: "code", source: ["```", ...code, "```"].join("\n"), text: code.join("\n") });
+      blocks.push({ kind: "code", source: [line.trim(), ...code, "```"].join("\n"), text: code.join("\n") });
       continue;
     }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);

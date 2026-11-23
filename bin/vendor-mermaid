@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Fetches a pinned Mermaid build into web/vendor so graphs render without
-// the CDN. Optional: without it the UI loads the same version from jsDelivr.
+// Fetches the pinned Mermaid build and its licence into web/vendor, checked
+// against a known hash. The result is committed: the UI loads it from the
+// control plane, never from a CDN. Run it only to move to another version,
+// then update VERSION, SHA256 and docs/diagrams.md together.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -9,20 +11,21 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "11.4.1";
-const SHA256 = "a43bc1afd446f9c4cc66ac5dd45d02e8d65e26fc5344ec0ef787f88d6ddb6f9e";
+const VERSION = "11.17.2";
+const SHA256 = "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const work = mkdtempSync(join(tmpdir(), "mermaid-"));
 try {
   execFileSync("npm", ["pack", "--silent", `mermaid@${VERSION}`], { cwd: work, stdio: ["ignore", "ignore", "inherit"] });
-  execFileSync("tar", ["-xzf", `mermaid-${VERSION}.tgz`, "package/dist/mermaid.min.js"], { cwd: work });
+  execFileSync("tar", ["-xzf", `mermaid-${VERSION}.tgz`, "package/dist/mermaid.min.js", "package/LICENSE"], { cwd: work });
   const file = join(work, "package", "dist", "mermaid.min.js");
   const actual = createHash("sha256").update(readFileSync(file)).digest("hex");
   if (actual !== SHA256) throw new Error(`mermaid@${VERSION} has sha256 ${actual}, expected ${SHA256}`);
   mkdirSync(join(home, "web", "vendor"), { recursive: true });
   copyFileSync(file, join(home, "web", "vendor", "mermaid.min.js"));
-  console.log(`web/vendor/mermaid.min.js (mermaid ${VERSION})`);
+  copyFileSync(join(work, "package", "LICENSE"), join(home, "web", "vendor", "mermaid.LICENSE"));
+  console.log(`web/vendor/mermaid.min.js (mermaid ${VERSION}, MIT)`);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

@@ -36,6 +36,8 @@ test("init copies the workflows, guesses a check command, and commits nothing", 
     const flows = join(fresh, ".jaiph", "factory", "flows");
     assert.match(readFileSync(join(flows, "lib", "common.jh"), "utf8"), /Open with a single\s+sentence/);
     assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /common\.writing_style\(\)/);
+    // Triage may explain a goal or a flow with a small diagram the UI draws.
+    assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /Mermaid diagram[\s\S]*follow them with a diagram/);
     assert.match(readFileSync(join(flows, "merge.jh"), "utf8"), /common\.writing_style\(\)/);
     assert.match(readFileSync(join(flows, "audits.jh"), "utf8"), /one-sentence\s+lead stating the main finding/);
 

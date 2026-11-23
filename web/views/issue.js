@@ -68,7 +68,7 @@ function decision(issue) {
   const act = (action, extra = {}, done) => attempt(() => api(`/issues/${issue.id}/action`, { action, ...extra }), done);
   const note = (key, placeholder) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder });
   const read = (key) => view.querySelector(`#note-${key}`)?.value ?? "";
-  const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), h("p", {}, lead), body);
+  const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), lead instanceof Node ? lead : h("p", {}, lead), body);
   // A decision that comes before the build or before the merge says which.
   const kindCard = (kind, kicker, title, lead, ...body) => h("section", { class: `panel decision ${kind}` },
     kicker ? h("div", { class: "kicker" }, chip(kicker, kind === "plan" ? "plan" : "you")) : null, h("h2", {}, title), lead ? h("p", {}, lead) : null, body);
@@ -108,7 +108,8 @@ function decision(issue) {
         const text = form ? form.answer(read("answer")) : read("answer");
         if (text !== null && await act("answer", { text }, "Answer sent")) form?.forget();
       };
-      return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", issue.question,
+      // The question is agent text, so it may carry Markdown and a diagram.
+      return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", prose(issue.question),
         form?.node,
         form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), note("answer")) : note("answer", "Your answer"),
         buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: send }, "Send answer", "primary"),

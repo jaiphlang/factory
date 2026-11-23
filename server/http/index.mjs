@@ -30,7 +30,7 @@ const TYPES = {
 };
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://cdn.jsdelivr.net",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "media-src 'self'",
@@ -164,7 +164,7 @@ export function createHandler(context, { webDir, mermaid }) {
   function serveStatic(response, url) {
     if (url.pathname === "/vendor/mermaid.min.js") {
       if (!mermaid) return send(response, 404, "mermaid is not vendored");
-      response.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "public, max-age=86400" });
+      response.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" });
       return createReadStream(mermaid).pipe(response);
     }
     const relative = normalize(url.pathname === "/" ? "/index.html" : url.pathname);

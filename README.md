@@ -53,6 +53,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
+| [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |
 | [Architecture](docs/architecture.md) | The code: packages, layers, contracts, tests. |
 | [AGENT.md](AGENT.md) | How coding agents should work in this repository. |
 
@@ -63,7 +64,7 @@ The **Help** page in the UI explains the gates with the running factory's settin
 ```bash
 npm test                # unit, end-to-end and architecture tests
 jaiph test flows        # prompt-mocked workflow tests
-npm run vendor          # optional: fetch a pinned Mermaid so graphs work offline
+npm run vendor          # only to change the vendored Mermaid version (docs/diagrams.md)
 ```
 
 No dependencies and no build step: Node, plain ES modules, static files.

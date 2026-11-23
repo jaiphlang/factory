@@ -1,5 +1,6 @@
 // How things are shown: times, state chips, a small safe Markdown, and diffs.
 
+import { diagram, isMermaidFence } from "./diagram.js";
 import { emptyState, h } from "./dom.js";
 import { highlight } from "./highlight.js";
 
@@ -76,7 +77,8 @@ export function runChip(status) {
 
 // A deliberately small Markdown subset: headings, bullets, fenced code,
 // inline code and bold, and issue ids (I-0042 or #I-0042) as links. Built
-// from text nodes, so input cannot inject markup.
+// from text nodes, so input cannot inject markup. A ```mermaid block is a
+// diagram (lib/diagram.js).
 // An image attached to an issue, as the issue's text refers to it.
 const IMAGE = /^!\[([^\]]*)\]\((?:\/api\/)?attachments\/([0-9a-f]{16}\.(?:png|jpg|gif|webp))\)$/;
 
@@ -111,7 +113,7 @@ export function prose(text) {
       list = null;
       const code = [];
       for (index += 1; index < lines.length && !lines[index].trim().startsWith("```"); index += 1) code.push(lines[index]);
-      root.append(h("pre", {}, code.join("\n")));
+      root.append(isMermaidFence(line) ? diagram(code.join("\n")) : h("pre", {}, code.join("\n")));
       continue;
     }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);

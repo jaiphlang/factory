@@ -26,6 +26,24 @@ test("a plan splits into headings, paragraphs, list items and code blocks", () =
   assert.deepEqual(planBlocks(""), []);
 });
 
+test("a diagram is one block that keeps its mermaid fence; notes on the text around it still match", () => {
+  const plan = "### Goal\nShip it.\n```mermaid\nflowchart TD\n  A --> B\n```\nThen review.";
+  const blocks = planBlocks(plan);
+  assert.deepEqual(blocks.map(({ kind, text }) => [kind, text]), [
+    ["heading", "Goal"], ["paragraph", "Ship it."], ["code", "flowchart TD\n  A --> B"], ["paragraph", "Then review."],
+  ]);
+  assert.equal(blocks[2].source, "```mermaid\nflowchart TD\n  A --> B\n```");
+  assert.equal(planBlocks("```js\nx\n```")[0].source, "```js\nx\n```");
+  const notes = new Map([
+    ["n1", { index: 1, blockText: "Ship it.", start: 0, quote: "Ship", comment: "ship what?" }],
+    ["n2", { index: 3, blockText: "Then review.", start: 5, quote: "review", comment: "who reviews?" }],
+  ]);
+  assert.deepEqual(annotations(blocks, notes), [
+    { text: "Ship", comment: "ship what?" },
+    { text: "review", comment: "who reviews?" },
+  ]);
+});
+
 test("notes match a phrase by place and block text, in plan order", () => {
   const blocks = planBlocks(PLAN);
   const notes = new Map([
