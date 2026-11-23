@@ -1,37 +1,19 @@
-// Settings: the check command, the gates, where the factory runs, the
-// related repositories agents can read, and the child factories issues can
-// be delegated to.
+// Settings: the check command, the gates, where the factory runs, and the
+// related repositories agents can read.
 
-import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
+import { api, attempt } from "../lib/api.js";
 import { ANGLES, currentTheme, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
-import { clearFieldError, emptyState, fieldError, h, toast } from "../lib/dom.js";
+import { emptyState, fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
-import { hooks, paint, ui } from "../lib/state.js";
+import { paint, ui } from "../lib/state.js";
 import { banners, pauseControl, toggleTheme } from "./chrome.js";
 import { usagePanel } from "./floor.js";
-import { imageControl, select, slider } from "./parts.js";
-
-// Saves a setting into factory.json (a commit to the factory's clone); a
-// failure stays under the control that was changed, and what the person
-// typed stays in it.
-async function saveSetting(patch, field) {
-  clearFieldError(field);
-  try {
-    const { run_id: runId } = await api("/settings", patch);
-    const record = runId ? await awaitSave(runId) : { status: "succeeded" };
-    if (record.status !== "succeeded") throw new Error(`not saved: ${String(record.error ?? record.status).split("\n")[0]}`);
-    toast("Saved to factory.json");
-    await hooks.refresh(true);
-  } catch (error) {
-    if (error instanceof Unauthorized) hooks.login();
-    else fieldError(field, error.message);
-  }
-}
+import { imageControl, saveSetting, select, slider } from "./parts.js";
 
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.context, status.children], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.context], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -84,7 +66,6 @@ export async function settingsView() {
               status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null),
             h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION")),
           relatedPanel(status),
-          childrenPanel(status, save, gate),
           appearancePanel(gate),
           h("details", { class: "panel more" }, h("summary", {}, "Where things are"),
             h("dl", { class: "facts" },
@@ -152,41 +133,6 @@ function relatedPanel(status) {
       : emptyState("No related repositories."),
     h("details", { class: "more" }, h("summary", {}, "How to add one"),
       h("p", { class: "muted hint" }, "Agents read these but cannot change them. List them under \"context\" in .jaiph/factory/factory.json (a \"path\" or a git \"url\", optional \"branch\") and restart. They refresh every 15 minutes.")));
-}
-
-// Child factories this one can delegate issues to. A token is never shown.
-function childrenPanel(status, save, gate) {
-  const children = status.children ?? [];
-  const add = async (event) => {
-    event.preventDefault();
-    const form = event.target;
-    const id = form.child_id.value.trim();
-    const had = (ui.status.children ?? []).some((child) => child.id === id);
-    await save({ add_child: { id, url: form.child_url.value, token: form.child_token.value } }, form.child_id);
-    // Added: empty the form the redraw kept. On failure, what was typed stays.
-    if (had || !ui.status.children?.some((child) => child.id === id)) return;
-    for (const key of ["child-id", "child-url", "child-token"]) {
-      const node = document.querySelector(`[data-keep="${key}"]`);
-      if (node) node.value = "";
-    }
-  };
-  return h("section", { class: "panel" }, h("h2", {}, "Child factories"),
-    children.length
-      ? h("dl", { class: "facts" }, children.map((child) => [
-          h("dt", {}, child.id),
-          h("dd", {}, h("span", { class: "mono wrap" }, child.url), " ",
-            child.token ? chip("token set", "ok") : chip("no token", "you"), " ",
-            child.source === "settings"
-              ? h("button", { class: "small", onclick: (event) => save({ remove_child: child.id }, event.target) }, "Remove")
-              : h("span", { class: "muted caption" }, "in factory.json")),
-        ]))
-      : emptyState("No child factories."),
-    h("details", { class: "more" }, h("summary", {}, "Add a child"),
-      h("form", { onsubmit: add },
-        gate("Id", h("input", { type: "text", name: "child_id", class: "mono", "data-keep": "child-id", placeholder: "web", "aria-label": "Child id" })),
-        gate("URL", h("input", { type: "url", name: "child_url", class: "mono", "data-keep": "child-url", placeholder: "http://127.0.0.1:7434", "aria-label": "Child URL" })),
-        gate("Token", h("input", { type: "password", name: "child_token", autocomplete: "off", "data-keep": "child-token", "aria-label": "Child token" }), "The child's FACTORY_TOKEN, never shown again"),
-        h("button", { type: "submit" }, "Add child"))));
 }
 
 // Colour theme and page background: client-side only, kept in this browser.

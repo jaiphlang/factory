@@ -1,11 +1,28 @@
 // Pieces more than one page shows.
 
-import { api, attempt } from "../lib/api.js";
+import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
-import { fieldError, h, toast } from "../lib/dom.js";
+import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
 import { chip, PRIORITIES, priorityChip, priorityRank, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks } from "../lib/state.js";
+
+// Saves a setting into factory.json (a commit to the factory's clone); a
+// failure stays under the control that was changed, and what the person
+// typed stays in it.
+export async function saveSetting(patch, field) {
+  clearFieldError(field);
+  try {
+    const { run_id: runId } = await api("/settings", patch);
+    const record = runId ? await awaitSave(runId) : { status: "succeeded" };
+    if (record.status !== "succeeded") throw new Error(`not saved: ${String(record.error ?? record.status).split("\n")[0]}`);
+    toast("Saved to factory.json");
+    await hooks.refresh(true);
+  } catch (error) {
+    if (error instanceof Unauthorized) hooks.login();
+    else fieldError(field, error.message);
+  }
+}
 
 export { annotatedPlan } from "./annotate.js";
 export { answerForm } from "./answer-form.js";

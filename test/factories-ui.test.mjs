@@ -138,3 +138,13 @@ test("Stop calls the child's endpoint and says how it went", async () => {
   assert.equal(again.button.disabled, false, "the button can be tried again");
   refuse = false;
 });
+
+test("child factories are listed, added and removed on the tab, and never in Settings", async () => {
+  await rows();
+  const text = view.textContent;
+  assert.match(text, /Child factories/);
+  assert.ok(view.all().some((element) => element.tag === "form" && element.all().some((field) => field.attrs.name === "child_url")));
+  const { readFile } = await import("node:fs/promises");
+  const settings = await readFile(new URL("../web/views/settings.js", import.meta.url), "utf8");
+  assert.doesNotMatch(settings, /child_url|Child factories/);
+});

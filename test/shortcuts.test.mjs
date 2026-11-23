@@ -125,6 +125,11 @@ test("ariaKeys names single keys only", () => {
   assert.equal(ariaKeys(commands, "nope"), null);
 });
 
+test("the tab bar reads Floor, Issues, Schedules, Resources, Factories, Flows, Settings, Help", async () => {
+  const { LINKS } = await import("../web/lib/shortcuts.js");
+  assert.deepEqual(LINKS.map(([, label]) => label), ["Floor", "Issues", "Schedules", "Resources", "Factories", "Flows", "Settings", "Help"]);
+});
+
 test("go-to letters are unique and sit inside each tab label", async () => {
   const { GO_KEYS, LINKS, underlineKey } = await import("../web/lib/shortcuts.js");
   const keys = LINKS.map(([name]) => GO_KEYS[name]);

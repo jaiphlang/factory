@@ -2,7 +2,7 @@
 
 **Summary.** A factory can have child factories it delegates to and one parent above it. The **Factories** tab (`g a`) shows that whole tree as a nested list, from the top parent down to the deepest child, with what each factory is doing now. You can start and stop this factory's own children, and open any factory in a new tab. This page is the owner of the tab, its stages, the start and stop rules, and what a factory may read of the factories below it.
 
-Children are configured as described in [Configuration](configuration.md); delegating issues to them is in [the pipeline](pipeline.md#delegating-to-a-child-factory).
+Children are added (id, URL, token) and removed under **Child factories** on the tab; a child listed in `factory.json` shows "in factory.json" and is removed by editing the file. A token is never shown. Children are configured as described in [Configuration](configuration.md); delegating issues to them is in [the pipeline](pipeline.md#delegating-to-a-child-factory).
 
 ## What the tab shows
 

@@ -154,7 +154,7 @@ test("skills, settings and help keep spacing in the scale; help is a six-section
   }
   const help = await readFile(new URL("../web/views/help.js", import.meta.url), "utf8");
   assert.equal(help.match(/^\s+section\("/gm).length, 6);
-  const settings = await readFile(new URL("../web/views/settings.js", import.meta.url), "utf8");
+  const settings = await readFile(new URL("../web/views/parts.js", import.meta.url), "utf8");
   assert.match(settings, /fieldError\(field, error\.message\)/);
 });
 

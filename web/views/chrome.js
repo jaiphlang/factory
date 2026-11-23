@@ -10,7 +10,7 @@ import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
 import { commandButton, keyAttrs } from "./parts.js";
 
 // Pages that belong under another entry in the navigation.
-const PARENT = { issue: "issues", run: "runs" };
+const PARENT = { issue: "issues", run: "floor", runs: "floor", skills: "resources" };
 
 export function pauseControl(paused) {
   return h("button", { class: `small ${paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !paused }), paused ? "Factory resumed" : "Factory paused") },

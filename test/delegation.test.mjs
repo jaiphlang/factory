@@ -55,7 +55,7 @@ async function delegated(title) {
   return result.json;
 }
 
-test("a child is added and removed in settings, and its token never comes back", async () => {
+test("a child is added and removed through the settings API, and its token never comes back", async () => {
   const added = await api("/api/settings", { add_child: { id: "web", url: childUrl, token: SECRET } });
   assert.equal(added.status, 200);
   assert.deepEqual(added.json.children, [{ id: "web", url: childUrl, source: "settings", token_env: "", token: "set" }]);

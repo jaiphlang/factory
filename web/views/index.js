@@ -8,6 +8,7 @@ import { flowsView } from "./flows.js";
 import { helpView } from "./help.js";
 import { issueView } from "./issue.js";
 import { issuesView } from "./issues.js";
+import { resourcesView } from "./resources.js";
 import { runView, runsView } from "./runs.js";
 import { schedulesView } from "./schedules.js";
 import { settingsView } from "./settings.js";
@@ -18,6 +19,7 @@ export const VIEWS = {
   issues: issuesView,
   issue: issueView,
   schedules: schedulesView,
+  resources: resourcesView,
   runs: runsView,
   run: runView,
   flows: flowsView,

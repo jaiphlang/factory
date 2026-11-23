@@ -7,6 +7,7 @@ import { emptyState, h } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { saveSetting } from "./parts.js";
 
 const LABEL = { triage: "Triage", plan: "Plan", build: "Build", review: "Review", idle: "Idle", stopped: "Stopped" };
 
@@ -54,13 +55,48 @@ function row(node, here, underHere) {
 export async function factoriesView() {
   const [status, { tree, instance }] = await Promise.all([api("/status"), api("/factories")]);
   ui.status = status;
-  paint([tree, instance, status.paused, status.children.length], () => [
+  paint([tree, instance, status.paused, status.children], () => [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Factories"),
       h("p", {}, "Stop pauses a child; its issues and data stay."))),
     banners(),
     h("section", { class: "panel" },
-      h("ul", { class: "factory-tree root" }, row(tree, instance, false)),
-      status.children.length || tree.instance !== instance ? null
-        : emptyState("No child factories.", h("a", { href: "#/settings" }, "Add one in Settings"))),
+      h("ul", { class: "factory-tree root" }, row(tree, instance, false))),
+    childrenPanel(status),
   ]);
+}
+
+// Child factories this one can delegate issues to. A token is never shown.
+function childrenPanel(status) {
+  const children = status.children ?? [];
+  const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
+  const add = async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const id = form.child_id.value.trim();
+    const had = (ui.status.children ?? []).some((child) => child.id === id);
+    await saveSetting({ add_child: { id, url: form.child_url.value, token: form.child_token.value } }, form.child_id);
+    // Added: empty the form the redraw kept. On failure, what was typed stays.
+    if (had || !ui.status.children?.some((child) => child.id === id)) return;
+    for (const key of ["child-id", "child-url", "child-token"]) {
+      const node = document.querySelector(`[data-keep="${key}"]`);
+      if (node) node.value = "";
+    }
+  };
+  return h("section", { class: "panel" }, h("h2", {}, "Child factories"),
+    children.length
+      ? h("dl", { class: "facts" }, children.map((child) => [
+          h("dt", {}, child.id),
+          h("dd", {}, h("span", { class: "mono wrap" }, child.url), " ",
+            child.token ? chip("token set", "ok") : chip("no token", "you"), " ",
+            child.source === "settings"
+              ? h("button", { class: "small", onclick: (event) => saveSetting({ remove_child: child.id }, event.target) }, "Remove")
+              : h("span", { class: "muted caption" }, "in factory.json")),
+        ]))
+      : emptyState("No child factories."),
+    h("details", { class: "more" }, h("summary", {}, "Add a child"),
+      h("form", { onsubmit: add },
+        gate("Id", h("input", { type: "text", name: "child_id", class: "mono", "data-keep": "child-id", placeholder: "web", "aria-label": "Child id" })),
+        gate("URL", h("input", { type: "url", name: "child_url", class: "mono", "data-keep": "child-url", placeholder: "http://127.0.0.1:7434", "aria-label": "Child URL" })),
+        gate("Token", h("input", { type: "password", name: "child_token", autocomplete: "off", "data-keep": "child-token", "aria-label": "Child token" }), "The child's FACTORY_TOKEN, never shown again"),
+        h("button", { type: "submit" }, "Add child"))));
 }
