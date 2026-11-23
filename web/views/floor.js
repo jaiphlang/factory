@@ -51,8 +51,10 @@ export async function floorView() {
             activity.events.length
               ? h("ul", { class: "feed" }, activity.events.slice(0, 10).map((event) =>
                   h("li", {}, h("span", { class: "pin" }),
-                    h("span", { class: "what" }, event.issue ? [h("a", { href: `#/issue/${event.issue}` }, event.issue), " "] : null, event.text,
-                      h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)))))
+                    h("span", { class: "what" },
+                      event.issue ? h("span", { class: "feed-title" }, h("a", { href: `#/issue/${event.issue}` }, event.issue), event.title ? ` ${event.title}` : "") : null,
+                      h("span", { class: event.issue ? "feed-meta muted" : "feed-text" },
+                        event.issue ? `${event.text} · ${event.by} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)])))))
               : emptyState("No activity yet."))),
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Running now (${status.in_flight.length})`),

@@ -104,9 +104,11 @@ const status = {
   project: "demo",
 };
 
+let events = [];
+
 globalThis.fetch = async (url) => {
   const body = url === "/api/issues" ? { issues: [] }
-    : url === "/api/activity" ? { events: [] }
+    : url === "/api/activity" ? { events }
     : url === "/api/status" ? status
     : {};
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -160,3 +162,20 @@ for (const [name, render] of [["Floor", floorView], ["Settings", settingsView]])
     assert.doesNotMatch(text, /until the factory restarts/);
   });
 }
+
+test("Floor activity shows an issue event on two lines and a plain event on one", async () => {
+  events = [
+    { issue: "I-0001", title: "Adapt the workflows", text: "retry", by: "human", at: new Date().toISOString() },
+    { text: "paused", by: "human", at: new Date().toISOString() },
+  ];
+  forgetSignature();
+  await floorView();
+  events = [];
+  const [issue, plain] = view.querySelectorAll("li");
+  const title = issue.querySelector("a");
+  assert.equal(title.attrs.href, "#/issue/I-0001");
+  assert.equal(title.parent.textContent, "I-0001 Adapt the workflows");
+  assert.match(title.parent.nextElementSibling.textContent, /^retry · human · /);
+  assert.equal(plain.querySelector("a"), null);
+  assert.match(plain.textContent, /^paused · human · /);
+});

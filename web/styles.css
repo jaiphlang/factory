@@ -1209,7 +1209,19 @@ textarea.short {
 }
 
 .feed .what {
+  display: grid;
   overflow-wrap: anywhere;
+}
+
+.feed .feed-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.feed .feed-meta {
+  font-size: 12px;
 }
 
 .bubble {
