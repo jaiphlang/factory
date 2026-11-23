@@ -30,6 +30,17 @@
       "effort",
       "readings"
     ],
+    "review_patch": [
+      "id",
+      "title",
+      "plan",
+      "patch",
+      "base_sha",
+      "check",
+      "tier",
+      "effort",
+      "readings"
+    ],
     "edit_flows": [
       "id",
       "instruction",

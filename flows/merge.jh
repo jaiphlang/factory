@@ -1,15 +1,19 @@
 #
-# Review & merge: the single step every patch passes before it can land.
+# Review and merge: every patch passes both before it can land.
 #
-# It replays the patch on the factory clone's current commit, has an agent
-# finish the job when the replay conflicts, runs the check command on the
-# result, and asks a reviewing agent whether the change should be merged.
-# The control plane runs this step for one task at a time, so each patch is
-# judged against a base that already contains the ones before it.
+# review_alone runs as soon as a patch is built, many at a time: it applies
+# the patch on the commit it was built on and asks a reviewing agent
+# whether the change should be merged.
 #
-# This def recommends; it does not land anything. Its output is the rebased
-# patch and a recommendation. Whether that is enough to merge without a
-# human is decided by the control plane's guardrails, which no agent sets.
+# run is the merge step, one task at a time, so each patch is judged against
+# a base that already contains the ones before it. It replays the patch on
+# the factory clone's current commit and runs the check command on the
+# result. An agent is called only when the replay conflicts: one to finish
+# the replay, and a reviewer for the combined change.
+#
+# These defs recommend; they do not land anything. Whether that is enough to
+# merge without a human is decided by the control plane's guardrails, which
+# no agent sets.
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
@@ -106,7 +110,7 @@ def check_rebased(dir, check_cmd) {
   return "passed"
 }
 
-def review(id, title, plan, dir, out, conflicts, check, model, effort) {
+def review(id, title, plan, dir, patch_file, facts, model, effort) {
   config {
     agent.model = "${model}"
   }
@@ -131,13 +135,13 @@ def review(id, title, plan, dir, out, conflicts, check, model, effort) {
     ${plan}
     </approved_plan>
 
-    The complete change is the git patch in the file ${out}/changes.patch.
+    The complete change is the git patch in the file ${patch_file}.
     The changed tree is checked out at ${dir}; read surrounding code there
-    when the patch alone is not enough. Do not modify any file.
+    when the patch alone is not enough. Do not modify any file, and do not
+    run the project's check command: the factory has run it.
 
     Facts established by the factory, not by the author:
-    - check command result on this exact tree: ${check}
-    - conflicts while replaying on the current commit: ${conflicts}
+    ${facts}
 
     Respond with JSON fields:
     - recommendation: "merge", "reject", or "unsure"
@@ -168,11 +172,30 @@ script field = python3'''
   print(json.loads(sys.argv[1]).get(sys.argv[2], ""), end="")
 '''
 
-# Review and rebase one patch. `patch` is the path of the patch file.
-# `model` and `effort` come from triage; "" keeps the defaults.
-# `mode` is "review" for a first pass, or "rebase" when a human already
-# approved the content and the base only moved: the reviewing agent is then
-# skipped unless conflicts had to be resolved.
+# Review the patch in the file `patch` on `base`, the commit it was built
+# on, outside the merge lane. `check` is the check command's result at the
+# end of the build. Returns {recommendation, verdict_reason, summary, notes,
+# highlights}.
+export def review_alone(id, title, plan, patch, base, check, model, effort) {
+  const before = common.worktree_fingerprint()
+  const dir = git.open_scratch("review-${id}")
+  git.apply_at_base(dir, base, patch)
+  const facts = """
+    - check command result at the end of the build, on this exact tree: ${check}
+    - the merge step later replays it on the newest commit and runs the
+      check again before anything lands
+  """
+  const verdict = review(id, title, plan, dir, patch, facts, model, effort)
+  common.assert_untouched(before, "The review")
+  git.drop_scratch("review-${id}")
+  return verdict
+}
+
+# Replay one patch on the clone's current commit and check it. `patch` is
+# the path of the patch file. `model` and `effort` come from triage; ""
+# keeps the defaults. `mode` is "rebase" when the change was already
+# reviewed (by the reviewing agent or a human): the reviewer then runs only
+# when conflicts had to be resolved. "review" always reviews.
 export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("merge-${id}")
@@ -199,7 +222,11 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
     }
   }
 
-  const verdict = review(id, title, plan, dir, out, conflicts, check, model, effort)
+  const facts = """
+    - check command result on this exact tree: ${check}
+    - conflicts while replaying on the current commit: ${conflicts}
+  """
+  const verdict = review(id, title, plan, dir, "${out}/changes.patch", facts, model, effort)
   common.assert_untouched(before, "The merge step")
   git.drop_scratch("merge-${id}")
   const recommendation = field(verdict, "recommendation")

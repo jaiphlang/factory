@@ -1,6 +1,6 @@
 # The pipeline and its gates
 
-**Summary.** An issue moves through triage, build, review & merge, and landing. Each stage is one Jaiph def and one run, the product of a build is a git patch, and a human decides wherever a guardrail does not pass. This page is the owner of the stages, the states, and the rules for merging without a human.
+**Summary.** An issue moves through triage, build, agent review, merge, and landing. Each stage is one Jaiph def and one run, the product of a build is a git patch, and a human decides wherever a guardrail does not pass. This page is the owner of the stages, the states, and the rules for merging without a human.
 
 ```
                            you
@@ -8,8 +8,8 @@
                             ▼
 ┌───────────────── control plane ─────────────────┐       ┌──────────── agent worker ────────────┐
 │ intake + ledger  cron clock   web UI + API      │ HTTP  │ jaiph serve .jaiph/factory/flows     │
-│ state machine, gates, guardrails                │──────▶│ triage · build · review_merge        │
-│ reads every patch as data                       │       │ edit_flows · audits · agent_ping     │
+│ state machine, gates, guardrails                │──────▶│ triage · build · review_patch        │
+│ reads every patch as data                       │       │ review_merge · edit_flows · audits   │
 └───────────────┬─────────────────────────────────┘       │ repository: read-only   output: patch│
                 │ HTTP                                    └──────────────────────────────────────┘
                 ▼
@@ -25,8 +25,9 @@
 | Def | Agent? | What it does |
 |---|---|---|
 | `triage` | yes, read-only | Reads the request against the backlog. Decides plan / ask / decline, cuts the work into tasks, rates risk, writes each plan. |
-| `build` | yes | Implements the plan in a scratch clone, runs the check command with up to three repair attempts, and leaves `changes.patch`. |
-| `review_merge` | yes | Replays the patch on the newest commit, resolves conflicts, reruns the check, and a reviewing agent recommends merge, reject, or unsure. One issue at a time. |
+| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the check command with up to three repair attempts, and leaves `changes.patch`. |
+| `review_patch` | yes, read-only | A reviewing agent reads the patch on the commit it was built on and recommends merge, reject, or unsure. Runs as soon as the patch is built, several at a time. |
+| `review_merge` | only on conflicts | Replays the patch on the newest commit and reruns the check. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time. |
 | `edit_flows` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
 | `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
 | `land` | **no** | Commits the reviewed patch to the factory's clone. Refuses if the clone moved since the review. |
@@ -42,9 +43,9 @@ new issue ───────▶ queued ─triage─▶ plan_review ─approve
                       ▲   ├─ask─▶ needs_info ─answer─┘   (risk within the threshold skips scope approval)
                       │   └─▶ split: the request went to other issues
 
-built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
-                │                         └─ agent says reject ─▶ ready (to build, with notes)
-                └─ risk within threshold, agent says merge, guardrails pass ─┘
+built ─agent review─▶ reviewed ─merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
+          └─ agent says reject ─▶ ready (to build, with notes)
+                              └─ risk within threshold, agent says merge, guardrails pass ─┘
 
 queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─approve─▶ done
                                      └─ child rejected or failed ─▶ needs_info
@@ -91,19 +92,22 @@ The page keeps the text box under the form, for a comment or an answer in your o
 Every issue has a priority: `high`, `medium` (the default) or `low`. You can pick it on the New issue form (or send `priority` to `POST /api/issues`) and change it on the issue page while the issue is open. Lists show a badge for high and low.
 
 - **Triage** sees the current priority in its context and keeps it unless it returns another (`priority` in its result, or per task; `""` keeps it). A change is added to the plan as a last line, `Priority: high (was medium).`, so you see it at plan review. The issues a split creates take the request's priority unless their task names one.
-- **Order.** When the factory picks what to triage or build next, it takes high before medium before low, and oldest first within one priority. An issue waiting for another (`after`) is still not built until that one is done, whatever its priority. Priority never stops, pauses or cancels a run in flight; it only orders what waits. Merging and landing ignore it.
+- **Order.** When the factory picks what to triage, build, review or merge next, it takes high before medium before low, and oldest first within one priority. An issue waiting for another (`after`) is still not built until that one is done, whatever its priority. Priority never stops, pauses or cancels a run in flight; it only orders what waits. Landing ignores it.
 
 ### What runs at once
 
 - **Triage** runs for every new issue at once.
-- **Builds** run side by side, up to `policy.max_parallel_builds` (default 1). Issues waiting for review or approval do not take a slot. A queued issue is built against the newest code.
-- **Merging and landing** share one lane, because both write to the clone: one patch at a time, oldest first.
+- **Builds** run side by side, up to `policy.max_parallel_builds` (default 1). Issues waiting for review or approval do not take a slot. A build starts from the newest code and, before its final check, moves its work onto whatever landed meanwhile. When that does not apply cleanly, the patch keeps its original base and the merge step resolves it.
+- **Agent reviews** start as soon as a patch is built, up to `policy.max_parallel_builds` at a time, separately from builds.
+- **Merging and landing** share one lane, because both write to the clone: one patch at a time. The merge step replays the reviewed patch on the newest commit and runs the check; it calls an agent only when the replay conflicts, so the lane mostly runs scripts.
 
-If the worker is at its concurrency limit ([`FACTORY_MAX_CONCURRENT`](configuration.md)), the issue stays in its prior state (queued, ready, built, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
+**Where the check command runs.** The full check (`check` in factory.json) runs twice for every patch, both times by the workflow rather than by an agent: at the end of the build, where a failure goes back to the builder to repair, and in the merge step on the exact tree that lands, where a failure sends the patch back to build with the output. Agents run only the tests that cover their change; the reviewing agent runs none.
 
-Waiting happens in line order: by [priority](#priority) for triage and build, oldest first otherwise and within a priority. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). The line starts with **New**, a white plus on a dark circle that opens a new issue; it counts nothing, because a new issue goes straight to Triage. Every station's lamp is a count. An issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
+If the worker is at its concurrency limit ([`FACTORY_MAX_CONCURRENT`](configuration.md)), the issue stays in its prior state (queued, ready, built, reviewed, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
 
-A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. A run you cancel goes there too, marked as cancelled by you rather than failed. To change course instead, add a note: that cancels a running stage by itself and sends the issue back to triage with your note. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build or review & merge cut off by a restart of the factory or its worker (the worker reports it as interrupted, or as its service process exiting), up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
+Waiting happens in line order: by [priority](#priority) for triage, build, agent review and merge, oldest first otherwise and within a priority. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). The line starts with **New**, a white plus on a dark circle that opens a new issue; it counts nothing, because a new issue goes straight to Triage. Every station's lamp is a count. An issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
+
+A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. A run you cancel goes there too, marked as cancelled by you rather than failed. To change course instead, add a note: that cancels a running stage by itself and sends the issue back to triage with your note. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build, agent review or merge cut off by a restart of the factory or its worker (the worker reports it as interrupted, or as its service process exiting), up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
 
 ### Delegating to a child factory
 
@@ -141,7 +145,7 @@ Only when **all** of these hold. The control plane computes them from the patch 
 
 Anything else waits for you, with the reasons shown on the issue. A patch over 2 MB (usually a vendored or generated file) also always waits: the issue page names its largest files and shows the diff only after **Show anyway**. One over 64 MB is refused. The review card leads with the agent's recommendation and a one-to-three-sentence reason for it (`verdict_reason`; reviews stored without one show none). A reject recommendation keeps Approve inactive until you check Ignore recommended rejection.
 
-**A rejected patch goes back to build first.** When the reviewing agent says reject, the issue returns to `ready` with the reviewer's notes as feedback and a comment, and the rebuilt patch gets a full new review. This repeats up to `policy.max_review_fixes` times (default 2, 0 turns it off); after that the issue waits in Review for you. Workflow edits never loop, and a human request for changes, retry or reopen starts the count again.
+**A rejected patch goes back to build first.** When the reviewing agent says reject (in its review, or in the merge step after resolving conflicts or when the check fails on the newest commit), the issue returns to `ready` with the reviewer's notes as feedback and a comment, and the rebuilt patch gets a full new review. This repeats up to `policy.max_review_fixes` times (default 2, 0 turns it off); after that the issue waits in Review for you. Workflow edits never loop, and a human request for changes, retry or reopen starts the count again.
 
 **The reviewer marks the key changes.** The reviewing agent names up to five changed files that matter most, each with a one-line reason, and the issue's Patch panel shows them first under "Key changes" above "Other changes"; the marks are display only and never affect whether a patch merges.
 

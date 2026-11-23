@@ -17,7 +17,7 @@ export const STATIONS = [
   ["triage", "Triage", ["triaging", "needs_info", "queued"], "agent plans, you answer"],
   ["plan", "Plan", ["plan_review"], "you approve"],
   ["build", "Build", ["ready", "building", "delegated"], "agent writes a patch"],
-  ["merge", "Merge", ["built", "merging"], "agent reviews, 1 at a time"],
+  ["merge", "Merge", ["built", "reviewing", "reviewed", "merging"], "agent reviews, then merged 1 at a time"],
   ["review", "Review", ["review"], "you decide"],
   ["land", "Land", ["approved", "landing"], "scripts, 1 at a time"],
   ["done", "Done", ["done"], "committed"],
@@ -35,9 +35,9 @@ export function issuesAt(station, issues, now = Date.now()) {
 }
 
 // A delegated issue is being worked on by a child factory.
-const RUNNING = ["triaging", "building", "delegated", "merging", "landing"];
+const RUNNING = ["triaging", "building", "delegated", "reviewing", "merging", "landing"];
 const YOURS = ["needs_info", "plan_review", "review"];
-const QUEUES = ["queued", "ready", "built", "approved"];
+const QUEUES = ["queued", "ready", "built", "reviewed", "approved"];
 
 function ordinal(n) {
   return n === 1 ? "next" : `${n}${n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"} in line`;
@@ -46,9 +46,10 @@ function ordinal(n) {
 // Why each issue is where it is: an agent works on it ("running"), it waits
 // for you ("yours"), for another issue ("blocked"), or for its turn
 // ("queued", with its place in line). Turns follow the factory's order
-// within each waiting state: by priority for triage and build, then oldest first.
+// within each waiting state: by priority for triage, build, agent review and
+// merge, then oldest first.
 export const lineOrder = (a, b) => takenFirst(a) - takenFirst(b) || String(a.created_at).localeCompare(String(b.created_at));
-const takenFirst = (issue) => (["queued", "ready"].includes(issue.state) ? priorityRank(issue) : 0);
+const takenFirst = (issue) => (["queued", "ready", "built", "reviewed"].includes(issue.state) ? priorityRank(issue) : 0);
 
 export function positions(issues) {
   const byId = new Map(issues.map((issue) => [issue.id, issue]));

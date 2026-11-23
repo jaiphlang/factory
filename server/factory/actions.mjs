@@ -116,7 +116,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       factory.store.transition(issue, "ready", "human", "changes requested");
       break;
     case "reject":
-      expect("plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "delegated");
+      expect("plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "reviewed", "delegated");
       if (note) factory.store.say(issue, "human", "rejected", note);
       factory.store.transition(issue, "rejected", "human", "rejected");
       break;

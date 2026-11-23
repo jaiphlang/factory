@@ -7,16 +7,18 @@
 //                        ▲         │        │ (risk within the threshold skips plan review)
 //      needs_info ◀──────┘         │        ▼
 //                                  └─▶ split: the request became other issues
-//   ready ─build─▶ built ─review & merge─▶ review ─approve─▶ approved ─land─▶ done
-//                                 └─ risk within threshold, agent says merge, guardrails pass ─┘
+//   ready ─build─▶ built ─agent review─▶ reviewed ─merge─▶ review ─approve─▶ approved ─land─▶ done
+//                                                    └─ risk within threshold, agent says merge, guardrails pass ─┘
 //
 // A waiting issue a human delegates to a child factory is built there, not
 // here: it waits in `delegated` until the child's issue ends, then comes to
 // review (done) or needs_info (rejected or failed).
 //
-// The product of a build is a git patch. The review & merge step and the
-// landing run one issue at a time, so every patch is judged against a base
-// that already contains the ones before it.
+// The product of a build is a git patch. Agent reviews run as soon as a
+// patch is built, several at a time, on the commit it was built on. The
+// merge step (replay on the newest commit and check; an agent only when the
+// replay conflicts) and the landing run one issue at a time, so every patch
+// is checked against a base that already contains the ones before it.
 //
 // A failed run parks the issue in `attention` with the stage it came from, so
 // a human decides what happens next. The factory never retries on its own,
@@ -149,7 +151,7 @@ export class Factory {
     return run;
   }
 
-  // The clone has one writer at a time: sync, review & merge, landing,
+  // The clone has one writer at a time: sync, merge, landing,
   // revert, and saves all take this lane.
   laneBusy() {
     return this.store.state.active.some((entry) => entry.lane);
@@ -203,14 +205,14 @@ export class Factory {
       if (approved.patch.base_sha !== head) {
         // The clone moved since this patch was merged against it. Replay
         // it; the approval survives only if the change is the same.
-        this.store.transition(approved, "built", "factory", "the base moved since review; replaying the patch");
+        this.store.transition(approved, "reviewed", "factory", "the base moved since review; replaying the patch");
         return;
       }
       await this.startStage("land", approved);
       return;
     }
-    const built = issues.find((issue) => issue.state === "built");
-    if (built && agentsAllowed && !this.budget().exhausted) await this.startStage("merge", built);
+    const reviewed = this.nextToMerge(issues);
+    if (reviewed && agentsAllowed && !this.budget().exhausted) await this.startStage("merge", reviewed);
   }
 
   async applyFlowChanges() {
@@ -257,7 +259,7 @@ export class Factory {
       await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
       const ready = this.setup().length === 0;
-      const wantsAgent = due.length > 0 || issues.some((issue) => ["queued", "ready", "built"].includes(issue.state));
+      const wantsAgent = due.length > 0 || issues.some((issue) => ["queued", "ready", "built", "reviewed"].includes(issue.state));
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await this.usageAllows(now.getTime()) : false;
       // Keep the reading fresh while agents work, even with nothing new to start.
       if (!wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());

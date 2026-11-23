@@ -104,13 +104,17 @@ export script worktree_fingerprint = 'git --no-optional-locks status --porcelain
 
 # Succeeds when the workspace is clean or still has fingerprint $1. A clean
 # tree passes even when $1 differs: $1 may have been taken while a sync or
-# landing was half done. A landing in progress can also make the tree look
-# changed for a moment, so a difference is checked a second time.
+# landing was half done. A save or landing in progress (which validates the
+# workflows before it commits) can also make the tree look changed for a
+# while, so a difference is checked again for up to a minute; changes an
+# agent left behind stay and still fail.
 script unchanged = '''
-  [ -z "$(git --no-optional-locks status --porcelain)" ] && exit 0
-  [ "$(git --no-optional-locks status --porcelain | cksum)" = "$1" ] && exit 0
-  sleep 2
-  [ "$(git --no-optional-locks status --porcelain | cksum)" = "$1" ]
+  for _ in $(seq 30); do
+    [ -z "$(git --no-optional-locks status --porcelain)" ] && exit 0
+    [ "$(git --no-optional-locks status --porcelain | cksum)" = "$1" ] && exit 0
+    sleep 2
+  done
+  exit 1
 '''
 
 # Fails when the workspace has uncommitted changes it did not have before.

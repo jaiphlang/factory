@@ -118,7 +118,7 @@ export function pullIntoWorkspace(factory) {
   factory.store.saveState();
 }
 
-// The runs that write to the clone. A review & merge also holds the lane,
+// The runs that write to the clone. A merge also holds the lane,
 // but it works in a scratch copy and only reads the clone, as a pull does.
 const CLONE_WRITERS = ["sync", "land", "revert", "save_files", "pull_into"];
 

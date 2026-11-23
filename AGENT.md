@@ -23,7 +23,7 @@ Jaiph Factory is a versatile orchestration layer on top of agentic development, 
 ## How to change things
 
 - **One fact, one owner.** A rule is stated in full on one docs page; other pages link to it. If you change behaviour, change its owner page in the same change.
-- **Tests are the contract.** Add or update a test with every behaviour change. Unit tests go next to the file (`*.test.mjs`); behaviour that crosses packages goes in `test/`, in the file for its topic. Run the narrowest test first, then `npm test`.
+- **Tests are the contract.** Add or update a test with every behaviour change. Unit tests go next to the file (`*.test.mjs`); behaviour that crosses packages goes in `test/`, in the file for its topic. Run the narrowest test first. By hand, finish with `npm test`; as a factory agent, stop at the tests that cover your change, because the factory runs the full check (`npm test && jaiph test flows`) itself after you finish and sends failures back.
 - **Workflows.** After editing anything in `flows/`: `jaiph format flows/*.jh flows/lib/*.jh`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together.
 - **No dependencies, no build step.** Node 20 or later, plain ES modules. Do not add a package or a bundler.
 - **UI audience: expert.** The people using the factory are maintainers who use it daily. When you change the UI, follow the ui-density skill with its expert profile.
@@ -44,7 +44,7 @@ Do not weaken these without the user asking for it.
 ## Useful commands
 
 ```bash
-npm test                               # everything, run last
+npm test                               # everything, run last (by hand; the factory runs it for its agents)
 node --test test/pipeline.test.mjs    # one topic, run first
 node bin/factory demo --isolation host # run it with the stand-in agent
 ```

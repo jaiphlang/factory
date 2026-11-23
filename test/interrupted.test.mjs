@@ -33,14 +33,14 @@ test("an interrupted build goes back in line", () => {
   assert.match(building.history[0].note, /interrupted by a restart; back in line/);
 });
 
-test("triage and review & merge go back to where they started", () => {
+test("triage, agent review and merge go back to where they started", () => {
   const factory = fakeFactory();
   const triaging = issue("triaging");
   requeueInterrupted(factory, triaging, "triage", "gone");
   assert.equal(triaging.state, "queued");
   const merging = issue("merging");
   requeueInterrupted(factory, merging, "merge", "gone");
-  assert.equal(merging.state, "built");
+  assert.equal(merging.state, "reviewed");
 });
 
 test("after three interruptions in a row the issue waits for a human", () => {
@@ -82,7 +82,7 @@ async function settleRun(stage, state, run, interruptions = 0) {
 const EXITED = "The service process exited unexpectedly.";
 
 test("an interrupted run requeues triage, build and merge", async () => {
-  for (const [stage, during, back] of [["triage", "triaging", "queued"], ["build", "building", "ready"], ["merge", "merging", "built"]]) {
+  for (const [stage, during, back] of [["triage", "triaging", "queued"], ["build", "building", "ready"], ["review", "reviewing", "built"], ["merge", "merging", "reviewed"]]) {
     const target = await settleRun(stage, during, { status: "interrupted", result_text: "" });
     assert.equal(target.state, back);
     assert.equal(target.interruptions, 1);
