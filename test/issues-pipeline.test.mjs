@@ -207,3 +207,13 @@ test("the line has no text labels and the legend counts each tone, zeros include
   assert.deepEqual(entries(mix), ["agent working (2)", "waiting for you (1)", "waiting for another issue (1)", "waiting its turn (2)"]);
   assert.deepEqual(entries([]), ["agent working (0)", "waiting for you (0)", "waiting for another issue (0)", "waiting its turn (0)"]);
 });
+
+test("agent-run states are blue (running) and human-wait states orange (yours); no purple in the flow widget", () => {
+  const tone = (state) => positions([{ id: "I-1", title: state, state, created_at: "1" }]).get("I-1").tone;
+  for (const state of ["triaging", "building", "delegated", "merging", "landing"]) assert.equal(tone(state), "running", state);
+  for (const state of ["needs_info", "plan_review", "review"]) assert.equal(tone(state), "yours", state);
+  const dots = line([{ id: "I-1", title: "p", state: "plan_review", created_at: "1" }], { max_parallel_builds: 1 }, "plan")
+    .all((node) => node.tagName === "i" || node.tag === "i").map((node) => node.className);
+  assert.ok(dots.every((c) => !c.split(" ").includes("plan")));
+  assert.ok(!/\.station\.plan\.waiting|\.dots i\.plan/.test(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8")));
+});

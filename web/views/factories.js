@@ -13,7 +13,7 @@ const LABEL = { triage: "Triage", plan: "Plan", build: "Build", review: "Review"
 
 // Live blue while an agent works, the colour of a human wait otherwise, grey when idle or stopped.
 function stagePill(node) {
-  const tone = ["idle", "stopped"].includes(node.stage) ? "" : node.working ? "run" : node.stage === "plan" ? "plan" : "you";
+  const tone = ["idle", "stopped"].includes(node.stage) ? "" : node.working ? "run" : "you";
   const pill = chip(LABEL[node.stage] ?? LABEL.stopped, tone, tone === "run");
   if (node.detail) pill.title = node.detail;
   return pill;

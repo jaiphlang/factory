@@ -175,7 +175,7 @@ export function line(issues, policy, active = "") {
     const body = [
       h("span", { class: "lamp" }, here.length), h("b", {}, ...stationLabel(station)),
       h("span", { class: "dots", "aria-hidden": "true" },
-        dotted.slice(0, DOTS).map((issue) => h("i", { class: `${place.get(issue.id)?.tone ?? ""}${issue.state === "plan_review" ? " plan" : ""}` })),
+        dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
         dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null)];
     const classes = `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`;
     return h("a", { class: classes, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false,

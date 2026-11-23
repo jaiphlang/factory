@@ -848,7 +848,6 @@ dl.facts dd {
 .station.running { --hue: var(--blue); }
 .station.waiting { --hue: var(--amber); }
 .station.finished { --hue: var(--green); }
-.station.plan.waiting { --hue: var(--purple); }
 
 .station b {
   font-size: 13px;
@@ -888,11 +887,6 @@ dl.facts dd {
 .line-legend i.yours {
   background: var(--amber);
   border-color: var(--amber);
-}
-
-.dots i.plan {
-  background: var(--purple);
-  border-color: var(--purple);
 }
 
 .dots i.blocked,
