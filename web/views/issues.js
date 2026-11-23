@@ -73,7 +73,7 @@ export async function issuesView(arg = "") {
     };
     return [
       oneBanner(banners()),
-      h("section", { class: "panel" }, line(issues, status.policy, station?.key), legend()),
+      h("section", { class: "panel" }, line(issues, status.policy, station?.key), legend(issues)),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall" }),

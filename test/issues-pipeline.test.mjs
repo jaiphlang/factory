@@ -53,7 +53,7 @@ globalThis.fetch = async (path) => {
 
 const { ui } = await import("../web/lib/state.js");
 const { issuesView } = await import("../web/views/issues.js");
-const { issueItem, line, positions, priorityField, STATIONS, issuesAt } = await import("../web/views/parts.js");
+const { issueItem, legend, line, positions, priorityField, STATIONS, issuesAt } = await import("../web/views/parts.js");
 const { STATION_KEYS } = await import("../web/lib/shortcuts.js");
 
 const tabs = () => root.all((node) => node.attrs.role === "tab");
@@ -87,12 +87,12 @@ test("the floor and Issues share the same line", () => {
   assert.equal(first.children[3].attrs.href, "#/issues/build");
 });
 
-test("Done and Closed count only the last 7 days; Closed has no caption", () => {
+test("Done and Closed count only the last 7 days; Closed has no label", () => {
   const [done, closed] = line(issues, status.policy).children.slice(7);
   const lamp = (node) => node.all((child) => child.className === "lamp")[0].textContent;
   assert.equal(lamp(done), "1");
   assert.equal(lamp(closed), "3");
-  assert.equal(closed.all((child) => child.tag === "small")[0].textContent, "");
+  assert.equal(closed.all((child) => child.tag === "small").length, 0);
   assert.equal(closed.attrs.href, "#/issues/closed");
   assert.equal(closed.all((child) => child.tag === "b")[0]?.textContent ?? "Closed", "Closed");
 });
@@ -191,4 +191,19 @@ test("the issue page picks the priority while the issue is open and shows the ba
   assert.deepEqual(picker.children.filter((node) => "selected" in node.attrs).map((node) => node.value), ["low"]);
   assert.equal(priorityField({ id: "I-0016", state: "done", priority: "high" }).textContent, "High priority");
   assert.equal(priorityField({ id: "I-0017", state: "done", priority: "medium" }), null);
+});
+
+test("the line has no text labels and the legend counts each tone, zeros included", () => {
+  assert.equal(line(issues, status.policy).all((node) => node.tag === "small").length, 0);
+  const mix = [
+    { id: "I-1", state: "building", created_at: "1" },
+    { id: "I-2", state: "triaging", created_at: "2" },
+    { id: "I-3", state: "needs_info", created_at: "3" },
+    { id: "I-4", state: "queued", created_at: "4" },
+    { id: "I-5", state: "ready", created_at: "5" },
+    { id: "I-6", state: "ready", created_at: "6", after: "I-4" },
+  ];
+  const entries = (list) => legend(list).children.map((node) => node.textContent);
+  assert.deepEqual(entries(mix), ["agent working (2)", "waiting for you (1)", "waiting for another issue (1)", "waiting its turn (2)"]);
+  assert.deepEqual(entries([]), ["agent working (0)", "waiting for you (0)", "waiting for another issue (0)", "waiting its turn (0)"]);
 });

@@ -153,18 +153,13 @@ export function line(issues, policy, active = "") {
       : station.key === "done" && here.length ? "finished"
       : station.key === "closed" ? "closed"
       : here.length && tones.every((t) => t === "blocked") ? "blocked" : here.length ? "busy" : "";
-    const building = here.filter((issue) => issue.state === "building").length;
-    const blocked = here.filter((issue) => place.get(issue.id)?.tone === "blocked");
-    const waits = blocked.length === 1 ? `, 1 waits for ${blocked[0].after}` : blocked.length ? `, ${blocked.length} wait for others` : "";
-    const caption = station.key === "build" && here.length ? `${building} of ${policy.max_parallel_builds} building${waits}` : station.caption;
     const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
     const current = station.key === active;
     const body = [
       h("span", { class: "lamp" }, here.length), h("b", {}, ...stationLabel(station)),
       h("span", { class: "dots", "aria-hidden": "true" },
         dotted.slice(0, DOTS).map((issue) => h("i", { class: `${place.get(issue.id)?.tone ?? ""}${issue.state === "plan_review" ? " plan" : ""}` })),
-        dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null),
-      h("small", {}, caption)];
+        dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null)];
     const classes = `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`;
     return h("a", { class: classes, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false,
       title: breakdown.join(", ") || `Nothing at ${station.label}` }, body);
@@ -178,12 +173,15 @@ function newIssueCell() {
     h("button", { type: "button", class: "lamp add", "aria-label": "New issue", ...keyAttrs("new-issue", "New issue"),
       onclick: () => hooks.commands.find((command) => command.id === "new-issue")?.run() }, "+"),
     h("b", {}, "New"),
-    h("span", { class: "dots", "aria-hidden": "true" }),
-    h("small", {}, "goes to triage"));
+    h("span", { class: "dots", "aria-hidden": "true" }));
 }
 
-export const legend = () => h("p", { class: "line-legend muted" },
-  Object.entries(TONE_LABEL).map(([key, label]) => h("span", {}, h("i", { class: key }), label)));
+// Each entry counts the issues drawn in its tone, from the same positions the line uses.
+export function legend(issues) {
+  const tones = [...positions(issues).values()].map((place) => place.tone);
+  return h("p", { class: "line-legend muted" },
+    Object.entries(TONE_LABEL).map(([key, label]) => h("span", {}, h("i", { class: key }), `${label} (${tones.filter((t) => t === key).length})`)));
+}
 
 // The small key hint of a command, or null when the id has no command.
 // Compact glyphs (⌘↵) for the chip; title/aria stay on the readable form.
