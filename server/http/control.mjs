@@ -157,7 +157,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     // Adding, changing and removing a schedule is a commit to factory.json:
     // 202 with the save run, or 200 when the file does not change.
     const saved = (run) => (run ? send(202, { run_id: run.run_id }) : send(200, { schedules: factory.schedules() }));
-    if (!id && method === "GET") return send(200, { schedules: factory.schedules() });
+    if (!id && method === "GET") return send(200, { schedules: factory.schedules(), ...factory.scheduleChoices() });
     if (!id && method === "POST") return saved(await factory.createSchedule(body));
     if (id && !sub && method === "POST") return saved(await factory.updateSchedule(id, body));
     if (id && sub === "delete" && method === "POST") return saved(await factory.deleteSchedule(id));

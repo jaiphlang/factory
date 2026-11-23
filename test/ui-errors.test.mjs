@@ -136,11 +136,14 @@ test("the issues screen keeps spacing in the scale, one banner and a page of row
 
 test("the schedules screen keeps spacing in the scale, has no disabled buttons and shows cron errors inline", async () => {
   const { readFile } = await import("node:fs/promises");
-  const source = await readFile(new URL("../web/views/schedules.js", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /style: "/);
-  assert.doesNotMatch(source, /disabled:/);
-  assert.doesNotMatch(source, /class: "small primary"/);
-  assert.match(source, /fieldError\(input/);
+  for (const name of ["schedules", "schedule-form"]) {
+    const source = await readFile(new URL(`../web/views/${name}.js`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /style: "/, name);
+    assert.doesNotMatch(source, /disabled:/, name);
+    assert.doesNotMatch(source, /class: "small primary"/, name);
+  }
+  const form = await readFile(new URL("../web/views/schedule-form.js", import.meta.url), "utf8");
+  assert.match(form, /fieldError\(field, error\.message\)/);
 });
 
 test("skills, settings and help keep spacing in the scale; help is a six-section accordion", async () => {

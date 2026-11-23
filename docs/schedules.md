@@ -40,10 +40,20 @@ Each write is validated as a whole file and committed to `.jaiph/factory/factory
 
 | Call | Does |
 |---|---|
-| `GET /api/schedules` | Lists the schedules with their next run, last run, and whether one is running. |
+| `GET /api/schedules` | Lists the schedules with their next run, last run, and whether one is running; also `flows` (the schedulable defs with their `params`) and `commands` (whether `run_command` exists). |
 | `POST /api/schedules` | Adds one: `{id, title, cron, def, args}` or `{id, title, cron, command}`, and optionally `enabled`. |
 | `POST /api/schedules/<id>` | Changes the fields it names, `id` among them. Naming only `def` or only `command` switches the action and drops the other; `""` or `null` clears a field. A rename keeps the last run. |
 | `POST /api/schedules/<id>/delete` | Removes it. |
 | `POST /api/schedules/<id>/run` | Starts it now. |
 
 A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, both or neither of `def` and `command`, a `def` the served workflows do not export, an argument the def does not take, or a def that runs on the host worker (`sync`, `land`, `save_files`, the connectors and the others in `HOST_DEFS`). These answer `409`; an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
+
+## The Schedules page
+
+The page lists the schedules and edits them through the API above: **New schedule**, and per row **Edit** and **Delete** (with a confirm). The form takes a title, an id (set at creation, then renamed through Edit), the action and the timing.
+
+- **Action.** Flow: a dropdown of the `flows` the API offers, and one field per parameter of the chosen flow. Command: a text field, with a note that it runs in the worker sandbox.
+- **Timing.** A cron builder with presets (hourly, daily, weekdays, weekly, monthly), a time picker, day-of-week toggles and an Advanced field holding the raw cron, kept in sync. Under it: a plain-English description and the next run times. A cron the presets cannot express opens in the raw field only.
+- A refusal from the server shows under the form, with the message the API gave. The form stays as typed.
+
+The builder is `web/lib/cron.js` (no dependency); it handles the common shapes and leaves the rest to the raw field.

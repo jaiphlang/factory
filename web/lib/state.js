@@ -6,6 +6,8 @@ export const ui = {
   status: null,
   listFilter: "you",
   newIssue: false,
+  // The schedule form: null, or { id } ("" when adding) with the cron typed so far.
+  scheduleForm: null,
   createAnother: true,
   focusNewIssue: false,
   runTab: "steps",

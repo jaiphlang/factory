@@ -2190,3 +2190,15 @@ button .key-hint {
   gap: var(--space-12);
   margin-left: auto;
 }
+
+/* Schedules */
+.menu > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.cron-widget {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 560px;
+}

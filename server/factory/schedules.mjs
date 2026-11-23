@@ -44,6 +44,15 @@ export function checkAction(factory, schedule) {
   if (unknown.length) throw new ActionError(`"${def}" takes no ${unknown.join(", ")}; it takes ${factory.defParams[def].join(", ") || "nothing"}`);
 }
 
+// The flows a schedule may name, with their parameters, and whether commands
+// are available: what the Schedules page offers.
+export function scheduleChoices(factory) {
+  const flows = Object.entries(factory.defParams)
+    .filter(([def]) => def !== COMMAND_DEF && factory.workers.roleOf(def) !== "host")
+    .map(([name, params]) => ({ name, params }));
+  return { flows, commands: has(factory, COMMAND_DEF) };
+}
+
 // Sets the action fields a request names. "" or null clears one; naming
 // only one of def and command drops the other, so an edit can switch.
 function setAction(entry, { def, args, command }) {

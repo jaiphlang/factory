@@ -144,3 +144,13 @@ test("invalid schedules are refused with a message and change nothing", async ()
   await refused("/api/schedules/missing", { cron: "0 1 * * *" }, /unknown schedule: missing/, 404);
   assert.equal(readFileSync(inClone(FILE), "utf8"), before);
 });
+
+test("the list names the flows a schedule may run, and whether commands are available", async () => {
+  const { flows, commands } = (await api("/api/schedules")).json;
+  assert.equal(commands, true);
+  const names = flows.map((flow) => flow.name);
+  assert.ok(names.includes("security_audit"));
+  assert.ok(!names.includes("run_command"), "a command is set as a command");
+  for (const host of ["sync", "land", "save_files"]) assert.ok(!names.includes(host), `${host} runs on the host worker`);
+  assert.ok(flows.find((flow) => flow.name === "security_audit").params.includes("profile"));
+});
