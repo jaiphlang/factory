@@ -12,10 +12,14 @@
 # The launcher builds this once:
 #   docker build -f docker/Dockerfile -t jaiph-factory/worker:latest .
 #
-# Pin JAIPH_RUNTIME to a version tag in production.
+# Both bases are pinned to a version tag and a digest, so a moved or replaced
+# tag upstream cannot change the image. The runtime tag must be the Jaiph
+# version the host runs (jaiph --version). To bump, resolve the new digest
+# from the registry (docker buildx imagetools inspect <name>:<tag>) and change
+# tag and digest together; the launcher rebuilds when this file changes.
 
-ARG JAIPH_RUNTIME=ghcr.io/jaiphlang/jaiph-runtime:latest
-ARG NODE_IMAGE=node:22-bookworm-slim
+ARG JAIPH_RUNTIME=ghcr.io/jaiphlang/jaiph-runtime:0.16.0@sha256:ef71dc88b7db352ffea64dcef614cd6c828d6e482ea0a6ef54a137026aee7b3f
+ARG NODE_IMAGE=node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
 
 FROM ${NODE_IMAGE} AS node
 
