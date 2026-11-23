@@ -611,7 +611,17 @@ label {
   color: var(--muted);
 }
 
+.form-options {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
 .form-choice .check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
   margin: 0;
   font-weight: 400;
   color: var(--text);

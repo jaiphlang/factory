@@ -67,7 +67,7 @@ export function answerForm(issue) {
   const choices = (field, type) => {
     const value = valueOf(field, answers);
     const box = h("fieldset", { class: "form-choice" }, h("legend", {}, oneLine(field.label), optional(field)),
-      h("div", { class: "row" }, optionsOf(field).map((option) =>
+      h("div", { class: "form-options" }, optionsOf(field).map((option) =>
         h("label", { class: "check" },
           h("input", { type, name: name(field), value: option, checked: type === "radio" ? value === option : value.includes(option), onchange: () => {
             const picked = [...box.querySelectorAll("input")].filter((input) => input.checked).map((input) => input.value);
