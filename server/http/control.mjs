@@ -15,6 +15,7 @@ function status({ config, store, factory, workers, runs, repo, context }) {
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
   return {
     project: config.project,
+    version: config.version ?? "",
     paused: factory.paused,
     demo: config.demo,
     auth: Boolean(config.token),

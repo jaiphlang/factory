@@ -20,6 +20,15 @@ import { validateContext } from "./context.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
+// The factory's own version, from its package.json; "" when unreadable.
+function factoryVersion() {
+  try {
+    return String(JSON.parse(readFileSync(join(FACTORY_HOME, "package.json"), "utf8")).version ?? "");
+  } catch {
+    return "";
+  }
+}
+
 export const AUTO_MERGE = ["low", "off"];
 export const ISOLATION = ["host", "docker"];
 export const CONNECTOR_TYPES = ["github"];
@@ -256,6 +265,7 @@ export function loadConfig(env = process.env) {
     ...DEFAULTS,
     project: env.FACTORY_PROJECT || basename(workspace),
     home: FACTORY_HOME,
+    version: factoryVersion(),
     workspace,
     stateDir,
     cloneDir,

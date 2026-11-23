@@ -1871,6 +1871,7 @@ a.tree-file:hover {
 
   .cols-2,
   .split,
+  .help-layout,
   .flows-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2013,7 +2014,7 @@ pre.out.flush {
 }
 
 details.more > summary,
-details.help-section > summary {
+details.help-entry > summary {
   cursor: pointer;
 }
 
@@ -2021,14 +2022,21 @@ details.more {
   margin-top: var(--space-12);
 }
 
-details.help-section[open] > summary {
+details.help-entry[open] > summary {
   margin-bottom: var(--space-12);
 }
 
-details.help-section > summary {
-  font-size: 15px;
+details.help-entry > summary {
   font-weight: 600;
 }
+
+.help-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-24);
+  align-items: start;
+}
+
 
 /* ---- command palette, shortcut cheat-sheet ------------------------------------------------------- */
 

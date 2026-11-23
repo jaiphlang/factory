@@ -59,7 +59,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Architecture](docs/architecture.md) | The code: packages, layers, contracts, tests. |
 | [AGENT.md](AGENT.md) | How coding agents should work in this repository. |
 
-The **Help** page in the UI explains the gates with the running factory's settings filled in.
+The **Help** page in the UI is a searchable reference: shortcuts, pipeline stages, the version and non-secret config, and an FAQ that explains the gates with the running factory's settings filled in.
 
 ## Develop
 
