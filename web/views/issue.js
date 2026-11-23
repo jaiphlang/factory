@@ -287,6 +287,9 @@ function related(issue) {
 function delegateTo(issue) {
   const children = ui.status?.children ?? [];
   if (!DELEGABLE.includes(issue.state) || issue.type === "flows" || children.length === 0) return null;
+  if ((issue.external && !issue.external.trusted) || issue.untrusted) {
+    return h("span", { class: "muted", title: "Text from an untrusted author is built here, where a human reviews the patch" }, "Cannot delegate: untrusted input");
+  }
   return h("select", { "aria-label": "Delegate to a child factory", onchange: (event) => {
     const child = event.target.value;
     event.target.value = "";

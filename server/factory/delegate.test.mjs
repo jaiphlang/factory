@@ -82,6 +82,22 @@ test("delegating a waiting issue files it on the child with the token", async ()
   assert.equal(child.requests.at(-1).auth, "Bearer child-secret");
 });
 
+test("an untrusted issue is refused before anything is posted or claimed", async () => {
+  const external = { connector: "gh", type: "github", project: "o/r", id: "1", url: "", author: "mallory", trusted: false, reported: "" };
+  const outside = factory.store.createIssue({ title: "From outside", body: "x", external });
+  const tainted = factory.store.createIssue({ title: "Absorbed", body: "x", untrusted: "I-0999" });
+  const posts = child.requests.length;
+  for (const issue of [outside, tainted]) {
+    await assert.rejects(delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && /not trusted/.test(error.message));
+    assert.equal(issue.state, "queued");
+    assert.equal(issue.delegated ?? null, null);
+  }
+  assert.equal(child.requests.length, posts);
+  const trusted = factory.store.createIssue({ title: "Trusted outside", body: "x", external: { ...external, trusted: true } });
+  await delegate(factory, trusted.id, "web");
+  assert.equal(trusted.state, "delegated");
+});
+
 test("polling follows the child, and its done moves the issue to review with the summary", async () => {
   const issue = fresh();
   await delegate(factory, issue.id, "web");
