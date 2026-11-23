@@ -106,3 +106,24 @@ test("the build slot goes to the highest priority, never to an issue still waiti
   await startWaiting(factory, issues, true);
   assert.deepEqual(started, ["build I-2", "build I-1"], "a high-priority issue waits for its dependency, which builds first");
 });
+
+test("built patches are reviewed in parallel, or go to the merge step when the workflows have no review_patch", async () => {
+  const issues = [
+    { id: "I-1", state: "built" },
+    { id: "I-2", state: "built" },
+    { id: "I-3", state: "built" },
+  ];
+  const { factory, started } = queueFactory(issues, { slots: 2 });
+  factory.defParams = { review_patch: [], review_merge: [] };
+  await startWaiting(factory, issues, true);
+  assert.deepEqual(started, ["review I-1", "review I-2"], "up to max_parallel_builds reviews at once");
+  assert.equal(issues[2].state, "built");
+
+  const old = [{ id: "I-4", state: "built", history: [] }];
+  const legacy = queueFactory(old);
+  legacy.factory.defParams = { review_merge: [] };
+  legacy.factory.store = { transition: (issue, to) => { issue.state = to; } };
+  await startWaiting(legacy.factory, old, true);
+  assert.deepEqual(legacy.started, []);
+  assert.equal(old[0].state, "reviewed", "the merge step reviews it, as before the separate review");
+});

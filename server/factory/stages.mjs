@@ -171,17 +171,29 @@ export async function startWaiting(factory, issues, ready) {
   for (const issue of byPriority(issues)) {
     if (factory.budget().exhausted) break;
     if (issue.state === "queued") await factory.startStage("triage", issue);
-    else if (issue.state === "built" && reviews > 0) {
+    else if (issue.state === "built" && !servesReview(factory)) {
+      // Workflows from before the separate review: the merge step reviews
+      // the patch itself (review_merge in "review" mode).
+      factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the merge step reviews this patch");
+    } else if (issue.state === "built" && reviews > 0) {
       reviews -= 1;
       await factory.startStage("review", issue);
-    }
-    else if (issue.state === "ready" && slots > 0 && ready) {
+    } else if (issue.state === "ready" && slots > 0 && ready) {
       // Triage can order the issues it splits a request into.
       if (factory.waitingFor(issue) || issue.state !== "ready") continue;
       slots -= 1;
       await factory.startStage("build", issue);
     }
   }
+}
+
+// Whether the served workflows have the separate review. The factory's own
+// code can be newer than the workflows in its clone (a sync waiting on a
+// conflict, or a repository that never took the new def). Defs not read
+// yet count as served.
+function servesReview(factory) {
+  const served = factory.defParams ?? {};
+  return Object.keys(served).length === 0 || "review_patch" in served;
 }
 
 // The reviewed issue the merge step takes next: by priority, then oldest.
