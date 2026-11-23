@@ -15,7 +15,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "sensitive_paths": ["deploy/", "migrations/"],
     "usage_gate": true,
     "max_parallel_builds": 1,
-    "max_runs_per_day": 80,
+    "max_runs_per_day": 40,
     "max_review_fixes": 2
   },
   "schedules": [
@@ -42,7 +42,7 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `policy.risk_threshold` (0-10, default 3) is the highest risk accepted without a human, for plan approval and for automatic merging. Risk is an integer from 1 (docs, tests, an isolated fix) to 10 (authentication, secrets, CI, dependencies, migrations, contract changes, deletions); a plan or patch above the threshold waits for you. 0 reviews everything, 10 reviews nothing. An older `plan_approval` value is read as a threshold: `always` is 0, `risky` is 3, `never` is 10.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` only turns the capacity check on or off. An older `usage_threshold` is ignored.
-- `policy.max_runs_per_day` (default 80) caps agent runs in any 24 hours. Settings takes any positive integer.
+- `policy.max_runs_per_day` (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40) caps agent runs in any 24 hours. Settings takes any positive integer.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `cron` uses five fields in the server's local time zone.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.

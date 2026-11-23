@@ -147,7 +147,7 @@ Anything else waits for you, with the reasons shown on the issue. A patch over 2
 
 **What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content comes back to you. A landed issue has an **Undo** button that adds a revert commit.
 
-Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 per 24 hours), and a rejected finding stays rejected (audits dedupe by fingerprint).
+Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 from `init` per 24 hours; see [`policy.max_runs_per_day`](configuration.md) for the engine default and the key), and a rejected finding stays rejected (audits dedupe by fingerprint).
 
 ### Capacity gate
 
