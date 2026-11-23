@@ -12,6 +12,15 @@ export function spliceTranscript(value, start, end, transcript) {
   return { value: `${before}${inserted}${value.slice(end)}`, cursor: start + inserted.length };
 }
 
+const LISTENING = "Listening… click the mic to stop";
+const ERRORS = {
+  "not-allowed": "Microphone access is blocked.",
+  "service-not-allowed": "Microphone access is blocked.",
+  "no-speech": "No speech heard.",
+  "audio-capture": "No microphone found.",
+  network: "Speech service unreachable. Check your connection.",
+};
+
 // A mic toggle for the field, or null when the browser cannot recognise speech.
 export function dictationButton(field) {
   const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
@@ -19,23 +28,29 @@ export function dictationButton(field) {
   let recognition = null;
   const button = h("button", { type: "button", class: "mic", "aria-label": "Dictate", "aria-pressed": "false", title: "Dictate" }, "🎤");
   const hint = h("span", { class: "hint", role: "status" });
-  const stop = () => {
+  const label = (text) => { button.setAttribute("aria-label", text); button.title = text; };
+  const stop = (note = "") => {
     const active = recognition;
     recognition = null;
+    hint.textContent = typeof note === "string" ? note : "";
+    label("Dictate");
     button.setAttribute("aria-pressed", "false");
     button.classList.remove("listening");
     try { active?.stop(); } catch { /* already stopped */ }
   };
   button.addEventListener("click", () => {
     if (recognition) return stop();
-    hint.textContent = "";
     const next = new Recognition();
     next.continuous = true;
-    next.interimResults = false;
+    next.interimResults = true;
     next.lang = document.documentElement.lang || navigator.language;
     next.onresult = (event) => {
+      let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (!event.results[i].isFinal) continue;
+        if (!event.results[i].isFinal) {
+          interim += event.results[i][0].transcript;
+          continue;
+        }
         const start = field.selectionStart ?? field.value.length;
         const end = field.selectionEnd ?? start;
         const spliced = spliceTranscript(field.value, start, end, event.results[i][0].transcript);
@@ -43,18 +58,20 @@ export function dictationButton(field) {
         field.setSelectionRange(spliced.cursor, spliced.cursor);
         field.dispatchEvent(new Event("input", { bubbles: true }));
       }
+      if (recognition === next) hint.textContent = interim.trim() ? `Hearing: ${interim.trim()}` : LISTENING;
     };
     next.onerror = (event) => {
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") hint.textContent = "Microphone access is blocked.";
-      if (recognition === next) stop();
+      if (recognition === next) stop(ERRORS[event.error] ?? `Dictation failed (${event.error}).`);
     };
-    next.onend = () => { if (recognition === next) stop(); };
+    next.onend = () => { if (recognition === next) stop("Dictation stopped. Click the mic to resume."); };
     recognition = next;
     button.setAttribute("aria-pressed", "true");
     button.classList.add("listening");
-    try { next.start(); } catch { stop(); }
+    label("Stop dictation");
+    hint.textContent = LISTENING;
+    try { next.start(); } catch { stop("Dictation could not start."); }
   });
   // Stop listening when the field leaves the page or its form is sent.
-  field.form?.addEventListener("submit", stop);
+  field.form?.addEventListener("submit", () => stop());
   return { button, hint, stop };
 }
