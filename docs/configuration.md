@@ -45,6 +45,9 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `policy.max_runs_per_day` (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40) caps agent runs in any 24 hours. Settings takes any positive integer.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `cron` uses five fields in the server's local time zone.
+- `project` is the project name shown in the UI. Default: the basename of the workspace. `FACTORY_PROJECT`, when set, wins over it.
+- `docs_paths` (default `README.md docs/`) is the space-separated list of files and directories the docs audit reads.
+- A schedule has an `id` (lowercase letters, digits, `-`, `_`; unique), a `def` (the workflow to run), a `cron` and optional `args`, plus two optional fields: `title` (default: the `id`) is the name the Schedules page shows, and `enabled` (default `true`) turns the schedule off when it is `false`. An invalid `id` or `cron` rejects the whole file.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.
 - `children` lists child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's `FACTORY_TOKEN`. Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Settings page; a child listed in this file is removed by editing the file.
 - `worker_image` is the image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). It wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image).
@@ -66,6 +69,10 @@ Environment:
 | `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image when `worker_image` is not set, the base image the default image is built from, and a memory limit. |
 | `FACTORY_SUPERVISED` | `1` when something starts the factory again after it exits with status 75. The launcher sets it for the process it runs; set it yourself under a supervisor of your own. |
 | `FACTORY_JAIPH` | Jaiph command. Default `jaiph`. |
+| `FACTORY_CONFIG` | Path of a `factory.json` to read in place of the repository's own. Settings and Schedules cannot write to it. |
+| `FACTORY_PROJECT` | Project name. Default: the basename of the workspace; wins over `project` in `factory.json`. |
+| `FACTORY_TICK_MS` | Scheduler tick in milliseconds. Default `5000`. |
+| `FACTORY_MAX_CONCURRENT` | Most workers running at once. Default `4`. |
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |

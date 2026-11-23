@@ -99,7 +99,7 @@ Every issue has a priority: `high`, `medium` (the default) or `low`. You can pic
 - **Builds** run side by side, up to `policy.max_parallel_builds` (default 1). Issues waiting for review or approval do not take a slot. A queued issue is built against the newest code.
 - **Merging and landing** share one lane, because both write to the clone: one patch at a time, oldest first.
 
-If the worker is at its concurrency limit, the issue stays in its prior state (queued, ready, built, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
+If the worker is at its concurrency limit ([`FACTORY_MAX_CONCURRENT`](configuration.md)), the issue stays in its prior state (queued, ready, built, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
 
 Waiting happens in line order: by [priority](#priority) for triage and build, oldest first otherwise and within a priority. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). The line starts with **New**, a white plus on a dark circle that opens a new issue; it counts nothing, because a new issue goes straight to Triage. Every station's lamp is a count. An issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
 
