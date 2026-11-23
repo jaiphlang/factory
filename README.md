@@ -56,6 +56,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |
+| [Decision: several repositories](docs/multi-repository.md) | Proposed, not built: how one factory could serve several repositories, and the follow-up issues. |
 | [Architecture](docs/architecture.md) | The code: packages, layers, contracts, tests. |
 | [AGENT.md](AGENT.md) | How coding agents should work in this repository. |
 
