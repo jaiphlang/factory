@@ -1,7 +1,6 @@
-// The agent worker restarts only when the workflows really changed: that
-// restart waits for every agent run to end and holds new work meanwhile, so
-// a settings save or a pull that leaves the workflows alone must not ask
-// for it.
+// The agent worker is replaced only when the workflows really changed: that
+// starts a second container until the runs in flight end, so a settings
+// save or a pull that leaves the workflows alone must not ask for it.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

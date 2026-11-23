@@ -315,6 +315,9 @@ export class Workers {
     this.docker = config.isolation === "docker";
     this.host = new Worker(config, this.docker ? "host" : "all", log);
     this.agent = this.docker ? new Worker(config, "agent", log) : this.host;
+    // Agent containers replaced while they had runs in flight. Each keeps
+    // serving those runs (worker.runs) until they settle, then stops.
+    this.retired = [];
   }
 
   for(def) {
@@ -326,8 +329,38 @@ export class Workers {
     return AGENT_SECRETS.filter((key) => this.config.env[key]);
   }
 
-  byRole(role) {
-    return role === "host" ? this.host : this.agent;
+  // The worker serving an active run: an agent run started before the
+  // workflows changed stays on the container that started it.
+  byRun(entry) {
+    if (entry?.role === "host") return this.host;
+    return this.retired.find((worker) => worker.runs.has(entry?.run_id)) ?? this.agent;
+  }
+
+  // Gives agent runs a container that reads the changed workflows, without
+  // waiting for the runs in flight: those (`running`, their ids) finish on
+  // the old container while new runs go to a fresh one. The old one stops
+  // in retire() once none of its runs is active.
+  async refreshAgent(running) {
+    if (running.length === 0) {
+      await this.agent.restart();
+      return;
+    }
+    const fresh = new Worker(this.config, "agent", this.agent.log);
+    await fresh.start();
+    const old = this.agent;
+    old.runs = new Set(running);
+    this.retired.push(old);
+    this.agent = fresh;
+  }
+
+  // Stops the replaced containers whose runs have all settled.
+  async retire(active) {
+    const ids = new Set(active.map((entry) => entry.run_id));
+    for (const worker of [...this.retired]) {
+      if ([...worker.runs].some((id) => ids.has(id))) continue;
+      this.retired.splice(this.retired.indexOf(worker), 1);
+      await worker.stop();
+    }
   }
 
   roleOf(def) {
@@ -348,7 +381,7 @@ export class Workers {
   }
 
   async stop() {
-    await Promise.all(this.docker ? [this.host.stop(), this.agent.stop()] : [this.host.stop()]);
+    await Promise.all(this.docker ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop())] : [this.host.stop()]);
   }
 
   get restarts() {

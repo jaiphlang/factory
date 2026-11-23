@@ -226,10 +226,11 @@ export class Factory {
       await this.loadDefs().catch((error) => this.log(`reading the defs: ${error.message}`));
       return;
     }
-    if (this.store.state.active.some((entry) => entry.role !== "host")) return;
+    // Runs in flight finish on the old container; new work starts at once.
+    const running = this.store.state.active.filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
+    this.log(running.length ? `workflows changed; starting a fresh agent worker while ${running.length} run(s) finish on the old one` : "workflows changed; restarting the agent worker");
+    await this.workers.refreshAgent(running);
     this.flowsChanged = false;
-    this.log("workflows changed; restarting the agent worker");
-    await this.workers.agent.restart();
     await this.loadDefs().catch((error) => this.log(`reading the defs: ${error.message}`));
   }
 
@@ -239,6 +240,7 @@ export class Factory {
     try {
       this.ingestDropFolder();
       for (const entry of [...this.store.state.active]) await this.settle(entry);
+      await this.workers.retire(this.store.state.active);
       await this.applyFlowChanges();
       await this.drivePull();
       if (this.paused) return;

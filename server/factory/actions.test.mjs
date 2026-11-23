@@ -35,9 +35,9 @@ function factory(current, { active = [] } = {}) {
       state: { active },
     },
     workers: {
-      byRole: (role) => ({
+      byRun: (entry) => ({
         cancel: async (runId) => {
-          cancelled.push({ role, runId });
+          cancelled.push({ role: entry.role, runId });
         },
       }),
     },

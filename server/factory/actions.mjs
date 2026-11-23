@@ -7,7 +7,7 @@ import { CLOSED_STATES } from "./intake.mjs";
 async function cancelActiveRun(factory, issue) {
   const entry = factory.store.state.active.find((item) => item.issue === issue.id);
   if (!entry) return;
-  await factory.workers.byRole(entry.role).cancel(entry.run_id);
+  await factory.workers.byRun(entry).cancel(entry.run_id);
   const record = issue.runs.find((item) => item.run_id === entry.run_id);
   if (record) record.status = "cancelled";
   factory.store.removeActive(entry.run_id);
@@ -151,5 +151,5 @@ export async function cancelIssue(factory, id) {
   // Marked first, so settling reads it as your cancel, not as a failure.
   entry.cancelled_by = "human";
   factory.store.saveState();
-  await factory.workers.byRole(entry.role).cancel(entry.run_id);
+  await factory.workers.byRun(entry).cancel(entry.run_id);
 }

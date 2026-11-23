@@ -41,7 +41,7 @@ export async function runRoutes({ config, store, workers, runs, repo }, { method
         active.cancelled_by = "human";
         store.saveState();
       }
-      await workers.byRole(active?.role ?? "agent").cancel(detail.run_id);
+      await workers.byRun(active ?? { run_id: detail.run_id }).cancel(detail.run_id);
       return send(202, { ok: true });
     }
   }

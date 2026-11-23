@@ -72,7 +72,7 @@ async function settleRun(stage, state, run, interruptions = 0) {
   factory.parseResult = () => {
     throw new Error("parsed");
   };
-  factory.workers = { byRole: () => ({ getRun: async () => run }) };
+  factory.workers = { byRun: () => ({ getRun: async () => run }) };
   factory.store.removeActive = () => {};
   factory.store.getIssue = () => target;
   await settle(factory, { role: "agent", run_id: "r1", issue: target.id, stage, def: stage });

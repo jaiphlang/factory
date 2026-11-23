@@ -10,9 +10,9 @@ import { workflowPaths } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
 
 // True when the clone's workflows differ between two commits. The agent
-// worker restarts for that, and it waits for every agent run to end first,
-// holding new work meanwhile; so anything else must not trigger it. When
-// the commits are unknown, assume they do.
+// worker is replaced for that (runs in flight finish on the old container),
+// so anything else must not trigger it. When the commits are unknown,
+// assume they do.
 function flowsMoved(factory, from, to) {
   if (!from || !to) return true;
   const paths = factory.repo.tryGit(factory.config.cloneDir, "diff", "--name-only", from, to, "--", factory.config.flowsRel);

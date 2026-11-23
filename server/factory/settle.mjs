@@ -266,7 +266,7 @@ export function settleLand(factory, issue, result) {
 }
 
 export async function settle(factory, entry) {
-  const worker = factory.workers.byRole(entry.role ?? "agent");
+  const worker = factory.workers.byRun(entry);
   const run = await worker.getRun(entry.run_id);
   if (run && run.status === "running") return;
   factory.store.removeActive(entry.run_id);
