@@ -7,7 +7,7 @@ import { emptyState, h, icon, toast } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { issueItem, keyAttrs, keyHint, issuesAt, line, lineOrder, positions, prioritySelect, STATIONS } from "./parts.js";
+import { issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, positions, prioritySelect, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -73,7 +73,7 @@ export async function issuesView(arg = "") {
     };
     return [
       oneBanner(banners()),
-      h("section", { class: "panel" }, line(issues, status.policy, station?.key)),
+      h("section", { class: "panel" }, line(issues, status.policy, station?.key), legend()),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall" }),
