@@ -52,6 +52,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Connectors and other ways in](docs/connectors.md) | The GitHub connector, the API, the drop folder, audits. |
 | [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
+| [Decision: Firecracker](docs/firecracker.md) | Whether to move the agent worker to a microVM, the KVM prerequisite, and the follow-up plan. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |

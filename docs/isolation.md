@@ -19,6 +19,8 @@ What Docker mode does not do:
 - **The Claude credential is visible to the agents.** That is inherent.
 - **A prompt-injected agent can still write a bad patch.** The guardrails, the reviewing agent, and your review are the defence; none is a proof.
 
+The container shares the host kernel. [Decision: Firecracker](firecracker.md) weighs a microVM boundary instead.
+
 ## The worker image
 
 The image agents run in is, in order: the Worker image saved in Settings (`worker_image` in [factory.json](configuration.md)), else `FACTORY_WORKER_IMAGE`, else `jaiph-factory/worker:latest`. It is chosen when the factory starts. A change saved in Settings does not touch the running factory or its runs: Settings shows the image in use until a restart, with a Restart button (see [restarting](configuration.md)).
