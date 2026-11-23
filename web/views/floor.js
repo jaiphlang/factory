@@ -95,9 +95,9 @@ function usageReadings(usage) {
     : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}`
     : "";
   const cursorLine = cursor ? `Cursor ${cursor.ok ? "logged in" : cursor.error ?? "not logged in"}` : "";
-  const reading = [claudeLine, cursorLine, `read ${ago(last.at)}`].filter(Boolean).join(" · ");
+  const reading = [claudeLine, cursorLine].filter(Boolean).join(" · ");
   return h("div", { class: "capacity" },
-    h("div", { class: "muted usage-detail" }, reading, " · ",
+    h("div", { class: "muted usage-detail" }, reading, reading ? h("br") : null, `read ${ago(last.at)}`, " · ",
       h("button", { class: "link", disabled: usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
         usage.probing ? "Checking…" : "Check again")),
     last.why ? h("div", { class: "muted usage-detail" }, last.why) : null);

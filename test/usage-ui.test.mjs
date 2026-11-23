@@ -132,6 +132,9 @@ test("usagePanel has Agent runs, Capacity and Usage as sibling rows, and never p
   assert.match(text, /Claude session 8%, week 98%/);
   assert.match(text, /Cursor logged in/);
   assert.match(text, /Check again/);
+  const detail = panel.querySelectorAll("div").find((d) => d.className.includes("usage-detail"));
+  assert.ok(detail.children.some((c) => c.tag === "br"));
+  assert.match(detail.textContent, /logged inread just now · Check again/);
   assert.match(text, /Claude is at 98%/);
   assert.doesNotMatch(text, /CURSOR_API_KEY/);
   assert.doesNotMatch(text, /logged in \(/);
