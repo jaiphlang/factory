@@ -5,6 +5,7 @@ import { api, attempt, commitChange } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { commandButton } from "./parts.js";
 
 function stepBoxes(steps, chosen, onchange, disabled) {
   return h("span", { class: "steps" }, steps.map((step) =>
@@ -45,7 +46,7 @@ export async function skillsView() {
       h("div", { class: "field" }, h("label", { for: "skill-body" }, "Instructions (Markdown)"),
         h("textarea", { id: "skill-body", name: "body", required: true, class: "tall", "data-keep": "skill-body", placeholder: "# Release notes\n\n1. Add one line under \"Unreleased\" in CHANGELOG.md …" })),
       h("div", { class: "field" }, h("label", {}, "Steps that get this skill"), stepChoices(data.steps, ["build"])),
-      h("div", { class: "row actions" }, h("button", { class: "primary", type: "submit", disabled: busy }, "Add skill"), h("button", { type: "button", onclick: open("new") }, "Cancel"))) : null;
+      h("div", { class: "row actions" }, h("button", { class: "primary", type: "submit", disabled: busy }, "Add skill"), commandButton({ type: "button", "data-cancel": "", onclick: open("new") }, "Cancel", "cancel"))) : null;
 
     const importForm = state.form === "import" ? h("section", { class: "panel" },
       h("h2", {}, "Import a skill from GitHub"),
@@ -60,7 +61,7 @@ export async function skillsView() {
         h("input", { type: "text", name: "source", required: true, "data-keep": "import-source", placeholder: "owner/repo", "aria-label": "Repository", class: "grow" }),
         h("input", { type: "text", name: "path", "data-keep": "import-path", placeholder: "skills/my-skill", "aria-label": "Folder in the repository", class: "grow" }),
         h("input", { type: "text", name: "ref", "data-keep": "import-ref", placeholder: "branch or tag (optional)", "aria-label": "Branch or tag", class: "grow" }),
-        h("button", { type: "submit" }, "Fetch for review"), h("button", { type: "button", onclick: open("import") }, "Cancel")),
+        h("button", { type: "submit" }, "Fetch for review"), commandButton({ type: "button", "data-cancel": "", onclick: open("import") }, "Cancel", "cancel")),
       state.draft ? h("form", { class: "after", onsubmit: (event) => {
         event.preventDefault();
         const form = event.target;

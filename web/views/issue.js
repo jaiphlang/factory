@@ -134,6 +134,9 @@ function decision(issue) {
         editor.hidden = !editor.hidden;
         shown.hidden = !editor.hidden;
         toggle.textContent = editor.hidden ? "Edit plan" : "Done";
+        // Esc leaves the editor, keeping the edits (it is not a discard).
+        if (editor.hidden) toggle.removeAttribute("data-cancel");
+        else toggle.setAttribute("data-cancel", "");
         if (editor.hidden) {
           showPlan();
           sync();

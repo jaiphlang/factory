@@ -7,7 +7,7 @@ import { emptyState, h, icon, toast } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { oneBanner } from "./floor.js";
-import { issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, positions, prioritySelect, STATIONS } from "./parts.js";
+import { commandButton, issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, positions, prioritySelect, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -82,7 +82,7 @@ export async function issuesView(arg = "") {
         h("div", { class: "row gap-top actions" },
           h("button", { ...keyAttrs("primary", "Send"), type: "submit", class: "send", "data-cmd": "send-issue", "data-primary": "" },
             icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")),
-          h("button", { type: "button", onclick: toggleForm }, "Cancel"),
+          commandButton({ type: "button", "data-cancel": "", onclick: toggleForm }, "Cancel", "cancel"),
           h("label", { class: "check" },
             h("input", { type: "checkbox", id: "create-another", checked: ui.createAnother, onchange: (event) => { ui.createAnother = event.target.checked; } }),
             "Create another")),

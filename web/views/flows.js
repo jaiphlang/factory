@@ -7,6 +7,7 @@ import { chip } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { commandButton } from "./parts.js";
 import { editor } from "./editor.js";
 
 // The workflows directory comes from the server ("flows" setting).
@@ -211,7 +212,7 @@ export async function flowsView(arg) {
       h("p", { class: "note" }, "An agent may change only .jaiph/. Its patch comes to you for review."),
       h("textarea", { name: "instruction", required: true, "data-keep": "flow-prompt", placeholder: "What should the workflows do differently?" }),
       h("div", { class: "row actions" }, h("button", { type: "submit" }, "Start"),
-        h("button", { type: "button", onclick: () => { flow.prompting = false; hooks.refresh(true); } }, "Cancel"))) : null;
+        commandButton({ type: "button", "data-cancel": "", onclick: () => { flow.prompting = false; hooks.refresh(true); } }, "Cancel", "cancel"))) : null;
 
     return [
       h("div", { class: "head" },

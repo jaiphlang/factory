@@ -28,6 +28,16 @@ const button = (name) => {
 // The first visible, enabled green primary button: what Ctrl/Cmd+Enter clicks.
 const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) => !node.hidden && !node.disabled) ?? null;
 
+// The first visible, enabled button tagged `data-cancel` that would discard nothing: in a form, typed text blocks it (Esc never loses a draft).
+// A form may bring its own `dirty()` when its fields start filled (the schedule editor).
+const typed = (node) => {
+  const form = node.closest?.("form");
+  if (typeof form?.dirty === "function") return form.dirty();
+  return Boolean(form) && [...form.querySelectorAll("textarea"), ...form.querySelectorAll("input")]
+    .some((field) => field.type !== "checkbox" && String(field.value ?? "").trim() !== "");
+};
+const cancel = () => [...view.querySelectorAll("[data-cancel]")].find((node) => !node.hidden && !node.disabled && !typed(node)) ?? null;
+
 // Opens the New issue form on the Issues screen and focuses its message; it never closes the form.
 function openNewIssue() {
   if (!ui.newIssue) {
@@ -49,7 +59,8 @@ export function buildCommands() {
     { id: "palette", label: "Open command palette", keys: "mod+k", run: () => openPalette(commands) },
     { id: "search", label: "Search", keys: "/", run: () => openPalette(commands) },
     { id: "help", label: "Show shortcuts", keys: "?", run: () => openCheatSheet(commands) },
-    { id: "close", label: "Close", keys: "Escape", when: paletteOpen, run: closeDialog });
+    { id: "close", label: "Close", keys: "Escape", when: paletteOpen, run: closeDialog },
+    { id: "cancel", label: "Cancel", keys: "Escape", when: () => !paletteOpen() && Boolean(cancel()), run: () => cancel()?.click() });
   commands.push({ id: "new-issue", label: "New issue", keys: "n", run: openNewIssue });
   commands.push({ id: "primary", label: "Submit", keys: "mod+enter", when: () => Boolean(primary()), run: () => primary()?.click() });
   commands.push(

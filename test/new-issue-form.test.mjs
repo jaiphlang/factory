@@ -34,6 +34,7 @@ class Element extends FakeNode {
   }
   click() { this.dispatchEvent({ type: "click" }); }
   focus() {}
+  closest(tag) { for (let node = this; node; node = node.parent) if (node.tag === tag) return node; return null; }
   all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
   matches(selector) {
     const id = /^#(.+)$/.exec(selector);
@@ -85,7 +86,8 @@ test("the action row is Send, Cancel, then a Create another box checked by defau
   const kids = row.children.filter((node) => node instanceof Element);
   assert.deepEqual(kids.map((node) => node.tag), ["button", "button", "label"]);
   assert.ok(kids[0].textContent.startsWith("Send"));
-  assert.equal(kids[1].textContent, "Cancel");
+  assert.ok(kids[1].textContent.startsWith("Cancel"));
+  assert.ok("data-cancel" in kids[1].attrs);
   assert.equal(kids[2].textContent, "Create another");
   assert.ok("checked" in kids[2].querySelector("input").attrs);
 });
@@ -140,4 +142,29 @@ test("the form has a labelled Priority picker, medium by default, and sends what
   await new Promise((resolve) => setTimeout(resolve, 20));
   globalThis.fetch = real;
   assert.deepEqual(sent, { body: "hello", priority: "high" });
+});
+
+test("Esc cancels the New issue form when it is empty, and keeps a typed message", async () => {
+  const { buildCommands } = await import("../web/views/commands.js");
+  const { hooks } = await import("../web/lib/state.js");
+  const { matchKey } = await import("../web/lib/shortcuts.js");
+  hooks.commands = buildCommands();
+  hooks.refresh = async () => { await issuesView(); };
+  (await import("../web/lib/state.js")).forgetSignature();
+  ui.newIssue = true;
+  await issuesView();
+  const cancel = view.querySelector("[data-cancel]");
+  assert.ok(cancel.all().some((node) => node.tag === "kbd" && node.textContent === "Esc"));
+  const esc = () => matchKey(hooks.commands, { key: "Escape", target: { tagName: "BODY" } });
+  const form = view.querySelector("form");
+  form.querySelector("#body").value = "draft";
+  assert.equal(esc().handled, false);
+  assert.equal(ui.newIssue, true);
+  form.querySelector("#body").value = "";
+  const result = esc();
+  assert.equal(result.command.id, "cancel");
+  result.command.run();
+  assert.equal(ui.newIssue, false);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(esc().handled, false);
 });

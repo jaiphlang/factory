@@ -5,6 +5,7 @@ import { api, awaitSave, Unauthorized } from "../lib/api.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
 import { hooks, ui } from "../lib/state.js";
 import { cronWidget } from "./cron-widget.js";
+import { commandButton } from "./parts.js";
 
 const slug = (text) => text.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 
@@ -86,7 +87,10 @@ export function scheduleForm(schedule, choices) {
   }
 
   const cancel = () => { ui.scheduleForm = null; hooks.refresh(true); };
-  return h("form", { class: "panel", onsubmit: submit },
+  // Esc is for a form that holds nothing new: any edit (even to the cron) leaves Cancel to the mouse.
+  const texts = () => [title, id, command, cron.raw, ...params.querySelectorAll("input")].map((node) => node.value);
+  const untouched = JSON.stringify(texts());
+  const form = h("form", { class: "panel", onsubmit: submit },
     h("h2", {}, schedule ? `Edit ${schedule.title}` : "New schedule"),
     h("div", { class: "field" }, h("label", { for: "sched-title" }, "Title"), title),
     h("div", { class: "field" }, h("label", { for: "sched-id" }, "Id"), id),
@@ -95,5 +99,7 @@ export function scheduleForm(schedule, choices) {
     failure,
     h("div", { class: "row gap-top actions" },
       h("button", { type: "submit", class: "primary", "data-primary": "" }, "Save"),
-      h("button", { type: "button", onclick: cancel }, "Cancel")));
+      commandButton({ type: "button", "data-cancel": "", onclick: cancel }, "Cancel", "cancel")));
+  form.dirty = () => JSON.stringify(texts()) !== untouched;
+  return form;
 }

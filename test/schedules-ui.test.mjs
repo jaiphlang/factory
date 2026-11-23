@@ -32,6 +32,8 @@ class Element extends FakeNode {
   removeAttribute(key) { delete this.attrs[key]; }
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
   fire(type, extra = {}) { for (const fn of this.listeners[type] ?? []) fn({ type, target: this, preventDefault() {}, ...extra }); }
+  click() { this.fire("click"); }
+  closest(tag) { for (let node = this; node; node = node.parent) if (node.tag === tag) return node; return null; }
   all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
   matches(selector) {
     const id = /^#(.+)$/.exec(selector);
@@ -174,4 +176,38 @@ test("Delete asks first, then removes the schedule through the API", async () =>
   view.querySelector('[data-delete="nightly"]').fire("click");
   await flush();
   assert.deepEqual(sent, [["/api/schedules/nightly/delete", {}]]);
+});
+
+test("Esc cancels the schedule form when nothing was typed, and leaves a changed form alone", async () => {
+  const { buildCommands } = await import("../web/views/commands.js");
+  const { matchKey } = await import("../web/lib/shortcuts.js");
+  hooks.commands = buildCommands();
+  const esc = () => matchKey(hooks.commands, { key: "Escape", target: { tagName: "BODY" } });
+  schedules = [nightly];
+  ui.scheduleForm = { id: "" };
+  await schedulesView();
+  const cancel = view.querySelector("[data-cancel]");
+  assert.ok(cancel.all().some((node) => node.tag === "kbd" && node.textContent === "Esc"));
+  byId("sched-title").value = "Draft";
+  assert.equal(esc().handled, false);
+  assert.ok(ui.scheduleForm);
+  byId("sched-title").value = "";
+  const result = esc();
+  assert.equal(result.command.id, "cancel");
+  result.command.run();
+  assert.equal(ui.scheduleForm, null);
+  await flush();
+  assert.equal(view.querySelector("form"), null);
+  assert.equal(esc().handled, false);
+});
+
+test("Esc on an unedited edit form cancels; an edited one does not", async () => {
+  const { matchKey } = await import("../web/lib/shortcuts.js");
+  const esc = () => matchKey(hooks.commands, { key: "Escape", target: { tagName: "TEXTAREA" } });
+  ui.scheduleForm = { id: "nightly" };
+  await schedulesView();
+  assert.equal(esc().command.id, "cancel");
+  byId("sched-command").value = "npm run lint";
+  assert.equal(esc().handled, false);
+  ui.scheduleForm = null;
 });

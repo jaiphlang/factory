@@ -216,3 +216,19 @@ test("neighbourIssue follows list order and stops at the ends", () => {
   assert.equal(neighbourIssue(["I-1"], "I-1", 1), null);
   assert.equal(neighbourIssue(ids, "I-9", 1), null);
 });
+
+test("Esc: close wins while the palette is open, cancel otherwise, nothing when neither applies", () => {
+  let palette = true;
+  let cancellable = true;
+  const list = [
+    { id: "close", label: "Close", keys: "Escape", when: () => palette },
+    { id: "cancel", label: "Cancel", keys: "Escape", when: () => !palette && cancellable },
+  ];
+  assert.equal(matchKey(list, key("Escape")).command.id, "close");
+  palette = false;
+  assert.equal(matchKey(list, key("Escape")).command.id, "cancel");
+  assert.equal(matchKey(list, { key: "Escape", target: { tagName: "TEXTAREA" } }).command.id, "cancel");
+  cancellable = false;
+  assert.equal(matchKey(list, key("Escape")).handled, false);
+  assert.equal(keyLabel(list[1]), "Esc");
+});

@@ -56,7 +56,7 @@ globalThis.fetch = async (path, options) => {
   return { ok: response.ok, status: response.status, text: () => response.text() };
 };
 
-const { openPalette, closeDialog } = await import("../web/views/palette.js");
+const { openPalette, openCheatSheet, closeDialog } = await import("../web/views/palette.js");
 const { ui } = await import("../web/lib/state.js");
 
 const ran = [];
@@ -158,5 +158,15 @@ test("weak title matches leave rows for an issue that matches in its text", asyn
   assert.equal(rows().length, 8);
   assert.equal(rows()[0], "Open parser docsg p");
   assert.match(rows().at(-1), /^I-0002 Speed up startup.*The tokenizer in the parser/);
+  closeDialog();
+});
+
+test("the cheat-sheet lists Esc for Cancel from the real registry", async () => {
+  const { buildCommands } = await import("../web/views/commands.js");
+  const real = buildCommands();
+  assert.deepEqual(real.find((command) => command.id === "cancel").keys, "Escape");
+  openCheatSheet(real);
+  const row = palette().all().filter((node) => node.tag === "li").find((li) => li.children[0].textContent === "Cancel");
+  assert.equal(row.children[1].textContent, "Esc");
   closeDialog();
 });
