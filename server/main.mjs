@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
+import { COMMAND_DEF, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
@@ -51,7 +51,9 @@ export async function start(env = process.env) {
   const contextTimer = config.context.length ? setInterval(() => context.syncAll(), 15 * 60 * 1000) : null;
   const defs = (await factory.loadDefs()).map((def) => def.name);
   for (const schedule of config.schedules) {
-    if (!defs.includes(schedule.def)) throw new Error(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
+    if (schedule.command !== undefined) {
+      if (!defs.includes(COMMAND_DEF)) throw new Error(`schedule "${schedule.id}" runs a command, which needs the ${COMMAND_DEF} def; factory.jh does not export it`);
+    } else if (!defs.includes(schedule.def)) throw new Error(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
   }
   if (config.connectors.length && !defs.includes("import_issues")) {
     throw new Error("connectors need the import_issues def, which factory.jh does not export");

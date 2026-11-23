@@ -13,7 +13,7 @@
 # these defs. Change what a def does, not its signature: an edit that breaks
 # the contract is refused before it goes live.
 #
-# Two groups of defs:
+# Three groups of defs:
 # - Agent defs (triage, build, review_merge, edit_flows, the audits,
 #   agent_ping) read the factory's clone and write only to a scratch
 #   directory and the run's artifacts. Their product is a git patch or a
@@ -23,6 +23,8 @@
 # - Host defs (sync, land, revert, pull_into, save_files, capacity) are scripts only
 #   and are the only code that writes to the clone. The connector defs
 #   (import_issues, report_issue) also run there, with the tracker token.
+# - run_command runs a command schedule's shell command where the agents
+#   run, without an agent.
 #
 # Skills assigned to a step are listed in its prompts (see
 # common.skills_index).
@@ -321,6 +323,28 @@ export def selfcheck() {
   return environment_report()
 }
 
+# Run a command schedule's shell command. Not an agent def, but it runs on
+# the agent worker, so in Docker isolation it is inside the container with
+# the clone read-only. It works in a fresh scratch clone at the clone's
+# commit, removed afterwards, with only the variables granted here: no
+# agent credential and no tracker token. Prints the command's output; a
+# non-zero exit fails the run. Optional in contract.json.
+script scheduled_command use FACTORY_SCRATCH = '''
+  set -uo pipefail
+  root="${FACTORY_SCRATCH:?FACTORY_SCRATCH is not set}"
+  mkdir -p "$root"
+  dir="$(mktemp -d "$root/command-XXXXXX")"
+  trap 'rm -rf "$dir"' EXIT
+  git clone --quiet --shared "$JAIPH_WORKSPACE" "$dir/repo" >&2 || exit 1
+  cd "$dir/repo"
+  bash -c "$1" 2>&1
+'''
+
+export def run_command(command) {
+  git.in_repo()
+  return scheduled_command(command)
+}
+
 # Prove the agent backend is reachable and authenticated with one tiny
 # prompt. Returns the agent's one-word answer.
 export def agent_ping(readings) {
@@ -341,5 +365,5 @@ def ping_on(backend, model) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, capacity, selfcheck, agent_ping."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, capacity, selfcheck, agent_ping, run_command."
 }

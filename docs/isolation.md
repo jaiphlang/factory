@@ -9,6 +9,8 @@
 
 Related repositories (`context` in [configuration](configuration.md)) are mounted read-only at `/context/<name>` in Docker mode. The data of child factories is a copy in the read-only handoff directory, `/handoff/children` ([the factories below](factories.md#reading-the-factories-below)); agents never get a child's address or token. In host mode agents read them from the factory's checkouts and nothing stops a write, but a patch still only carries changes to this repository.
 
+A [command schedule](schedules.md#where-a-command-runs) runs where the agents run: in the container in Docker mode, as you in host mode. It works in a scratch clone and gets no credential.
+
 In Docker mode the scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
 
 What Docker mode does not do:

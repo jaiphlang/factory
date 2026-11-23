@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 const settings = JSON.parse(readFileSync(new URL("../.jaiph/factory/factory.json", import.meta.url), "utf8"));
 const served = new URL(`../${settings.flows ?? ".jaiph/factory/flows"}/`, import.meta.url);
-const contract = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8")).defs;
+const { defs: contract, optional } = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
 
 test("this repository serves the shipped flows/ as its workflows", () => {
   assert.equal(settings.flows, "flows");
@@ -21,6 +21,10 @@ test("the served workflows take the parameters the control plane sends", () => {
     .map(([, name, params]) => [name, params.split(",").map((param) => param.trim()).filter(Boolean)]));
   for (const [name, params] of Object.entries(contract)) {
     assert.deepEqual(exported[name], params, `factory.jh def ${name} differs from contract.json`);
+  }
+  // The shipped flows have the optional defs too, so every feature works.
+  for (const [name, params] of Object.entries(optional)) {
+    assert.deepEqual(exported[name], params, `factory.jh optional def ${name} differs from contract.json`);
   }
 });
 

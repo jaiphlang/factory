@@ -1,0 +1,128 @@
+// Schedules: what the factory starts on a cron clock. Each runs one action:
+// `def`, a def of the served workflows with its `args`, or `command`, a
+// shell string run by the run_command def on the agent worker, where agents
+// run. Adding, changing and removing one is a commit to factory.json
+// (writeSettings in settings.mjs); this file holds the checks that need the
+// served workflows, starting a schedule, and recording how it went.
+
+import { ActionError, HttpError } from "../core/errors.mjs";
+
+// The def that runs a command schedule. contract.json lists it as optional:
+// workflows from before command schedules keep loading without it.
+export const COMMAND_DEF = "run_command";
+
+const FIELDS = ["id", "title", "cron", "def", "args", "command", "enabled"];
+
+function fieldsOf(body) {
+  const unknown = Object.keys(body).filter((key) => !FIELDS.includes(key));
+  if (unknown.length) throw new ActionError(`unknown schedule field: ${unknown.join(", ")}`);
+  return body;
+}
+
+function existing(factory, id) {
+  if (!factory.config.schedules.some((schedule) => schedule.id === id)) throw new HttpError(404, `unknown schedule: ${id}`);
+}
+
+function notRunning(factory, id, what) {
+  if (factory.store.state.active.some((entry) => entry.schedule === id)) throw new ActionError(`${id} is running; ${what} it when the run ends`);
+}
+
+const has = (factory, def) => Object.hasOwn(factory.defParams, def);
+
+// What a schedule from the API may call, against the served workflows. A
+// def that writes to the clone or holds a tracker token is not schedulable.
+export function checkAction(factory, schedule) {
+  if (schedule.command !== undefined) {
+    if (!has(factory, COMMAND_DEF)) throw new ActionError(`command schedules need the ${COMMAND_DEF} def, which this factory.jh does not export; load the shipped factory.jh on the Flows page`);
+    return;
+  }
+  const { def, args } = schedule;
+  if (!has(factory, def)) throw new ActionError(`unknown flow "${def}": factory.jh does not export it`);
+  if (def === COMMAND_DEF) throw new ActionError(`set command instead of naming ${COMMAND_DEF}`);
+  if (factory.workers.roleOf(def) === "host") throw new ActionError(`"${def}" writes to the clone or holds a tracker token; a schedule cannot run it`);
+  const unknown = Object.keys(args).filter((key) => !factory.defParams[def].includes(key));
+  if (unknown.length) throw new ActionError(`"${def}" takes no ${unknown.join(", ")}; it takes ${factory.defParams[def].join(", ") || "nothing"}`);
+}
+
+// Sets the action fields a request names. "" or null clears one; naming
+// only one of def and command drops the other, so an edit can switch.
+function setAction(entry, { def, args, command }) {
+  for (const [key, value] of [["def", def], ["command", command], ["args", args]]) {
+    if (value === undefined) continue;
+    if (value === null || value === "") delete entry[key];
+    else entry[key] = value;
+  }
+  if (command && def === undefined) {
+    delete entry.def;
+    if (args === undefined) delete entry.args;
+  }
+  if (def && command === undefined) delete entry.command;
+}
+
+const checkSaved = (factory, id) => (config) => checkAction(factory, config.schedules.find((schedule) => schedule.id === id));
+
+export function createSchedule(factory, body) {
+  const { id, title, cron, enabled, ...action } = fieldsOf(body);
+  const entry = { id, ...(title === undefined ? {} : { title }), cron };
+  setAction(entry, action);
+  if (enabled !== undefined) entry.enabled = Boolean(enabled);
+  return factory.writeSettings((raw) => {
+    raw.schedules ??= [];
+    if (!Array.isArray(raw.schedules)) throw new ActionError("schedules in factory.json is not a list");
+    if (raw.schedules.some((schedule) => schedule.id === id)) throw new ActionError(`a schedule "${id}" already exists`);
+    raw.schedules.push(entry);
+  }, `Add the ${id} schedule`, checkSaved(factory, id));
+}
+
+export async function updateSchedule(factory, id, body) {
+  existing(factory, id);
+  const { id: newId = id, title, cron, enabled, ...action } = fieldsOf(body);
+  const rename = newId !== id;
+  if (rename) notRunning(factory, id, "rename");
+  const run = await factory.writeSettings((raw) => {
+    const entry = (raw.schedules ?? []).find((schedule) => schedule.id === id);
+    if (!entry) throw new ActionError(`schedule ${id} is not in factory.json`);
+    if (rename && raw.schedules.some((schedule) => schedule.id === newId)) throw new ActionError(`a schedule "${newId}" already exists`);
+    entry.id = newId;
+    if (title !== undefined) entry.title = title;
+    if (cron !== undefined) entry.cron = String(cron);
+    if (enabled !== undefined) entry.enabled = Boolean(enabled);
+    setAction(entry, action);
+  }, rename ? `Rename the ${id} schedule to ${newId}` : `Change the ${id} schedule`, checkSaved(factory, newId));
+  // The last run moves with the schedule.
+  const saved = factory.store.state.schedules[id];
+  if (rename && saved?.last) {
+    factory.store.state.schedules[newId] = { last: saved.last };
+    factory.store.saveState();
+  }
+  return run;
+}
+
+export function deleteSchedule(factory, id) {
+  existing(factory, id);
+  notRunning(factory, id, "delete");
+  return factory.writeSettings((raw) => {
+    const kept = (raw.schedules ?? []).filter((schedule) => schedule.id !== id);
+    if (kept.length === (raw.schedules ?? []).length) throw new ActionError(`schedule ${id} is not in factory.json`);
+    raw.schedules = kept;
+  }, `Remove the ${id} schedule`);
+}
+
+export async function runSchedule(factory, schedule, by) {
+  if (factory.store.state.active.some((entry) => entry.schedule === schedule.id)) {
+    throw new ActionError(`${schedule.id} is already running`);
+  }
+  if (schedule.command === undefined) return factory.dispatch(schedule.def, schedule.args, { schedule: schedule.id, by });
+  if (!has(factory, COMMAND_DEF)) throw new ActionError(`${schedule.id} is a command schedule, and this factory.jh does not export ${COMMAND_DEF}`);
+  return factory.dispatch(COMMAND_DEF, { command: schedule.command }, { schedule: schedule.id, by });
+}
+
+// A scheduled run that is not an audit (audits.mjs): its status and the
+// end of its output.
+export function settleScheduled(factory, entry, status, text) {
+  const saved = (factory.store.state.schedules[entry.schedule] ??= {});
+  const output = String(text ?? "").trimEnd();
+  saved.last = { at: new Date().toISOString(), run_id: entry.run_id, status, summary: output.length > 1500 ? `…${output.slice(-1500)}` : output };
+  factory.store.saveState();
+  factory.log(`schedule ${entry.schedule} ${status}`);
+}

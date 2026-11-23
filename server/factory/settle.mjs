@@ -290,6 +290,8 @@ export async function settle(factory, entry) {
     }
   } else if (AUDIT_DEFS.includes(entry.def)) {
     factory.settleAudit(entry, run ?? { run_id: entry.run_id, status, result_text: text });
+  } else if (entry.schedule) {
+    factory.settleScheduled(entry, status, text);
   } else if (entry.def === "import_issues") {
     factory.settleImport(entry, run, status, text);
   } else if (entry.def === "report_issue") {

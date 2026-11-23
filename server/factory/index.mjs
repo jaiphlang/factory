@@ -28,9 +28,10 @@ import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { DEFAULT_WORKER_IMAGE, migratePolicy, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
-import { TOPICS } from "./topics.mjs";
+import { COMMAND_DEF, TOPICS } from "./topics.mjs";
 
 export { SNAPSHOT_MS } from "./descendants.mjs";
+export { COMMAND_DEF };
 export { STAGES } from "./stages.mjs";
 
 // The Factory object holds the state every topic works on, the settings,
@@ -142,8 +143,9 @@ export class Factory {
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.
-    const free = role === "host" || def === "selfcheck";
-    // (Host defs include the connectors: polling a tracker is not agent work.)
+    const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF;
+    // (Host defs include the connectors: polling a tracker is not agent work;
+    // a command schedule runs on the agent worker but calls no agent.)
     this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
     return run;
@@ -252,18 +254,26 @@ export class Factory {
       const due = newMinute
         ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && cronMatches(parseCron(schedule.cron), now))
         : [];
+      // A command calls no agent, so it waits for neither capacity nor budget.
+      for (const schedule of due.filter((entry) => entry.command !== undefined)) {
+        await this.runSchedule(schedule, "cron").catch((error) => {
+          if (error instanceof WorkerBusy) throw error;
+          this.log(`schedule ${schedule.id}: ${error.message}`);
+        });
+      }
+      const flows = due.filter((schedule) => schedule.command === undefined);
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
       await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
       const ready = this.setup().length === 0;
-      const wantsAgent = due.length > 0 || issues.some((issue) => ["queued", "ready", "built"].includes(issue.state));
+      const wantsAgent = flows.length > 0 || issues.some((issue) => ["queued", "ready", "built"].includes(issue.state));
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await this.usageAllows(now.getTime()) : false;
       // Keep the reading fresh while agents work, even with nothing new to start.
       if (!wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
 
       if (agentsAllowed) {
-        for (const schedule of due) {
+        for (const schedule of flows) {
           if (this.budget().exhausted) break;
           await this.runSchedule(schedule, "cron");
         }

@@ -34,7 +34,7 @@ export async function schedulesView() {
             }
           };
           return h("tr", {},
-            h("td", {}, h("strong", {}, schedule.title), h("div", { class: "mono muted" }, `${schedule.def}(${Object.values(schedule.args).map((value) => JSON.stringify(value)).join(", ")})`)),
+            h("td", {}, h("strong", {}, schedule.title), h("div", { class: "mono muted" }, schedule.command ?? `${schedule.def}(${Object.values(schedule.args).map((value) => JSON.stringify(value)).join(", ")})`)),
             h("td", {}, h("input", { type: "text", class: "mono cron", value: schedule.cron, "data-keep": `cron-${schedule.id}`, "aria-label": `Cron for ${schedule.title}`, onchange: save })),
             h("td", {}, toggle(schedule.title, schedule.enabled, (on) => attempt(async () => {
               const started = await api(`/schedules/${schedule.id}`, { enabled: on });
@@ -43,7 +43,7 @@ export async function schedulesView() {
             }, on ? "Enabled" : "Disabled"))),
             h("td", {}, schedule.running ? chip("running", "run", true) : schedule.enabled ? (schedule.next_run_at ? h("span", { title: clock(schedule.next_run_at) }, until(schedule.next_run_at)) : "paused") : h("span", { class: "muted" }, "off")),
             h("td", {}, last
-              ? h("div", {}, h("div", { class: "row" }, chip(last.status, RUN_TONE[last.status] ?? "bad"), h("span", {}, `${last.findings} finding(s), ${last.filed} new`), h("span", { class: "muted" }, ago(last.at))),
+              ? h("div", {}, h("div", { class: "row" }, chip(last.status, RUN_TONE[last.status] ?? "bad"), last.findings === undefined ? null : h("span", {}, `${last.findings} finding(s), ${last.filed} new`), h("span", { class: "muted" }, ago(last.at))),
                   h("div", { class: "muted clip" }, last.summary.slice(0, 220)))
               : h("span", { class: "muted" }, "never")),
             h("td", {}, schedule.running ? null : h("button", { class: "small", onclick: () => attempt(() => api(`/schedules/${schedule.id}/run`, {}), "Audit started") }, "Run now")),

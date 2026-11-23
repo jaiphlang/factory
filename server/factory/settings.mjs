@@ -32,8 +32,9 @@ export function hasLegacySettings(factory) {
 }
 
 // Reads factory.json, folds in legacy ledger values, applies `change`,
-// validates the whole file, and commits it. Returns the save run.
-export async function writeSettings(factory, change, message) {
+// validates the whole file, and commits it. `check`, if given, gets the
+// config the file would load as and throws to refuse it. Returns the save run.
+export async function writeSettings(factory, change, message, check) {
   if (!factory.config.settingsWritable) {
     throw new ActionError(`settings come from ${factory.config.configFile}; edit that file and restart`);
   }
@@ -53,11 +54,13 @@ export async function writeSettings(factory, change, message) {
     if (saved.enabled !== undefined) schedule.enabled = saved.enabled;
   }
   change(raw);
+  let applied;
   try {
-    applyBehaviour({ ...factory.config }, raw);
+    applied = applyBehaviour({ ...factory.config }, raw);
   } catch (error) {
     throw new ActionError(error.message);
   }
+  check?.(applied);
   const content = `${JSON.stringify(raw, null, 2)}\n`;
   if (content === text) {
     // Nothing changes in the file: only drop ledger values it already has.
@@ -85,16 +88,6 @@ export function updateSettings(factory, { policy, check, worker_image: image }) 
     if (image === null || image === "") delete raw.worker_image;
     else if (image !== undefined) raw.worker_image = image;
   }, `Change settings: ${changed.join(", ") || "none"}`);
-}
-
-export function updateSchedule(factory, id, { enabled, cron }) {
-  if (!factory.config.schedules.some((schedule) => schedule.id === id)) throw new ActionError(`unknown schedule: ${id}`);
-  return factory.writeSettings((raw) => {
-    const schedule = (raw.schedules ?? []).find((entry) => entry.id === id);
-    if (!schedule) throw new ActionError(`schedule ${id} is not in factory.json`);
-    if (cron !== undefined) schedule.cron = String(cron);
-    if (enabled !== undefined) schedule.enabled = Boolean(enabled);
-  }, `Change the ${id} schedule`);
 }
 
 // After a save lands: reload factory.json when it changed, and drop the

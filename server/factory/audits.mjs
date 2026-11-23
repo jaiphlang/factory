@@ -1,6 +1,5 @@
 // Scheduled audits: read-only runs whose findings become issues for triage.
 
-import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 
 export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health"];
@@ -52,11 +51,4 @@ export function fileFinding(factory, finding, source, runId) {
     by: "factory",
   });
   return true;
-}
-
-export async function runSchedule(factory, schedule, by) {
-  if (factory.store.state.active.some((entry) => entry.schedule === schedule.id)) {
-    throw new ActionError(`${schedule.id} is already running`);
-  }
-  return factory.dispatch(schedule.def, schedule.args, { schedule: schedule.id, by });
 }

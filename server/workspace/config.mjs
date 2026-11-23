@@ -93,17 +93,37 @@ export function migratePolicy(policy = {}) {
   return rest;
 }
 
+// A schedule runs one action on its cron: `def`, a def of the served
+// workflows with `args`, or `command`, a shell string (see docs/schedules.md).
+// Exactly one is set. Whether the def exists is checked against the
+// workflows when they are loaded (main.mjs) and when the API changes a schedule.
+const COMMAND_MAX = 4000;
+
 function validateSchedule(schedule) {
+  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) throw new Error("a schedule is an object with id, cron and def or command");
   if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(schedule.id ?? "")) {
     throw new Error(`schedule id must be lowercase letters, digits, "-" or "_": "${schedule.id}"`);
   }
-  parseCron(schedule.cron);
+  const { id, def, command, args } = schedule;
+  try {
+    parseCron(schedule.cron);
+  } catch (error) {
+    throw new Error(`schedule "${id}" cron: ${error.message}`);
+  }
+  if (schedule.title !== undefined && typeof schedule.title !== "string") throw new Error(`schedule "${id}" title must be text`);
+  if ((def === undefined) === (command === undefined)) throw new Error(`schedule "${id}" needs exactly one of def (a flow) or command`);
+  if (def !== undefined && (typeof def !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(def))) throw new Error(`schedule "${id}" def must be the name of a def in factory.jh: "${def}"`);
+  if (command !== undefined) {
+    if (typeof command !== "string" || !command.trim()) throw new Error(`schedule "${id}" command must be a non-empty shell command`);
+    if (command.length > COMMAND_MAX) throw new Error(`schedule "${id}" command is over ${COMMAND_MAX} characters`);
+    if (args !== undefined) throw new Error(`schedule "${id}" args go with a def, not a command`);
+  }
+  if (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args))) throw new Error(`schedule "${id}" args must be an object`);
   return {
-    id: schedule.id,
-    title: schedule.title ?? schedule.id,
-    def: schedule.def,
+    id,
+    title: schedule.title || id,
+    ...(def === undefined ? { command } : { def, args: args ?? {} }),
     cron: schedule.cron,
-    args: schedule.args ?? {},
     enabled: schedule.enabled !== false,
   };
 }
@@ -320,6 +340,7 @@ export function applyBehaviour(config, raw) {
   config.check = String(raw.check ?? "");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migratePolicy(raw.policy) });
+  if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
   config.connectors = (raw.connectors ?? []).map(validateConnector);
   if (new Set(config.connectors.map((connector) => connector.id)).size !== config.connectors.length) {

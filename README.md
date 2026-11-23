@@ -50,6 +50,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Workflows and skills](docs/workflows.md) | `init`, adapting the workflows to a repository, the convention a workflow set must keep, editing, skills. |
 | [The tree of factories](docs/factories.md) | The Factories tab: parent and child factories, their stages, start, stop and open. |
 | [Connectors and other ways in](docs/connectors.md) | The GitHub connector, the API, the drop folder, audits. |
+| [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |

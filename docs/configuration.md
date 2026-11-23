@@ -20,7 +20,8 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   },
   "schedules": [
     { "id": "security", "def": "security_audit", "cron": "0 2 * * *",
-      "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } }
+      "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } },
+    { "id": "lint", "cron": "30 1 * * *", "command": "npm ci && npm run lint" }
   ],
   "context": [
     { "name": "chaincode", "path": "~/work/chaincode" },
@@ -44,10 +45,9 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` only turns the capacity check on or off. An older `usage_threshold` is ignored.
 - `policy.max_runs_per_day` (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40) caps agent runs in any 24 hours. Settings takes any positive integer.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
-- `cron` uses five fields in the server's local time zone.
+- `schedules` each run a flow (`def` with `args`) or a shell `command` on a five-field `cron` in the server's local time zone. A command runs on the agent worker, in Docker isolation inside the container, never on the host worker. The keys, the API that adds, changes and removes them, and where a command runs are in [Schedules](schedules.md).
 - `project` is the project name shown in the UI. Default: the basename of the workspace. `FACTORY_PROJECT`, when set, wins over it.
 - `docs_paths` (default `README.md docs/`) is the space-separated list of files and directories the docs audit reads.
-- A schedule has an `id` (lowercase letters, digits, `-`, `_`; unique), a `def` (the workflow to run), a `cron` and optional `args`, plus two optional fields: `title` (default: the `id`) is the name the Schedules page shows, and `enabled` (default `true`) turns the schedule off when it is `false`. An invalid `id` or `cron` rejects the whole file.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.
 - `children` lists child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's `FACTORY_TOKEN`. Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Settings page; a child listed in this file is removed by editing the file.
 - `worker_image` is the image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). It wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image).

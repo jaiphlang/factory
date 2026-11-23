@@ -9,7 +9,8 @@ import "./lib/git.jh" as git
 
 # Checks the workflows in the clone before they go live: they must compile,
 # factory.jh must still expose every def the control plane calls with the
-# parameters it passes, and the prompt-mocked flow tests must pass.
+# parameters it passes (an optional def too, when it is there), and the
+# prompt-mocked flow tests must pass.
 # FACTORY_JAIPH is the jaiph command; FACTORY_CONTRACT is the control
 # plane's contract file. Both are granted by the operator.
 script validate_script use FACTORY_JAIPH FACTORY_CONTRACT = python3'''
@@ -35,7 +36,9 @@ script validate_script use FACTORY_JAIPH FACTORY_CONTRACT = python3'''
       sys.exit("the flows do not compile:\n" + (compiled.stdout + compiled.stderr).strip()[:4000])
 
   with open(os.environ["FACTORY_CONTRACT"], encoding="utf-8") as handle:
-      contract = json.load(handle)["defs"]
+      declared = json.load(handle)
+  contract = declared["defs"]
+  optional = declared.get("optional", {})
   requests = "\n".join(json.dumps(message) for message in (
       {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
           "protocolVersion": "2025-06-18", "capabilities": {},
@@ -70,6 +73,9 @@ script validate_script use FACTORY_JAIPH FACTORY_CONTRACT = python3'''
       if name not in tools:
           problems.append(f"def {name} is missing or no longer exported")
       elif tools[name] != params:
+          problems.append(f"def {name} must take ({', '.join(params)}), not ({', '.join(tools[name])})")
+  for name, params in optional.items():
+      if name in tools and tools[name] != params:
           problems.append(f"def {name} must take ({', '.join(params)}), not ({', '.join(tools[name])})")
   if problems:
       sys.exit("factory.jh breaks the control plane's contract:\n- " + "\n- ".join(problems))

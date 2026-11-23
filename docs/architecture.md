@@ -49,6 +49,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
+| `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call; starting one; a command's last run. |
 | `audits.mjs` | Scheduled audits and filing their findings. |
 | `connectors.mjs` | Issues in from a tracker, outcomes back. |
 | `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |
@@ -67,7 +68,7 @@ Keyboard: `lib/shortcuts.js` has the pure matching (single keys, two-key chords 
 
 Change these deliberately, with their tests.
 
-- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`. A workflow edit that breaks the names or parameters is refused by `flows/host.jh`.
+- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Its `optional` defs (`run_command`, for [command schedules](schedules.md)) may be missing; when present they keep their parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`. A workflow edit that breaks the names or parameters is refused by `flows/host.jh`.
 - **Workflows to control plane.** A build, a merge and a workflow edit each leave `changes.patch` in the run's artifacts. The control plane reads the patch as data (`server/core/patch.mjs`); it does not trust what the def reports about it.
 - **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
 - **Ledger.** The file formats in [The ledger](ledger.md).

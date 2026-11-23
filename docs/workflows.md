@@ -22,7 +22,7 @@ The factory supports Claude only for now. The token is read from the environment
 
 The engine is the product; the workflows are free to change. Any set of workflows in `.jaiph/factory/flows` works as long as:
 
-- `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields;
+- `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields (an `optional` def may be left out, but if it is there it keeps its parameters);
 - agent defs do their work in a scratch clone and leave `changes.patch`; they never write to the workspace;
 - only the host defs commit.
 
