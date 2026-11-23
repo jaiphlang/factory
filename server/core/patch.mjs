@@ -5,17 +5,31 @@
 
 import { createHash } from "node:crypto";
 
+// Every protected-path test compares folded paths: Unicode-normalised, then
+// lowercased. On a case-insensitive filesystem `.JAIPH/x` is `.jaiph/x`, so
+// it is treated as such everywhere (on a case-sensitive one this may refuse
+// a harmless distinct directory, deliberately).
+export function foldPath(path) {
+  return String(path).normalize("NFKC").toLowerCase();
+}
+
+function under(path, prefix) {
+  const folded = foldPath(path);
+  const dir = foldPath(prefix);
+  return folded === dir || folded.startsWith(`${dir}/`);
+}
+
 const SENSITIVE = [
-  [/^\.jaiph\//, "the factory's own workflows"],
-  [/^\.github\//, "CI configuration"],
-  [/^\.gitlab-ci\.yml$/, "CI configuration"],
-  [/^\.circleci\//, "CI configuration"],
-  [/(^|\/)Dockerfile[^/]*$/, "a container build file"],
-  [/(^|\/)docker-compose[^/]*\.ya?ml$/, "a container build file"],
-  [/(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/, "a dependency manifest or lockfile"],
-  [/(^|\/)(Cargo\.(toml|lock)|go\.(mod|sum)|pyproject\.toml|poetry\.lock|Pipfile(\.lock)?|requirements[^/]*\.txt|Gemfile(\.lock)?)$/, "a dependency manifest or lockfile"],
-  [/(^|\/)\.env[^/]*$/, "an environment file"],
-  [/(^|\/)\.npmrc$/, "package registry configuration"],
+  [/^\.jaiph\//i, "the factory's own workflows"],
+  [/^\.github\//i, "CI configuration"],
+  [/^\.gitlab-ci\.yml$/i, "CI configuration"],
+  [/^\.circleci\//i, "CI configuration"],
+  [/(^|\/)Dockerfile[^/]*$/i, "a container build file"],
+  [/(^|\/)docker-compose[^/]*\.ya?ml$/i, "a container build file"],
+  [/(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/i, "a dependency manifest or lockfile"],
+  [/(^|\/)(Cargo\.(toml|lock)|go\.(mod|sum)|pyproject\.toml|poetry\.lock|Pipfile(\.lock)?|requirements[^/]*\.txt|Gemfile(\.lock)?)$/i, "a dependency manifest or lockfile"],
+  [/(^|\/)\.env[^/]*$/i, "an environment file"],
+  [/(^|\/)\.npmrc$/i, "package registry configuration"],
 ];
 
 function unquote(path) {
@@ -109,32 +123,32 @@ export function inspectPatch(text) {
 
 // Paths the patch of an ordinary issue may not touch at all: the factory's own files.
 export function forbiddenForChange(paths) {
-  return paths.filter((path) => path === ".jaiph" || path.startsWith(".jaiph/"));
+  return paths.filter((path) => under(path, ".jaiph"));
 }
 
 // Paths in the workflows directory `flowsRel` (the factory's served
 // workflows, wherever the "flows" setting puts them).
 export function workflowPaths(paths, flowsRel) {
-  return paths.filter((path) => path.startsWith(`${flowsRel}/`));
+  return paths.filter((path) => foldPath(path).startsWith(`${foldPath(flowsRel)}/`));
 }
 
 // Paths a workflow edit may not touch: anything outside .jaiph and the
-// workflows directory, plus the run journal and the ledger.
+// workflows directory, plus the run journal and the ledger. The allowed
+// directories must match exactly; the runtime ones match in any case.
 export function forbiddenForFlows(paths, flowsRel = ".jaiph/factory/flows") {
   return paths.filter((path) =>
     (!path.startsWith(".jaiph/") && !path.startsWith(`${flowsRel}/`)) ||
-    path.startsWith(".jaiph/runs/") ||
-    path.startsWith(".jaiph/tmp/") ||
-    path.startsWith(".jaiph/factory/state/"));
+    [".jaiph/runs", ".jaiph/tmp", ".jaiph/factory/state"].some((dir) => under(path, dir)));
 }
 
 // Reasons a patch may not be merged without a human, based on its paths.
 export function sensitivePaths(paths, extraPrefixes = []) {
   const hits = [];
   for (const path of paths) {
-    const builtin = SENSITIVE.find(([pattern]) => pattern.test(path));
+    const folded = foldPath(path);
+    const builtin = SENSITIVE.find(([pattern]) => pattern.test(folded));
     if (builtin) hits.push(`${path} (${builtin[1]})`);
-    else if (extraPrefixes.some((prefix) => prefix && path.startsWith(prefix))) hits.push(`${path} (listed in policy.sensitive_paths)`);
+    else if (extraPrefixes.some((prefix) => prefix && folded.startsWith(foldPath(prefix)))) hits.push(`${path} (listed in policy.sensitive_paths)`);
   }
   return hits;
 }

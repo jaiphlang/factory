@@ -42,6 +42,17 @@ test("a change to the served workflows never merges without a human", () => {
   assert.equal(mergeDecision(factoryWith("flows"), lowRisk, { paths: ["server/x.mjs"], lines: 2 }).auto, true);
 });
 
+test("a differently cased path to the workflows or CI still needs a human", () => {
+  for (const path of [".JAIPH/factory/flows/x.jh", ".Jaiph/factory/flows/x.jh", ".GITHUB/workflows/ci.yml"]) {
+    const decision = mergeDecision(factoryWith(".jaiph/factory/flows"), lowRisk, { paths: [path], lines: 2 });
+    assert.equal(decision.auto, false, path);
+    assert.match(decision.reasons.join(" "), /it touches /, path);
+  }
+  const workflows = mergeDecision(factoryWith(".jaiph/factory/flows"), lowRisk, { paths: [".JAIPH/factory/flows/x.jh"], lines: 2 });
+  assert.match(workflows.reasons.join(" "), /changes the factory's own workflows/);
+  assert.equal(mergeDecision(factoryWith(".jaiph/factory/flows"), lowRisk, { paths: ["src/jaiph.js"], lines: 2 }).auto, true);
+});
+
 test("landing a change to the served workflows validates them", () => {
   assert.equal(changesWorkflows(factoryWith("flows"), lowRisk), true);
   assert.equal(changesWorkflows(factoryWith("flows"), { ...lowRisk, patch: { paths: ["server/x.mjs"] } }), false);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { inspectPatch, sensitivePaths } from "./patch.mjs";
+import { forbiddenForChange, forbiddenForFlows, inspectPatch, sensitivePaths, workflowPaths } from "./patch.mjs";
 
 test("a patch is read as data: paths, size, and an id that survives a rebase", () => {
   const patch = (line) => `From abc Mon Sep 17 00:00:00 2001\nSubject: [PATCH] x\n\n---\n a.js | 2 +-\n\ndiff --git a/src/a.js b/src/a.js\nindex 1..2 100644\n--- a/src/a.js\n+++ b/src/a.js\n@@ -${line},2 +${line},2 @@\n ctx\n-old\n+new\n-- \n2.39.0\n`;
@@ -34,4 +34,20 @@ test("a binary payload is part of the id, up to the next file or the signature",
 
 test("sensitive paths are recognised, including your own prefixes", () => {
   assert.equal(sensitivePaths([".github/workflows/ci.yml", "src/a.js", "deploy/x.sh"], ["deploy/"]).length, 2);
+});
+
+test("protected paths match in any case and Unicode form", () => {
+  const cased = [".JAIPH/factory/flows/x.jh", ".Jaiph/factory/flows/x.jh", "\uFF0Ejaiph/x.jh", "\uFF0E\uFF2A\uFF21\uFF29\uFF30\uFF28/x.jh"];
+  assert.deepEqual(forbiddenForChange([...cased, "src/jaiph.js", ".jaiphrc"]), cased);
+  assert.deepEqual(forbiddenForChange([".JAIPH"]), [".JAIPH"]);
+  assert.equal(sensitivePaths([".GITHUB/workflows/ci.yml", ".Jaiph/x", "DOCKERFILE", "src/jaiph.js"]).length, 3);
+  assert.deepEqual(sensitivePaths(["Deploy/x.sh", "src/a.js"], ["deploy/"]), ["Deploy/x.sh (listed in policy.sensitive_paths)"]);
+  assert.deepEqual(sensitivePaths(["deploy/x.sh"], ["DEPLOY/"]).length, 1);
+  assert.deepEqual(workflowPaths([".JAIPH/factory/flows/x.jh", "FLOWS/a.jh", "src/jaiph.js"], ".jaiph/factory/flows"), [".JAIPH/factory/flows/x.jh"]);
+  assert.deepEqual(workflowPaths(["FLOWS/a.jh"], "flows"), ["FLOWS/a.jh"]);
+});
+
+test("a workflow edit stays out of the runtime directories in any case", () => {
+  assert.deepEqual(forbiddenForFlows([".jaiph/RUNS/x", ".jaiph/factory/STATE/ledger", ".jaiph/Tmp/a", ".JAIPH/factory/flows/x.jh", ".jaiph/factory/flows/x.jh"]),
+    [".jaiph/RUNS/x", ".jaiph/factory/STATE/ledger", ".jaiph/Tmp/a", ".JAIPH/factory/flows/x.jh"]);
 });

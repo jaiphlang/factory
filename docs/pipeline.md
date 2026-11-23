@@ -145,7 +145,7 @@ Only when **all** of these hold. The control plane computes them from the patch 
 - the reviewing agent recommends merge,
 - the check command passes on the patch replayed on the newest commit,
 - the patch changes at most `policy.auto_merge_max_lines` lines (default 200),
-- it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`.
+- it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`. Paths match in any letter case and Unicode form (`.GITHUB/` counts as `.github/`), because the clone may live on a case-insensitive filesystem.
 
 Anything else waits for you, with the reasons shown on the issue. A patch over 2 MB (usually a vendored or generated file) also always waits: the issue page names its largest files and shows the diff only after **Show anyway**. One over 64 MB is refused. The review card leads with the agent's recommendation and a one-to-three-sentence reason for it (`verdict_reason`; reviews stored without one show none). A reject recommendation keeps Approve inactive until you check Ignore recommended rejection.
 

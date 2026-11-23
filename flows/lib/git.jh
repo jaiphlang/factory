@@ -423,6 +423,7 @@ script stage_files_script = python3'''
   import shutil
   import subprocess
   import sys
+  import unicodedata
 
   source = os.path.realpath(sys.argv[1])
   flows = sys.argv[2].strip("/")
@@ -432,7 +433,9 @@ script stage_files_script = python3'''
       inside = parts[0] == ".jaiph" or (rel + "/").startswith(flows + "/")
       if not inside or ".." in parts or "" in parts or len(parts) < 2:
           sys.exit(f"refusing to touch a path outside .jaiph and {flows}: {rel}")
-      if (rel + "/").startswith((".jaiph/runs/", ".jaiph/factory/state/", ".jaiph/tmp/")):
+      # Any case: on a case-insensitive filesystem .jaiph/RUNS is the journal.
+      folded = unicodedata.normalize("NFKC", rel).lower() + "/"
+      if folded.startswith((".jaiph/runs/", ".jaiph/factory/state/", ".jaiph/tmp/")):
           sys.exit(f"refusing to touch a runtime file: {rel}")
       return rel
 
