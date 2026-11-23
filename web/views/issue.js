@@ -217,7 +217,7 @@ function decision(issue) {
           nextToggle()));
     }
     case "attention": {
-      const stage = { queued: "Triage", ready: "The build", built: "Review & merge", approved: "Landing" }[issue.failed_from] ?? "A run";
+      const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The merge", approved: "Landing" }[issue.failed_from] ?? "A run";
       return h("section", { class: "panel decision" }, h("h2", {}, `${stage} did not finish`),
         h("pre", { class: "out" }, issue.error),
         issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,

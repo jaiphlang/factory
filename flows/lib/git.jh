@@ -78,6 +78,53 @@ export def apply_prior(dir, patch) {
   return apply_prior_script(dir, patch)
 }
 
+# Checks out commit $2 in scratch clone $1 and applies patch $3 there, the
+# base it was written against, so a review sees exactly the built change.
+# An empty $2 keeps the clone's current commit.
+script apply_at_base_script = '''
+  set -euo pipefail
+  cd "$1"
+  [ -s "$3" ] || { echo "patch file is missing or empty: $3" >&2; exit 1; }
+  if [ -n "$2" ]; then git checkout --quiet --detach "$2" >&2; fi
+  if ! git am --quiet "$3" >&2; then
+    git am --abort >/dev/null 2>&1 || true
+    echo "the patch does not apply to its own base ${2:-HEAD}" >&2
+    exit 1
+  fi
+'''
+
+export def apply_at_base(dir, base, patch) {
+  apply_at_base_script(dir, base, patch)
+}
+
+# Moves the work in scratch clone $1, written on commit $2, onto the
+# factory clone's latest commit, so the final check and the patch are
+# against what the merge step will replay on. Prints the new base, or $2
+# when the clone has not moved or the work does not move cleanly (the
+# merge step resolves that later).
+script rebase_latest_script = '''
+  set -uo pipefail
+  cd "$1"
+  base="$2"
+  if ! git fetch --quiet origin HEAD >/dev/null 2>&1; then printf '%s' "$base"; exit 0; fi
+  latest="$(git rev-parse FETCH_HEAD)"
+  if [ "$latest" = "$base" ]; then printf '%s' "$base"; exit 0; fi
+  git add -A
+  git commit --quiet --no-verify -m "work in progress" >/dev/null 2>&1 || true
+  if git rebase --quiet --onto "$latest" "$base" >/dev/null 2>&1; then
+    git reset --quiet --soft "$latest"
+    printf '%s' "$latest"
+  else
+    git rebase --abort >/dev/null 2>&1 || true
+    git reset --quiet --soft "$base"
+    printf '%s' "$base"
+  fi
+'''
+
+export def rebase_latest(dir, base) {
+  return rebase_latest_script(dir, base)
+}
+
 # Applies patch $2 on top of scratch clone $1 for the merge step. Prints
 # "clean" when it applied as a commit, or "conflicts" when the tree was left
 # with whatever a three-way apply could do, for an agent to finish.
@@ -178,7 +225,7 @@ script sync_script = '''
     status="ahead"
   else
     if ! git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
-        merge --quiet --no-verify --no-edit -m "Merge $branch into the factory clone" "$theirs" >&2; then
+        merge --quiet --strategy ort --no-verify --no-edit -m "Merge $branch into the factory clone" "$theirs" >&2; then
       files="$(git diff --name-only --diff-filter=U | tr '\n' ',' | sed 's/,$//')"
       git merge --abort >&2 || true
       if [ -z "$files" ]; then
@@ -237,7 +284,9 @@ script start_merge_script = '''
   cd "$1"
   git fetch --quiet origin refs/factory/upstream >&2
   [ "$(git rev-parse FETCH_HEAD)" = "$2" ] || { echo "the clone keeps $(git rev-parse FETCH_HEAD), not $2; open a new conflict issue" >&2; exit 1; }
-  git merge --quiet --no-ff --no-commit "$2" >&2 || true
+  # One named strategy: without it git first stashes the (clean) tree, and
+  # that stash fails on some mounted scratch directories.
+  git merge --quiet --strategy ort --no-ff --no-commit "$2" >&2 || true
   git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "could not start merging $2" >&2; exit 1; }
   git diff --name-only --diff-filter=U
 '''
@@ -295,7 +344,7 @@ script land_merge_script = '''
   # Conflicts make the merge exit non-zero; that is expected. Anything that
   # stops it from starting (no MERGE_HEAD) is a real failure.
   git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
-    merge --quiet --no-ff --no-commit "$upstream" >/dev/null 2>&1 || true
+    merge --quiet --strategy ort --no-ff --no-commit "$upstream" >/dev/null 2>&1 || true
   git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "could not start merging $upstream into $head" >&2; exit 1; }
   git read-tree --reset -u HEAD
   if ! git apply --index --whitespace=nowarn "$patch" >&2; then

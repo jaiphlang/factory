@@ -17,7 +17,7 @@ const LEVEL_MS = 1500;
 const STAGES = ["triage", "plan", "build", "review", "idle", "stopped"];
 
 // Where an agent works, latest stage first, then where a human is waited for.
-const WORKING = [["review", ["merging", "landing"]], ["build", ["building", "delegated"]], ["triage", ["triaging"]]];
+const WORKING = [["review", ["reviewing", "merging", "landing"]], ["build", ["building", "delegated"]], ["triage", ["triaging"]]];
 const WAITING = [["review", ["review"]], ["plan", ["plan_review"]]];
 
 // A random id per running factory, so a factory finds itself in a tree its

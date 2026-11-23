@@ -1,4 +1,4 @@
-// The patch pipeline: build, review & merge, the gates and guardrails,
+// The patch pipeline: build, agent review, merge, the gates and guardrails,
 // replay after the base moves, landing, pulling, and undo.
 
 import assert from "node:assert/strict";
@@ -26,7 +26,9 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.equal(done.review.recommendation, "merge");
   assert.deepEqual(done.merge, { auto: true, reasons: [] });
   assert.deepEqual(done.history.map((entry) => entry.to),
-    ["queued", "triaging", "ready", "building", "built", "merging", "approved", "landing", "done"]);
+    ["queued", "triaging", "ready", "building", "built", "reviewing", "reviewed", "merging", "approved", "landing", "done"]);
+  const review = done.runs.find((run) => run.def === "review_patch");
+  assert.equal(done.review.run_id, review.run_id, "a clean replay keeps the agent's review; the merge step calls no agent");
 
   const patch = (await api(`/api/issues/${id}/patch`)).json;
   assert.match(patch, /^From [0-9a-f]{40} /, "the artifact is a git patch");
@@ -36,6 +38,24 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.match(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /built: Record the first issue/);
   assert.equal(existsSync(join(repo, "FACTORY_DEMO.md")), false, "your checkout is never written to");
   assert.equal(existsSync(join(app.config.scratchDir, `build-${id}`)), false, "scratch clones are removed");
+});
+
+test("a build moves its work onto commits that landed while it ran", async () => {
+  const { id } = await newIssue("DEMO_SLOW Record while the clone moves");
+  await waitForState(id, ["building"]);
+  const before = (await api("/api/status")).json.policy.auto_merge_max_lines;
+  assert.equal((await setPolicy({ auto_merge_max_lines: before + 1 })).status, 200);
+  const moved = cloneGit("rev-parse", "HEAD");
+  try {
+    const built = await waitFor("the built patch", async () => {
+      const issue = (await api(`/api/issues/${id}`)).json;
+      return issue.patch?.stage === "built" ? issue : null;
+    });
+    assert.equal(built.patch.base_sha, moved, "the patch is written against the newest commit, not the one the build started on");
+  } finally {
+    await setPolicy({ auto_merge_max_lines: before });
+  }
+  await waitForState(id, ["done"]);
 });
 
 test("landed work reaches your checkout only when you pull it", async () => {
@@ -205,7 +225,8 @@ test("a reviewing agent that says no sends the patch back to build, then to a hu
   assert.match(held.merge.reasons.join(";"), /reviewing agent says "reject"/);
   assert.equal(held.review_fixes, 2, "the default budget is two rounds");
   assert.equal(held.runs.filter((run) => run.def === "build").length, 3);
-  assert.equal(held.runs.filter((run) => run.def === "review_merge").length, 3, "every rebuilt patch is reviewed again");
+  assert.equal(held.runs.filter((run) => run.def === "review_patch").length, 3, "every rebuilt patch is reviewed again");
+  assert.equal(held.runs.filter((run) => run.def === "review_merge").length, 1, "only the patch that stays rejected is merged for a human");
   const sent = held.history.filter((entry) => /sent back to build/.test(entry.note));
   assert.match(sent.map((entry) => entry.note).join(";"), /round 1 of 2.*round 2 of 2/);
   assert.equal(held.thread.filter((item) => item.kind === "review rejected").length, 2);

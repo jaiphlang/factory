@@ -22,8 +22,9 @@ export async function helpView() {
         section("From request to patch", [
           "Every build happens in a throwaway clone and leaves one git patch. Nothing an agent writes reaches the repository directly.",
           "",
-          "- **Build** writes the patch and runs the check command on it.",
-          "- **Review & merge** replays the patch on the newest commit, resolves conflicts, reruns the check, and a second agent recommends merge, reject, or unsure. A rejected patch first goes back to the builder with the reviewer's notes. One issue at a time.",
+          "- **Build** writes the patch, moves it onto the newest commit, and runs the check command on it.",
+          "- **Agent review** starts as soon as a patch is built, several at a time: a second agent recommends merge, reject, or unsure. A rejected patch first goes back to the builder with the reviewer's notes.",
+          "- **Merge** replays the patch on the newest commit and reruns the check, one issue at a time. An agent is called only when the replay conflicts: it resolves them, and the reviewer looks at the combined change.",
           "- The reviewing agent also marks the key changed files; the Patch panel shows them first, each with its reason.",
           "- **Land** is a script with no agent. It commits the reviewed patch to the factory's clone.",
           "",

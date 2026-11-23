@@ -10,10 +10,16 @@ import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
+// How Activity and notes name a stage.
+export function stageLabel(stage) {
+  return { review: "agent review", merge: "merge" }[stage] ?? stage;
+}
+
 export const STAGES = {
   triage: { from: "queued", during: "triaging" },
   build: { from: "ready", during: "building" },
-  merge: { from: "built", during: "merging" },
+  review: { from: "built", during: "reviewing" },
+  merge: { from: "reviewed", during: "merging" },
   land: { from: "approved", during: "landing" },
 };
 
@@ -124,6 +130,18 @@ export function stageCall(factory, stage, issue) {
     const plan = withReferences(issue.plan, factory.referencedIssues(issue));
     return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(plan, def), feedback: factory.forAgent(issue.feedback, def), check_cmd: factory.check, prior_patch: prior, tier: issue.tier ?? "", effort: issue.effort ?? "" }];
   }
+  if (stage === "review") {
+    return ["review_patch", {
+      id: issue.id,
+      title: issue.title,
+      plan: factory.forAgent(issue.plan || issue.body, "review_patch"),
+      patch: factory.handoff(issue, "review_patch"),
+      base_sha: issue.patch.base_sha ?? "",
+      check: issue.patch.check || "not run",
+      tier: issue.tier ?? "",
+      effort: issue.effort ?? "",
+    }];
+  }
   if (stage === "merge") {
     return ["review_merge", {
       id: issue.id,
@@ -131,7 +149,9 @@ export function stageCall(factory, stage, issue) {
       plan: factory.forAgent(issue.plan || issue.body, "review_merge"),
       patch: factory.handoff(issue, "review_merge"),
       check_cmd: issue.type === "flows" ? "true" : factory.check,
-      mode: issue.approved_patch_id ? "rebase" : "review",
+      // Reviewed already (by the reviewing agent or by you): the merge step
+      // calls an agent only when the replay conflicts.
+      mode: issue.approved_patch_id || issue.review ? "rebase" : "review",
       tier: issue.tier ?? "",
       effort: issue.effort ?? "",
     }];
@@ -139,17 +159,26 @@ export function stageCall(factory, stage, issue) {
   return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: factory.changesWorkflows(issue) ? "flows" : issue.type }];
 }
 
-// Starts triage for queued issues and builds for ready ones while there are
-// build slots, higher priority first and oldest first within a priority
+// Starts triage for queued issues, reviews for built ones and builds for
+// ready ones while there are slots (max_parallel_builds each for builds and
+// for reviews), higher priority first and oldest first within a priority
 // (`issues` comes oldest first). Runs already going are never touched, and an
 // issue waiting for another (`after`) is skipped whatever its priority.
 export async function startWaiting(factory, issues, ready) {
   const building = issues.filter((issue) => issue.state === "building").length;
   let slots = factory.policy.max_parallel_builds - building;
+  let reviews = factory.policy.max_parallel_builds - issues.filter((issue) => issue.state === "reviewing").length;
   for (const issue of byPriority(issues)) {
     if (factory.budget().exhausted) break;
     if (issue.state === "queued") await factory.startStage("triage", issue);
-    else if (issue.state === "ready" && slots > 0 && ready) {
+    else if (issue.state === "built" && !servesReview(factory)) {
+      // Workflows from before the separate review: the merge step reviews
+      // the patch itself (review_merge in "review" mode).
+      factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the merge step reviews this patch");
+    } else if (issue.state === "built" && reviews > 0) {
+      reviews -= 1;
+      await factory.startStage("review", issue);
+    } else if (issue.state === "ready" && slots > 0 && ready) {
       // Triage can order the issues it splits a request into.
       if (factory.waitingFor(issue) || issue.state !== "ready") continue;
       slots -= 1;
@@ -158,10 +187,24 @@ export async function startWaiting(factory, issues, ready) {
   }
 }
 
+// Whether the served workflows have the separate review. The factory's own
+// code can be newer than the workflows in its clone (a sync waiting on a
+// conflict, or a repository that never took the new def). Defs not read
+// yet count as served.
+function servesReview(factory) {
+  const served = factory.defParams ?? {};
+  return Object.keys(served).length === 0 || "review_patch" in served;
+}
+
+// The reviewed issue the merge step takes next: by priority, then oldest.
+export function nextToMerge(factory, issues) {
+  return byPriority(issues).find((issue) => issue.state === "reviewed") ?? null;
+}
+
 export async function startStage(factory, stage, issue) {
   const { during } = STAGES[stage];
   const from = issue.state;
-  const startNote = `starting ${stage === "merge" ? "review & merge" : stage}`;
+  const startNote = `starting ${stageLabel(stage)}`;
   const started = { at: new Date().toISOString(), from, to: during, by: "factory", note: startNote };
   // Claim first: a crash between the request and the state write must
   // leave the issue visibly in flight, never silently runnable twice.

@@ -10,7 +10,7 @@ import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChang
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
-import { STAGES } from "./stages.mjs";
+import { STAGES, stageLabel } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
 const DEFAULT_FLOWS = ".jaiph/factory/flows";
@@ -28,7 +28,7 @@ export function needsAttention(factory, issue, from, message, note) {
 
 // A run cut off by a restart of the factory or its worker (gone, marked
 // interrupted, or failed with the service-exited text) failed through no
-// fault of its own. Triage, build and review & merge redo their work from
+// fault of its own. Triage, build, agent review and merge redo their work from
 // scratch, so they go back in line, a few times at most in a row. Landing
 // waits for a human: it may have committed before it was cut off.
 export function requeueInterrupted(factory, issue, stage, message) {
@@ -38,7 +38,7 @@ export function requeueInterrupted(factory, issue, stage, message) {
     return;
   }
   issue.interruptions = count + 1;
-  factory.store.transition(issue, STAGES[stage].from, "factory", `${stage === "merge" ? "review & merge" : stage} was interrupted by a restart; back in line`);
+  factory.store.transition(issue, STAGES[stage].from, "factory", `${stageLabel(stage)} was interrupted by a restart; back in line`);
 }
 
 export function failIssue(factory, issue, stage, message) {
@@ -52,7 +52,7 @@ export function failIssue(factory, issue, stage, message) {
     factory.store.transition(issue, from, "factory", `${stage} stopped on a usage limit; back in line`);
     return;
   }
-  factory.needsAttention(issue, from, message, `${stage === "merge" ? "review & merge" : stage} failed`);
+  factory.needsAttention(issue, from, message, `${stageLabel(stage)} failed`);
 }
 
 // Reads the patch a run produced and snapshots it into the ledger. The
@@ -171,19 +171,55 @@ export function reviewHighlights(raw, paths) {
   return out;
 }
 
-export function settleMerge(factory, issue, result, run) {
-  const approved = issue.approved_patch_id;
-  const facts = factory.takePatch(issue, run, result, "merged");
-  issue.review = {
+function reviewFrom(result, paths, run) {
+  return {
     recommendation: String(result.recommendation ?? "unsure"),
     verdict_reason: String(result.verdict_reason ?? "").trim(),
     summary: String(result.summary ?? ""),
     notes: String(result.notes ?? ""),
     conflicts: String(result.conflicts ?? "none"),
-    highlights: reviewHighlights(result.highlights, facts.paths),
+    highlights: reviewHighlights(result.highlights, paths),
     run_id: run.run_id,
   };
-  if (factory.refusesPaths(issue, facts, "review & merge")) return;
+}
+
+// A reviewer that says no sends the patch back to its builder with the
+// notes, up to max_review_fixes rounds; the rebuilt patch is reviewed from
+// scratch. Returns true when it did.
+function sendBackToBuild(factory, issue) {
+  const fixes = issue.review_fixes ?? 0;
+  const limit = factory.policy.max_review_fixes;
+  if (issue.review.recommendation !== "reject" || issue.type === "flows" || fixes >= limit) return false;
+  const notes = issue.review.notes.trim() || issue.review.summary;
+  issue.review_fixes = fixes + 1;
+  issue.feedback = notes;
+  issue.fresh = false;
+  issue.approved_patch_id = "";
+  factory.store.say(issue, "agent", "review rejected", notes);
+  factory.store.transition(issue, "ready", "agent", `reviewer rejected; sent back to build (round ${issue.review_fixes} of ${limit})`);
+  return true;
+}
+
+// The agent review, run on the commit the patch was built on, outside the
+// merge lane. The patch itself is unchanged; the merge step replays it.
+export function settleReview(factory, issue, result, run) {
+  issue.review = reviewFrom(result, issue.patch?.paths ?? [], run);
+  if (sendBackToBuild(factory, issue)) return;
+  factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"; waiting for the merge step`);
+}
+
+export function settleMerge(factory, issue, result, run) {
+  const approved = issue.approved_patch_id;
+  const earlier = issue.review;
+  const facts = factory.takePatch(issue, run, result, "merged");
+  const conflicts = String(result.conflicts ?? "none");
+  // A clean replay that passes the check keeps the earlier review. When the
+  // replay needed an agent, or the check fails, the merge step's verdict is
+  // the one that counts.
+  issue.review = earlier && conflicts === "none" && issue.patch.check === "passed"
+    ? { ...earlier, conflicts, highlights: reviewHighlights(earlier.highlights, facts.paths) }
+    : reviewFrom(result, facts.paths, run);
+  if (factory.refusesPaths(issue, facts, "merge")) return;
 
   if (approved) {
     // A human approved this change before the base moved. If replaying it
@@ -198,19 +234,7 @@ export function settleMerge(factory, issue, result, run) {
     return;
   }
 
-  const fixes = issue.review_fixes ?? 0;
-  const limit = factory.policy.max_review_fixes;
-  if (issue.review.recommendation === "reject" && issue.type !== "flows" && fixes < limit) {
-    // The reviewer's notes go to the builder; the rebuilt patch is reviewed from scratch.
-    const notes = issue.review.notes.trim() || issue.review.summary;
-    issue.review_fixes = fixes + 1;
-    issue.feedback = notes;
-    issue.fresh = false;
-    issue.approved_patch_id = "";
-    factory.store.say(issue, "agent", "review rejected", notes);
-    factory.store.transition(issue, "ready", "agent", `reviewer rejected; sent back to build (round ${issue.review_fixes} of ${limit})`);
-    return;
-  }
+  if (sendBackToBuild(factory, issue)) return;
 
   issue.merge = factory.mergeDecision(issue, facts);
   if (issue.merge.auto) {
@@ -262,7 +286,7 @@ export async function settle(factory, entry) {
     if (record) record.status = status;
     if (entry.cancelled_by === "human" && status !== "succeeded") {
       // Your cancel is not a failure: say so, and how to go on.
-      const label = entry.stage === "merge" ? "review & merge" : entry.stage;
+      const label = stageLabel(entry.stage);
       factory.needsAttention(issue, STAGES[entry.stage].from,
         `You cancelled this ${label}. Add a note to send the issue back to triage with it, or retry to run the ${label} again.`,
         `${label} cancelled by you`);
@@ -281,6 +305,7 @@ export async function settle(factory, entry) {
       const result = factory.parseResult(run);
       if (entry.stage === "triage") factory.settleTriage(issue, result);
       else if (entry.stage === "build") factory.settleBuild(issue, result, run);
+      else if (entry.stage === "review") factory.settleReview(issue, result, run);
       else if (entry.stage === "merge") factory.settleMerge(issue, result, run);
       else factory.settleLand(issue, result);
       issue.limit_retries = 0;

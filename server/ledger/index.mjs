@@ -32,8 +32,10 @@ export const STATES = [
   "ready", // approved plan, waiting for a build slot
   "building",
   "delegated", // a child factory works on it; the factory polls it for the outcome
-  "built", // has a patch; waiting for the review & merge step
-  "merging", // the review & merge step is running
+  "built", // has a patch; waiting for the reviewing agent
+  "reviewing", // an agent reviews the patch on the commit it was built on
+  "reviewed", // waiting for the merge step: replayed on the newest commit and checked, one at a time
+  "merging", // the merge step is running
   "review", // a human decides on the patch
   "approved", // waiting to land
   "landing",
@@ -46,7 +48,7 @@ export const STATES = [
 
 // States in which a human, not the factory, has the next move.
 export const HUMAN_STATES = ["needs_info", "plan_review", "review", "attention"];
-export const ACTIVE_STATES = ["triaging", "building", "merging", "landing"];
+export const ACTIVE_STATES = ["triaging", "building", "reviewing", "merging", "landing"];
 
 const HISTORY = ["at", "issue", "from", "to", "by", "note"];
 const RUNS = ["at", "issue", "run_id", "def", "status"];

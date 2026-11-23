@@ -159,8 +159,15 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   """
   common.assert_untouched(before, "A build")
 
+  # Other patches may have landed while the agent worked: check and write
+  # the patch against the newest commit, so it replays cleanly when it is
+  # merged.
+  const latest = git.rebase_latest(dir, base)
+  if latest != "${base}" {
+    log "Task ${id}: moved onto the clone's latest commit ${latest} before the check"
+  }
   const check = verify(dir, check_cmd, title, model, effort)
-  const stats = git.write_patch(dir, base, title, id, out, "")
+  const stats = git.write_patch(dir, latest, title, id, out, "")
   git.drop_scratch("build-${id}")
   log "Task ${id} built: check ${check}"
   return patch_result(stats, "check", check)
