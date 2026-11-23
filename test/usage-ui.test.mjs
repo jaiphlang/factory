@@ -182,3 +182,19 @@ test("Floor activity shows an issue event on two lines and a plain event on one"
   assert.equal(plain.querySelector("a"), null);
   assert.match(plain.textContent, /^paused · human · /);
 });
+
+test("Landed work shows a plural-aware chip and the landed issues", async () => {
+  const original = status.clone;
+  const cases = [[0, /Landed work/, /has everything/], [1, /1 commit ahead of your main/, /I-0001 First/], [2, /2 commits ahead of your main/, /I-0002 Second/]];
+  for (const [ahead, chipText, extra] of cases) {
+    status.clone = { ...original, ahead, ahead_issues: ahead ? [{ id: "I-0001", title: "First" }, { id: "I-0002", title: "Second" }].slice(0, ahead === 1 ? 1 : 2) : [] };
+    forgetSignature();
+    await floorView();
+    const text = view.textContent;
+    assert.match(text, chipText);
+    assert.match(text, extra);
+    if (!ahead) assert.doesNotMatch(text, /commits? ahead/);
+    else assert.doesNotMatch(text, /git pull/);
+  }
+  status.clone = original;
+});

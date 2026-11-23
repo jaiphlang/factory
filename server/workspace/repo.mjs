@@ -152,6 +152,13 @@ export class Repo {
     return count === null ? 0 : Number(count);
   }
 
+  // The SHAs behind ahead(), newest first.
+  aheadCommits() {
+    const upstream = this.upstreamHead();
+    if (!upstream) return [];
+    return (this.tryGit(this.config.cloneDir, "rev-list", `${upstream}..HEAD`) ?? "").split("\n").filter(Boolean);
+  }
+
   recentCommits(limit = 8) {
     const out = this.tryGit(this.config.cloneDir, "log", `-${limit}`, "--format=%H%x09%an%x09%cI%x09%s") ?? "";
     return out.split("\n").filter(Boolean).map((line) => {

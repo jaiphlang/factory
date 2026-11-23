@@ -11,10 +11,14 @@ import { issueItem, legend, line } from "./parts.js";
 // Where landed work is, and how it gets to your checkout.
 function landed(status) {
   const clone = status.clone;
-  return h("section", { class: "panel" }, h("h2", {}, "Landed work"),
-    clone.ahead
-      ? [h("p", { class: "tight" }, chip(`${clone.ahead} commit(s) ahead of your ${status.base_branch}`, "you")),
-          h("pre", {}, `git pull ${clone.path} ${status.base_branch}`),
+  const n = clone.ahead;
+  return h("section", { class: "panel" },
+    h("div", { class: "head" }, h("h2", {}, "Landed work"),
+      n ? chip(`${n} ${n === 1 ? "commit" : "commits"} ahead of your ${status.base_branch}`, "you") : null),
+    n
+      ? [(clone.ahead_issues ?? []).length
+            ? h("div", { class: "list" }, clone.ahead_issues.map((issue) => h("a", { class: "item", href: `#/issue/${issue.id}` }, `${issue.id} ${issue.title}`)))
+            : null,
           h("div", { class: "row gap-top" },
             h("button", { class: "small", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
               clone.pull?.pending ? "Pulling…" : "Pull into my checkout")),

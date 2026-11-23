@@ -41,6 +41,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
       workspace: config.workspace,
       head: repo.head(),
       ahead: repo.ahead(),
+      // The issues those commits landed; commits without an issue are left out.
+      ahead_issues: aheadIssues(repo, issues),
       needs_sync: repo.needsSync(),
       sync_error: factory.syncProblem(),
       // The open conflict issue resolving it, when the problem is a conflict.
@@ -59,6 +61,11 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     ledger: store.dir,
     drop_folder: join(store.dir, "inbox"),
   };
+}
+
+export function aheadIssues(repo, issues) {
+  const shas = repo.aheadCommits();
+  return shas.flatMap((sha) => issues.filter((issue) => issue.commit === sha).map((issue) => ({ id: issue.id, title: issue.title })));
 }
 
 function activity({ store }) {
