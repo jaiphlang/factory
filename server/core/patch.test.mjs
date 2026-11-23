@@ -14,6 +14,24 @@ test("a patch is read as data: paths, size, and an id that survives a rebase", (
   assert.deepEqual(rename.paths, [".jaiph/new.jh", "src/old.js"], "both sides of a rename count");
 });
 
+test("a binary payload is part of the id, up to the next file or the signature", () => {
+  const text = "diff --git a/src/a.js b/src/a.js\nindex 1..2 100644\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1 +1 @@\n-old\n+new\n";
+  const binary = (data, index = "1111111..2222222") => `From abc Mon Sep 17 00:00:00 2001\nSubject: [PATCH] x\n\n---\n${text}diff --git a/img/logo.png b/img/logo.png\nindex ${index} 100644\nGIT binary patch\nliteral 12\n${data}\n\nliteral 10\nRcmZ?wbhEHbRA2xC2LJ$o0RR91\n\n-- \n2.39.0\n`;
+  const facts = inspectPatch(binary("TcmZ?wbhEHbRA2xC2LJ$o0RR91"));
+  assert.deepEqual([facts.insertions, facts.deletions], [1, 1], "binary lines are not counted");
+  assert.deepEqual(facts.paths, ["img/logo.png", "src/a.js"]);
+  assert.equal(inspectPatch(binary("TcmZ?wbhEHbRA2xC2LJ$o0RR91")).id, facts.id, "the same bytes keep the id");
+  assert.equal(inspectPatch(binary("TcmZ?wbhEHbRA2xC2LJ$o0RR91", "3333333..4444444")).id, facts.id, "index lines are not hashed");
+  assert.notEqual(inspectPatch(binary("TcmZ?wbhEHbRA2xC2LJ$o0RR92")).id, facts.id, "other bytes change the id");
+  assert.equal(
+    inspectPatch(binary("TcmZ?wbhEHbRA2xC2LJ$o0RR91").replace("2.39.0", "2.45.1\nliteral 3\nXYZ")).id,
+    facts.id,
+    "text after the signature is not payload",
+  );
+  // A text-only patch keeps the id it had before binary payloads were hashed.
+  assert.equal(inspectPatch(text).id, "37bcbb453e031c60c4386c8e83e56877");
+});
+
 test("sensitive paths are recognised, including your own prefixes", () => {
   assert.equal(sensitivePaths([".github/workflows/ci.yml", "src/a.js", "deploy/x.sh"], ["deploy/"]).length, 2);
 });

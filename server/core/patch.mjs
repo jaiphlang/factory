@@ -43,6 +43,7 @@ export function inspectPatch(text) {
   let deletions = 0;
   let inDiff = false;
   let inHunk = false;
+  let inBinary = false;
   const hash = createHash("sha256");
 
   for (const line of String(text).split("\n")) {
@@ -50,12 +51,24 @@ export function inspectPatch(text) {
     if (header) {
       inDiff = true;
       inHunk = false;
+      inBinary = false;
       paths.add(unquote(header[1]));
       paths.add(unquote(header[2]));
       hash.update(`diff ${header[1]} ${header[2]}\n`);
       continue;
     }
     if (!inDiff) continue;
+    // A binary payload runs from "GIT binary patch" to the next file or the
+    // signature: "literal"/"delta" size lines, base85 data and blank lines.
+    // Base85 has no space, so a data line can never look like a header or
+    // "-- ". The bytes are hashed, so a replay with other bytes gets a new
+    // id; a delta against a changed old blob does too, which sends the
+    // issue back to review. Binary lines are not counted as changed lines.
+    if (inBinary) {
+      if (line === "-- ") inDiff = false;
+      else hash.update(`${line.replace(/\s+$/, "")}\n`);
+      continue;
+    }
     if (line.startsWith("@@")) {
       inHunk = true;
       // Line numbers move when a patch is replayed on a newer base; the
@@ -66,6 +79,7 @@ export function inspectPatch(text) {
     if (!inHunk) {
       if (/^(new file mode|deleted file mode|rename from|rename to|old mode|new mode|Binary files|GIT binary patch)/.test(line)) {
         hash.update(`${line}\n`);
+        if (line === "GIT binary patch") inBinary = true;
       }
       continue;
     }

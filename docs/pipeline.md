@@ -145,7 +145,7 @@ Anything else waits for you, with the reasons shown on the issue. A patch over 2
 
 **The reviewer marks the key changes.** The reviewing agent names up to five changed files that matter most, each with a one-line reason, and the issue's Patch panel shows them first under "Key changes" above "Other changes"; the marks are display only and never affect whether a patch merges.
 
-**What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content comes back to you. A landed issue has an **Undo** button that adds a revert commit.
+**What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content, including the bytes of a binary file, comes back to you. A landed issue has an **Undo** button that adds a revert commit.
 
 Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 from `init` per 24 hours; see [`policy.max_runs_per_day`](configuration.md) for the engine default and the key), and a rejected finding stays rejected (audits dedupe by fingerprint).
 
