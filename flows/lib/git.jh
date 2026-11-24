@@ -179,10 +179,14 @@ script write_patch_script = '''
     exit 3
   fi
   git commit --quiet --no-verify -m "$3" -m "Built by jaiph-factory task $4."
-  # No signature, notes or cover letter: config in this clone, which the
-  # agent could write, must not add text that git am would apply.
-  git -c format.signature= -c format.signatureFile= format-patch --quiet \
-    --no-signature --no-notes --no-cover-letter --stdout "$base..HEAD" > "$5/changes.patch"
+  # No signature, notes, cover letter, attachment, extra headers or base
+  # info, and always a/ and b/ prefixes: config in this clone, which the
+  # agent could write, must not add text that git am would apply or change
+  # the form the control plane reads.
+  git -c format.signature= -c format.signatureFile= \
+    -c diff.noprefix=false -c diff.mnemonicPrefix=false format-patch --quiet \
+    --no-signature --no-notes --no-cover-letter --no-attach --no-add-header --no-base \
+    --src-prefix=a/ --dst-prefix=b/ --stdout "$base..HEAD" > "$5/changes.patch"
   stat="$(git diff --shortstat "$base" HEAD)"
   num() { printf '%s' "$stat" | sed -n "s/.* \([0-9][0-9]*\) $1.*/\1/p"; }
   printf '%s|%s|%s|%s' "$base" \
@@ -264,6 +268,14 @@ script land_script = '''
   head="$(git rev-parse HEAD)"
   if [ "$head" != "$expected" ]; then
     echo "base moved: the clone is at $head but the patch was merged against $expected" >&2
+    exit 1
+  fi
+  # git am applies every mail in the file; the checks read one.
+  split="$(mktemp -d)"
+  mails="$(git mailsplit -o"$split" "$patch" 2>/dev/null || true)"
+  rm -rf "$split"
+  if [ "$mails" != 1 ]; then
+    echo "the patch is not exactly one mail (found ${mails:-none})" >&2
     exit 1
   fi
   if ! git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \

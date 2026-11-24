@@ -32,9 +32,52 @@ const SENSITIVE = [
   [/(^|\/)\.npmrc$/i, "package registry configuration"],
 ];
 
-function unquote(path) {
-  return path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
+const ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, "\\": 92, '"': 34 };
+
+// A path as git apply reads it from a patch line, without `prefix` ("a/",
+// "b/" or none), or null when git would not write it so. A quoted path is
+// C-style unquoted ("\056jaiph" is ".jaiph"); one with an empty, "." or
+// ".." part could name a file other than the one it reads as.
+function patchPath(raw, prefix) {
+  let path = raw;
+  if (path.startsWith('"')) {
+    if (!/^"(?:[^"\\]|\\[0-3][0-7]{2}|\\[abfnrtv"\\])*"$/.test(path)) return null;
+    const bytes = [];
+    for (const part of path.slice(1, -1).match(/\\[0-3][0-7]{2}|\\.|[^\\]+/g) ?? []) {
+      if (/^\\\d/.test(part)) bytes.push(Number.parseInt(part.slice(1), 8));
+      else if (part.startsWith("\\")) bytes.push(ESCAPES[part[1]]);
+      else bytes.push(...Buffer.from(part));
+    }
+    path = Buffer.from(bytes).toString("utf8");
+  } else if (path.includes("\t")) {
+    return null;
+  }
+  if (!path.startsWith(prefix)) return null;
+  path = path.slice(prefix.length);
+  return path.split("/").some((part) => part === "" || part === "." || part === "..") ? null : path;
 }
+
+// The [old, new] paths a "diff --git" header can stand for. Unquoted paths
+// may hold spaces, so git tries every split; each one is kept here and the
+// ---, +++, rename and copy lines that follow narrow them down.
+function headerPaths(names) {
+  const pairs = [];
+  for (let at = names.indexOf(" "); at !== -1; at = names.indexOf(" ", at + 1)) {
+    const old = patchPath(names.slice(0, at), "a/");
+    const changed = patchPath(names.slice(at + 1), "b/");
+    if (old !== null && changed !== null) pairs.push([old, changed]);
+  }
+  return pairs;
+}
+
+// The header lines that name a side of the change: [pattern, side,
+// prefix]. git apply takes the path from these, not from the "diff --git"
+// line, so each must name a path the header does.
+const NAMING = [[/^--- /, 0, "a/"], [/^\+\+\+ /, 1, "b/"], [/^(rename|copy) from /, 0, ""], [/^(rename|copy) to /, 1, ""]];
+
+// A mail header that makes git am decode the body before it reads the
+// diff: then the text read here is not the text applied.
+const ENCODED = /^content-(transfer-encoding:(?!\s*[78]bit\s*$)|type:(?!\s*text\/plain(;|\s*$)))/i;
 
 // A patch over SHOW_LIMIT bytes is too large to show and review on the
 // page by default: it is kept, flagged, and never merged without a human.
@@ -50,7 +93,7 @@ export function patchFileSizes(text) {
 export function inspectPatch(text) {
   const parsed = parsePatch(text);
   return {
-    paths: [...parsed.paths].filter((path) => path !== "/dev/null").sort(),
+    paths: [...parsed.paths].sort(),
     insertions: parsed.insertions,
     deletions: parsed.deletions,
     lines: parsed.insertions + parsed.deletions,
@@ -69,6 +112,9 @@ const FILE_HEADER = /^(index |--- |\+\+\+ |old mode |new mode |deleted file mode
 const HASHED_HEADER = /^(new file mode|deleted file mode|rename from|rename to|old mode|new mode|Binary files)/;
 const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
 const BINARY = /^((literal|delta) \d+|[A-Za-z][0-9A-Za-z!#$%&()*+;<=>?@^_`{|}~-]*)$/;
+// The line git format-patch starts each mail with. git am applies every
+// mail in the file, so a second one is refused.
+const MAIL = /^From [0-9a-f]{40} Mon Sep 17 00:00:00 2001$/;
 // What git writes after the "-- " that ends a mail: its version.
 const VERSION = /^\d+\.\d+\S*( \([^()]*\))?$/;
 
@@ -92,6 +138,8 @@ function parsePatch(text) {
   let oldLeft = 0;
   let newLeft = 0;
   let version = false;
+  // Before the first blank line: the mail's own headers.
+  let mailHeaders = true;
   let malformed = "";
   // Where the current line starts, in bytes; a file's part ends where the
   // next file's or the signature starts.
@@ -130,6 +178,10 @@ function parsePatch(text) {
       if (oldLeft === 0 && newLeft === 0) state = "after";
       continue;
     }
+    if (index > 0 && MAIL.test(line)) {
+      fail(index, "starts a second mail");
+      break;
+    }
     if (state === "trailer") {
       if (line === "") continue;
       if (!version && VERSION.test(line)) {
@@ -141,20 +193,24 @@ function parsePatch(text) {
     }
     if (line.startsWith("diff ")) {
       const header = DIFF_HEADER.exec(line);
-      if (!header) {
+      const pairs = header ? headerPaths(line.slice("diff --git ".length)) : [];
+      if (pairs.length === 0) {
         fail(index, "is a diff header git does not write");
         break;
       }
-      paths.add(unquote(header[1]));
-      paths.add(unquote(header[2]));
       hash.update(`diff ${header[1]} ${header[2]}\n`);
       close(at);
-      file = { path: unquote(header[1]), start: at, bytes: 0 };
+      file = { pairs, start: at, bytes: 0 };
       files.push(file);
       state = "header";
       continue;
     }
     if (state === "preamble") {
+      if (line === "") mailHeaders = false;
+      if (mailHeaders && ENCODED.test(line)) {
+        fail(index, "makes git am decode the mail before it reads the diff");
+        break;
+      }
       if ((index > 0 && line.startsWith("From ")) || /^(--- |\+\+\+ |@@|Index: )/.test(line)) {
         fail(index, "comes before the first diff header");
         break;
@@ -205,6 +261,20 @@ function parsePatch(text) {
       continue;
     }
     if (state === "header" && FILE_HEADER.test(line)) {
+      const naming = NAMING.find(([pattern]) => pattern.test(line));
+      if (naming) {
+        const [pattern, side, prefix] = naming;
+        const raw = prefix ? line.replace(pattern, "").replace(/\t$/, "") : line.replace(pattern, "");
+        if (!prefix || raw !== "/dev/null") {
+          const path = patchPath(raw, prefix);
+          const kept = file.pairs.filter((pair) => pair[side] === path);
+          if (kept.length === 0) {
+            fail(index, "names a path its diff header does not");
+            break;
+          }
+          file.pairs = kept;
+        }
+      }
       if (HASHED_HEADER.test(line)) hash.update(`${line}\n`);
       continue;
     }
@@ -212,6 +282,11 @@ function parsePatch(text) {
   }
   if (!malformed && state === "hunk") malformed = "the patch ends inside a hunk";
   if (state !== "trailer") close(Buffer.byteLength(String(text)));
+  // Every path the header can still stand for is one git may write.
+  for (const one of files) {
+    for (const pair of one.pairs) pair.forEach((path) => paths.add(path));
+    one.path = one.pairs[0][0];
+  }
 
   return { paths, files: files.map(({ path, bytes }) => ({ path, bytes })), insertions, deletions, id: hash.digest("hex").slice(0, 32), malformed };
 }

@@ -128,3 +128,50 @@ test("a \\ No newline marker does not use up the hunk counts", () => {
   const text = hunk("a.txt", "-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n", "@@ -1 +1 @@") + "-- \n2.43.0\n";
   assert.equal(inspectPatch(text).lines, 2);
 });
+
+const jaiph = "diff --git a/.jaiph/x b/.jaiph/x\n--- a/.jaiph/x\n+++ b/.jaiph/x\n@@ -1 +1 @@\n-a\n+b\n";
+
+test("a second mail, or a diff header in another form, is malformed", () => {
+  const second = inspectPatch(mail(plain) + mail(jaiph));
+  assert.match(second.malformed, /^line \d+ starts a second mail: "From 0123456789abcdef/);
+  assert.match(inspectPatch(mail(plain, "") + mail(jaiph)).malformed, /starts a second mail/);
+  const prefixed = inspectPatch(mail("diff --git i/src/a.js w/src/a.js\n--- i/src/a.js\n+++ w/src/a.js\n@@ -1 +1 @@\n-a\n+b\n"));
+  assert.match(prefixed.malformed, /is a diff header git does not write/);
+  assert.match(inspectPatch(mail(plain.replace("--- a/src/a.js", "--- i/src/a.js"))).malformed, /names a path its diff header does not/);
+});
+
+test("git am's path for a file is the one read, or the patch is malformed", () => {
+  const cases = {
+    "--- naming another file": plain.replace("--- a/src/a.js\n+++ b/src/a.js", "--- a/.jaiph/x\n+++ b/.jaiph/x"),
+    "+++ naming another file": plain.replace("+++ b/src/b.js", "+++ b/.jaiph/x"),
+    "a rename to another path": "diff --git a/src/a.js b/src/b.js\nsimilarity index 100%\nrename from src/a.js\nrename to .jaiph/x\n",
+    "a copy from another path": "diff --git a/src/a.js b/src/b.js\nsimilarity index 100%\ncopy from .jaiph/x\ncopy to src/b.js\n",
+    "a path with a . part": "diff --git a/./.jaiph/x b/./.jaiph/x\nold mode 100644\nnew mode 100755\n",
+    "a path with an empty part": "diff --git a/.jaiph/factory//state/x b/.jaiph/factory//state/x\nold mode 100644\nnew mode 100755\n",
+    "a broken quoted path": 'diff --git "a/x\\q" "b/x\\q"\nold mode 100644\nnew mode 100755\n',
+  };
+  for (const [name, text] of Object.entries(cases)) assert.notEqual(inspectPatch(mail(text)).malformed, "", name);
+  const encoded = mail(plain).replace("Subject: [PATCH] x\n", "Subject: [PATCH] x\nContent-Transfer-Encoding: quoted-printable\n");
+  assert.match(inspectPatch(encoded).malformed, /makes git am decode the mail/);
+  assert.notEqual(inspectPatch(mail(plain).replace("Subject: [PATCH] x\n", "Subject: [PATCH] x\nContent-Type: multipart/mixed; boundary=b\n")).malformed, "");
+  const utf8 = mail(plain).replace("Subject: [PATCH] x\n", "Subject: [PATCH] x\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n");
+  assert.equal(inspectPatch(utf8).malformed, "", "what git writes for a non-ASCII mail");
+});
+
+test("quoted and spaced paths are read as git am reads them", () => {
+  const octal = inspectPatch(mail('diff --git "a/\\056jaiph/x" "b/\\056jaiph/x"\n--- "a/\\056jaiph/x"\n+++ "b/\\056jaiph/x"\n@@ -1 +1 @@\n-a\n+b\n'));
+  assert.equal(octal.malformed, "");
+  assert.deepEqual(octal.paths, [".jaiph/x"]);
+  assert.deepEqual(forbiddenForChange(octal.paths), [".jaiph/x"]);
+  // As git writes them: a rename of a path with spaces, a quote, non-ASCII.
+  const text = 'diff --git a/a b b/c d\nsimilarity index 66%\nrename from a b\nrename to c d\nindex 1..2 100644\n--- a/a b\t\n+++ b/c d\t\n@@ -1 +1,2 @@\n 1\n+3\n' +
+    'diff --git "a/t\\"q" "b/t\\"q"\nindex 1..2 100644\n--- "a/t\\"q"\n+++ "b/t\\"q"\n@@ -1 +1,2 @@\n q\n+5\n' +
+    'diff --git "a/\\303\\251 x" "b/\\303\\251 x"\nindex 1..2 100644\n--- "a/\\303\\251 x"\t\n+++ "b/\\303\\251 x"\t\n@@ -1 +1,2 @@\n 2\n+4\n';
+  const facts = inspectPatch(mail(text));
+  assert.equal(facts.malformed, "");
+  assert.deepEqual(facts.paths, ["a b", "c d", "t\"q", "é x"]);
+  // A header that splits more than one way keeps every reading until the
+  // lines below it pick one.
+  assert.deepEqual(inspectPatch("diff --git a/x b/y b/x b/y\nold mode 100644\nnew mode 100755\n").paths, ["x", "x b/y", "x b/y b/x", "y", "y b/x b/y"]);
+  assert.deepEqual(inspectPatch("diff --git a/x b/y b/x b/y\n--- a/x b/y\n+++ b/x b/y\n@@ -1 +1 @@\n-a\n+b\n").paths, ["x b/y"]);
+});
