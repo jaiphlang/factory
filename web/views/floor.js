@@ -54,7 +54,7 @@ export async function floorView() {
           h("section", { class: "panel" }, h("h2", {}, "Activity"),
             activity.events.length
               ? h("ul", { class: "feed activity" }, activity.events.slice(0, 10).map((event) =>
-                  h("li", { class: event.issue ? "" : "plain" }, h("span", { class: "pin" }),
+                  h("li", { class: event.issue ? "" : "plain" },
                     event.issue ? h("a", { class: "id", href: `#/issue/${event.issue}` }, event.issue) : null,
                     h("span", { class: "feed-what" },
                       event.issue && event.title ? h("span", { class: "feed-title" }, event.title) : null,

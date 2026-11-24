@@ -1193,11 +1193,13 @@ textarea.short {
 }
 
 .feed.activity > li {
-  grid-template-columns: 18px 62px minmax(0, 1fr);
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: baseline;
+  padding: var(--space-12) var(--space-8);
 }
 
 .feed.activity > li.plain .feed-what {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
 }
 
 /* Pin column (18px) + the feed gap, so the note lines up with audit text. */
