@@ -81,12 +81,16 @@ export function banners() {
   return out;
 }
 
-// A worker on older workflows, or down: one sentence, the raw text behind Details.
+// What waits while a worker is down, by its role.
+const WAITS = { all: "No work runs", agent: "Agent work waits", host: "Syncing and landing wait" };
+
+// A worker on older or shipped workflows, or down: one sentence, the raw text behind Details.
 function workerBanner(problem, worker) {
   const short = (sha) => String(sha ?? "").slice(0, 7);
   const down = problem.kind === "down";
-  const text = down ? `${problem.error} No work runs until it starts; the factory tries again every minute.`
+  const text = down ? `${problem.error} ${WAITS[problem.role] ?? WAITS.all} until it starts; the factory tries again every minute.`
     : problem.kind === "fallback" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)}, so it runs the last ones that loaded (${short(problem.commit)}).`
+    : problem.kind === "shipped" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)} and none loaded before, so it runs the shipped ones, for syncing and landing only.`
     : `The ${problem.label} could not load the changed workflows, so it keeps the ones it had.`;
   return h("div", { class: `banner${down ? " bad" : ""}`, role: "status" }, text,
     !down && worker.issue ? [" ", h("a", { href: `#/issue/${worker.issue}` }, worker.issue), " fixes them."] : null,

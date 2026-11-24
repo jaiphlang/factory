@@ -49,19 +49,23 @@ export async function start(env = process.env) {
   // A worker that cannot start does not stop the factory: the UI still
   // starts, the status says why no work runs, and the tick tries again.
   await workers.start();
+  // Served from the last good or shipped workflows, or from none, the defs
+  // are not the clone's: a def missing now, or no defs, is logged, not fatal.
+  const degraded = workers.problems().length > 0;
+  const defs = (await factory.loadDefs().catch(async (error) => {
+    if (degraded) return [];
+    await workers.stop();
+    throw new Error(`The ${workers.host.label} started but could not list its defs: ${error.message.split("\n")[0].replace(/[\s:.]*$/, "")}.`);
+  })).map((def) => def.name);
   context.syncAll();
   // The list can change from the Resources page while the factory runs.
   const contextTimer = setInterval(() => context.syncAll(), 15 * 60 * 1000);
   factory.onContextChange = () => context.syncAll();
-  const defs = (await factory.loadDefs().catch(() => [])).map((def) => def.name);
-  // Served from the last good workflows, or from none, the defs are not the
-  // clone's: a def missing now is logged, not fatal.
-  const degraded = workers.problems().length > 0;
   const refuse = (message) => {
     if (!degraded) throw new Error(message);
     log(message);
   };
-  for (const problem of workers.problems()) log(problem.kind === "down" ? problem.error : `the ${problem.label} serves older workflows: ${problem.error.split("\n")[0]}`);
+  for (const problem of workers.problems()) log(problem.kind === "down" ? problem.error : `the ${problem.label} serves ${problem.kind === "shipped" ? "the shipped" : "older"} workflows: ${problem.error.split("\n")[0]}`);
   for (const schedule of config.schedules) {
     if (schedule.command !== undefined) {
       if (!defs.includes(COMMAND_DEF)) refuse(`schedule "${schedule.id}" runs a command, which needs the ${COMMAND_DEF} def; factory.jh does not export it`);
@@ -78,7 +82,7 @@ export async function start(env = process.env) {
       .catch((error) => log(`could not move settings into factory.json: ${error.message}`));
   }
   factory.proposeAdaptation();
-  if (!workers.down.length && !store.state.active.some((entry) => entry.def === "selfcheck")) {
+  if (workers.up("agent") && !store.state.active.some((entry) => entry.def === "selfcheck")) {
     await factory.dispatch("selfcheck", {}, { by: "startup" }).catch((error) => log(`selfcheck: ${error.message}`));
   }
 

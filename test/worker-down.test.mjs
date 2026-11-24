@@ -1,6 +1,7 @@
 // An agent worker that cannot start does not stop the factory: its UI and
-// API come up, and the status says in one sentence why no work runs. Runs
-// its own factory under Docker isolation with an image that is not there.
+// API come up, the status says in one sentence why agent work waits, and the
+// host worker still syncs and lands. Runs its own factory under Docker
+// isolation with an image that is not there.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -61,7 +62,51 @@ test("the factory starts and serves its UI when the agent worker cannot start", 
   await new Promise((done) => setTimeout(done, 500));
   const after = await (await fetch(`${base}/api/status`)).json();
   assert.equal(after.idle.code, "worker_down");
-  assert.match(after.idle.text, /not on this machine.*No work runs until it starts/);
+  assert.match(after.idle.text, /not on this machine.*Agent work waits until it starts/);
   assert.equal(after.in_flight.length, 0);
   assert.equal(after.last_error, "");
 });
+
+test("with only the agent worker down, a land and a sync still run", async () => {
+  const clone = app.config.cloneDir;
+  const inClone = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: clone, encoding: "utf8" }).trim();
+  // An approved patch on the clone's commit, as a merge step leaves it.
+  const head = inClone("rev-parse", "HEAD");
+  const scratch = mkdtempSync(join(tmpdir(), "factory-down-patch-"));
+  execFileSync("git", ["clone", "--quiet", clone, scratch]);
+  writeFileSync(join(scratch, "LANDED.md"), "landed\n");
+  const inScratch = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: scratch, encoding: "utf8" });
+  inScratch("add", "-A");
+  inScratch("commit", "--quiet", "-m", "Add LANDED.md");
+  const issue = app.store.createIssue({ title: "Land while the agent is down", body: "x", state: "approved" });
+  app.store.savePatch(issue.id, inScratch("format-patch", "-1", "--stdout"));
+  issue.patch = { stage: "merge", base_sha: head, files: 1, insertions: 1, deletions: 0, paths: ["LANDED.md"], check: "" };
+  app.store.saveIssue(issue);
+  rmSync(scratch, { recursive: true, force: true });
+
+  const landed = await waitFor(async () => {
+    const current = (await (await fetch(`${base}/api/issues/${issue.id}`)).json());
+    return current.state === "done" ? current : null;
+  });
+  assert.equal(inClone("show", "HEAD:LANDED.md"), "landed");
+
+  // A commit on your branch: the sync brings it into the clone.
+  writeFileSync(join(repo, "SYNCED.md"), "synced\n");
+  git("add", "SYNCED.md");
+  git("commit", "--quiet", "-m", "Add SYNCED.md");
+  await waitFor(async () => inClone("ls-files", "SYNCED.md") === "SYNCED.md");
+  assert.ok(landed.commit, "the landing recorded its commit");
+  const status = await (await fetch(`${base}/api/status`)).json();
+  assert.equal(status.worker.problems[0].role, "agent", "the agent worker is still down");
+  assert.equal(status.last_error, "");
+});
+
+async function waitFor(probe, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await probe();
+    if (value) return value;
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  return assert.fail("timed out");
+}

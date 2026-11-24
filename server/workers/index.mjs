@@ -60,7 +60,8 @@ export class Workers {
 
   // A fresh agent container for changed workflows. Runs in flight (`running`)
   // finish on the old one, which retire() stops once they all settle. When
-  // the fresh one cannot start at all, the old one keeps serving what it has.
+  // the fresh one cannot start at all, the old one keeps serving what it has
+  // and this throws, so the caller tries again later.
   async refreshAgent(running) {
     const fresh = new Worker(this.config, "agent", this.agent.log);
     const old = this.agent;
@@ -72,7 +73,7 @@ export class Workers {
       if (old.fallback) old.fallback = { ...old.fallback, ...failed, failed: cloneFlows(this.config).commit };
       else old.reloadFailed = failed;
       this.log(`${fresh.error}; the running agent worker keeps the workflows it has`);
-      return;
+      throw new Error(fresh.error || error.message);
     }
     this.agent = fresh;
     if (running.length === 0) {
@@ -95,6 +96,18 @@ export class Workers {
 
   roleOf(def) {
     return HOST_DEFS.includes(def) ? "host" : "agent";
+  }
+
+  // Whether new runs of `role` ("host" or "agent") can start. A worker on
+  // the shipped workflows serves the host defs only.
+  up(role) {
+    const worker = role === "host" ? this.host : this.agent;
+    return worker.running && !(role === "agent" && worker.fallback?.shipped);
+  }
+
+  // The tree of the clone's workflows, to tell whether they changed.
+  flowsTree() {
+    return flowsTree(this.config);
   }
 
   // The workers new runs go to.
@@ -149,11 +162,12 @@ export class Workers {
   }
 
   // Why a worker does not serve the clone's workflows: on the last good
-  // ones, keeping its old defs, or down. One entry per such worker.
+  // ones, on the shipped ones, keeping its old defs, or down. One entry per
+  // such worker.
   problems() {
     return this.serving.flatMap((worker) => {
       const about = { role: worker.role, label: worker.label };
-      if (worker.fallback) return [{ ...about, kind: "fallback", ...worker.fallback }];
+      if (worker.fallback) return [{ ...about, kind: worker.fallback.shipped ? "shipped" : "fallback", ...worker.fallback }];
       if (worker.reloadFailed) return [{ ...about, kind: "reload", ...worker.reloadFailed }];
       if (!worker.running && !worker.restarting && worker.error) return [{ ...about, kind: "down", error: worker.error }];
       return [];

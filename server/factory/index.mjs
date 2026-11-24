@@ -52,7 +52,10 @@ export class Factory {
     this.lastError = "";
     this.lastErrorDetails = "";
     this.errorRun = null;
+    // Set when the workflows change; cleared once the agent worker serves
+    // them (applyFlowChanges in workflows.mjs). refresh: a failed try.
     this.flowsChanged = false;
+    this.refresh = null;
     // Each def's parameters, as the workers serve them (see loadDefs).
     this.defParams = {};
   }
@@ -141,6 +144,7 @@ export class Factory {
   // it picks its agent in agents.jh (see usage.mjs).
   async dispatch(def, args, link) {
     const role = this.workers.roleOf(def);
+    if (!this.workers.up(role)) throw new ActionError(`The ${this.workers.for(def).label} cannot run ${def} now: it is down, or serves the shipped workflows for the host defs only.`);
     if (this.defParams[def]?.includes("readings") && !("readings" in args)) args = { ...args, readings: this.readingsArg() };
     const key = `${def}:${link.issue ?? link.schedule ?? "manual"}:${Date.now()}`;
     const run = await this.workers.for(def).invoke(def, args, key);
@@ -219,53 +223,34 @@ export class Factory {
     if (reviewed && agentsAllowed && !this.budget().exhausted) await this.startStage("merge", reviewed);
   }
 
-  async applyFlowChanges() {
-    if (!this.flowsChanged) return;
-    if (!this.workers.docker) {
-      // A local worker reloads its files on change; their parameters may
-      // have changed with them.
-      this.flowsChanged = false;
-      await this.loadDefs().catch((error) => this.log(`reading the defs: ${error.message}`));
-      return;
-    }
-    // Runs in flight finish on the old container; new work starts at once.
-    const running = this.store.state.active.filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
-    this.log(running.length ? `workflows changed; starting a fresh agent worker while ${running.length} run(s) finish on the old one` : "workflows changed; restarting the agent worker");
-    this.flowsChanged = false;
-    // A container that cannot start is down; the status says why (workflows.mjs).
-    await this.workers.refreshAgent(running).catch((error) => this.log(`the agent worker could not start: ${error.message}`));
-    await this.loadDefs().catch((error) => this.log(`reading the defs: ${error.message}`));
-  }
-
   async tick(now = new Date()) {
     if (this.ticking) return;
     this.ticking = true;
     try {
       this.ingestDropFolder();
       await this.reviveWorkers();
-      // With a worker down no run can be read or started; idleReason says why.
-      if (this.workers.down.length) {
-        this.lastError = "";
-        return;
-      }
-      for (const entry of [...this.store.state.active]) await this.settle(entry);
+      // A worker that is down holds only what it serves: its runs wait to
+      // settle and its defs to start; idleReason says why.
+      const host = this.workers.up("host");
+      for (const entry of [...this.store.state.active]) if (this.workers.byRun(entry).running) await this.settle(entry);
       await this.workers.retire(this.store.state.active);
-      await this.applyFlowChanges();
+      await this.applyFlowChanges(now.getTime());
       await this.watchWorkflows();
-      await this.drivePull();
+      if (host) await this.drivePull();
       if (this.paused) return;
 
       const minute = now.toISOString().slice(0, 16);
       const newMinute = minute !== this.lastMinute;
       this.lastMinute = minute;
-      if (newMinute) {
+      if (newMinute && host) {
         for (const connector of this.connectors()) {
           if (connector.enabled && !connector.running && connector.project && cronMatches(parseCron(connector.cron), now)) {
             await this.runConnector(connector, "cron");
           }
         }
       }
-      const due = newMinute
+      const agent = this.workers.up("agent");
+      const due = newMinute && agent
         ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && cronMatches(parseCron(schedule.cron), now))
         : [];
       // A command calls no agent, so it waits for neither capacity nor budget.
@@ -278,13 +263,15 @@ export class Factory {
       const flows = due.filter((schedule) => schedule.command === undefined);
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
-      await this.reportOutcomes(issues);
+      if (host) await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
       const ready = this.setup().length === 0;
-      const wantsAgent = flows.length > 0 || issues.some((issue) => ["queued", "ready", "built", "reviewed"].includes(issue.state));
-      const agentsAllowed = wantsAgent && !this.flowsChanged ? await this.usageAllows(now.getTime()) : false;
+      const wantsAgent = agent && (flows.length > 0 || issues.some((issue) => ["queued", "ready", "built", "reviewed"].includes(issue.state)));
+      // The capacity check runs on the host worker; without it only an open gate lets work start.
+      const gate = () => (host ? this.usageAllows(now.getTime()) : ["off", "open"].includes(this.usage(now.getTime()).state));
+      const agentsAllowed = wantsAgent && !this.flowsChanged ? await gate() : false;
       // Keep the reading fresh while agents work, even with nothing new to start.
-      if (!wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
+      if (host && !wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
 
       // Builds up to their floor first; then other agent work; then more
       // builds in whatever slots are left (stages.mjs).
@@ -295,7 +282,7 @@ export class Factory {
           await this.runSchedule(schedule, "cron");
         }
       }
-      if (ready) await this.driveLane(issues, agentsAllowed);
+      if (ready && host) await this.driveLane(issues, agentsAllowed);
       if (agentsAllowed) await this.startWaiting(issues, ready);
       this.clearTickError();
     } catch (error) {

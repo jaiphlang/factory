@@ -1,8 +1,10 @@
-// When a worker cannot load the clone's workflows. The worker serves the
-// last good ones by itself (server/workers/fallback.mjs); the factory opens
-// one workflow edit with the load error so an agent fixes them, updates it
-// while the error changes, and closes it once they load again. See
-// docs/pipeline.md#when-the-workflows-do-not-load.
+// The workers and the clone's workflows. When the workflows change, a fresh
+// agent container takes them, tried again until it starts. When a worker
+// cannot load them, it serves the last good ones by itself
+// (server/workers/fallback.mjs) or the shipped ones (server/workers/worker.mjs);
+// the factory opens one workflow edit with the load error so an agent fixes
+// them, updates it while the error changes, and closes it once they load
+// again. See docs/pipeline.md#when-the-workflows-do-not-load.
 
 import { CLOSED_STATES } from "./intake.mjs";
 
@@ -18,10 +20,14 @@ export function loadIssue(factory) {
   return factory.store.listIssues().find((issue) => issue.fingerprint === FINGERPRINT && !CLOSED_STATES.includes(issue.state)) ?? null;
 }
 
+const SERVING = {
+  fallback: (problem) => `so it serves the workflows of ${short(problem.commit)}, the last commit whose workflows loaded`,
+  shipped: () => "and no earlier commit's workflows load, so it serves the workflows shipped with this installation, for syncing and landing only",
+  reload: () => "so it keeps serving the workflows it had loaded",
+};
+
 function describe(factory, problem) {
-  const serving = problem.kind === "fallback"
-    ? `so it serves the workflows of ${short(problem.commit)}, the last commit whose workflows loaded`
-    : "so it keeps serving the workflows it had loaded";
+  const serving = SERVING[problem.kind](problem);
   return `The ${problem.label} could not load the workflows in ${factory.config.flowsRel} at ${short(problem.failed || factory.repo.head())}, ${serving}. Fix the workflows so they load again: \`jaiph compile\` on them must pass, and every env key a \`use\` clause names must be one the workers grant.
 
 The error:
@@ -31,15 +37,58 @@ ${problem.error}
 \`\`\``;
 }
 
+const readDefs = (factory) => factory.loadDefs().catch((error) => factory.log(`reading the defs: ${error.message}`));
+
+// A failed agent refresh is tried again after 1, 2, 4, 8, then every 15 minutes.
+const RETRY_MS = 60 * 1000;
+const RETRY_MAX_MS = 15 * 60 * 1000;
+
+export function refreshDelay(attempts) {
+  return Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** (attempts - 1));
+}
+
 // Starts a worker that is down, when its retry is due, and reads the defs again.
 export async function reviveWorkers(factory) {
-  if (await factory.workers.revive()) await factory.loadDefs().catch((error) => factory.log(`reading the defs: ${error.message}`));
+  if (await factory.workers.revive()) await readDefs(factory);
+}
+
+// After the workflows change: a fresh agent container reads them while runs
+// in flight finish on the old one. The request stays until the fresh one
+// starts; until then agent work waits, and a failed try is repeated with a
+// growing delay (factory.refresh), at once when the workflows change again.
+export async function applyFlowChanges(factory, now = Date.now()) {
+  if (!factory.flowsChanged) return;
+  const { workers } = factory;
+  // A local worker reloads its files on change, and an agent container that
+  // is not running reads the clone's workflows when it starts again.
+  if (!workers.docker || !workers.agent.running) {
+    factory.flowsChanged = false;
+    factory.refresh = null;
+    await readDefs(factory);
+    return;
+  }
+  const tree = workers.flowsTree();
+  const last = factory.refresh?.tree === tree ? factory.refresh : null;
+  if (last && now < last.next) return;
+  const running = factory.store.state.active.filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
+  factory.log(running.length ? `workflows changed; starting a fresh agent worker while ${running.length} run(s) finish on the old one` : "workflows changed; restarting the agent worker");
+  try {
+    await workers.refreshAgent(running);
+  } catch (error) {
+    const attempts = (last?.attempts ?? 0) + 1;
+    factory.refresh = { attempts, next: now + refreshDelay(attempts), tree, error: error.message };
+    factory.log(`the agent worker could not start on the changed workflows (try ${attempts}); trying again in ${refreshDelay(attempts) / 60000} min: ${error.message}`);
+    return;
+  }
+  factory.flowsChanged = false;
+  factory.refresh = null;
+  await readDefs(factory);
 }
 
 // Called every tick: goes back to the clone's workflows when they changed,
 // and keeps the one issue about a load failure in step.
 export async function watchWorkflows(factory) {
-  if (await factory.workers.recover(factory.store.state.active)) await factory.loadDefs().catch((error) => factory.log(`reading the defs: ${error.message}`));
+  if (await factory.workers.recover(factory.store.state.active)) await readDefs(factory);
   const problems = factory.workers.problems();
   const problem = problems.find((entry) => entry.kind !== "down");
   const record = factory.store.state.workflows_load ?? null;
@@ -65,7 +114,11 @@ function reportLoadProblem(factory, problem, record) {
   }
   factory.store.state.workflows_load = { tree: problem.tree, kind: problem.kind, issue: issue.id, at: new Date().toISOString() };
   factory.store.saveState();
-  const note = problem.kind === "fallback" ? `serving the last good workflows (${short(problem.commit)}); ${issue.id} fixes them` : `keeping the loaded workflows; ${issue.id} fixes the new ones`;
+  const note = {
+    fallback: `serving the last good workflows (${short(problem.commit)}); ${issue.id} fixes them`,
+    shipped: `serving the shipped workflows for the host defs; ${issue.id} fixes them`,
+    reload: `keeping the loaded workflows; ${issue.id} fixes the new ones`,
+  }[problem.kind];
   factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note, by: "factory" });
   factory.log(`the ${problem.label} could not load the workflows: ${problem.error.split("\n")[0]}; ${note}`);
 }

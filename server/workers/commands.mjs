@@ -35,7 +35,9 @@ function workerEnv(config, extra = {}) {
   return env;
 }
 
-export function localCommand(worker, root) {
+// `flows` overrides the workflows directory: the shipped workflows, which
+// a worker serves as its last resort (worker.mjs), live in this installation.
+export function localCommand(worker, root, flows = join(root, worker.config.flowsRel)) {
   const { config } = worker;
   const [command, ...prefix] = config.jaiph;
   const env = workerEnv(config, {
@@ -52,7 +54,6 @@ export function localCommand(worker, root) {
     env.JAIPH_AGENT_BACKEND = "cursor";
     env.JAIPH_AGENT_COMMAND = join(config.home, "demo", "fake-agent");
   }
-  const flows = join(root, config.flowsRel);
   const args = [
     ...prefix,
     "serve",

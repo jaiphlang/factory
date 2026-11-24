@@ -4,6 +4,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
 
 import { dockerCommand, localCommand } from "./commands.mjs";
 import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recordGood } from "./fallback.mjs";
@@ -38,7 +39,8 @@ export class Worker {
     // Why the last start failed, in one sentence; "" once it runs.
     this.error = "";
     this.triedAt = 0;
-    // Set while serving the last good workflows: { commit, failed, tree, error }.
+    // Set while serving the last good workflows: { commit, failed, tree, error },
+    // or the shipped ones: { shipped: true, commit: "", failed, tree, error }.
     this.fallback = null;
     // Set while a running worker keeps its old defs because the changed
     // workflows did not load: { error, tree }.
@@ -68,8 +70,8 @@ export class Worker {
     }
   }
 
-  localCommand(root = this.config.cloneDir) {
-    return localCommand(this, root);
+  localCommand(root = this.config.cloneDir, flows) {
+    return localCommand(this, root, flows);
   }
 
   dockerCommand(root = this.config.cloneDir) {
@@ -91,7 +93,9 @@ export class Worker {
   }
 
   // Starts from the clone's workflows. When they do not load, starts from
-  // the last commit whose workflows did, if they differ.
+  // the last commit whose workflows did, if they differ. A local worker with
+  // no such commit serves this installation's shipped workflows, for the
+  // host defs only, so a sync can still bring a fix in.
   async start() {
     this.stopping = false;
     this.triedAt = Date.now();
@@ -99,17 +103,13 @@ export class Worker {
     try {
       await this.launch(this.config.cloneDir);
     } catch (error) {
-      const good = readLastGood(this.config)[this.role] ?? "";
       this.error = `The ${this.label} could not start: ${error.summary || error.message.split("\n")[0]}`.replace(/[\s:.]*$/, ".");
-      if (this.stopping || !good || flowsTree(this.config, good) === clone.tree) throw error;
-      this.log(`${this.label} could not load the workflows at ${clone.commit.slice(0, 10)}; serving the last good ones, ${good.slice(0, 10)}`);
-      try {
-        await this.launch(checkoutLastGood(this.config, good));
-      } catch (second) {
-        this.log(`${this.label} could not start the last good workflows either: ${second.message}`);
-        throw error;
-      }
-      this.fallback = { commit: good, failed: clone.commit, tree: clone.tree, error: error.summary || error.message };
+      if (this.stopping) throw error;
+      const failed = { failed: clone.commit, tree: clone.tree, error: error.summary || error.message };
+      const good = await this.startLastGood(clone);
+      if (good) this.fallback = { ...failed, commit: good };
+      else if (await this.startShipped()) this.fallback = { ...failed, commit: "", shipped: true };
+      else throw error;
       this.error = "";
       return;
     }
@@ -119,12 +119,41 @@ export class Worker {
     recordGood(this.config, this.role, clone.commit);
   }
 
-  // Starts `jaiph serve` on the workflows under `root` and waits until it answers.
-  async launch(root) {
+  // The last good commit, when its workflows started; else "".
+  async startLastGood(clone) {
+    const good = readLastGood(this.config)[this.role] ?? "";
+    if (!good || flowsTree(this.config, good) === clone.tree) return "";
+    this.log(`${this.label} could not load the workflows at ${clone.commit.slice(0, 10)}; serving the last good ones, ${good.slice(0, 10)}`);
+    try {
+      await this.launch(checkoutLastGood(this.config, good));
+      return good;
+    } catch (error) {
+      this.log(`${this.label} could not start the last good workflows either: ${error.message}`);
+      return "";
+    }
+  }
+
+  // True when the shipped workflows started. Never in the agent container:
+  // agent work waits for workflows of this repository.
+  async startShipped() {
+    if (this.role === "agent" || this.stopping) return false;
+    this.log(`${this.label} has no workflows of this repository that load; serving the shipped ones for the host defs`);
+    try {
+      await this.launch(this.config.cloneDir, join(this.config.home, "flows"));
+      return true;
+    } catch (error) {
+      this.log(`${this.label} could not start the shipped workflows either: ${error.message}`);
+      return false;
+    }
+  }
+
+  // Starts `jaiph serve` on the workflows under `root` (or in `flows`, for a
+  // local worker) and waits until it answers.
+  async launch(root, flows) {
     this.token = randomBytes(24).toString("hex");
     this.url = "";
     const docker = this.role === "agent";
-    const { command, args, env, cwd } = docker ? await this.dockerCommand(root) : this.localCommand(root);
+    const { command, args, env, cwd } = docker ? await this.dockerCommand(root) : this.localCommand(root, flows);
     const attempt = [];
 
     this.url = await new Promise((resolveUrl, reject) => {

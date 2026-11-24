@@ -57,8 +57,28 @@ test("waiting on `after` dependencies names them", () => {
   assert.equal(idleReason(fake({ issues: [...issues, issue("I-3", "ready")] })), null);
 });
 
-test("a worker that cannot start comes first and says why", () => {
-  const reason = idleReason({ ...fake({ issues: [issue("I-1", "ready")], active: [{ def: "build" }] }), workers: { down: ["The agent worker (container) could not start: E_PARSE in flows/x.jh."] } });
+test("a worker that cannot start comes first and says what waits for it", () => {
+  const down = (role, error) => ({ workers: { problems: () => [{ role, label: "x", kind: "down", error }] } });
+  const reason = idleReason({ ...fake({ issues: [issue("I-1", "ready")], active: [{ def: "build" }] }), ...down("agent", "The agent worker (container) could not start: E_PARSE in flows/x.jh.") });
   assert.equal(reason.code, "worker_down");
-  assert.match(reason.text, /^The agent worker \(container\) could not start: E_PARSE/);
+  assert.match(reason.text, /^The agent worker \(container\) could not start: E_PARSE.* Agent work waits until it starts/);
+  const host = idleReason({ ...fake({ issues: [issue("I-1", "approved")] }), ...down("host", "The host worker could not start: E_PARSE.") });
+  assert.match(host.text, /Syncing and landing wait until it starts/);
+  const all = idleReason({ ...fake({ issues: [issue("I-1", "ready")] }), ...down("all", "The worker could not start: E_PARSE.") });
+  assert.match(all.text, /No work runs until it starts/);
+});
+
+test("a local worker on the shipped workflows holds agent work", () => {
+  const shipped = { workers: { problems: () => [{ role: "all", label: "worker", kind: "shipped", error: "E_PARSE" }] } };
+  const reason = idleReason({ ...fake({ issues: [issue("I-1", "ready")] }), ...shipped });
+  assert.equal(reason.code, "worker_shipped");
+  assert.match(reason.text, /shipped ones for syncing and landing only\. Agent work waits until the workflows load\.$/);
+});
+
+test("a failed agent refresh says when it is tried again", () => {
+  const retrying = { flowsChanged: true, refresh: { attempts: 2, next: Date.now() + 2 * 60 * 1000 - 500 } };
+  const reason = idleReason({ ...fake({ issues: [issue("I-1", "queued")], active: [{ def: "land" }] }), ...retrying });
+  assert.equal(reason.code, "agent_refresh");
+  assert.equal(reason.text, "The agent worker could not start on the changed workflows, so agent work waits; trying again in 2m.");
+  assert.equal(idleReason({ ...fake({ issues: [issue("I-1", "queued")] }), ...retrying, flowsChanged: false }), null, "done once the refresh starts");
 });

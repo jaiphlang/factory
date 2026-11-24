@@ -197,3 +197,52 @@ test("both workers grant the keys contract.json lists, and nothing else", async 
   const granted = [...block.matchAll(/--env "?\$?\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]);
   assert.deepEqual(granted.map((key) => (key === "oauth" ? "CLAUDE_CODE_OAUTH_TOKEN" : key)), GRANTED);
 });
+
+test("with no last good commit a local worker serves the shipped workflows for the host defs only", async (t) => {
+  const state = mkdtempSync(join(tmpdir(), "factory-shipped-"));
+  const clone = join(state, "clone");
+  const install = join(state, "install");
+  mkdirSync(join(clone, "flows"), { recursive: true });
+  mkdirSync(join(install, "flows"), { recursive: true });
+  writeFileSync(join(install, "flows", "factory.jh"), "shipped\n");
+  const git = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: clone, encoding: "utf8" }).trim();
+  const commit = (text) => {
+    writeFileSync(join(clone, "flows", "factory.jh"), text);
+    git("add", "-A");
+    git("commit", "--quiet", "-m", text);
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "--quiet");
+  const broken = commit("broken\n");
+  const served = [];
+  t.mock.method(Worker.prototype, "launch", async function (root, flows = join(root, "flows")) {
+    served.push(flows);
+    this.url = "http://127.0.0.1:1";
+    this.child = {};
+    if (readFileSync(join(flows, "factory.jh"), "utf8").includes("broken")) {
+      this.url = "";
+      this.child = null;
+      throw Object.assign(new Error("worker exited with code 1 before listening"), { summary: "E_PARSE flows/factory.jh:1:1 broken" });
+    }
+  });
+  t.mock.method(Worker.prototype, "stop", async function () { this.child = null; });
+  const workers = new Workers({ ...config(""), isolation: "host", home: install, stateDir: state, cloneDir: clone, flowsRel: "flows" });
+
+  await workers.start();
+  assert.equal(served.at(-1), join(install, "flows"));
+  const [problem] = workers.problems();
+  assert.deepEqual([problem.kind, problem.role, problem.failed, problem.commit], ["shipped", "all", broken, ""]);
+  assert.match(problem.error, /E_PARSE/);
+  assert.equal(workers.up("host"), true);
+  assert.equal(workers.up("agent"), false, "agent defs never run on the shipped workflows");
+  assert.equal(existsSync(join(state, "workflows.json")), false, "the shipped workflows are not recorded as this repository's");
+  assert.equal(await new Worker({ ...config("worker:1"), home: install, cloneDir: clone, flowsRel: "flows" }, "agent").startShipped(), false, "never in the agent container");
+
+  // A fix comes in: back to the clone, which becomes the last good commit.
+  const fixed = commit("fixed\n");
+  assert.equal(await workers.recover([]), true);
+  assert.equal(served.at(-1), join(clone, "flows"));
+  assert.deepEqual(workers.problems(), []);
+  assert.equal(workers.up("agent"), true);
+  assert.equal(JSON.parse(readFileSync(join(state, "workflows.json"), "utf8")).all, fixed);
+});

@@ -8,15 +8,32 @@ const AGENT_STATES = ["queued", "ready", "built", "reviewed"];
 const LANE_STATES = ["reviewed", "approved"];
 
 const list = (ids) => ids.join(", ");
+// What waits while a worker is down, by its role.
+const WAITS = { all: "No work runs", agent: "Agent work waits", host: "Syncing and landing wait" };
+
+const inTime = (ms) => (ms < 60000 ? `${Math.max(1, Math.ceil(ms / 1000))}s` : `${Math.ceil(ms / 60000)}m`);
+
+// A worker that is down holds what it serves; one on the shipped workflows
+// serves only the host defs; a failed agent refresh holds agent work until
+// a later try starts it. [code, text] or null.
+function workerHold(factory) {
+  for (const problem of factory.workers.problems?.() ?? []) {
+    if (problem.kind === "down") return ["worker_down", `${problem.error} ${WAITS[problem.role]} until it starts; the factory tries again every minute.`];
+    if (problem.kind === "shipped" && problem.role === "all") return ["worker_shipped", "No workflows of this repository load, so the worker serves the shipped ones for syncing and landing only. Agent work waits until the workflows load."];
+  }
+  const retry = factory.flowsChanged ? factory.refresh : null;
+  if (retry) return ["agent_refresh", `The agent worker could not start on the changed workflows, so agent work waits; trying again in ${inTime(retry.next - Date.now())}.`];
+  return null;
+}
 
 export function idleReason(factory) {
   const issues = factory.store.listIssues();
   const open = issues.filter((issue) => [...AGENT_STATES, "approved"].includes(issue.state));
   if (open.length === 0) return null;
   const reason = (code, text) => ({ code, text });
-  // A worker that cannot start holds everything, runs in flight included.
-  const down = factory.workers.down ?? [];
-  if (down.length) return reason("worker_down", `${down[0]} No work runs until it starts; the factory tries again every minute.`);
+  // What a worker holds comes first, runs in flight included.
+  const held = workerHold(factory);
+  if (held) return reason(...held);
   if (factory.store.state.active.length > 0) return null;
 
   if (factory.paused) return reason("paused", "The factory is paused, so no work starts. Resume it to continue.");

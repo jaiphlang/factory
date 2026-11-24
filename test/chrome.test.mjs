@@ -312,3 +312,14 @@ test("Settings explains host isolation and hides the worker image", async () => 
   assert.equal(view.querySelector('[name="worker_image"]'), null);
   assert.doesNotMatch(text, /FACTORY_WORKER_IMAGE/);
 });
+
+test("a worker banner says what waits, and the shipped workflows in plain words", () => {
+  const worker = { issue: "I-0007", log: ["E_PARSE flows/factory.jh"] };
+  ui.status = { ...status, paused: false, worker: { ...worker, problems: [
+    { role: "agent", label: "agent worker (container)", kind: "down", error: "The worker image x is not on this machine." },
+    { role: "host", label: "host worker", kind: "shipped", commit: "", failed: "abcdef1234", error: "E_PARSE flows/factory.jh" },
+  ] } };
+  const [down, shipped] = h("div", {}, banners()).all().filter((node) => node.attrs.role === "status");
+  assert.match(down.textContent, /^The worker image x is not on this machine\. Agent work waits until it starts/);
+  assert.match(shipped.textContent, /^The host worker could not load the workflows at abcdef1 and none loaded before, so it runs the shipped ones, for syncing and landing only\. I-0007 fixes them\./);
+});
