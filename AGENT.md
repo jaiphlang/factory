@@ -47,4 +47,5 @@ Do not weaken these without the user asking for it.
 npm test                               # everything, run last (by hand; the factory runs it for its agents)
 node --test test/pipeline.test.mjs    # one topic, run first
 node bin/factory demo --isolation host # run it with the stand-in agent
+npm run chaos                          # several factories under seeded faults (docs/chaos.md); minutes, not in npm test
 ```

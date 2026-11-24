@@ -67,6 +67,7 @@ The **Help** page in the UI is a searchable reference: shortcuts, pipeline stage
 ```bash
 npm test                # unit, end-to-end and architecture tests
 jaiph test flows        # prompt-mocked workflow tests
+npm run chaos           # several factories, a seeded fault plan, invariants (docs/chaos.md)
 npm run vendor          # only to change the vendored Mermaid version (docs/diagrams.md)
 ```
 

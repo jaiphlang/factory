@@ -16,6 +16,7 @@ contract.json        the defs the control plane calls, with their parameters
 demo/                a deterministic stand-in agent and usage command
 docker/              the agent worker image for Docker isolation
 test/                end-to-end tests and the architecture check
+chaos/               the chaos run: several factories, seeded faults, invariants (not part of npm test)
 ```
 
 ## Server packages and layers
@@ -81,3 +82,4 @@ Change these deliberately, with their tests.
 - End-to-end tests are in `test/`, one file per topic, sharing `test/harness.mjs`: the real control plane, a real `jaiph serve` worker, a scratch repository, and the demo agent.
 - `test/architecture.test.mjs` enforces the layers, the import and size caps, and the shape of these docs.
 - `jaiph test flows` runs the prompt-mocked workflow tests.
+- `npm run chaos` is the [chaos run](chaos.md): several factories on one repository under seeded faults, checked against invariants. It is slow and not part of `npm test`; `test/chaos.test.mjs` covers its parts.
