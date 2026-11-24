@@ -2306,6 +2306,7 @@ button .key-hint,
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr);
   gap: var(--space-12);
+  align-items: baseline;
   overflow-wrap: anywhere;
 }
 
