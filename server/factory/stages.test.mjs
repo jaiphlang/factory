@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
-import { STAGES, backlog, referencedIssues, startStage, startWaiting } from "./stages.mjs";
+import { STAGES, backlog, referencedIssues, startFloorBuilds, startStage, startWaiting } from "./stages.mjs";
 
 function fakeFactory(dispatch) {
   const factory = {
@@ -62,19 +62,37 @@ test("a real start failure still records starting and could not start", async ()
 });
 
 // Just enough of the factory for startWaiting: it records what it started.
-function queueFactory(issues, { slots = 1, budget = Infinity } = {}) {
+// `workers` stands for the worker's slots: a start past them is refused as
+// at the concurrency limit, as the real worker does.
+function queueFactory(issues, { slots = 1, budget = Infinity, workers = Infinity, maxConcurrent = 4, percent } = {}) {
   const started = [];
   const factory = {
-    policy: { max_parallel_builds: slots },
+    config: { maxConcurrent },
+    policy: { max_parallel_builds: slots, ...(percent === undefined ? {} : { build_floor_percent: percent }) },
     budget: () => ({ exhausted: started.length >= budget }),
     waitingFor: (issue) => (issue.after && issues.find((other) => other.id === issue.after)?.state !== "done" ? issue.after : null),
     async startStage(stage, issue) {
+      const running = issues.filter((other) => ["triaging", "building"].includes(other.state)).length;
+      if (running >= workers) throw new WorkerBusy("worker is at its concurrency limit");
       started.push(`${stage} ${issue.id}`);
       issue.state = STAGES[stage].during;
     },
   };
   return { factory, started };
 }
+
+// The order one tick starts issues in: builds up to the floor, then the
+// rest; a busy worker ends the tick.
+async function tick(factory, issues) {
+  try {
+    await startFloorBuilds(factory, issues, true);
+    await startWaiting(factory, issues, true);
+  } catch (error) {
+    if (!(error instanceof WorkerBusy)) throw error;
+  }
+}
+
+const line = (state, count, from = 1) => Array.from({ length: count }, (_, index) => ({ id: `I-${state[0]}${from + index}`, state }));
 
 test("waiting issues start high, then medium, then low, oldest first within a priority", async () => {
   const issues = [
@@ -160,4 +178,58 @@ test("triage of an untrusted issue gets no text of a referenced trusted issue", 
   const hidden = referencedIssues({ store }, issue, true);
   assert.ok(hidden.includes("I-0100") && !hidden.includes(CANARY));
   assert.ok(referencedIssues({ store }, issue).includes(CANARY));
+});
+
+test("with every slot free, builds take the floor and the rest goes to triage", async () => {
+  const issues = [...line("ready", 4), ...line("queued", 4)];
+  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 50 });
+  await tick(factory, issues);
+  assert.deepEqual(started, ["build I-r1", "build I-r2", "triage I-q1", "triage I-q2"]);
+});
+
+test("a slot freed while builds are at the floor goes to waiting triage", async () => {
+  const issues = [...line("building", 2), ...line("triaging", 2), ...line("ready", 2, 3), ...line("queued", 1)];
+  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 50 });
+  issues[2].state = "plan_review";
+  await tick(factory, issues);
+  assert.deepEqual(started, ["triage I-q1"]);
+
+  issues[0].state = "built";
+  await tick(factory, issues);
+  assert.deepEqual(started, ["triage I-q1", "build I-r3"], "below the floor, the freed slot goes to a build");
+});
+
+test("with no other work waiting, builds fill every slot", async () => {
+  const issues = line("ready", 6);
+  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 25 });
+  await tick(factory, issues);
+  assert.deepEqual(started, ["build I-r1", "build I-r2", "build I-r3", "build I-r4"]);
+});
+
+test("with nothing to build, no slot is kept for builds", async () => {
+  const issues = line("queued", 5);
+  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 100 });
+  await tick(factory, issues);
+  assert.deepEqual(started, ["triage I-q1", "triage I-q2", "triage I-q3", "triage I-q4"]);
+});
+
+test("a floor of 0 keeps no build slot; 100 keeps them all; a small share keeps at least one", async () => {
+  const run = async (percent, maxConcurrent = 4) => {
+    const issues = [...line("ready", 4), ...line("queued", 4)];
+    const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent, percent });
+    await tick(factory, issues);
+    return started.filter((entry) => entry.startsWith("build")).length;
+  };
+  assert.equal(await run(0), 0);
+  assert.equal(await run(100), 4);
+  assert.equal(await run(1), 1);
+  assert.equal(await run(30), 2, "the floor rounds up");
+  assert.equal(await run(100, 8), 4, "builds never pass max_parallel_builds");
+});
+
+test("without build_floor_percent the floor is half the slots", async () => {
+  const issues = [...line("ready", 4), ...line("queued", 4)];
+  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4 });
+  await tick(factory, issues);
+  assert.deepEqual(started, ["build I-r1", "build I-r2", "triage I-q1", "triage I-q2"]);
 });

@@ -276,6 +276,9 @@ export class Factory {
       // Keep the reading fresh while agents work, even with nothing new to start.
       if (!wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
 
+      // Builds up to their floor first; then other agent work; then more
+      // builds in whatever slots are left (stages.mjs).
+      if (agentsAllowed) await this.startFloorBuilds(issues, ready);
       if (agentsAllowed) {
         for (const schedule of flows) {
           if (this.budget().exhausted) break;

@@ -152,6 +152,16 @@ test("settings an older factory kept in the ledger move into factory.json", asyn
   assert.equal((await setPolicy({ max_parallel_builds: 1 })).status, 200);
 });
 
+test("the build floor is saved to factory.json, and values outside 0-100 or not whole are refused", async () => {
+  assert.equal(app.factory.policy.build_floor_percent, 50, "absent from the file, it is 50");
+  assert.equal((await setPolicy({ build_floor_percent: 30 })).status, 200);
+  assert.equal(JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8")).policy.build_floor_percent, 30);
+  assert.equal(app.factory.policy.build_floor_percent, 30);
+  for (const bad of [-1, 101, 12.5, "half"]) assert.equal((await setPolicy({ build_floor_percent: bad })).status, 409, String(bad));
+  assert.equal(app.factory.policy.build_floor_percent, 30);
+  assert.equal((await setPolicy({ build_floor_percent: 50 })).status, 200);
+});
+
 test("without a check command nothing is built", async () => {
   assert.equal((await saveSettings({ check: "" })).status, 200);
   assert.equal((await api("/api/status")).json.setup[0].key, "check");

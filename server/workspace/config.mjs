@@ -46,6 +46,7 @@ const DEFAULTS = {
     sensitive_paths: [],
     usage_gate: true,
     max_parallel_builds: 1,
+    build_floor_percent: 50,
     max_runs_per_day: 80,
     max_review_fixes: 2,
   },
@@ -82,6 +83,9 @@ export function validatePolicy(policy) {
   }
   if (!Number.isInteger(policy.max_review_fixes) || policy.max_review_fixes < 0) {
     throw new Error("policy.max_review_fixes must be zero or a positive integer");
+  }
+  if (!Number.isInteger(policy.build_floor_percent) || policy.build_floor_percent < 0 || policy.build_floor_percent > 100) {
+    throw new Error("policy.build_floor_percent must be a whole number from 0 to 100");
   }
   if (typeof policy.usage_gate !== "boolean") throw new Error("policy.usage_gate must be true or false");
   if (!Array.isArray(policy.sensitive_paths) || policy.sensitive_paths.some((entry) => typeof entry !== "string")) {

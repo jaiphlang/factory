@@ -175,17 +175,43 @@ export function stageCall(factory, stage, issue) {
   return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: factory.changesWorkflows(issue) ? "flows" : issue.type }];
 }
 
-// Starts triage for queued issues, reviews for built ones and builds for
-// ready ones while there are slots (max_parallel_builds each for builds and
-// for reviews), higher priority first and oldest first within a priority
-// (`issues` comes oldest first). Runs already going are never touched, and an
-// issue waiting for another (`after`) is skipped whatever its priority.
-export async function startWaiting(factory, issues, ready) {
-  const building = issues.filter((issue) => issue.state === "building").length;
-  let slots = factory.policy.max_parallel_builds - building;
-  let reviews = factory.policy.max_parallel_builds - issues.filter((issue) => issue.state === "reviewing").length;
+// How many agent slots builds get before other work when something is ready
+// to build: `percent` of the worker's slots, rounded up, at least one unless
+// percent is 0. A guarantee for builds, never a cap on them.
+function buildFloor(maxConcurrent, percent = 50) {
+  return percent > 0 ? Math.max(1, Math.ceil((maxConcurrent * percent) / 100)) : 0;
+}
+
+// Starts ready builds, higher priority first and oldest first within a
+// priority (`issues` comes oldest first), until `limit` are building. Runs
+// already going are never touched, and an issue waiting for another
+// (`after`) is skipped whatever its priority.
+async function startBuilds(factory, issues, ready, limit) {
+  if (!ready) return;
   for (const issue of byPriority(issues)) {
     if (factory.budget().exhausted) break;
+    if (issues.filter((other) => other.state === "building").length >= limit) break;
+    // Triage can order the issues it splits a request into.
+    if (issue.state !== "ready" || factory.waitingFor(issue)) continue;
+    await factory.startStage("build", issue);
+  }
+}
+
+// The tick's first start: builds up to the floor, so other work cannot take
+// every slot while something waits to be built.
+export async function startFloorBuilds(factory, issues, ready) {
+  const floor = buildFloor(factory.config.maxConcurrent, factory.policy.build_floor_percent);
+  await startBuilds(factory, issues, ready, Math.min(floor, factory.policy.max_parallel_builds));
+}
+
+// After schedules and the merge lane: triage for every queued issue and
+// reviews for built ones (max_parallel_builds at once), then more builds in
+// the slots left, up to max_parallel_builds. A worker at its limit throws
+// WorkerBusy, which ends the tick.
+export async function startWaiting(factory, issues, ready) {
+  let reviews = factory.policy.max_parallel_builds - issues.filter((issue) => issue.state === "reviewing").length;
+  for (const issue of byPriority(issues)) {
+    if (factory.budget().exhausted) return;
     if (issue.state === "queued") await factory.startStage("triage", issue);
     else if (issue.state === "built" && !servesReview(factory)) {
       // Workflows from before the separate review: the merge step reviews
@@ -194,13 +220,9 @@ export async function startWaiting(factory, issues, ready) {
     } else if (issue.state === "built" && reviews > 0) {
       reviews -= 1;
       await factory.startStage("review", issue);
-    } else if (issue.state === "ready" && slots > 0 && ready) {
-      // Triage can order the issues it splits a request into.
-      if (factory.waitingFor(issue) || issue.state !== "ready") continue;
-      slots -= 1;
-      await factory.startStage("build", issue);
     }
   }
+  await startBuilds(factory, issues, ready, factory.policy.max_parallel_builds);
 }
 
 // Whether the served workflows have the separate review. The factory's own

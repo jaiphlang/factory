@@ -99,7 +99,7 @@ Every issue has a priority: `high`, `medium` (the default) or `low`. You can pic
 ### What runs at once
 
 - **Triage** runs for every new issue at once.
-- **Builds** run side by side, up to `policy.max_parallel_builds` (default 1). Issues waiting for review or approval do not take a slot. A build starts from the newest code and, before its final check, moves its work onto whatever landed meanwhile. When that does not apply cleanly, the patch keeps its original base and the merge step resolves it.
+- **Builds** run side by side, up to `policy.max_parallel_builds` (default 1). Issues waiting for review or approval do not take a slot. When slots are short, builds get a share of them first and other agent work the rest ([`policy.build_floor_percent`](configuration.md)). A build starts from the newest code and, before its final check, moves its work onto whatever landed meanwhile. When that does not apply cleanly, the patch keeps its original base and the merge step resolves it.
 - **Agent reviews** start as soon as a patch is built, up to `policy.max_parallel_builds` at a time, separately from builds.
 - **Merging and landing** share one lane, because both write to the clone: one patch at a time. The merge step replays the reviewed patch on the newest commit and runs the check; it calls an agent only when the replay conflicts, so the lane mostly runs scripts.
 
