@@ -8,7 +8,7 @@ import { emptyState, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, priorityField } from "./parts.js";
+import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField } from "./parts.js";
 import { stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
@@ -304,10 +304,10 @@ function delegateTo(issue) {
 function pager(issue) {
   if (issue.state !== "plan_review" && issue.state !== "review") return null;
   const { prev, next } = neighbourNeedsYou(ui.status?.needs_you, issue.id);
-  const button = (label, id) => id
-    ? h("a", { class: "button small", href: `#/issues/${id}`, "aria-label": `${label} issue awaiting you` }, label)
+  const button = (label, id, command) => id
+    ? h("a", { class: "button small", href: `#/issues/${id}`, "aria-label": `${label} issue awaiting you`, ...keyAttrs(command, `${label} issue`) }, label, keyHint(command))
     : h("span", { class: "button small", "aria-disabled": "true", "aria-label": `${label} issue awaiting you (none)` }, label);
-  return h("div", { class: "pager" }, button("Previous", prev), button("Next", next));
+  return h("div", { class: "pager" }, button("Previous", prev, "prev-issue"), button("Next", next, "next-issue"));
 }
 
 const MB = (bytes) => (bytes >= 100_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`);

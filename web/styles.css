@@ -1326,6 +1326,7 @@ textarea.short {
   outline-offset: 2px;
 }
 
+.hint,
 .dropzone .hint {
   margin-top: var(--space-4);
   font-size: 12px;
@@ -1982,7 +1983,6 @@ input.cron {
 
 .hint {
   margin: var(--space-4) 0 0;
-  font-size: 13px;
 }
 
 .caption {
@@ -2164,15 +2164,16 @@ details.banner summary {
 
 /* GitHub-style inset chip on buttons: darker nested pill, light glyphs.
    Reset kbd UA border/padding so the chip stays in the label line. */
-button .key-hint {
+button .key-hint,
+.button .key-hint {
   margin-left: 0;
-  padding: 1px var(--space-8);
+  padding: var(--space-4) var(--space-8);
   border: 0;
   border-radius: 4px;
   font-size: 11px;
   line-height: 1;
   font-weight: 500;
-  letter-spacing: 0;
+  letter-spacing: 0.12em; /* a small gap between the glyphs of one chord, less than a space */
   opacity: 1;
   color: inherit;
   background: color-mix(in oklch, #000 22%, transparent);

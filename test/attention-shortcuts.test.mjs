@@ -59,9 +59,10 @@ const issue = {
   type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
+const needsYou = [];
 globalThis.fetch = async (url) => {
   const body = url === "/api/issues/I-1" ? issue
-    : url === "/api/status" ? { needs_you: [], setup: [], usage: { state: "ok" }, budget: {}, clone: {}, paused: false, policy: {} }
+    : url === "/api/status" ? { needs_you: needsYou, setup: [], usage: { state: "ok" }, budget: {}, clone: {}, paused: false, policy: {} }
     : {};
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
@@ -122,5 +123,20 @@ test("the remaining primaries still match Cmd/Ctrl+Enter from their text fields"
     assert.equal(commands.find((command) => command.id === "primary").when(), true, state);
     assert.equal(matchKey(commands, enter("TEXTAREA", { ctrlKey: true })).command.id, "primary", state);
     assert.equal(matchKey(commands, enter("BODY", { metaKey: true })).command.id, "primary", state);
+  }
+});
+
+test("the pager's Previous and Next show their shortcuts and still link to the neighbours", async () => {
+  needsYou.push({ id: "I-0" }, { id: "I-1" }, { id: "I-2" });
+  hooks.commands = buildCommands();
+  await load("plan_review");
+  needsYou.length = 0;
+  const links = view.all().filter((node) => node.tag === "a" && node.classList.contains("small") && /^(Previous|Next)/.test(node.textContent));
+  assert.equal(links.length, 2);
+  for (const [link, id, label, command] of [[links[0], "I-0", "Previous", "prev-issue"], [links[1], "I-2", "Next", "next-issue"]]) {
+    assert.equal(link.attrs.href, `#/issues/${id}`);
+    assert.ok(link.attrs["aria-keyshortcuts"], `${label} has aria-keyshortcuts`);
+    assert.ok(link.all().some((node) => node.tag === "kbd"), `${label} shows a chip`);
+    assert.ok(buildCommands().some((entry) => entry.id === command));
   }
 });
