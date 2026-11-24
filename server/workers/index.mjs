@@ -1,6 +1,5 @@
 // Clients for the work plane: `jaiph serve` processes exposing the defs in
-// factory.jh of the workflows directory (config.flowsRel) of the factory's
-// clone.
+// factory.jh of the workflows directory (config.flowsRel) of the clone.
 //
 // Isolation "host": one local process runs every def.
 // Isolation "docker": two workers.
@@ -15,6 +14,8 @@ import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
+
+import { declaredEnv, flowsDir, grantedKeys, missingGrants } from "./grants.mjs";
 
 export class WorkerBusy extends Error {}
 
@@ -127,8 +128,10 @@ export class Worker {
       "--env", env.GITHUB_TOKEN ? "GITHUB_TOKEN" : "GITHUB_TOKEN=",
       "--env", `FACTORY_GITHUB_API=${config.githubApi}`,
       "--env", `FACTORY_CHAOS_CMD=${config.chaosCommand}`,
-      config.entry,
     ];
+    // Keys newer workflows declare that this installation does not grant yet.
+    for (const key of missingGrants(flowsDir(config), grantedKeys(args))) args.push("--env", `${key}=`);
+    args.push(config.entry);
     return { command, args, env, cwd: config.cloneDir };
   }
 
@@ -161,10 +164,8 @@ export class Worker {
       // Related repositories: read-only, like the clone. Mounted even when
       // none is listed, so one added while the factory runs is seen too.
       "-v", `${config.contextDir}:/context:ro`,
-      // The factory's own files come from this installation, not the image:
-      // a new grant in the entrypoint or a contract change then needs no
-      // rebuild, also for a custom FACTORY_WORKER_IMAGE. The image holds
-      // only the toolchain.
+      // The factory's own files come from this installation; the image holds
+      // only the toolchain, so a new grant or contract needs no rebuild.
       "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
       "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
       "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
@@ -172,6 +173,7 @@ export class Worker {
       "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
       "-e", `FACTORY_ENTRY=/repo/${config.flowsRel}/factory.jh`,
       "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
+      "-e", `FACTORY_DECLARED_ENV=${declaredEnv(flowsDir(config)).join(" ")}`,
       ...(config.demo ? ["-e", "FACTORY_DEMO=1"] : []),
       config.workerImage,
     ];
@@ -338,10 +340,8 @@ export class Workers {
     return this.retired.find((worker) => worker.runs.has(entry?.run_id)) ?? this.agent;
   }
 
-  // Gives agent runs a container that reads the changed workflows, without
-  // waiting for the runs in flight: those (`running`, their ids) finish on
-  // the old container while new runs go to a fresh one. The old one stops
-  // in retire() once none of its runs is active.
+  // A fresh agent container for changed workflows. Runs in flight (`running`)
+  // finish on the old one, which retire() stops once they all settle.
   async refreshAgent(running) {
     if (running.length === 0) {
       await this.agent.restart();
