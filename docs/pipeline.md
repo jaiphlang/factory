@@ -94,7 +94,7 @@ The page keeps the text box under the form, for a comment or an answer in your o
 
 ### Priority
 
-Every issue has a priority: `high`, `medium` (the default) or `low`. You can pick it on the New issue form (or send `priority` to `POST /api/issues`) and change it on the issue page while the issue is open. Lists show a badge for high and low.
+Every issue has a priority: `high`, `medium` (the default) or `low`. You can pick it on the New issue form (or send `priority` to `POST /api/issues`) and change it on the issue page while the issue is open. Lists show a badge colored like the risk chip: high is risk 10, medium 5, low 1.
 
 - **Triage** sees the current priority in its context and keeps it unless it returns another (`priority` in its result, or per task; `""` keeps it). A change is added to the plan as a last line, `Priority: high (was medium).`, so you see it at plan review. The issues a split creates take the request's priority unless their task names one.
 - **Order.** When the factory picks what to triage, build, review or merge next, it takes high before medium before low, and oldest first within one priority. An issue waiting for another (`after`) is still not built until that one is done, whatever its priority. Priority never stops, pauses or cancels a run in flight; it only orders what waits. Landing ignores it.

@@ -284,10 +284,14 @@ function fileView(file, note, key, load, rawUrl, excerpt = false) {
 
 // Risk 1-10: the red status chip with its saturation scaled. --risk-sat is
 // 0 at 1 (grey) and 1 at 10 (the full red chip); styles.css applies it.
+function riskScaleChip(risk, text) {
+  const level = Math.min(Math.max(Math.round(Number(risk)) || 10, 1), 10);
+  return h("span", { class: "chip risk", style: `--risk-sat: ${((level - 1) / 9).toFixed(3)}` }, text);
+}
+
 export function riskChip(risk) {
   if (!risk) return null;
-  const level = Math.min(Math.max(Math.round(Number(risk)) || 10, 1), 10);
-  return h("span", { class: "chip risk", style: `--risk-sat: ${((level - 1) / 9).toFixed(3)}` }, `Risk: ${risk}`);
+  return riskScaleChip(risk, `Risk: ${risk}`);
 }
 
 // Priorities, first taken first; the server's order (server/core/priority.mjs).
@@ -298,11 +302,12 @@ export function priorityRank(issue) {
   return rank === -1 ? 1 : rank;
 }
 
-// A badge for a priority other than the default; medium shows nothing.
+// A badge colored like the risk chip: low is risk 1, medium 5, high 10.
+// A missing or unknown priority is medium.
+const PRIORITY_RISK = { high: 10, medium: 5, low: 1 };
 export function priorityChip(priority) {
-  if (priority === "high") return chip("High priority", "plan");
-  if (priority === "low") return chip("Low priority");
-  return null;
+  const key = priority in PRIORITY_RISK ? priority : "medium";
+  return riskScaleChip(PRIORITY_RISK[key], `${key[0].toUpperCase()}${key.slice(1)} priority`);
 }
 
 // The id of the first issue waiting for the human other than `currentId`, or null.

@@ -163,13 +163,13 @@ test("queued, triaging and needs_info are at Triage, the first station; queued i
   assert.equal(positions(all).get("I-090").tone, "yours");
 });
 
-test("a row shows a badge for high and low priority, none for medium", () => {
+test("a row shows a badge for every priority, medium for a missing one", () => {
   const badge = (priority) => issueItem({ id: "I-0010", title: "Ten", state: "queued", created_at: "10", priority })
     .all((node) => node.className.startsWith("chip") && /priority/.test(node.textContent)).map((node) => node.textContent);
   assert.deepEqual(badge("high"), ["High priority"]);
   assert.deepEqual(badge("low"), ["Low priority"]);
-  assert.deepEqual(badge("medium"), []);
-  assert.deepEqual(badge(undefined), []);
+  assert.deepEqual(badge("medium"), ["Medium priority"]);
+  assert.deepEqual(badge(undefined), ["Medium priority"]);
 });
 
 test("places in line follow priority, then age, as the factory takes them", () => {
@@ -190,7 +190,7 @@ test("the issue page picks the priority while the issue is open and shows the ba
   const picker = open.all((node) => node.tag === "select")[0];
   assert.deepEqual(picker.children.filter((node) => "selected" in node.attrs).map((node) => node.value), ["low"]);
   assert.equal(priorityField({ id: "I-0016", state: "done", priority: "high" }).textContent, "High priority");
-  assert.equal(priorityField({ id: "I-0017", state: "done", priority: "medium" }), null);
+  assert.equal(priorityField({ id: "I-0017", state: "done", priority: "medium" }).textContent, "Medium priority");
 });
 
 test("the line has no text labels and the legend counts each tone, zeros included", () => {

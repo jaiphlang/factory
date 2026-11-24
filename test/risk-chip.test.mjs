@@ -28,3 +28,13 @@ test("the chip reads Risk: X and its colour differs between 1 and 10", () => {
   assert.match(high.attrs.style, /--risk-sat: 1\.000/);
   assert.equal(riskChip(""), null);
 });
+
+test("priority chips use the risk saturation for 10, 5 and 1", async () => {
+  const { priorityChip } = await import("../web/lib/format.js");
+  for (const [priority, risk, text] of [["high", 10, "High"], ["medium", 5, "Medium"], ["low", 1, "Low"]]) {
+    const chip = priorityChip(priority);
+    assert.equal(chip.attrs.style, riskChip(risk).attrs.style);
+    assert.equal(chip.className, "chip risk");
+    assert.equal(chip.textContent, `${text} priority`);
+  }
+});
