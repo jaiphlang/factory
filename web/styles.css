@@ -736,6 +736,7 @@ dl.facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-8) var(--space-16);
+  align-items: baseline;
   margin: 0;
 }
 
