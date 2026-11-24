@@ -80,18 +80,45 @@ test("the New issue form is a message box with a green Send button", async () =>
   assert.equal(filled.length, 0);
 });
 
-test("the action row is Send, Cancel, then a Create another box checked by default", async () => {
+test("the action row is Send, Cancel, Attach patch, then a Create another box checked by default", async () => {
   ui.newIssue = true;
   ui.createAnother = true;
   await issuesView();
   const row = view.querySelector("form").all().find((node) => node.classList.contains("actions"));
-  const kids = row.children.filter((node) => node instanceof Element);
-  assert.deepEqual(kids.map((node) => node.tag), ["button", "button", "label"]);
+  const kids = row.children.filter((node) => node instanceof Element && !("hidden" in node.attrs));
+  assert.deepEqual(kids.map((node) => node.tag), ["button", "button", "button", "label"]);
   assert.ok(kids[0].textContent.startsWith("Send"));
   assert.ok(kids[1].textContent.startsWith("Cancel"));
   assert.ok("data-cancel" in kids[1].attrs);
-  assert.equal(kids[2].textContent, "Create another");
-  assert.ok("checked" in kids[2].querySelector("input").attrs);
+  assert.equal(kids[2].textContent, "Attach patch");
+  assert.equal(kids[3].textContent, "Create another");
+  assert.ok("checked" in kids[3].querySelector("input").attrs);
+});
+
+test("an attached patch is sent with its file name, and the message becomes optional", async () => {
+  let sent = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === "POST") sent = JSON.parse(options.body);
+    return options?.method === "POST" ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0101" }) } : real(url, options);
+  };
+  ui.newIssue = true;
+  ui.createAnother = true;
+  await issuesView();
+  const form = view.querySelector("form");
+  const input = form.querySelector("#patch");
+  assert.equal(input.attrs.accept, ".patch,.diff");
+  input.files = [{ name: "fix.patch", text: async () => "diff --git a/x b/x\n" }];
+  input.dispatchEvent({ type: "change" });
+  assert.equal(form.querySelector('[data-cmd="attach-patch"]').textContent, "Patch: fix.patch");
+  assert.equal(form.querySelector("#body").required, false);
+  form.reset = () => { input.files = []; };
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = real;
+  assert.deepEqual([sent.body, sent.patch, sent.name], ["", "diff --git a/x b/x\n", "fix.patch"]);
+  assert.equal(form.querySelector('[data-cmd="attach-patch"]').textContent, "Attach patch");
+  assert.equal(form.querySelector("#body").required, true);
 });
 
 for (const another of [true, false]) {

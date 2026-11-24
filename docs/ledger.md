@@ -13,7 +13,7 @@ patches/I-0007.patch   the issue's current patch
 attachments/           images issues refer to, named by a hash of their content
 state.json             settings changed in the UI, runs in flight, last readings
 search-index.json      which issues hold which words: a cache, safe to delete
-inbox/                 drop folder: a .md or .txt file becomes an issue
+inbox/                 drop folder: a .md or .txt file becomes an issue, a .patch or .diff file a submitted patch
 ```
 
 ## An issue file

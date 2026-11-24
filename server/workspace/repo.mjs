@@ -233,4 +233,58 @@ export class Repo {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+
+  // ---- submitted patches -----------------------------------------------------
+
+  // Whether `commit` is in the history of the clone's head.
+  inHistory(commit) {
+    if (!/^[0-9a-f]{7,64}$/.test(String(commit))) return false;
+    return this.tryGit(this.config.cloneDir, "merge-base", "--is-ancestor", commit, "HEAD") !== null;
+  }
+
+  // What git am would take from one mail: author, email, date, subject and
+  // the commit message. A plain diff has none of them.
+  mailInfo(mail) {
+    const dir = mkdtempSync(join(tmpdir(), "factory-mail-"));
+    try {
+      const out = execFileSync("git", ["mailinfo", join(dir, "msg"), join(dir, "patch")], { cwd: this.config.cloneDir, input: mail, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+      const field = (name) => new RegExp(`^${name}: (.*)$`, "m").exec(out)?.[1].trim() ?? "";
+      return { author: field("Author"), email: field("Email"), date: field("Date"), subject: field("Subject"), message: readFileSync(join(dir, "msg"), "utf8").trim() };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // Applies `diffs` in order on `base` in a throwaway index and writes the
+  // result as one mail, the way the build flows write a patch. Returns the
+  // mail and each file's [path, insertions, deletions], or throws naming the
+  // first diff that does not apply. Only objects are written to the clone:
+  // its files, index and branches are never touched.
+  squashDiffs(base, diffs, { author, email, date, message }) {
+    const dir = mkdtempSync(join(tmpdir(), "factory-squash-"));
+    const factory = { GIT_COMMITTER_NAME: "Jaiph Factory", GIT_COMMITTER_EMAIL: "no-reply@jaiph.org" };
+    const who = author && email ? { GIT_AUTHOR_NAME: author, GIT_AUTHOR_EMAIL: email } : { GIT_AUTHOR_NAME: factory.GIT_COMMITTER_NAME, GIT_AUTHOR_EMAIL: factory.GIT_COMMITTER_EMAIL };
+    const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index"), ...factory, ...who, ...(date ? { GIT_AUTHOR_DATE: date } : {}) };
+    const run = (args, input) => execFileSync("git", args, { cwd: this.config.cloneDir, env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 }).trim();
+    try {
+      run(["read-tree", base]);
+      diffs.forEach((diff, index) => {
+        try {
+          run(["apply", "--cached", "--whitespace=nowarn"], diff);
+        } catch (error) {
+          const why = String(error.stderr || error.message).trim().split("\n")[0];
+          throw new Error(diffs.length > 1 ? `mail ${index + 1} of ${diffs.length} does not apply after the ones before it on ${base.slice(0, 12)}: ${why}` : `the patch does not apply on ${base.slice(0, 12)}: ${why}`);
+        }
+      });
+      const commit = run(["-c", "commit.gpgsign=false", "commit-tree", run(["write-tree"]), "-p", base], `${message}\n`);
+      const stat = run(["diff-tree", "--numstat", "-r", base, commit]).split("\n").filter(Boolean).map((line) => {
+        const [insertions, deletions, ...path] = line.split("\t");
+        return [path.join("\t"), Number(insertions) || 0, Number(deletions) || 0];
+      });
+      const text = execFileSync("git", ["-c", "format.signature=", "-c", "format.signatureFile=", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "format-patch", "--no-signature", "--no-notes", "--no-cover-letter", "--no-attach", "--no-add-header", "--no-base", "--src-prefix=a/", "--dst-prefix=b/", "--stdout", "-1", commit], { cwd: this.config.cloneDir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 });
+      return { text, stat };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
 }

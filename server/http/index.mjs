@@ -130,7 +130,7 @@ export function createHandler(context, { webDir, mermaid }) {
       rest,
       url,
       // An image upload is base64 in JSON, so it may be larger.
-      body: method === "POST" ? await readBody(request, head === "attachments" ? 15_000_000 : 1_000_000) : null,
+      body: method === "POST" ? await readBody(request, head === "attachments" || (head === "issues" && !id) ? 15_000_000 : 1_000_000) : null,
       send: (status, body, headers) => send(response, status, body, headers),
       image: (stream, size, type, headers = {}) => {
         response.writeHead(200, {

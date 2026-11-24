@@ -34,17 +34,23 @@ Keep the factory's convention:
 Keep the change small and say in a comment why each adjustment was made. If the defaults already fit, change nothing and say so.`;
 
 // Any *.md or *.txt file dropped into the drop folder becomes an issue:
-// first line is the title, the rest is the body.
+// first line is the title, the rest is the body. A *.patch or *.diff file
+// is a submitted patch (submit.mjs).
 export function ingestDropFolder(factory) {
   const dir = join(factory.store.dir, "inbox");
   for (const name of readdirSync(dir)) {
-    if (!/\.(md|txt)$/i.test(name)) continue;
+    const patch = /\.(patch|diff)$/i.test(name);
+    if (!patch && !/\.(md|txt)$/i.test(name)) continue;
     const path = join(dir, name);
     try {
-      const text = readFileSync(path, "utf8");
-      const [first, ...rest] = text.split("\n");
-      const title = first.replace(/^#+\s*/, "").trim() || name;
-      factory.store.createIssue({ title, body: rest.join("\n").trim(), source: "file", by: "file" });
+      if (patch) {
+        factory.ingestPatchFile(path, name);
+      } else {
+        const text = readFileSync(path, "utf8");
+        const [first, ...rest] = text.split("\n");
+        const title = first.replace(/^#+\s*/, "").trim() || name;
+        factory.store.createIssue({ title, body: rest.join("\n").trim(), source: "file", by: "file" });
+      }
       renameSync(path, join(dir, "processed", `${Date.now()}-${name}`));
     } catch (error) {
       factory.log(`could not ingest ${name}: ${error.message}`);
@@ -164,6 +170,11 @@ export function settleTriage(factory, issue, result) {
   }
 
   const tasks = factory.triageTasks(result);
+  // A submitted patch is one change: never split, never folded into another issue.
+  if (issue.type === "patch") {
+    tasks.splice(1);
+    tasks[0].existing = "";
+  }
   const taken = new Set();
   for (const task of tasks) {
     if (!task.existing) continue;

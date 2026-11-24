@@ -126,12 +126,12 @@ test("the line starts with a plus button that counts nothing, and the page has n
   assert.equal(root.all((node) => node.className === "head").length, 0);
 });
 
-test("the open form keeps the line on top and has Send then Cancel", async () => {
+test("the open form keeps the line on top and has Send, Cancel, then Attach patch", async () => {
   ui.newIssue = true;
   await issuesView();
   const form = root.all((node) => node.tag === "form")[0];
   const buttons = form.all((node) => node.tag === "button").map((node) => node.textContent);
-  assert.deepEqual(buttons, ["Send", "Cancel"]);
+  assert.deepEqual(buttons, ["Send", "Cancel", "Attach patch"]);
   assert.equal(form.all((node) => node.className.split(" ").includes("actions")).length, 1);
   assert.ok(!root.all((node) => node.tag === "button").some((node) => node.textContent === "Close"));
   const order = root.all((node) => node.className === "line" || node.tag === "form").map((node) => node.tag);

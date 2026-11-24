@@ -59,6 +59,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, and the agents' read-only copy. |
 | `remote.mjs` | The client for another factory's API, with its token; not a topic. |
 | `intake.mjs` | The drop folder, workflow edits by prompt, the first-start workflow edit. |
+| `submit.mjs` | Submitted patches: reading a patch file into one mail on its base, the gates before triage, what triage and the build get. |
 
 ## Web
 

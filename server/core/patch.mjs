@@ -114,7 +114,7 @@ const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
 const BINARY = /^((literal|delta) \d+|[A-Za-z][0-9A-Za-z!#$%&()*+;<=>?@^_`{|}~-]*)$/;
 // The line git format-patch starts each mail with. git am applies every
 // mail in the file, so a second one is refused.
-const MAIL = /^From [0-9a-f]{40} Mon Sep 17 00:00:00 2001$/;
+export const MAIL = /^From [0-9a-f]{40} Mon Sep 17 00:00:00 2001$/;
 // What git writes after the "-- " that ends a mail: its version.
 const VERSION = /^\d+\.\d+\S*( \([^()]*\))?$/;
 

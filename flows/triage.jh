@@ -61,6 +61,27 @@ const diagrams = """
   sense on their own.
 """
 
+# For an item that is a patch a human submitted ready-made. The control
+# plane marks it with a <submitted_patch> section in the context.
+const submitted_patch = """
+  When the context has a <submitted_patch> section, the inbox item is a
+  finished patch a human submitted, not a request: its body is the patch
+  (commit message and diff), clipped when the section says clipped="yes".
+  The section gives the diffstat and the file that holds the whole patch.
+  Read that file before you decide whenever the body is clipped; never
+  judge a patch from a truncated diff.
+
+  Triage it as you would a request, with these differences:
+  - Write the plan as a description of what the patch does and why, in the
+    usual sections, so the reviewer and the human read the same text. Do
+    not plan different work: the patch is the work.
+  - Give exactly one task, never "existing": a patch is never split or
+    folded into another issue. Set "after" when it depends on another
+    issue.
+  - Ask when the intent is unclear; decline a duplicate, a patch out of
+    scope, or one that does harm. Rate risk from the diff itself.
+"""
+
 def normalize_decision(decision) {
   return match decision {
     /ask|question|clarif/ => "ask"
@@ -142,6 +163,10 @@ export def run(id, title, body, context) {
     <diagrams>
     ${diagrams}
     </diagrams>
+
+    <submitted_patches>
+    ${submitted_patch}
+    </submitted_patches>
 
     <style>
     ${style}

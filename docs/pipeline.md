@@ -54,7 +54,7 @@ queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─a
                                      └─ child rejected or failed ─▶ needs_info
 ```
 
-**Every new issue starts in `queued`**, waiting for triage, whichever way it came in: the UI, the API, the drop folder, a connector (untrusted authors too), an audit, or a split. Nothing waits to be accepted first. A workflow edit has no triage and starts in `ready`. Older ledgers kept some issues in a `proposed` state until a human accepted them; on start, the factory moves each one to `queued` (a workflow edit to `ready`) and records that in its history.
+**Every new issue starts in `queued`**, waiting for triage, whichever way it came in: the UI, the API, the drop folder, a [submitted patch](connectors.md#submitted-patches), a connector (untrusted authors too), an audit, or a split. Nothing waits to be accepted first. A workflow edit has no triage and starts in `ready`. Older ledgers kept some issues in a `proposed` state until a human accepted them; on start, the factory moves each one to `queued` (a workflow edit to `ready`) and records that in its history.
 
 ### How triage cuts the work
 

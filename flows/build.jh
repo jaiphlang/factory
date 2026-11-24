@@ -151,6 +151,12 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
     address every requested change. Images linked in the plan are files you
     can open.
 
+    When the plan ends with a "Submitted patch" section, the previous
+    attempt is a patch a human submitted ready-made. Keep it, and change
+    only what the check command or the requested changes need. Never build
+    it again from the plan's description: if the previous attempt is not
+    "applied", change nothing and say why.
+
     Run the tests that cover what you changed and fix what they report.
     You do not need to run the whole check command yourself: when you
     finish, the factory runs it and sends any failure back to you.

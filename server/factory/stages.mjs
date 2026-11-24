@@ -9,6 +9,7 @@ import { byPriority } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
+import { SUBMITTED_NOTE } from "./submit.mjs";
 
 // How Activity and notes name a stage.
 export function stageLabel(stage) {
@@ -129,6 +130,11 @@ export function stageCall(factory, stage, issue) {
   if (stage === "triage") {
     const withhold = isUntrustedIssue(issue);
     const context = withReferences(factory.triageContext(issue), factory.referencedIssues(issue, withhold));
+    if (issue.type === "patch") {
+      // The patch is the request: triage reads it, never a description of it.
+      const input = factory.patchTriageInput(issue);
+      return ["triage", { id: issue.id, title: issue.title, body: input.body, context: `${input.section}\n\n${factory.forAgent(context, "triage")}` }];
+    }
     return ["triage", { id: issue.id, title: issue.title, body: factory.forAgent(clip(issue.body, 40000), "triage"), context: factory.forAgent(context, "triage") }];
   }
   if (stage === "build" && issue.type === "sync") {
@@ -139,11 +145,12 @@ export function stageCall(factory, stage, issue) {
   }
   if (stage === "build") {
     const def = issue.type === "flows" ? "edit_flows" : "build";
-    const prior = issue.feedback && !issue.fresh ? factory.handoff(issue, def) : "";
+    // A submitted patch is always the previous attempt: the build keeps it.
+    const prior = issue.type === "patch" || (issue.feedback && !issue.fresh) ? factory.handoff(issue, def) : "";
     if (def === "edit_flows") {
       return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(issue.feedback, def), prior_patch: prior }];
     }
-    const plan = withReferences(issue.plan, factory.referencedIssues(issue));
+    const plan = withReferences(issue.type === "patch" ? `${issue.plan}\n\n${SUBMITTED_NOTE}` : issue.plan, factory.referencedIssues(issue));
     return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(plan, def), feedback: factory.forAgent(issue.feedback, def), check_cmd: factory.check, prior_patch: prior, tier: issue.tier ?? "", effort: issue.effort ?? "" }];
   }
   if (stage === "review") {
@@ -212,7 +219,7 @@ export async function startWaiting(factory, issues, ready) {
   let reviews = factory.policy.max_parallel_builds - issues.filter((issue) => issue.state === "reviewing").length;
   for (const issue of byPriority(issues)) {
     if (factory.budget().exhausted) return;
-    if (issue.state === "queued") await factory.startStage("triage", issue);
+    if (issue.state === "queued" && !(issue.type === "patch" && factory.refusesSubmitted(issue))) await factory.startStage("triage", issue);
     else if (issue.state === "built" && !servesReview(factory)) {
       // Workflows from before the separate review: the merge step reviews
       // the patch itself (review_merge in "review" mode).

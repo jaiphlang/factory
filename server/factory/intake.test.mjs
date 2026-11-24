@@ -125,3 +125,11 @@ test("each task of a split takes its own priority, or the request's", () => {
   assert.deepEqual(states, ["queued", "queued"], "a split-off issue is created waiting for triage");
   assert.equal(issue.state, "split");
 });
+
+test("a submitted patch is planned as one issue: never split, never folded in", () => {
+  const { fake } = triageFactory();
+  fake.splitIssue = () => assert.fail("a patch is never split");
+  const issue = { id: "I-1", type: "patch", state: "triaging", priority: "medium", body: "", title: "t" };
+  settleTriage(fake, issue, planned({ tasks: JSON.stringify([{ title: "a", plan, existing: "I-7" }, { title: "b", plan }]) }));
+  assert.deepEqual([issue.state, issue.title], ["plan_review", "a"]);
+});

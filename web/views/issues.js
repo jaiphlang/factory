@@ -43,6 +43,20 @@ function atStation(station, issues, policy) {
   ];
 }
 
+// Attach patch: a .patch or .diff file sent with the issue. The patch is the
+// work and its subject the title, so the message becomes optional.
+function patchControl() {
+  const input = h("input", { type: "file", id: "patch", accept: ".patch,.diff", hidden: true, "aria-label": "Patch file" });
+  const button = h("button", { type: "button", "data-cmd": "attach-patch", onclick: () => input.click() }, "Attach patch");
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    button.textContent = file ? `Patch: ${file.name}` : "Attach patch";
+    const body = input.closest("form")?.querySelector("#body");
+    if (body) body.required = !file;
+  });
+  return [input, button];
+}
+
 const toggleForm = () => {
   ui.newIssue = !ui.newIssue;
   ui.createAnother = true;
@@ -59,8 +73,14 @@ export async function issuesView(arg = "") {
       event.preventDefault();
       const form = event.target;
       attempt(async () => {
-        const issue = await api("/issues", { body: form.querySelector("#body").value, priority: form.querySelector("#priority").value });
+        const file = form.querySelector("#patch")?.files?.[0];
+        const fields = { body: form.querySelector("#body").value, priority: form.querySelector("#priority").value };
+        const issue = await api("/issues", file ? { ...fields, patch: await file.text(), name: file.name } : fields);
         form.reset();
+        if (file) {
+          form.querySelector('[data-cmd="attach-patch"]').textContent = "Attach patch";
+          form.querySelector("#body").required = true;
+        }
         if (ui.createAnother) {
           ui.focusNewIssue = true;
           toast("Created", false, { text: issue.id, href: `#/issue/${issue.id}` });
@@ -83,6 +103,7 @@ export async function issuesView(arg = "") {
           h("button", { ...keyAttrs("primary", "Send"), type: "submit", class: "send", "data-cmd": "send-issue", "data-primary": "" },
             icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")),
           commandButton({ type: "button", "data-cancel": "", onclick: toggleForm }, "Cancel", "cancel"),
+          patchControl(),
           h("label", { class: "check" },
             h("input", { type: "checkbox", id: "create-another", checked: ui.createAnother, onchange: (event) => { ui.createAnother = event.target.checked; } }),
             "Create another")),

@@ -7,7 +7,7 @@ import { extname } from "node:path";
 import { Readable } from "node:stream";
 
 import { contentTypeOf } from "../core/attachments.mjs";
-import { HttpError } from "../core/errors.mjs";
+import { ActionError, HttpError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
 import { ACTIVE_STATES } from "../ledger/index.mjs";
 
@@ -100,6 +100,16 @@ function provisionalTitle(text) {
   return line.slice(0, 80).trim();
 }
 
+// Files a submitted patch; a patch that cannot be read is refused with why.
+function submitted(factory, fields) {
+  try {
+    return factory.submitPatch(fields);
+  } catch (error) {
+    if (error instanceof ActionError) throw new HttpError(400, error.message);
+    throw error;
+  }
+}
+
 export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url }) {
   if (head === "attachments") {
     if (!id && method === "POST") {
@@ -127,10 +137,14 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     if (!id && method === "GET") return send(200, { issues: store.listIssues().map(issueCard) });
     if (!id && method === "POST") {
       const text = String(body.body ?? "");
-      const title = String(body.title ?? "").trim() || provisionalTitle(text);
-      if (!title) throw new HttpError(400, "a message is required");
       const priority = body.priority ?? "";
       if (priority !== "" && !isPriority(priority)) throw new HttpError(400, `priority must be one of ${PRIORITIES.join(", ")}`);
+      const source = body.source === "api" ? "api" : "human";
+      // A ready-made patch: its own subject is the title, and the message,
+      // when there is one, goes along as a note for triage.
+      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, note: text.trim() }));
+      const title = String(body.title ?? "").trim() || provisionalTitle(text);
+      if (!title) throw new HttpError(400, "a message is required");
       const issue = store.createIssue({ title, body: text, source: body.source === "api" ? "api" : "human", priority });
       return send(201, issue);
     }

@@ -17,9 +17,10 @@ import * as schedules from "./schedules.mjs";
 import * as settle from "./settle.mjs";
 import * as settings from "./settings.mjs";
 import * as stages from "./stages.mjs";
+import * as submit from "./submit.mjs";
 import * as tickError from "./tick-error.mjs";
 import * as usage from "./usage.mjs";
 
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, idle, intake, schedules, settle, settings, stages, tickError, usage];
+export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, idle, intake, schedules, settle, settings, stages, submit, tickError, usage];
