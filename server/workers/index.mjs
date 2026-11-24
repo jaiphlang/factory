@@ -1,6 +1,5 @@
 // Clients for the work plane: `jaiph serve` processes exposing the defs in
-// factory.jh of the workflows directory (config.flowsRel) of the factory's
-// clone.
+// factory.jh of the workflows directory (config.flowsRel) of the clone.
 //
 // Isolation "host": one local process runs every def.
 // Isolation "docker": two workers.
@@ -163,10 +162,8 @@ export class Worker {
       "-v", `${config.runsDir}:/runs`,
       // Related repositories: read-only, like the clone.
       ...(config.context.length ? ["-v", `${config.contextDir}:/context:ro`] : []),
-      // The factory's own files come from this installation, not the image:
-      // a new grant in the entrypoint or a contract change then needs no
-      // rebuild, also for a custom FACTORY_WORKER_IMAGE. The image holds
-      // only the toolchain.
+      // The factory's own files come from this installation; the image holds
+      // only the toolchain, so a new grant or contract needs no rebuild.
       "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
       "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
       "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
@@ -341,10 +338,8 @@ export class Workers {
     return this.retired.find((worker) => worker.runs.has(entry?.run_id)) ?? this.agent;
   }
 
-  // Gives agent runs a container that reads the changed workflows, without
-  // waiting for the runs in flight: those (`running`, their ids) finish on
-  // the old container while new runs go to a fresh one. The old one stops
-  // in retire() once none of its runs is active.
+  // A fresh agent container for changed workflows. Runs in flight (`running`)
+  // finish on the old one, which retire() stops once they all settle.
   async refreshAgent(running) {
     if (running.length === 0) {
       await this.agent.restart();
