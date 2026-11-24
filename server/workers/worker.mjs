@@ -35,6 +35,8 @@ export class Worker {
     this.lines = [];
     this.restarts = 0;
     this.restarting = false; // exited, waiting to start again
+    this.timer = null; // that restart, until it has run
+    this.startError = "";
     this.container = "";
     // Why the last start failed, in one sentence; "" once it runs.
     this.error = "";
@@ -45,6 +47,12 @@ export class Worker {
     // Set while a running worker keeps its old defs because the changed
     // workflows did not load: { error, tree }.
     this.reloadFailed = null;
+  }
+
+  // Gone with nothing bringing it back: it was listening, then exited, and
+  // its own restart failed. The watchdog starts it again (watchdog.mjs).
+  get down() {
+    return this.restarts > 0 && !this.child && !this.stopping && !this.timer;
   }
 
   get label() {
@@ -172,6 +180,8 @@ export class Worker {
         }
       });
       child.on("error", (error) => {
+        // A process that never spawned may emit no exit.
+        if (!resolved && this.child === child) this.child = null;
         if (!resolved) reject(new Error(`cannot start "${command}": ${error.message}`));
       });
       child.on("exit", (code) => {
@@ -186,19 +196,30 @@ export class Worker {
         this.restarts += 1;
         this.restarting = true;
         this.log(`${this.label} exited with code ${code}; restarting`);
-        setTimeout(() => {
-          this.start().catch((error) => this.log(`${this.label} restart failed: ${error.message}`)).finally(() => { this.restarting = false; });
+        const timer = setTimeout(() => {
+          this.start().catch((error) => {
+            this.startError = error.message;
+            this.log(`${this.label} restart failed: ${error.message}`);
+          }).finally(() => {
+            this.restarting = false;
+            if (this.timer === timer) this.timer = null;
+          });
         }, Math.min(30000, 1000 * this.restarts));
+        this.timer = timer;
       });
     });
     for (let attempt = 0; attempt < 60 && !(await this.health()); attempt += 1) {
       await new Promise((done) => setTimeout(done, 500));
     }
+    this.startError = "";
     this.log(`${this.label} listening on ${this.url}`);
   }
 
   async stop() {
     this.stopping = true;
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.restarting = false;
     const child = this.child;
     if (!child) return;
     const container = this.container;

@@ -291,6 +291,9 @@ export class Factory {
         this.log(`tick: ${error.message}`);
       }
     } finally {
+      // Also paused or after a failed tick: the watchdog is what notices a
+      // factory that keeps failing (watchdog.mjs).
+      await this.watch(now.getTime()).catch((error) => this.log(`watchdog: ${error.message}`));
       this.ticking = false;
     }
   }

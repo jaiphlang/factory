@@ -1,0 +1,247 @@
+// The watchdog: a deterministic check at the end of every tick, so nothing
+// stays stuck without a word. It reads each run in flight from its journal
+// and the ledger's issues, fixes what it can with no agent, and keeps what
+// needs a diagnosis as typed symptoms (factory.symptoms()) for the doctor.
+//
+// Fixes: an issue in flight with no run goes back in line; a run whose
+// worker is gone is cleared and its issue goes back in line; a worker that
+// exited and whose own restart failed is started again. Each fix is one
+// sentence in Activity and on the issue. A fix counts on the issue
+// (`interventions`); the third in a row goes to attention instead.
+//
+// Symptoms: a run with no new event for policy.stall_minutes, a run past its
+// stage's time limit, a worker that cannot be started, work waiting with
+// nothing running and no reason, and the same tick error repeating (which
+// tick-error.mjs turns into one issue).
+
+import { explainError } from "../core/explain.mjs";
+import { clip } from "../core/text.mjs";
+import { STAGES, stageLabel } from "./stages.mjs";
+import { REPEAT_MS } from "./tick-error.mjs";
+
+export const SYMPTOMS = ["stalled", "overtime", "worker_down", "queue_idle", "lane_idle", "tick_error"];
+// How long a run may take, per stage, before it is flagged.
+export const STAGE_LIMIT_MINUTES = { triage: 30, build: 180, review: 60, merge: 60, land: 20 };
+// Fixes on one issue before the next problem goes to a human.
+export const MAX_INTERVENTIONS = 2;
+// An issue in flight with no run, for this long, is an orphan. Longer than a
+// tick, so a start that is still being recorded is never taken for one.
+export const ORPHAN_GRACE_MS = 60_000;
+const REVIVE_MS = 60_000;
+// jaiph's own warning while an agent prints nothing, every few minutes:
+// "prompt claude: no new output for 183s". It is not activity.
+const HEARTBEAT = /no new output for (\d+)\s*s\b/i;
+const DURING = Object.fromEntries(Object.entries(STAGES).map(([stage, { during }]) => [during, stage]));
+
+const minutes = (ms) => Math.max(1, Math.round(ms / 60000));
+const short = (runId) => String(runId).slice(0, 8);
+
+function stateOf(factory) {
+  factory.watchdogState ??= { symptoms: [], since: new Map(), told: new Map(), journals: new Map(), revived: new Map() };
+  return factory.watchdogState;
+}
+
+// When the run last did something, from its journal events. A heartbeat is
+// not activity: a hung agent writes one every few minutes. The heartbeats
+// since the last real event give the agent's own count of silent seconds;
+// a count that grows is evidence of a stall.
+export function journalActivity(events) {
+  let last = null;
+  let beats = [];
+  for (const event of events) {
+    const beat = event.type === "LOGWARN" ? HEARTBEAT.exec(String(event.message ?? "")) : null;
+    if (beat) beats.push(Number(beat[1]));
+    else {
+      last = event;
+      beats = [];
+    }
+  }
+  return {
+    last_at: last ? Date.parse(last.ts) || null : null,
+    silent_s: beats.at(-1) ?? 0,
+    growing: beats.length >= 2 && beats.at(-1) > beats.at(-2),
+    tail: events.slice(-8).map((event) => clip(`${event.ts ?? ""} ${event.type ?? ""} ${event.message ?? event.name ?? ""}`.trim(), 300)),
+  };
+}
+
+// One sentence in Activity, and on the issue when there is one.
+function tell(factory, issue, text) {
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue?.id ?? "", by: "watchdog", note: text });
+  if (issue) factory.store.say(issue, "watchdog", "comment", text);
+  factory.log(`watchdog: ${issue ? `${issue.id}: ` : ""}${text}`);
+}
+
+// One fix on an issue: counted, until the count is used up; then the issue
+// goes to attention instead, and nothing more is done. `why` is what went
+// wrong, as a clause. Returns whether the fix may go ahead.
+export function intervene(factory, issue, stage, why) {
+  const count = issue.interventions ?? 0;
+  if (count >= MAX_INTERVENTIONS) {
+    factory.needsAttention(issue, STAGES[stage].from,
+      `${why} after ${count} fixes in a row, so the watchdog stopped and left it for you to retry or reject.`,
+      `the watchdog stopped after ${count} fixes in a row`);
+    return false;
+  }
+  issue.interventions = count + 1;
+  return true;
+}
+
+// Puts an issue whose run is gone back where its stage starts, with one
+// sentence: `why`, then what the watchdog did (`did`). A landing may have
+// committed before it stopped, so it waits for a human instead.
+function requeue(factory, issue, stage, why, did = "put it back in line") {
+  if (stage === "land") {
+    factory.needsAttention(issue, STAGES.land.from, `${why}, and the landing may have committed, so check the clone, then retry or reject.`, "the watchdog found the landing without its run");
+    return;
+  }
+  if (!intervene(factory, issue, stage, why)) return;
+  factory.store.transition(issue, STAGES[stage].from, "watchdog", `${why}, so the watchdog ${did} (fix ${issue.interventions} of ${MAX_INTERVENTIONS}).`);
+}
+
+// Whether `id` has held since at least `ms` ago. Conditions not seen in a
+// pass are forgotten at its end (see watch).
+function held(state, seen, id, now, ms) {
+  seen.add(id);
+  if (!state.since.has(id)) state.since.set(id, now);
+  return now - state.since.get(id) >= ms;
+}
+
+function orphans(factory, state, seen, now) {
+  const running = new Set(factory.store.state.active.map((entry) => entry.issue).filter(Boolean));
+  for (const issue of factory.store.listIssues()) {
+    const stage = DURING[issue.state];
+    if (!stage || running.has(issue.id)) continue;
+    const id = `orphan:${issue.id}`;
+    if (!held(state, seen, id, now, ORPHAN_GRACE_MS)) continue;
+    state.since.delete(id);
+    requeue(factory, issue, stage, `The issue was ${issue.state} with no ${stageLabel(stage)} run in flight`);
+  }
+}
+
+// Runs whose worker is gone for good: a retired container that exited with
+// no restart coming. The worker that takes new runs is started again instead.
+function staleRuns(factory) {
+  const current = factory.workers.current();
+  for (const entry of [...factory.store.state.active]) {
+    const worker = factory.workers.byRun(entry);
+    if (!worker?.down || current.includes(worker)) continue;
+    factory.store.removeActive(entry.run_id);
+    const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
+    const why = `The worker running ${entry.def} run ${short(entry.run_id)} is gone`;
+    if (issue && entry.stage && issue.state === STAGES[entry.stage].during) requeue(factory, issue, entry.stage, why, "cleared the run and put the issue back in line");
+    else tell(factory, null, `${why}, so the watchdog cleared the run.`);
+  }
+}
+
+// A worker that exited and whose own restart failed is started again, at
+// most once a minute. One that still does not start is a symptom.
+async function revive(factory, state, symptoms, now) {
+  for (const worker of factory.workers.current()) {
+    if (!worker.down) continue;
+    const last = state.revived.get(worker.role) ?? { at: -Infinity, error: worker.startError };
+    if (now - last.at >= REVIVE_MS) {
+      try {
+        await worker.start();
+        state.revived.delete(worker.role);
+        tell(factory, null, `The ${worker.label} stopped and its own restart failed, so the watchdog started it again.`);
+        continue;
+      } catch (error) {
+        state.revived.set(worker.role, { at: now, error: error.message });
+      }
+    }
+    const error = state.revived.get(worker.role)?.error ?? last.error;
+    symptoms.push({ type: "worker_down", worker: worker.role, text: `The ${worker.label} is down and does not start: ${explainError(error || "it gave no reason").sentence}` });
+  }
+}
+
+// The journal of each run in flight: no new event for too long, or past
+// its stage's time limit.
+function runs(factory, state, symptoms, now) {
+  const limit = (factory.policy.stall_minutes ?? 10) * 60000;
+  for (const entry of factory.store.state.active) {
+    const cached = state.journals.get(entry.run_id) ?? { stamp: "", activity: null };
+    const key = factory.runs.keyForRunId(entry.run_id);
+    const journal = key ? factory.runs.journal(key, cached.stamp) : null;
+    if (journal?.events) state.journals.set(entry.run_id, { stamp: journal.stamp, activity: journalActivity(journal.events) });
+    const activity = state.journals.get(entry.run_id)?.activity ?? null;
+    const started = Date.parse(entry.started_at) || now;
+    const quiet = Math.max(now - (activity?.last_at ?? started), activity?.growing ? activity.silent_s * 1000 : 0);
+    const run = { run_id: entry.run_id, def: entry.def, issue: entry.issue ?? "", stage: entry.stage ?? "", tail: activity?.tail ?? [] };
+    const name = `${entry.def} run ${short(entry.run_id)}`;
+    if (quiet >= limit) {
+      const agent = activity?.silent_s ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
+      symptoms.push({ type: "stalled", ...run, text: `No new event from ${name} for ${minutes(quiet)} minutes${agent}.` });
+    }
+    const stageLimit = STAGE_LIMIT_MINUTES[entry.stage];
+    if (stageLimit && now - started >= stageLimit * 60000) {
+      symptoms.push({ type: "overtime", ...run, text: `The ${name} has run for ${minutes(now - started)} minutes, past its stage's limit of ${stageLimit}.` });
+    }
+  }
+  const active = new Set(factory.store.state.active.map((entry) => entry.run_id));
+  for (const runId of state.journals.keys()) if (!active.has(runId)) state.journals.delete(runId);
+}
+
+// Work waits, nothing runs, and nothing the factory knows explains it: not
+// paused, no tick error, no reason from idleReason, no worker restarting.
+function idle(factory, state, seen, symptoms, now) {
+  if (factory.paused || factory.lastError || factory.flowsChanged || factory.workers.restarting) return;
+  const limit = (factory.policy.stall_minutes ?? 10) * 60000;
+  const issues = factory.store.listIssues();
+  const setUp = factory.setup().length === 0;
+  const blocked = (issue) => issue.after && factory.store.getIssue(issue.after)?.state !== "done";
+  const waiting = issues.filter((issue) => ["queued", "built", "reviewed"].includes(issue.state) || (issue.state === "ready" && setUp && !blocked(issue)));
+  const ids = (list) => list.slice(0, 5).map((issue) => issue.id).join(", ");
+  if (waiting.length && factory.store.state.active.length === 0 && !factory.idleReason() && held(state, seen, "queue_idle", now, limit)) {
+    symptoms.push({ type: "queue_idle", issues: waiting.map((issue) => issue.id), text: `${ids(waiting)} ${waiting.length === 1 ? "waits" : "wait"}, and nothing has run for ${minutes(now - state.since.get("queue_idle"))} minutes with no reason the factory knows.` });
+  }
+  const approved = issues.filter((issue) => issue.state === "approved");
+  const laneWaits = approved.length > 0 && setUp && !factory.laneBusy() && !(factory.repo.needsSync() && factory.syncProblem());
+  if (laneWaits && held(state, seen, "lane_idle", now, limit)) {
+    symptoms.push({ type: "lane_idle", issues: approved.map((issue) => issue.id), text: `${ids(approved)} ${approved.length === 1 ? "is" : "are"} approved, and the merge lane has been idle for ${minutes(now - state.since.get("lane_idle"))} minutes.` });
+  }
+}
+
+const symptomId = (symptom) => `${symptom.type}:${symptom.run_id ?? symptom.worker ?? ""}`;
+
+// Says each new symptom once, in its one sentence, in Activity and on its
+// issue: a run's once while the run is in flight, another once while it holds.
+function announce(factory, state, symptoms) {
+  const active = new Set(factory.store.state.active.map((entry) => entry.run_id));
+  const ids = new Set(symptoms.map(symptomId));
+  for (const [id, runId] of state.told) if (runId ? !active.has(runId) : !ids.has(id)) state.told.delete(id);
+  for (const symptom of symptoms) {
+    const id = symptomId(symptom);
+    if (state.told.has(id)) continue;
+    state.told.set(id, symptom.run_id ?? "");
+    // A repeating tick error already has its banner and its one issue.
+    if (symptom.type === "tick_error") factory.log(`watchdog: ${symptom.text}`);
+    else tell(factory, symptom.issue ? factory.store.getIssue(symptom.issue) : null, symptom.text);
+  }
+}
+
+// The watchdog's pass, at the end of every tick (also paused, or after the
+// tick failed). `now` is in milliseconds.
+export async function watch(factory, now = Date.now()) {
+  const state = stateOf(factory);
+  const seen = new Set();
+  const symptoms = [];
+  orphans(factory, state, seen, now);
+  staleRuns(factory);
+  await revive(factory, state, symptoms, now);
+  runs(factory, state, symptoms, now);
+  idle(factory, state, seen, symptoms, now);
+  if (factory.errorRun && now - factory.errorRun.since >= REPEAT_MS) {
+    symptoms.push({ type: "tick_error", text: `The same tick error has repeated for ${minutes(now - factory.errorRun.since)} minutes: ${factory.lastError}` });
+  }
+  for (const id of state.since.keys()) if (!seen.has(id)) state.since.delete(id);
+  const at = new Date(now).toISOString();
+  const before = new Map(state.symptoms.map((symptom) => [symptomId(symptom), symptom.since]));
+  state.symptoms = symptoms.map((symptom) => ({ ...symptom, since: before.get(symptomId(symptom)) ?? at }));
+  announce(factory, state, state.symptoms);
+}
+
+// What the watchdog sees now, for the doctor and /api/status: each symptom
+// with its type, its run or issue, a sentence, and since when it holds.
+export function symptoms(factory) {
+  return stateOf(factory).symptoms;
+}

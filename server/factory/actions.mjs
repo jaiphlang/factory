@@ -126,6 +126,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       issue.fresh = Boolean(fresh);
       issue.limit_retries = 0;
       issue.interruptions = 0;
+      issue.interventions = 0;
       issue.review_fixes = 0;
       factory.store.transition(issue, issue.failed_from || "queued", "human", fresh ? "retry from a clean base" : "retry");
       break;

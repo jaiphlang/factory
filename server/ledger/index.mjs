@@ -209,6 +209,7 @@ export class Store {
       reverted_by: "",
       limit_retries: 0,
       interruptions: 0, // runs cut off by a restart since the last success
+      interventions: 0, // the watchdog's fixes since the last success (watchdog.mjs)
       error: "",
       failed_from: "",
       runs: [],

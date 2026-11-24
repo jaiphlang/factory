@@ -49,6 +49,7 @@ const DEFAULTS = {
     build_floor_percent: 50,
     max_runs_per_day: 80,
     max_review_fixes: 2,
+    stall_minutes: 10,
   },
   schedules: [],
 };
@@ -76,7 +77,7 @@ export function validatePolicy(policy) {
     throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
   }
   oneOf(policy.auto_merge, AUTO_MERGE, "policy.auto_merge");
-  for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines"]) {
+  for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "stall_minutes"]) {
     if (!Number.isInteger(policy[key]) || policy[key] < 1) {
       throw new Error(`policy.${key} must be a positive integer`);
     }

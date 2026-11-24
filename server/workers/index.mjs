@@ -94,6 +94,11 @@ export class Workers {
     }
   }
 
+  // The workers new runs go to; retired ones only finish theirs.
+  current() {
+    return this.docker ? [this.host, this.agent] : [this.host];
+  }
+
   roleOf(def) {
     return HOST_DEFS.includes(def) ? "host" : "agent";
   }

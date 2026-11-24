@@ -43,11 +43,12 @@ test("plan_approval in an old config becomes a threshold, and the threshold is v
   assert.equal(migratePolicy({ plan_approval: "never", risk_threshold: 6 }).risk_threshold, 6);
   assert.equal("plan_approval" in migratePolicy({ plan_approval: "never" }), false);
   assert.equal("proposals" in migratePolicy({ proposals: "auto" }), false, "an older proposals setting is ignored");
-  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
+  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, stall_minutes: 10, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
   for (const bad of [-1, 11, 2.5, "3"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: bad }), /risk_threshold/);
   assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 0 }));
   for (const bad of [-1, 101, 12.5, "50", Number.NaN]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, build_floor_percent: bad }), /build_floor_percent/);
   for (const good of [0, 100]) assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 3, build_floor_percent: good }));
+  for (const bad of [0, -5, 2.5, "10"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, stall_minutes: bad }), /stall_minutes/);
 });
 
 test("a workflow edit is rated 10, so only a threshold of 10 lets its plan through", () => {

@@ -62,6 +62,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     in_flight: inFlight(store.state.active, issues, runs),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
+    // What the watchdog flags now, for diagnosis (server/factory/watchdog.mjs).
+    symptoms: factory.symptoms(),
     last_error: factory.lastError,
     last_error_details: factory.lastErrorDetails ?? "",
     ledger: store.dir,
@@ -92,6 +94,7 @@ function activity({ store }) {
   for (const entry of store.dispatches().slice(-200)) {
     if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
     else if (entry.kind === "child") events.push({ at: entry.at, by: entry.by, text: entry.note });
+    else if (entry.kind === "watchdog") events.push({ at: entry.at, by: entry.by, text: entry.note, ...(entry.issue ? { issue: entry.issue, title: store.getIssue(entry.issue)?.title } : {}) });
     else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id });
   }
   return events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 80);

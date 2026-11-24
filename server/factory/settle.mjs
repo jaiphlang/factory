@@ -325,6 +325,7 @@ export async function settle(factory, entry) {
       else factory.settleLand(issue, result);
       issue.limit_retries = 0;
       issue.interruptions = 0;
+      issue.interventions = 0;
     } catch (error) {
       factory.failIssue(issue, entry.stage, error.message);
     }

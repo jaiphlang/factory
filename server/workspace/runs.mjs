@@ -124,6 +124,18 @@ export class RunsReader {
     return null;
   }
 
+  // A run's journal events, for the watchdog, which reads every run in
+  // flight each tick. `stamp` is the one it got last time: when the file
+  // has not changed since, `events` is null and nothing is parsed.
+  journal(key, stamp = "") {
+    const path = this.resolve(key);
+    if (!path) return null;
+    const file = join(path, "run_summary.jsonl");
+    const stat = statSync(file);
+    const now = `${stat.size}:${stat.mtimeMs}`;
+    return { stamp: now, events: now === stamp ? null : parseLines(readFileSync(file, "utf8")) };
+  }
+
   detail(key) {
     const path = this.resolve(key);
     const summary = path && this.summarize(key);

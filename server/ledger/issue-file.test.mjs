@@ -5,7 +5,7 @@ import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
   id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, tier: "deep", effort: "high",
-  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", limit_retries: 0, interruptions: 1,
+  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", limit_retries: 0, interruptions: 1, interventions: 1,
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
   review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk 10 is above your threshold of 3"] },

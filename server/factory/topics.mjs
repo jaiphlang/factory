@@ -20,8 +20,9 @@ import * as stages from "./stages.mjs";
 import * as submit from "./submit.mjs";
 import * as tickError from "./tick-error.mjs";
 import * as usage from "./usage.mjs";
+import * as watchdog from "./watchdog.mjs";
 import * as workflows from "./workflows.mjs";
 
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, idle, intake, schedules, settle, settings, stages, submit, tickError, usage, workflows];
+export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, idle, intake, schedules, settle, settings, stages, submit, tickError, usage, watchdog, workflows];
