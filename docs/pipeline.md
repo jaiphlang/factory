@@ -108,7 +108,9 @@ Every issue has a priority: `high`, `medium` (the default) or `low`. You can pic
 
 **Where the check command runs.** The full check (`check` in factory.json) runs twice for every patch, both times by the workflow rather than by an agent: at the end of the build, where a failure goes back to the builder to repair, and in the merge step on the exact tree that lands, where a failure sends the patch back to build with the output. Agents run only the tests that cover their change; the reviewing agent runs none.
 
-If the worker is at its concurrency limit ([`FACTORY_MAX_CONCURRENT`](configuration.md)), the issue stays in its prior state (queued, ready, built, reviewed, or approved) and the next tick retries. That wait is not written to history or Activity. A start that fails for any other reason still records why.
+**Reserved capacity.** Builds, agent reviews and merges (the long defs) together use at most `max(1, FACTORY_MAX_CONCURRENT - 1)` slots; triage, selfcheck, capacity and assistant runs may use all of them, so they never wait behind long work. The scheduler enforces this; the worker's own limit is unchanged.
+
+If a long stage has no slot under that cap, or the worker is at its concurrency limit ([`FACTORY_MAX_CONCURRENT`](configuration.md)), the issue stays in its prior state (queued, ready, built, reviewed, or approved) and the next tick retries. The wait is one note on the issue ("waiting for a free agent slot: 4 of 4 in use by I-0162, I-0163"), rewritten in place and cleared when the stage starts; it adds no history line or Activity entry, and when nothing runs it is the reason the Floor gives. A start that fails for any other reason still records why.
 
 When the workflows change (a landed or synced commit, or a save in the UI that touches them), runs already going finish on the agent container that started them, and a fresh container that reads the new workflows takes every new run at once. The old container stops when its last run settles.
 

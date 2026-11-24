@@ -7,9 +7,11 @@ import { test } from "node:test";
 import { WorkerBusy } from "../workers/index.mjs";
 import { STAGES, backlog, referencedIssues, startFloorBuilds, startStage, startWaiting } from "./stages.mjs";
 
-function fakeFactory(dispatch) {
+function fakeFactory(dispatch, active = []) {
   const factory = {
+    config: { maxConcurrent: 4 },
     store: {
+      state: { active },
       saveIssue() {},
       transition(issue, to, by, note) {
         issue.history.push({ from: issue.state, to, by, note });
@@ -232,4 +234,47 @@ test("without build_floor_percent the floor is half the slots", async () => {
   const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4 });
   await tick(factory, issues);
   assert.deepEqual(started, ["build I-r1", "build I-r2", "triage I-q1", "triage I-q2"]);
+});
+
+const running = (issue, stage) => ({ run_id: `r-${issue}`, issue, stage, role: "agent" });
+
+test("long stages stop one slot short; triage still starts", async () => {
+  const active = ["I-1", "I-2", "I-3"].map((id) => running(id, "build"));
+  let dispatched = 0;
+  const factory = fakeFactory(async () => ({ run_id: `r${(dispatched += 1)}` }), active);
+  const build = issueAt("ready");
+  await startStage(factory, "build", build);
+  assert.equal(dispatched, 0, "the fourth slot is kept for short work");
+  assert.equal(build.state, "ready");
+  const triage = { ...issueAt("queued"), id: "I-9" };
+  await startStage(factory, "triage", triage);
+  assert.equal(triage.state, "triaging");
+  assert.equal(dispatched, 1);
+});
+
+test("the waiting note names the occupying issues and is written once", async () => {
+  const active = ["I-1", "I-2", "I-3"].map((id) => running(id, "build"));
+  const factory = fakeFactory(async () => ({ run_id: "r" }), active);
+  let saves = 0;
+  factory.store.saveIssue = () => (saves += 1);
+  const issue = issueAt("built");
+  await startStage(factory, "review", issue);
+  await startStage(factory, "review", issue);
+  assert.equal(issue.waiting, "waiting for a free agent slot: 3 of 4 in use by I-1, I-2, I-3");
+  assert.equal(saves, 1);
+  assert.deepEqual(issue.history, [{ note: "created" }]);
+});
+
+test("a refused start is a wait: the note is kept and cleared once it starts", async () => {
+  let busy = true;
+  const factory = fakeFactory(async () => {
+    if (busy) throw new WorkerBusy("worker is at its concurrency limit");
+    return { run_id: "r1" };
+  }, [running("I-7", "triage")]);
+  const issue = issueAt("queued");
+  await assert.rejects(() => startStage(factory, "triage", issue), WorkerBusy);
+  assert.match(issue.waiting, /^waiting for a free agent slot: 1 of 4 in use by I-7$/);
+  busy = false;
+  await startStage(factory, "triage", issue);
+  assert.equal(issue.waiting, undefined);
 });

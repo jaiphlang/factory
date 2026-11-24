@@ -26,6 +26,8 @@ export function idleReason(factory) {
   const agentWork = open.filter((issue) => AGENT_STATES.includes(issue.state));
   if (agentWork.length === 0) return null;
   if (factory.budget().exhausted) return reason("budget", "The daily agent run budget is used up. Work resumes as runs age out of the last 24 hours, or raise the limit in Settings.");
+  const waiting = agentWork.find((issue) => issue.waiting);
+  if (waiting) return reason("slots", `${waiting.id} is ${waiting.waiting}.`);
   if (factory.usage().state === "holding") return reason("capacity", "Agent capacity is full; work starts when it frees up.");
 
   // Only issues waiting on another remain: every startable one is blocked.

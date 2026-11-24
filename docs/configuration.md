@@ -82,7 +82,7 @@ Environment:
 | `FACTORY_CONFIG` | Path of a `factory.json` to read in place of the repository's own. Settings and Schedules cannot write to it. |
 | `FACTORY_PROJECT` | Project name. Default: the basename of the workspace; wins over `project` in `factory.json`. |
 | `FACTORY_TICK_MS` | Scheduler tick in milliseconds. Default `5000`. |
-| `FACTORY_MAX_CONCURRENT` | Most workers running at once. Default `4`. |
+| `FACTORY_MAX_CONCURRENT` | Most workers running at once. Default `4`. Builds, reviews and merges together use at most one fewer (at least 1), so short agent work always has a slot ([Pipeline](pipeline.md#what-runs-at-once)). |
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |

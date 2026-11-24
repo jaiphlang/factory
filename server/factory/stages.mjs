@@ -239,9 +239,33 @@ export function nextToMerge(factory, issues) {
   return byPriority(issues).find((issue) => issue.state === "reviewed") ?? null;
 }
 
+// Builds, merges and reviews run long. They may fill every slot but one, so
+// triage, selfcheck, capacity and assistant runs always find a free one.
+const LONG_STAGES = ["build", "review", "merge"];
+
+export function longRunCap(maxConcurrent) {
+  return Math.max(1, maxConcurrent - 1);
+}
+
+// The one note a stage waiting for a slot keeps on its issue. It is rewritten
+// in place, so waiting adds no history line per tick.
+function noteWaiting(factory, issue, active) {
+  const agents = active.filter((entry) => entry.role === "agent");
+  const holders = [...new Set(agents.map((entry) => entry.issue).filter(Boolean))];
+  const text = `waiting for a free agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
+  if (issue.waiting === text) return;
+  issue.waiting = text;
+  factory.store.saveIssue(issue);
+}
+
 export async function startStage(factory, stage, issue) {
   const { during } = STAGES[stage];
   const from = issue.state;
+  const active = factory.store.state?.active ?? [];
+  if (LONG_STAGES.includes(stage) && active.filter((entry) => LONG_STAGES.includes(entry.stage)).length >= longRunCap(factory.config.maxConcurrent)) {
+    noteWaiting(factory, issue, active);
+    return;
+  }
   const startNote = `starting ${stageLabel(stage)}`;
   const started = { at: new Date().toISOString(), from, to: during, by: "factory", note: startNote };
   // Claim first: a crash between the request and the state write must
@@ -254,6 +278,7 @@ export async function startStage(factory, stage, issue) {
     const [def, args] = factory.stageCall(stage, issue);
     const run = await factory.dispatch(def, args, { issue: issue.id, stage, lane: stage === "merge" || stage === "land" });
     if (stage === "build") issue.attempts += 1;
+    delete issue.waiting;
     issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running" });
     issue.history.push(started);
     factory.store.saveIssue(issue);
@@ -261,6 +286,7 @@ export async function startStage(factory, stage, issue) {
     if (error instanceof WorkerBusy) {
       issue.state = from;
       factory.store.saveIssue(issue);
+      noteWaiting(factory, issue, active);
     } else {
       issue.history.push(started);
       factory.store.transition(issue, from, "factory", `could not start ${stage}: ${error.message}`);
