@@ -40,8 +40,11 @@ export { STAGES } from "./stages.mjs";
 // and the tick. Each topic lives in its own file as functions that take the
 // factory as their first argument; they are attached as methods below.
 export class Factory {
-  constructor({ config, store, workers, runs, repo, log = () => {} }) {
+  constructor({ config, store, workers, runs, repo, log = () => {}, clock }) {
     this.config = config;
+    // Wall time and a monotonic reading, in milliseconds; the watchdog
+    // compares the two between ticks to notice the machine sleeping.
+    this.clock = clock ?? { wall: () => Date.now(), mono: () => performance.now() };
     this.store = store;
     this.workers = workers;
     this.runs = runs;
@@ -234,7 +237,7 @@ export class Factory {
     if (reviewed && agentsAllowed && !this.budget().exhausted) await this.startStage("merge", reviewed);
   }
 
-  async tick(now = new Date()) {
+  async tick(now = new Date(this.clock.wall())) {
     if (this.ticking) return;
     this.ticking = true;
     try {
@@ -307,7 +310,7 @@ export class Factory {
     } finally {
       // Also paused or after a failed tick: the watchdog is what notices a
       // factory that keeps failing (watchdog.mjs).
-      await this.watch(now.getTime()).catch((error) => this.log(`watchdog: ${error.message}`));
+      await this.watch(now.getTime(), this.clock.mono()).catch((error) => this.log(`watchdog: ${error.message}`));
       this.ticking = false;
     }
   }

@@ -69,6 +69,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     idle: factory.idleReason(),
     // What the watchdog flags now, for diagnosis (server/factory/watchdog.mjs).
     symptoms: factory.symptoms(),
+    // The last time the machine slept, as the watchdog measured it, or null.
+    pause: factory.lastPause(),
     last_error: factory.lastError,
     last_error_details: factory.lastErrorDetails ?? "",
     ledger: store.dir,

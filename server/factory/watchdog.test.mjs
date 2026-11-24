@@ -1,6 +1,7 @@
 // The watchdog reads each run's journal without counting jaiph's heartbeats,
 // says each symptom once, and fixes what it can: a worker whose restart
 // failed, a run whose worker is gone, an issue in flight with no run.
+// A machine that slept is told apart from a stall with a fake clock.
 
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -10,7 +11,8 @@ import { test } from "node:test";
 
 import { RunsReader } from "../workspace/index.mjs";
 import { needsAttention } from "./settle.mjs";
-import { ORPHAN_GRACE_MS, journalActivity, symptoms, watch } from "./watchdog.mjs";
+import { measurePause, pauseThreshold } from "./pause.mjs";
+import { ORPHAN_GRACE_MS, journalActivity, lastPause, symptoms, watch } from "./watchdog.mjs";
 
 const T0 = Date.parse("2026-11-24T10:00:00Z");
 const at = (minutes) => new Date(T0 + minutes * 60000).toISOString().replace(/\.\d+Z$/, "Z");
@@ -156,4 +158,88 @@ test("a run on a retired worker that is gone is cleared and its issue goes back 
   assert.equal(building.state, "ready");
   assert.match(building.history[0].note, /^The worker running build run run-4 is gone, so the watchdog cleared the run and put the issue back in line \(fix 1 of 2\)\.$/);
   assert.equal(building.interventions, 1);
+});
+
+const MINUTE = 60000;
+const iso = (minutes) => new Date(T0 + minutes * MINUTE).toISOString();
+
+test("a gap over the threshold is a pause; the monotonic clock tells sleep from a slow tick", () => {
+  const last = { wall: T0, mono: 1000 };
+  const after = (wall, mono) => measurePause(last, { wall: T0 + wall, mono: 1000 + mono }, 5000);
+  assert.equal(pauseThreshold(5000), 2 * MINUTE, "never under two minutes");
+  assert.equal(pauseThreshold(60000), 3 * MINUTE, "three tick intervals");
+  assert.equal(measurePause(null, last, 5000), 0, "the first tick after a start knows no pause");
+  assert.equal(after(90000, 90000), 0, "a slow tick under the threshold is not a pause");
+  assert.equal(after(60 * MINUTE, 2000), 60 * MINUTE - 2000, "asleep (macOS): the time the monotonic clock did not count");
+  assert.equal(after(60 * MINUTE, 3000), 60 * MINUTE - 3000, "a wall clock jump reads the same");
+  assert.equal(after(10 * MINUTE, 10 * MINUTE), 10 * MINUTE, "the monotonic clock ran on: the wall gap");
+  assert.equal(after(-60 * MINUTE, 5000), 0, "a wall clock set back is no pause");
+});
+
+// A factory whose ticks a fake clock drives, every 30 seconds: `to(m)`
+// ticks up to minute m; `sleep(m)` jumps the wall clock m minutes while
+// the monotonic clock stands still, as on macOS.
+function clocked(factory) {
+  let wall = T0;
+  let mono = 0;
+  return {
+    async to(minute) {
+      while (wall < T0 + minute * MINUTE) {
+        wall += 30000;
+        mono += 30000;
+        await watch(factory, wall, mono);
+      }
+    },
+    async sleep(minutes) {
+      wall += minutes * MINUTE;
+      mono += 1000;
+      await watch(factory, wall, mono);
+    },
+  };
+}
+
+test("an hour asleep flags no run; stall checks resume after the grace period and catch a real stall", async () => {
+  const building = issue("I-0005", "building");
+  const runs = journal("run-5", [step(0), beat(3, 183)]);
+  const factory = fakeFactory({ issues: [building], runs, active: [{ run_id: "run-5", def: "build", issue: "I-0005", stage: "build", started_at: at(0) }] });
+  const clock = clocked(factory);
+  await clock.to(9);
+  await clock.sleep(60);
+  assert.deepEqual(factory.store.activity.map((entry) => entry.note), [
+    "The machine was asleep or paused for 60 minutes, so the watchdog leaves that time out of its stall checks and resumes them in 5 minutes.",
+  ]);
+  assert.deepEqual(lastPause(factory), { start: iso(9 + 1 / 60), minutes: 60, grace_end: iso(74) });
+
+  // jaiph's heartbeats after the wake count the sleep too: no evidence.
+  runs.add([beat(70, 3780), beat(73, 3960)]);
+  await clock.to(83.5);
+  assert.deepEqual(symptoms(factory), [], "silence counts from the end of the grace period, never across the pause");
+  await clock.to(84);
+  const [stalled] = symptoms(factory);
+  assert.equal(stalled.type, "stalled");
+  assert.equal(stalled.text, "No new event from build run run-5 for 10 minutes.");
+  assert.equal(stalled.since, iso(84), "the silence it reports began after the pause and its grace period");
+  assert.equal(factory.store.activity.length, 2, "the pause is said once");
+});
+
+test("a run that goes on after the wake is not flagged, and its stage deadline moves on by the pause", async () => {
+  const runs = journal("run-6", [step(0)]);
+  const factory = fakeFactory({ runs, active: [{ run_id: "run-6", def: "triage", stage: "triage", started_at: at(0) }] });
+  const clock = clocked(factory);
+  await clock.to(20);
+  await clock.sleep(60);
+  runs.add([step(82), step(86)]);
+  await clock.to(89.5);
+  assert.deepEqual(symptoms(factory), [], "under 30 minutes of triage, the hour asleep left out");
+  await clock.to(90);
+  assert.deepEqual(symptoms(factory).map((symptom) => symptom.type), ["overtime"]);
+  assert.match(symptoms(factory)[0].text, /has run for 30 minutes, past its stage's limit of 30\.$/);
+});
+
+test("a pass outside the tick, with no monotonic reading, measures no pause", async () => {
+  const factory = fakeFactory();
+  await watch(factory, T0, 0);
+  await watch(factory, T0 + 60 * MINUTE);
+  await watch(factory, T0 + 30000, 30000);
+  assert.equal(lastPause(factory), null);
 });

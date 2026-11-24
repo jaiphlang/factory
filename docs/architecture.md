@@ -50,6 +50,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except landing. |
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
+| `pause.mjs` | Machine sleep for the watchdog: a pause between two ticks, its grace period, and how much of a span it covers. |
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
 | `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call; starting one; a command's last run. |

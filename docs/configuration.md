@@ -18,7 +18,8 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "build_floor_percent": 50,
     "max_runs_per_day": 40,
     "max_review_fixes": 2,
-    "stall_minutes": 10
+    "stall_minutes": 10,
+    "pause_grace_minutes": 5
   },
   "connectors": [
     { "id": "issues", "type": "github", "label": "factory", "trusted_authors": ["you"] }
@@ -52,6 +53,8 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `policy.max_parallel_builds` (positive integer, default 1) is how many builds run at once.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - `policy.stall_minutes` (positive integer, default 10) is how long a run in flight may write no new event to its journal (jaiph's heartbeats do not count) before the [watchdog](watchdog.md) flags it as stalled; work waiting with nothing running for as long is flagged too.
+- `policy.pause_grace_minutes` (zero or a positive integer, default 5) is how long the watchdog waits after the machine slept before it checks for stalls again; a run's silence then counts from the end of that wait. 0 checks again at once.
+- **On a laptop the factory pauses while the machine sleeps**, and so do its runs; they carry on after the wake, and the [watchdog](watchdog.md#when-the-machine-sleeps) does not take the sleep for a stall. To keep the work going, keep the machine awake while the factory runs, for example `caffeinate -i jaiph-factory start` on macOS.
 - Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` (`true` or `false`, default `true`) turns the capacity check on or off; nothing else is accepted. An older `usage_threshold` is ignored.
 - `policy.build_floor_percent` (0-100, default 50) is the share of the worker's slots (`FACTORY_MAX_CONCURRENT`, below) that builds get before other agent work, whenever an issue is ready to build. It rounds up and is at least one slot when above 0; 0 gives builds no reservation. Builds start up to this floor first, then schedules, review & merge and triage, then more builds in the slots left, up to `policy.max_parallel_builds`. It only orders what starts next: running work is never stopped, and with nothing to build no slot is held back. Settings takes any whole number from 0 to 100.
 - `policy.max_runs_per_day` (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40) caps agent runs in any 24 hours. Settings takes any positive integer.

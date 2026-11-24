@@ -50,6 +50,7 @@ const DEFAULTS = {
     max_runs_per_day: 80,
     max_review_fixes: 2,
     stall_minutes: 10,
+    pause_grace_minutes: 5,
   },
   schedules: [],
 };
@@ -82,8 +83,10 @@ export function validatePolicy(policy) {
       throw new Error(`policy.${key} must be a positive integer`);
     }
   }
-  if (!Number.isInteger(policy.max_review_fixes) || policy.max_review_fixes < 0) {
-    throw new Error("policy.max_review_fixes must be zero or a positive integer");
+  for (const key of ["max_review_fixes", "pause_grace_minutes"]) {
+    if (!Number.isInteger(policy[key]) || policy[key] < 0) {
+      throw new Error(`policy.${key} must be zero or a positive integer`);
+    }
   }
   if (!Number.isInteger(policy.build_floor_percent) || policy.build_floor_percent < 0 || policy.build_floor_percent > 100) {
     throw new Error("policy.build_floor_percent must be a whole number from 0 to 100");

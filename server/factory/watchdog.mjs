@@ -13,9 +13,15 @@
 // stage's time limit, a worker that cannot be started, work waiting with
 // nothing running and no reason, and the same tick error repeating (which
 // tick-error.mjs turns into one issue).
+//
+// After the machine slept (pause.mjs), no run or idle symptom is raised
+// until a grace period has passed; a run's silence then counts from there,
+// and stage deadlines and the other timers move on by the sleep. So no
+// silence a symptom reports overlaps a pause, and the doctor never gets one.
 
 import { explainError } from "../core/explain.mjs";
 import { clip } from "../core/text.mjs";
+import { describePause, inGrace, notePause, pausedWithin, resumedAt } from "./pause.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 import { REPEAT_MS } from "./tick-error.mjs";
 
@@ -37,7 +43,7 @@ const minutes = (ms) => Math.max(1, Math.round(ms / 60000));
 const short = (runId) => String(runId).slice(0, 8);
 
 function stateOf(factory) {
-  factory.watchdogState ??= { symptoms: [], since: new Map(), told: new Map(), journals: new Map(), revived: new Map() };
+  factory.watchdogState ??= { symptoms: [], since: new Map(), told: new Map(), journals: new Map(), revived: new Map(), tick: null, pauses: [] };
   return factory.watchdogState;
 }
 
@@ -48,10 +54,13 @@ function stateOf(factory) {
 export function journalActivity(events) {
   let last = null;
   let beats = [];
+  let beatAt = null;
   for (const event of events) {
     const beat = event.type === "LOGWARN" ? HEARTBEAT.exec(String(event.message ?? "")) : null;
-    if (beat) beats.push(Number(beat[1]));
-    else {
+    if (beat) {
+      beats.push(Number(beat[1]));
+      beatAt = event.ts;
+    } else {
       last = event;
       beats = [];
     }
@@ -59,6 +68,7 @@ export function journalActivity(events) {
   return {
     last_at: last ? Date.parse(last.ts) || null : null,
     silent_s: beats.at(-1) ?? 0,
+    beat_at: beats.length ? Date.parse(beatAt) || null : null,
     growing: beats.length >= 2 && beats.at(-1) > beats.at(-2),
     tail: events.slice(-8).map((event) => clip(`${event.ts ?? ""} ${event.type ?? ""} ${event.message ?? event.name ?? ""}`.trim(), 300)),
   };
@@ -155,26 +165,36 @@ async function revive(factory, state, symptoms, now) {
 }
 
 // The journal of each run in flight: no new event for too long, or past
-// its stage's time limit.
+// its stage's time limit. Silence counts from the end of the last grace
+// period at the earliest, and a pause does not count against the time
+// limit. A heartbeat's own count may include a pause, so one whose silence
+// began before stall checks resumed is no evidence.
 function runs(factory, state, symptoms, now) {
   const limit = (factory.policy.stall_minutes ?? 10) * 60000;
+  const { pauses } = state;
+  const checking = !inGrace(pauses, now);
+  const resumed = resumedAt(pauses, now);
   for (const entry of factory.store.state.active) {
     const cached = state.journals.get(entry.run_id) ?? { stamp: "", activity: null };
     const key = factory.runs.keyForRunId(entry.run_id);
     const journal = key ? factory.runs.journal(key, cached.stamp) : null;
     if (journal?.events) state.journals.set(entry.run_id, { stamp: journal.stamp, activity: journalActivity(journal.events) });
     const activity = state.journals.get(entry.run_id)?.activity ?? null;
+    if (!checking) continue;
     const started = Date.parse(entry.started_at) || now;
-    const quiet = Math.max(now - (activity?.last_at ?? started), activity?.growing ? activity.silent_s * 1000 : 0);
+    const from = Math.max(activity?.last_at ?? started, resumed);
+    const beats = activity?.silent_s && (activity.beat_at ?? now) - activity.silent_s * 1000 >= resumed;
+    const quiet = Math.max(now - from, beats && activity.growing ? activity.silent_s * 1000 : 0);
+    const ran = now - started - pausedWithin(pauses, started, now);
     const run = { run_id: entry.run_id, def: entry.def, issue: entry.issue ?? "", stage: entry.stage ?? "", tail: activity?.tail ?? [] };
     const name = `${entry.def} run ${short(entry.run_id)}`;
     if (quiet >= limit) {
-      const agent = activity?.silent_s ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
+      const agent = beats ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
       symptoms.push({ type: "stalled", ...run, text: `No new event from ${name} for ${minutes(quiet)} minutes${agent}.` });
     }
     const stageLimit = STAGE_LIMIT_MINUTES[entry.stage];
-    if (stageLimit && now - started >= stageLimit * 60000) {
-      symptoms.push({ type: "overtime", ...run, text: `The ${name} has run for ${minutes(now - started)} minutes, past its stage's limit of ${stageLimit}.` });
+    if (stageLimit && ran >= stageLimit * 60000) {
+      symptoms.push({ type: "overtime", ...run, text: `The ${name} has run for ${minutes(ran)} minutes, past its stage's limit of ${stageLimit}.` });
     }
   }
   const active = new Set(factory.store.state.active.map((entry) => entry.run_id));
@@ -219,17 +239,30 @@ function announce(factory, state, symptoms) {
   }
 }
 
+// A pause since the last tick: said once, and the timers the watchdog
+// holds move on by it.
+function wake(factory, state, now, mono) {
+  const graceMs = (factory.policy.pause_grace_minutes ?? 5) * 60000;
+  const pause = notePause(state, now, mono, { tickMs: factory.config?.tickMs, graceMs });
+  if (!pause) return;
+  for (const [id, since] of state.since) state.since.set(id, since + pause.ms);
+  const resume = graceMs ? `in ${minutes(graceMs)} minutes` : "now";
+  tell(factory, null, `The machine was asleep or paused for ${minutes(pause.ms)} minutes, so the watchdog leaves that time out of its stall checks and resumes them ${resume}.`);
+}
+
 // The watchdog's pass, at the end of every tick (also paused, or after the
-// tick failed). `now` is in milliseconds.
-export async function watch(factory, now = Date.now()) {
+// tick failed). `now` is wall time and `mono` a monotonic reading, both in
+// milliseconds; without `mono` (a pass outside the tick) no pause is measured.
+export async function watch(factory, now = Date.now(), mono = null) {
   const state = stateOf(factory);
+  if (mono !== null) wake(factory, state, now, mono);
   const seen = new Set();
   const symptoms = [];
   orphans(factory, state, seen, now);
   staleRuns(factory);
   await revive(factory, state, symptoms, now);
   runs(factory, state, symptoms, now);
-  idle(factory, state, seen, symptoms, now);
+  if (!inGrace(state.pauses, now)) idle(factory, state, seen, symptoms, now);
   if (factory.errorRun && now - factory.errorRun.since >= REPEAT_MS) {
     symptoms.push({ type: "tick_error", text: `The same tick error has repeated for ${minutes(now - factory.errorRun.since)} minutes: ${factory.lastError}` });
   }
@@ -244,4 +277,10 @@ export async function watch(factory, now = Date.now()) {
 // with its type, its run or issue, a sentence, and since when it holds.
 export function symptoms(factory) {
   return stateOf(factory).symptoms;
+}
+
+// The last pause the watchdog measured since the start, for /api/status:
+// { start, minutes, grace_end }, or null.
+export function lastPause(factory) {
+  return describePause(stateOf(factory).pauses);
 }
