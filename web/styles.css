@@ -711,7 +711,9 @@ tr.link:hover td {
   text-decoration: none;
 }
 
-.item .id {
+.item .id,
+.feed .id,
+.landed-issues .id {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--muted);
@@ -1188,6 +1190,14 @@ textarea.short {
   grid-template-columns: 18px minmax(0, 1fr);
   gap: var(--space-12);
   padding: var(--space-8) 0;
+}
+
+.feed.activity > li {
+  grid-template-columns: 18px 62px minmax(0, 1fr);
+}
+
+.feed.activity > li.plain .feed-what {
+  grid-column: 2 / -1;
 }
 
 /* Pin column (18px) + the feed gap, so the note lines up with audit text. */
@@ -2277,5 +2287,8 @@ button .key-hint,
   padding: 0;
 }
 .landed-issues li {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: var(--space-12);
   overflow-wrap: anywhere;
 }

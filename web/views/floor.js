@@ -17,7 +17,7 @@ function landed(status) {
       n ? chip(`${n} ${n === 1 ? "commit" : "commits"} ahead of your ${status.base_branch}`, "you") : null),
     n
       ? [(clone.ahead_issues ?? []).length
-            ? h("ul", { class: "landed-issues" }, clone.ahead_issues.map((issue) => h("li", {}, h("a", { href: `#/issue/${issue.id}` }, issue.id), ` ${issue.title}`)))
+            ? h("ul", { class: "landed-issues" }, clone.ahead_issues.map((issue) => h("li", {}, h("a", { class: "id", href: `#/issue/${issue.id}` }, issue.id), h("span", {}, issue.title))))
             : null,
           h("div", { class: "row gap-top" },
             h("button", { class: "small", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
@@ -53,10 +53,11 @@ export async function floorView() {
             status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
           h("section", { class: "panel" }, h("h2", {}, "Activity"),
             activity.events.length
-              ? h("ul", { class: "feed" }, activity.events.slice(0, 10).map((event) =>
-                  h("li", {}, h("span", { class: "pin" }),
+              ? h("ul", { class: "feed activity" }, activity.events.slice(0, 10).map((event) =>
+                  h("li", { class: event.issue ? "" : "plain" }, h("span", { class: "pin" }),
+                    event.issue ? h("a", { class: "id", href: `#/issue/${event.issue}` }, event.issue) : null,
                     h("span", { class: "feed-what" },
-                      event.issue ? h("span", { class: "feed-title" }, h("a", { href: `#/issue/${event.issue}` }, event.issue), event.title ? ` ${event.title}` : "") : null,
+                      event.issue && event.title ? h("span", { class: "feed-title" }, event.title) : null,
                       h("span", { class: event.issue ? "feed-meta muted" : "feed-text" },
                         event.issue ? `${event.text} · ${event.by} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)])))))
               : emptyState("No activity yet."))),
