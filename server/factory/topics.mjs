@@ -10,6 +10,7 @@ import * as conflicts from "./conflicts.mjs";
 import * as connectors from "./connectors.mjs";
 import * as delegation from "./delegate.mjs";
 import * as descendants from "./descendants.mjs";
+import * as drift from "./drift.mjs";
 import * as factories from "./factories.mjs";
 import * as idle from "./idle.mjs";
 import * as intake from "./intake.mjs";
@@ -25,4 +26,4 @@ import * as workflows from "./workflows.mjs";
 
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, idle, intake, schedules, settle, settings, stages, submit, tickError, usage, watchdog, workflows];
+export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, drift, factories, idle, intake, schedules, settle, settings, stages, submit, tickError, usage, watchdog, workflows];

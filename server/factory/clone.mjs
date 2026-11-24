@@ -142,11 +142,13 @@ export async function drivePull(factory) {
     } else if (problem) {
       factory.store.state.pull = { at: new Date().toISOString(), ok: false, error: `the factory's clone cannot take your new commits: ${problem}` };
       factory.store.saveState();
-    } else {
+    } else if (factory.needsDef("sync")) {
       await factory.dispatch("sync", { upstream: factory.config.workspace, branch: factory.baseBranch }, { by: "human", lane: true });
     }
     return;
   }
+  // The pull stays queued until the workflows have the def; the status says why.
+  if (!factory.needsDef("pull_into")) return;
   pull.pending = false;
   factory.store.saveState();
   await factory.dispatch("pull_into", { target: factory.config.workspace, branch: factory.baseBranch }, { by: "human", lane: true });

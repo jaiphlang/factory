@@ -42,6 +42,7 @@ export async function start(env = process.env) {
   const skills = new Skills(config);
   const factory = new Factory({ config, store, workers, runs, repo, log });
   const context = new ContextRepos(config, log);
+  factory.noteRunningCode();
 
   // Docker mounts the related repositories' directories, so they must exist
   // first; their checkouts fill in afterwards.
@@ -95,6 +96,8 @@ export async function start(env = process.env) {
     log("restarting: stopping, then exiting for the launcher to start again");
     setTimeout(() => stop().finally(() => process.exit(RESTART_EXIT)), 200);
   };
+  // Pull and restart, by the button or by itself (server/factory/drift.mjs).
+  factory.onRestart = restart;
 
   const vendored = join(config.home, "web", "vendor", "mermaid.min.js");
   const handler = createHandler(

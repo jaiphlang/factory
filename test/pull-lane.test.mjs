@@ -15,6 +15,7 @@ function fakeFactory({ active, needsSync }) {
     store: { state: { pull: { pending: true }, active }, saveState() {} },
     repo: { needsSync: () => needsSync },
     syncProblem: () => "",
+    needsDef: () => true,
     laneBusy: () => active.some((entry) => entry.lane),
     dispatch: async (def) => { factory.dispatched.push(def); },
   };

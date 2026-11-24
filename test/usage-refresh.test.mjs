@@ -23,6 +23,7 @@ function fakeFactory({ readAgo, ok = true, probing = false, enabled = true }) {
       },
     },
     log: () => {},
+    needsDef: () => true,
     dispatch: async (def) => {
       dispatched.push(def);
     },
@@ -61,4 +62,12 @@ test("a busy worker does not stop other work from starting", async () => {
     throw new WorkerBusy("busy");
   };
   assert.equal(await usageAllows(factory, factory.now), true);
+});
+
+test("without the capacity def nothing is probed and agent work waits", async () => {
+  const factory = fakeFactory({ readAgo: null });
+  factory.needsDef = (def) => def !== "capacity";
+  assert.equal(await usageAllows(factory, factory.now), false);
+  await refreshUsage(factory, factory.now);
+  assert.deepEqual(factory.dispatched, []);
 });

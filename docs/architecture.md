@@ -7,7 +7,7 @@ For what the factory does, see [The pipeline and its gates](pipeline.md). For th
 ## The parts
 
 ```
-bin/factory          launcher: init, start, demo; starts the factory again on Restart
+bin/factory          launcher: init, start, demo; starts the factory again on Restart (a fresh launcher when its own file changed)
 server/              the control plane
 web/                 the UI: static files, ES modules, no build step; web/vendor holds Mermaid
 flows/               the default workflows, copied into a repository by init
@@ -43,7 +43,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 
 | File | Topic |
 |---|---|
-| `stages.mjs` | The four stages and how each def is called. |
+| `stages.mjs` | The four stages and how each def is called; whether the workflows serve a def (`needsDef`). |
 | `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules; the auto-merge decision. |
 | `actions.mjs` | What a human can do to an issue, and in which states. |
 | `assistant.mjs` | The Help page's assistant: its snapshot of issues and settings, its limits, starting the `ask` run and reading its answer. |
@@ -59,6 +59,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `factories.mjs` | The tree of factories: each one's stage, the parent and children around this one, starting and stopping a child. |
 | `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, and the agents' read-only copy. |
 | `remote.mjs` | The client for another factory's API, with its token; not a topic. |
+| `drift.mjs` | The code each half runs: the clone's newer factory code, and pulling and restarting onto it, by the button or by itself. |
 | `workflows.mjs` | The workers and the clone's workflows: a fresh agent container after a change, tried again until it starts; workers that cannot load them, started again; the one issue that fixes them. |
 | `intake.mjs` | The drop folder, workflow edits by prompt, the first-start workflow edit. |
 | `submit.mjs` | Submitted patches: reading a patch file into one mail on its base, the gates before triage, what triage and the build get. |

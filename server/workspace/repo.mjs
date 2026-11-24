@@ -1,8 +1,8 @@
 // The factory's own clone of the repository.
 //
-// The factory never writes to the checkout you work in. It keeps a clone
-// under the state directory, lands reviewed patches there as commits, and
-// you pull from it. This module creates the clone (installation, not work)
+// The factory never commits to the checkout you work in; a pull only
+// fast-forwards it. It keeps a clone under the state directory, lands
+// reviewed patches there as commits, and you pull from it. This module creates the clone (installation, not work)
 // and answers read-only questions about it. Every later write to the clone
 // goes through the host defs in flows/host.jh.
 

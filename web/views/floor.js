@@ -8,10 +8,12 @@ import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, legend, line } from "./parts.js";
 
-// Where landed work is, and how it gets to your checkout.
+// Where landed work is, and how it gets to your checkout. When the clone
+// has newer factory code, Pull and restart takes the pull button's place.
 function landed(status) {
   const clone = status.clone;
   const n = clone.ahead;
+  const update = updateButton(status);
   return h("section", { class: "panel" },
     h("div", { class: "head" }, h("h2", {}, "Landed work"),
       n ? chip(`${n} ${n === 1 ? "commit" : "commits"} ahead of your ${status.base_branch}`, "you") : null),
@@ -19,14 +21,43 @@ function landed(status) {
       ? [(clone.ahead_issues ?? []).length
             ? h("ul", { class: "landed-issues" }, clone.ahead_issues.map((issue) => h("li", {}, h("a", { class: "id", href: `#/issue/${issue.id}` }, issue.id), h("span", {}, issue.title))))
             : null,
-          h("div", { class: "row gap-top" },
-            h("button", { class: "small pull-landed", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
+          update ? null : h("div", { class: "row gap-top" },
+            h("button", { class: "small pull-landed", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only: your checkout gets the clone's commits, never one of the factory's own.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
               clone.pull?.pending ? "Pulling…" : "Pull into my checkout")),
           clone.pull?.pending && clone.pull.waiting
             ? h("p", { class: "muted tight" }, `Waiting for ${clone.pull.waiting} to resolve the conflict with your ${status.base_branch}; the pull goes on by itself after it lands.`)
             : null]
       : h("p", { class: "muted tight" }, "Your checkout has everything the factory has landed."),
-    clone.pull && !clone.pull.ok ? h("p", { class: "gap-top", role: "status" }, chip("pull refused", "bad"), " ", clone.pull.error) : null);
+    clone.pull && !clone.pull.ok ? h("p", { class: "gap-top", role: "status" }, chip("pull refused", "bad"), " ", clone.pull.error) : null,
+    ownCode(status.code, update));
+}
+
+// Pull and restart, when the clone has factory code this process lacks and
+// the launcher can start it again; else null.
+function updateButton(status) {
+  const code = status.code;
+  if (!code?.behind_count || !status.restartable) return null;
+  return h("div", { class: "row gap-top" },
+    h("button", { class: "small", disabled: Boolean(code.updating), title: "Fast-forwards your checkout, then restarts the factory; runs in flight go back in line", onclick: () => attempt(() => api("/clone/update", {}), "Pulling and restarting") },
+      code.updating ? "Restarting…" : "Pull and restart"));
+}
+
+// The code each half of the factory runs, and what Pull and restart does.
+function ownCode(code, update) {
+  if (!code) return null;
+  const short = (sha) => String(sha).slice(0, 7);
+  const n = code.behind_count;
+  const how = code.updating?.step === "pull" ? "Pulling into your checkout, then restarting."
+    : code.updating ? (code.updating.by === "factory" ? "Restarting once runs in flight finish." : "Restarting.")
+    : !update ? "Pull, then restart the factory yourself."
+    : code.auto ? `Not by itself: ${code.auto}.`
+    : "The factory pulls and restarts by itself once runs in flight finish.";
+  return [
+    h("p", { class: "muted tight gap-top" }, `Factory code ${short(code.running)} · workflows ${short(code.workflows)}`),
+    n ? h("p", { class: "tight", role: "status" }, chip(`${n} newer`, "you"), " ", `The clone has factory code this process does not run. ${how}`) : null,
+    update,
+    code.failed ? h("p", { class: "gap-top", role: "status" }, chip("restart stopped", "bad"), " ", code.failed) : null,
+  ];
 }
 
 // At most one banner is open; the rest wait behind it.

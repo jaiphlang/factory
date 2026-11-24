@@ -74,6 +74,7 @@ export function banners() {
       h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
   for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
+  for (const text of status.missing_defs ?? []) out.push(h("div", { class: "banner", role: "status" }, text));
   if (status.last_error) {
     out.push(h("div", { class: "banner bad" }, status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));

@@ -23,6 +23,7 @@ function fakeFactory(cloneDir = "") {
     log() {},
     parseResult: (run) => JSON.parse(run.result_text),
     settingsSaved() {},
+    needsDef: () => true,
   };
 }
 

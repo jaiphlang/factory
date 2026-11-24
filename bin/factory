@@ -151,9 +151,25 @@ if (args.length) fail(`unexpected argument: ${args[0]}`);
 if (process.env.FACTORY_SUPERVISED !== "1") {
   let child = null;
   let stopping = false;
+  // Pull and restart can bring a new version of this file. The child reads
+  // it afresh; this supervising part cannot, so after a change it starts a
+  // fresh launcher (with the settings resolved above, which live in the
+  // environment) and only passes its exit on.
+  const self = fileURLToPath(import.meta.url);
+  const digest = () => {
+    try {
+      return createHash("sha256").update(readFileSync(self)).digest("hex");
+    } catch {
+      return null;
+    }
+  };
+  const mine = digest();
   const launch = () => {
-    child = spawn(process.execPath, [fileURLToPath(import.meta.url), "start"], {
-      env: { ...process.env, FACTORY_SUPERVISED: "1" },
+    const now = digest();
+    const fresh = now !== null && now !== mine;
+    if (fresh) console.error("jaiph-factory: the launcher changed; handing over to the new one");
+    child = spawn(process.execPath, [self, "start"], {
+      env: fresh ? { ...process.env, FACTORY_SUPERVISED: "" } : { ...process.env, FACTORY_SUPERVISED: "1" },
       stdio: "inherit",
     });
     child.on("exit", (code, signal) => {

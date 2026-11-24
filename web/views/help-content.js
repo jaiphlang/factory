@@ -66,13 +66,13 @@ function faqEntries(status) {
       "Anything else waits for you, with the reasons listed on the issue. The review card leads with the agent's recommendation; a reject recommendation keeps Approve inactive until you check **Ignore recommended rejection**. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
     ]),
     entry("Where the work lands", [
-      `The factory never writes to the checkout you work in. It keeps its own clone and commits there on ${code(status.base_branch)}:`,
+      `The factory never commits to the checkout you work in; a pull only fast-forwards it. It keeps its own clone and commits there on ${code(status.base_branch)}:`,
       "",
       "```",
       status.clone.path,
       "```",
       "",
-      `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Pull into my checkout** button on the Floor page (fast-forward only, and only when your checkout is clean). The clone takes your new commits by itself before each merge.`,
+      `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Pull into my checkout** button on the Floor page (fast-forward only, and only when your checkout is clean). The clone takes your new commits by itself before each merge. When the clone has newer factory code, **Pull and restart** pulls and restarts the factory, and does so by itself when that is safe.`,
     ]),
     entry("Workflows and skills live in your repository", [
       `The factory runs the workflows in ${code(status.flows)}, which this repository owns (${code("jaiph-factory init")} copies the defaults to ${code(".jaiph/factory/flows")}; the ${code("flows")} setting in factory.json can name another directory). On its first start the factory files a workflow edit that adapts them to the repository.`,

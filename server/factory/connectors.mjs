@@ -91,6 +91,8 @@ export async function reportOutcomes(factory, issues) {
     const external = issue.external;
     if (!external || !REPORT_STATES.includes(issue.state) || external.reported === issue.state) continue;
     const connector = factory.config.connectors.find((item) => item.id === external.connector);
+    // Unreported until the workflows can report it (needsDef in stages.mjs).
+    if (connector?.write_back && !factory.needsDef("report_issue")) return;
     external.reported = issue.state;
     factory.store.saveIssue(issue);
     if (!connector || !connector.write_back) continue;

@@ -58,6 +58,13 @@ export class Factory {
     this.refresh = null;
     // Each def's parameters, as the workers serve them (see loadDefs).
     this.defParams = {};
+    // Defs this code called that the workflows lack (needsDef in stages.mjs).
+    this.missingDefs = new Set();
+    // The commit of the code this process runs, and a pull and restart onto
+    // newer code under way (drift.mjs). onRestart: set by main.mjs.
+    this.code = null;
+    this.update = null;
+    this.onRestart = null;
   }
 
   // Reads which parameters each def takes. Called at start and after the
@@ -65,6 +72,7 @@ export class Factory {
   async loadDefs() {
     const defs = await this.workers.host.defs();
     this.defParams = Object.fromEntries(defs.map((def) => [def.name, def.params ?? []]));
+    for (const def of this.missingDefs) if (def in this.defParams) this.missingDefs.delete(def);
     return defs;
   }
 
@@ -145,6 +153,8 @@ export class Factory {
   async dispatch(def, args, link) {
     const role = this.workers.roleOf(def);
     if (!this.workers.up(role)) throw new ActionError(`The ${this.workers.for(def).label} cannot run ${def} now: it is down, or serves the shipped workflows for the host defs only.`);
+    // The tick checks with needsDef first; this catches the rest, in one sentence.
+    if (!this.needsDef(def)) throw new ActionError(this.missingDefNote(def));
     if (this.defParams[def]?.includes("readings") && !("readings" in args)) args = { ...args, readings: this.readingsArg() };
     const key = `${def}:${link.issue ?? link.schedule ?? "manual"}:${Date.now()}`;
     const run = await this.workers.for(def).invoke(def, args, key);
@@ -192,6 +202,7 @@ export class Factory {
     if (this.repo.needsSync()) {
       // A sync that failed is not repeated until your branch moves again.
       if (!this.syncProblem()) {
+        if (!this.needsDef("sync")) return;
         await this.dispatch("sync", { upstream: this.config.workspace, branch: this.baseBranch }, { by: "factory", lane: true });
         return;
       }
@@ -237,21 +248,24 @@ export class Factory {
       await this.applyFlowChanges(now.getTime());
       await this.watchWorkflows();
       if (host) await this.drivePull();
-      if (this.paused) return;
+      // Never holds the tick: a pull it queued goes on in the lane below.
+      if (host) await this.driveUpdate(now.getTime());
+      if (this.paused || this.draining()) return;
 
       const minute = now.toISOString().slice(0, 16);
       const newMinute = minute !== this.lastMinute;
       this.lastMinute = minute;
       if (newMinute && host) {
         for (const connector of this.connectors()) {
-          if (connector.enabled && !connector.running && connector.project && cronMatches(parseCron(connector.cron), now)) {
+          if (connector.enabled && !connector.running && connector.project && cronMatches(parseCron(connector.cron), now) && this.needsDef("import_issues")) {
             await this.runConnector(connector, "cron");
           }
         }
       }
       const agent = this.workers.up("agent");
       const due = newMinute && agent
-        ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && cronMatches(parseCron(schedule.cron), now))
+        ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && cronMatches(parseCron(schedule.cron), now)
+          && this.needsDef(schedule.command === undefined ? schedule.def : COMMAND_DEF))
         : [];
       // A command calls no agent, so it waits for neither capacity nor budget.
       for (const schedule of due.filter((entry) => entry.command !== undefined)) {

@@ -202,3 +202,35 @@ test("Landed work shows a plural-aware chip and the landed issues", async () => 
   }
   status.clone = original;
 });
+
+test("Landed work shows the code each half runs, and Pull and restart in place of the pull button", async () => {
+  const original = { clone: status.clone, restartable: status.restartable };
+  const code = { running: "aaaaaaa1111", workflows: "bbbbbbb2222", behind: [{ sha: "c", subject: "x" }], behind_count: 1, auto: "your checkout has uncommitted changes", updating: null, failed: "" };
+  status.clone = { ...original.clone, ahead: 1, ahead_issues: [] };
+  status.code = code;
+  forgetSignature();
+  await floorView();
+  let text = view.textContent;
+  assert.match(text, /Factory code aaaaaaa · workflows bbbbbbb/);
+  assert.match(text, /Not by itself: your checkout has uncommitted changes\./);
+  const labels = () => [...view.querySelectorAll("button")].map((button) => button.textContent);
+  assert.ok(labels().includes("Pull and restart"));
+  assert.ok(!labels().includes("Pull into my checkout"), "one action: Pull and restart also pulls");
+
+  status.code = { ...code, auto: "" };
+  forgetSignature();
+  await floorView();
+  assert.match(view.textContent, /pulls and restarts by itself once runs in flight finish/);
+
+  // Without a launcher that restarts it, the pull button stays and the panel says so.
+  status.restartable = false;
+  forgetSignature();
+  await floorView();
+  text = view.textContent;
+  assert.ok(labels().includes("Pull into my checkout"));
+  assert.ok(!labels().includes("Pull and restart"));
+  assert.match(text, /restart the factory yourself/);
+
+  delete status.code;
+  Object.assign(status, original);
+});

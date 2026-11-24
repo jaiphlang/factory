@@ -53,6 +53,11 @@ function status({ config, store, factory, workers, runs, repo, context }) {
       pull: store.state.pull ?? null,
       busy: factory.laneBusy(),
     },
+    // The commit each half runs and the clone's newer factory code, or null
+    // when the factory does not run from the checkout it works on.
+    code: factory.codeStatus(),
+    // Defs this code called that the workflows lack, each in one sentence.
+    missing_defs: [...factory.missingDefs].map((def) => factory.missingDefNote(def)),
     context: context ? context.list() : [],
     config_file: config.configFile,
     flows: config.flowsRel,
@@ -168,6 +173,10 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   if (head === "clone" && method === "GET") return send(200, { commits: repo.recentCommits(12), branch: factory.baseBranch });
   if (head === "clone" && id === "pull" && method === "POST") {
     factory.pullIntoWorkspace();
+    return send(202, { queued: true });
+  }
+  if (head === "clone" && id === "update" && method === "POST") {
+    factory.pullAndRestart();
     return send(202, { queued: true });
   }
   if (head === "clone" && id === "sync" && method === "POST") {

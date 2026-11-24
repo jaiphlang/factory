@@ -52,7 +52,7 @@ function probe(factory, by) {
 // older than REFRESH_MS. Does not wait for the result.
 export async function refreshUsage(factory, now = Date.now()) {
   const usage = factory.usage(now);
-  if (usage.state === "off" || usage.probing) return;
+  if (usage.state === "off" || usage.probing || !factory.needsDef("capacity")) return;
   if (usage.last && now - Date.parse(usage.last.at) < REFRESH_MS) return;
   try {
     await probe(factory, "factory");
@@ -71,7 +71,8 @@ export async function usageAllows(factory, now = Date.now()) {
     return true;
   }
   const due = !usage.last || usage.last.stale || now - Date.parse(usage.last.at) >= PROBE_EVERY_MS;
-  if (due && !usage.probing) await probe(factory, "factory");
+  // Without the capacity def the gate stays shut, and the status says why.
+  if (due && !usage.probing && factory.needsDef("capacity")) await probe(factory, "factory");
   return false;
 }
 

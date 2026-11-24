@@ -220,7 +220,7 @@ export async function startWaiting(factory, issues, ready) {
   for (const issue of byPriority(issues)) {
     if (factory.budget().exhausted) return;
     if (issue.state === "queued" && !(issue.type === "patch" && factory.refusesSubmitted(issue))) await factory.startStage("triage", issue);
-    else if (issue.state === "built" && !servesReview(factory)) {
+    else if (issue.state === "built" && !serves(factory, "review_patch")) {
       // Workflows from before the separate review: the merge step reviews
       // the patch itself (review_merge in "review" mode).
       factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the merge step reviews this patch");
@@ -232,13 +232,31 @@ export async function startWaiting(factory, issues, ready) {
   await startBuilds(factory, issues, ready, factory.policy.max_parallel_builds);
 }
 
-// Whether the served workflows have the separate review. The factory's own
-// code can be newer than the workflows in its clone (a sync waiting on a
-// conflict, or a repository that never took the new def). Defs not read
-// yet count as served.
-function servesReview(factory) {
+// Whether the served workflows have `def`. The factory's own code can be
+// newer than the workflows in its clone (a sync waiting on a conflict, or a
+// repository that never took the new def). Defs not read yet count as served.
+export function serves(factory, def) {
   const served = factory.defParams ?? {};
-  return Object.keys(served).length === 0 || "review_patch" in served;
+  return Object.keys(served).length === 0 || def in served;
+}
+
+// The one sentence for a def this code calls that the workflows lack.
+export function missingDefNote(_factory, def) {
+  return `The workflows in the factory's clone have no ${def} def, which this version of the factory calls. Land or sync the workflow change that adds it; until then what needs it waits.`;
+}
+
+// serves(), remembering a missing def for the status (missingDefs) and
+// logging it once. Callers skip the call and the rest of the tick goes on.
+export function needsDef(factory, def) {
+  const missing = factory.missingDefs ?? new Set();
+  if (serves(factory, def)) {
+    missing.delete(def);
+    return true;
+  }
+  if (!missing.has(def)) factory.log?.(missingDefNote(factory, def));
+  missing.add(def);
+  factory.missingDefs = missing;
+  return false;
 }
 
 // The reviewed issue the merge step takes next: by priority, then oldest.
@@ -256,10 +274,10 @@ export function longRunCap(maxConcurrent) {
 
 // The one note a stage waiting for a slot keeps on its issue. It is rewritten
 // in place, so waiting adds no history line per tick.
-function noteWaiting(factory, issue, active) {
+function noteWaiting(factory, issue, active, why = "") {
   const agents = active.filter((entry) => entry.role === "agent");
   const holders = [...new Set(agents.map((entry) => entry.issue).filter(Boolean))];
-  const text = `waiting for a free agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
+  const text = why || `waiting for a free agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
   if (issue.waiting === text) return;
   issue.waiting = text;
   factory.store.saveIssue(issue);
@@ -283,6 +301,14 @@ export async function startStage(factory, stage, issue) {
   factory.store.saveIssue(issue);
   try {
     const [def, args] = factory.stageCall(stage, issue);
+    if (!needsDef(factory, def)) {
+      // Not a failure: the issue waits, with the reason as its one note,
+      // until the workflows have the def (loadDefs after they change).
+      issue.state = from;
+      factory.store.saveIssue(issue);
+      noteWaiting(factory, issue, active, `waiting for the workflows to have the ${def} def, which this version of the factory calls`);
+      return;
+    }
     const run = await factory.dispatch(def, args, { issue: issue.id, stage, lane: stage === "merge" || stage === "land" });
     if (stage === "build") issue.attempts += 1;
     delete issue.waiting;

@@ -63,6 +63,20 @@ test("a real start failure still records starting and could not start", async ()
   assert.equal(issue.history.at(-1).to, "queued");
 });
 
+test("a def the workflows lack: the issue waits with one note, no history and no error", async () => {
+  const factory = fakeFactory(async () => assert.fail("a missing def is never called"));
+  factory.stageCall = (_stage, issue) => ["triage", { id: issue.id }];
+  factory.defParams = { build: [] };
+  factory.log = () => {};
+  const issue = issueAt("queued");
+  await startStage(factory, "triage", issue);
+  await startStage(factory, "triage", issue);
+  assert.equal(issue.state, "queued");
+  assert.match(issue.waiting, /waiting for the workflows to have the triage def/);
+  assert.deepEqual(issue.history, [{ note: "created" }]);
+  assert.deepEqual([...factory.missingDefs], ["triage"]);
+});
+
 // Just enough of the factory for startWaiting: it records what it started.
 // `workers` stands for the worker's slots: a start past them is refused as
 // at the concurrency limit, as the real worker does.
