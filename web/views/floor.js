@@ -17,7 +17,7 @@ function landed(status) {
       n ? chip(`${n} ${n === 1 ? "commit" : "commits"} ahead of your ${status.base_branch}`, "you") : null),
     n
       ? [(clone.ahead_issues ?? []).length
-            ? h("div", { class: "list" }, clone.ahead_issues.map((issue) => h("a", { class: "item", href: `#/issue/${issue.id}` }, `${issue.id} ${issue.title}`)))
+            ? h("ul", { class: "landed-issues" }, clone.ahead_issues.map((issue) => h("li", {}, h("a", { href: `#/issue/${issue.id}` }, issue.id), ` ${issue.title}`)))
             : null,
           h("div", { class: "row gap-top" },
             h("button", { class: "small", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },

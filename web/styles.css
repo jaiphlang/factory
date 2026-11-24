@@ -2254,3 +2254,12 @@ button .key-hint {
   gap: var(--space-8);
   max-width: 560px;
 }
+
+.landed-issues {
+  list-style: none;
+  margin: 0 0 var(--gap, 12px);
+  padding: 0;
+}
+.landed-issues li {
+  overflow-wrap: anywhere;
+}

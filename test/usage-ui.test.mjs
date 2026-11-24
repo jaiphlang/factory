@@ -193,6 +193,7 @@ test("Landed work shows a plural-aware chip and the landed issues", async () => 
     const text = view.textContent;
     assert.match(text, chipText);
     assert.match(text, extra);
+    if (ahead) assert.equal(view.querySelector("ul").querySelector("a").getAttribute("href"), "#/issue/I-0001");
     if (!ahead) assert.doesNotMatch(text, /commits? ahead/);
     else assert.doesNotMatch(text, /git pull/);
   }
