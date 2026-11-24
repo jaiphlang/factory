@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
-import { STAGES, startStage, startWaiting } from "./stages.mjs";
+import { STAGES, backlog, referencedIssues, startStage, startWaiting } from "./stages.mjs";
 
 function fakeFactory(dispatch) {
   const factory = {
@@ -126,4 +126,38 @@ test("built patches are reviewed in parallel, or go to the merge step when the w
   await startWaiting(legacy.factory, old, true);
   assert.deepEqual(legacy.started, []);
   assert.equal(old[0].state, "reviewed", "the merge step reviews it, as before the separate review");
+});
+
+const CANARY = "CANARY-PRIVATE-TEXT";
+const STATES = ["queued", "needs_info", "plan_review", "ready", "delegated"];
+
+function backlogFactory() {
+  const issues = STATES.map((state, i) => ({
+    id: `I-01${i}0`, state, title: `Title ${state}`, summary: CANARY, body: CANARY, plan: CANARY, thread: [],
+  }));
+  return { store: { listIssues: () => issues, getIssue: (id) => issues.find((other) => other.id === id) }, issues };
+}
+
+test("backlog of an untrusted external issue lists titles and withholds text", () => {
+  const { store, issues } = backlogFactory();
+  const text = backlog({ store }, { id: "I-0999", external: { trusted: false } });
+  assert.ok(!text.includes(CANARY));
+  for (const other of issues) assert.ok(text.includes(`- ${other.id} [${other.state}] ${other.title}`));
+  assert.match(text, /withheld for this request/);
+  assert.ok(!backlog({ store }, { id: "I-0999", untrusted: "I-0001" }).includes(CANARY));
+});
+
+test("backlog of a trusted issue still includes the text", () => {
+  const { store } = backlogFactory();
+  const text = backlog({ store }, { id: "I-0999", external: { trusted: true } });
+  assert.ok(text.includes(CANARY));
+  assert.ok(!/withheld/.test(text));
+});
+
+test("triage of an untrusted issue gets no text of a referenced trusted issue", () => {
+  const { store } = backlogFactory();
+  const issue = { id: "I-0999", body: "see I-0100", thread: [], external: { trusted: false } };
+  const hidden = referencedIssues({ store }, issue, true);
+  assert.ok(hidden.includes("I-0100") && !hidden.includes(CANARY));
+  assert.ok(referencedIssues({ store }, issue).includes(CANARY));
 });
