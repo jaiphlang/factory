@@ -27,7 +27,9 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     worker_image_next: factory.nextWorkerImage(),
     // Whether the launcher starts the factory again after POST /api/restart.
     restartable: config.supervised,
-    worker: { restarts: workers.restarts, log: workers.lines.slice(-40) },
+    // problems: a worker on the last good workflows, keeping its old defs,
+    // or down (server/workers/index.mjs); issue: the one fixing the workflows.
+    worker: { restarts: workers.restarts, log: workers.lines.slice(-40), problems: workers.problems(), issue: factory.loadIssue()?.id ?? "" },
     env: store.state.env,
     agent: store.state.agent ?? null,
     policy: factory.policy,

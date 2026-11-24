@@ -4,7 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Worker, Workers } from "./index.mjs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { REVIVE_MS, Worker, Workers } from "./index.mjs";
 
 const config = (workerImage) => ({
   isolation: "docker",
@@ -31,12 +36,26 @@ test("the agent container runs the resolved image and never pulls it", async () 
   assert.equal(args[args.indexOf("--pull") + 1], "never");
   assert.equal(env.FACTORY_SUPERVISED, undefined, "a worker is not supervised by our launcher");
   assert.equal(env.FACTORY_TOKEN, undefined);
+  assert.ok(args.includes("FACTORY_ENTRY=/repo/.jaiph/factory/flows/factory.jh"));
+  assert.ok(!args.some((arg) => arg.includes("/last-good")));
+
+  // The last good workflows: mounted read-only beside the clone, which stays the workspace.
+  const fallback = (await new Worker(config("worker:1"), "agent").dockerCommand("/state/last-good/abc")).args;
+  assert.ok(fallback.includes("/state/last-good/abc:/last-good:ro"));
+  assert.ok(fallback.includes("/state/clone:/repo:ro"));
+  assert.ok(fallback.includes("FACTORY_ENTRY=/last-good/.jaiph/factory/flows/factory.jh"));
 });
 
-test("a missing worker image fails the start and names the image", async () => {
+test("a missing worker image leaves the agent down with the reason, and the factory going", async (t) => {
+  const started = [];
+  t.mock.method(Worker.prototype, "start", async function () { started.push(this.role); });
   const workers = new Workers(config("jaiph-factory-test/missing:never-built"));
-  await assert.rejects(workers.start(), /the worker image jaiph-factory-test\/missing:never-built is not on this machine; build or pull it/);
-  assert.equal(workers.host.child, null, "no worker was started");
+  await workers.start();
+  assert.deepEqual(started, ["host"], "the host worker starts; the agent container is never run");
+  assert.match(workers.agent.error, /The worker image jaiph-factory-test\/missing:never-built is not on this machine: build or pull it/);
+  assert.deepEqual(workers.problems().map((problem) => [problem.role, problem.kind]), [["agent", "down"]]);
+  assert.equal(workers.down.length, 1);
+  assert.equal(await workers.revive(Date.now()), false, "not tried again within a minute");
 });
 
 test("changed workflows get a fresh agent container while runs in flight finish on the old one", async (t) => {
@@ -64,9 +83,6 @@ test("changed workflows get a fresh agent container while runs in flight finish 
 });
 
 test("keys newer workflows declare are granted empty, so the worker still starts", async () => {
-  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
   const clone = mkdtempSync(join(tmpdir(), "factory-grants-"));
   mkdirSync(join(clone, "flows", "lib"), { recursive: true });
   writeFileSync(join(clone, "flows", "chaos.jh"), "script default_command use FACTORY_CHAOS_CMD = '''\n  echo hi\n'''\n");
@@ -80,4 +96,86 @@ test("keys newer workflows declare are granted empty, so the worker still starts
 
   const docker = await new Worker({ ...config("worker:1"), cloneDir: clone, flowsRel: "flows" }, "agent").dockerCommand();
   assert.ok(docker.args.includes("FACTORY_DECLARED_ENV=FACTORY_CHAOS_CMD GITHUB_TOKEN NEW_KEY OTHER_KEY"));
+});
+
+test("a worker that cannot load the clone's workflows serves the last good commit, then goes back", async (t) => {
+  const state = mkdtempSync(join(tmpdir(), "factory-fallback-"));
+  const clone = join(state, "clone");
+  mkdirSync(join(clone, "flows"), { recursive: true });
+  const git = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: clone, encoding: "utf8" }).trim();
+  const commit = (text) => {
+    writeFileSync(join(clone, "flows", "factory.jh"), text);
+    git("add", "-A");
+    git("commit", "--quiet", "-m", text);
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "--quiet");
+  const good = commit("good\n");
+  const local = { ...config(""), isolation: "host", stateDir: state, cloneDir: clone, flowsRel: "flows" };
+  const roots = [];
+  // Stands in for jaiph serve: workflows that say "broken" do not load.
+  t.mock.method(Worker.prototype, "launch", async function (root) {
+    roots.push(root);
+    this.url = "http://127.0.0.1:1";
+    this.child = {};
+    if (readFileSync(join(root, "flows", "factory.jh"), "utf8").includes("broken")) {
+      this.url = "";
+      this.child = null;
+      throw Object.assign(new Error("worker exited with code 1 before listening"), { summary: "E_PARSE flows/factory.jh:1:1 broken" });
+    }
+  });
+  t.mock.method(Worker.prototype, "stop", async function () { this.child = null; });
+  const workers = new Workers(local);
+
+  await workers.start();
+  assert.equal(JSON.parse(readFileSync(join(state, "workflows.json"), "utf8")).all, good);
+  assert.deepEqual(workers.problems(), []);
+
+  const broken = commit("broken\n");
+  await workers.host.restart();
+  const served = roots.at(-1);
+  assert.equal(served, join(state, "last-good", good));
+  assert.equal(readFileSync(join(served, "flows", "factory.jh"), "utf8"), "good\n");
+  assert.equal(statSync(join(served, "flows", "factory.jh")).mode & 0o222, 0, "the checkout is read-only");
+  assert.equal(git("status", "--porcelain"), "", "the clone is untouched");
+  const [problem] = workers.problems();
+  assert.equal(problem.kind, "fallback");
+  assert.equal(problem.commit, good);
+  assert.equal(problem.failed, broken);
+  assert.match(problem.error, /E_PARSE/);
+
+  // Nothing changed in the workflows: no new attempt; a run in flight waits.
+  assert.equal(await workers.recover([]), false);
+  const fixed = commit("fixed\n");
+  assert.equal(await workers.recover([{ run_id: "r", role: "agent" }]), false, "a local worker is not restarted under a run");
+  assert.equal(await workers.recover([]), true);
+  assert.equal(roots.at(-1), clone);
+  assert.deepEqual(workers.problems(), []);
+  assert.equal(JSON.parse(readFileSync(join(state, "workflows.json"), "utf8")).all, fixed);
+  // The checkout of the commit no worker records any more goes with the next one.
+  commit("broken again\n");
+  await workers.host.restart();
+  assert.equal(roots.at(-1), join(state, "last-good", fixed));
+  assert.equal(existsSync(join(state, "last-good", good)), false);
+});
+
+test("a worker down is started again once a minute", async (t) => {
+  let fail = true;
+  t.mock.method(Worker.prototype, "start", async function () {
+    this.triedAt = Date.now();
+    if (fail) {
+      this.error = "The worker could not start: E_PARSE.";
+      throw new Error("no");
+    }
+    this.error = "";
+    this.url = "http://127.0.0.1:1";
+    this.child = {};
+  });
+  const workers = new Workers({ ...config(""), isolation: "host" });
+  await workers.start();
+  assert.deepEqual(workers.down, ["The worker could not start: E_PARSE."]);
+  fail = false;
+  assert.equal(await workers.revive(Date.now()), false);
+  assert.equal(await workers.revive(Date.now() + REVIVE_MS), true);
+  assert.deepEqual(workers.down, []);
 });

@@ -46,19 +46,29 @@ export async function start(env = process.env) {
   // Docker mounts the related repositories' directories, so they must exist
   // first; their checkouts fill in afterwards.
   context.prepare();
+  // A worker that cannot start does not stop the factory: the UI still
+  // starts, the status says why no work runs, and the tick tries again.
   await workers.start();
   context.syncAll();
   // The list can change from the Resources page while the factory runs.
   const contextTimer = setInterval(() => context.syncAll(), 15 * 60 * 1000);
   factory.onContextChange = () => context.syncAll();
-  const defs = (await factory.loadDefs()).map((def) => def.name);
+  const defs = (await factory.loadDefs().catch(() => [])).map((def) => def.name);
+  // Served from the last good workflows, or from none, the defs are not the
+  // clone's: a def missing now is logged, not fatal.
+  const degraded = workers.problems().length > 0;
+  const refuse = (message) => {
+    if (!degraded) throw new Error(message);
+    log(message);
+  };
+  for (const problem of workers.problems()) log(problem.kind === "down" ? problem.error : `the ${problem.label} serves older workflows: ${problem.error.split("\n")[0]}`);
   for (const schedule of config.schedules) {
     if (schedule.command !== undefined) {
-      if (!defs.includes(COMMAND_DEF)) throw new Error(`schedule "${schedule.id}" runs a command, which needs the ${COMMAND_DEF} def; factory.jh does not export it`);
-    } else if (!defs.includes(schedule.def)) throw new Error(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
+      if (!defs.includes(COMMAND_DEF)) refuse(`schedule "${schedule.id}" runs a command, which needs the ${COMMAND_DEF} def; factory.jh does not export it`);
+    } else if (!defs.includes(schedule.def)) refuse(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
   }
   if (config.connectors.length && !defs.includes("import_issues")) {
-    throw new Error("connectors need the import_issues def, which factory.jh does not export");
+    refuse("connectors need the import_issues def, which factory.jh does not export");
   }
   recoverOrphans(store, factory);
   // Settings older factories kept in the ledger move into factory.json once.
@@ -68,7 +78,7 @@ export async function start(env = process.env) {
       .catch((error) => log(`could not move settings into factory.json: ${error.message}`));
   }
   factory.proposeAdaptation();
-  if (!store.state.active.some((entry) => entry.def === "selfcheck")) {
+  if (!workers.down.length && !store.state.active.some((entry) => entry.def === "selfcheck")) {
     await factory.dispatch("selfcheck", {}, { by: "startup" }).catch((error) => log(`selfcheck: ${error.message}`));
   }
 

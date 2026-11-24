@@ -1,0 +1,259 @@
+// One `jaiph serve` process: a local process or the agent container. It
+// starts from the clone's workflows, or from the last good ones when those
+// do not load (fallback.mjs), restarts after a crash, and answers requests.
+
+import { execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+
+import { dockerCommand, localCommand } from "./commands.mjs";
+import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recordGood } from "./fallback.mjs";
+
+export class WorkerBusy extends Error {}
+
+function exec(command, args) {
+  return new Promise((done) => {
+    execFile(command, args, { timeout: 30000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr }));
+  });
+}
+
+// Whether Docker has `image` on this machine. Nothing is pulled.
+export async function imageExists(image) {
+  return (await exec("docker", ["image", "inspect", "--format", "{{.Id}}", image])).ok;
+}
+
+export class Worker {
+  // role: "all" (host isolation), "host" (scripts only), or "agent" (container).
+  constructor(config, role, log = () => {}) {
+    this.config = config;
+    this.role = role;
+    this.log = log;
+    this.url = "";
+    this.token = "";
+    this.child = null;
+    this.stopping = false;
+    this.lines = [];
+    this.restarts = 0;
+    this.restarting = false; // exited, waiting to start again
+    this.container = "";
+    // Why the last start failed, in one sentence; "" once it runs.
+    this.error = "";
+    this.triedAt = 0;
+    // Set while serving the last good workflows: { commit, failed, tree, error }.
+    this.fallback = null;
+    // Set while a running worker keeps its old defs because the changed
+    // workflows did not load: { error, tree }.
+    this.reloadFailed = null;
+  }
+
+  get label() {
+    return this.role === "agent" ? "agent worker (container)" : this.role === "host" ? "host worker" : "worker";
+  }
+
+  get running() {
+    return Boolean(this.url && this.child);
+  }
+
+  // Translates a path under the handoff directory to what this worker sees.
+  path(hostPath) {
+    if (this.role !== "agent") return hostPath;
+    const { handoffDir } = this.config;
+    return hostPath.startsWith(handoffDir) ? `/handoff${hostPath.slice(handoffDir.length)}` : hostPath;
+  }
+
+  remember(text) {
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      this.lines.push(line);
+      if (this.lines.length > 200) this.lines.shift();
+    }
+  }
+
+  localCommand(root = this.config.cloneDir) {
+    return localCommand(this, root);
+  }
+
+  dockerCommand(root = this.config.cloneDir) {
+    return dockerCommand(this, root);
+  }
+
+  // A running worker reloads changed workflows by itself; when they do not
+  // load it keeps the defs it had (fallback.mjs records the good ones).
+  watchReload(chunk) {
+    if (this.fallback) return;
+    const failed = chunk.indexOf("reload failed");
+    if (failed >= 0) {
+      const text = chunk.slice(failed).replace(/^reload failed[^:]*:\s*/, "");
+      this.reloadFailed = { error: loadError(text.split("\n")) || text.trim(), tree: flowsTree(this.config) };
+    } else if (chunk.includes("sources reloaded")) {
+      this.reloadFailed = null;
+      recordGood(this.config, this.role, cloneFlows(this.config).commit);
+    }
+  }
+
+  // Starts from the clone's workflows. When they do not load, starts from
+  // the last commit whose workflows did, if they differ.
+  async start() {
+    this.stopping = false;
+    this.triedAt = Date.now();
+    const clone = cloneFlows(this.config);
+    try {
+      await this.launch(this.config.cloneDir);
+    } catch (error) {
+      const good = readLastGood(this.config)[this.role] ?? "";
+      this.error = `The ${this.label} could not start: ${error.summary || error.message.split("\n")[0]}`.replace(/[\s:.]*$/, ".");
+      if (this.stopping || !good || flowsTree(this.config, good) === clone.tree) throw error;
+      this.log(`${this.label} could not load the workflows at ${clone.commit.slice(0, 10)}; serving the last good ones, ${good.slice(0, 10)}`);
+      try {
+        await this.launch(checkoutLastGood(this.config, good));
+      } catch (second) {
+        this.log(`${this.label} could not start the last good workflows either: ${second.message}`);
+        throw error;
+      }
+      this.fallback = { commit: good, failed: clone.commit, tree: clone.tree, error: error.summary || error.message };
+      this.error = "";
+      return;
+    }
+    this.error = "";
+    this.fallback = null;
+    this.reloadFailed = null;
+    recordGood(this.config, this.role, clone.commit);
+  }
+
+  // Starts `jaiph serve` on the workflows under `root` and waits until it answers.
+  async launch(root) {
+    this.token = randomBytes(24).toString("hex");
+    this.url = "";
+    const docker = this.role === "agent";
+    const { command, args, env, cwd } = docker ? await this.dockerCommand(root) : this.localCommand(root);
+    const attempt = [];
+
+    this.url = await new Promise((resolveUrl, reject) => {
+      const child = spawn(command, args, { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
+      this.child = child;
+      let resolved = false;
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk) => {
+        this.remember(chunk);
+        if (!resolved) attempt.push(...chunk.split("\n"));
+        else this.watchReload(chunk);
+        const match = /listening on (http:\/\/[^\s]+?)\s/.exec(chunk);
+        if (match && !resolved) {
+          resolved = true;
+          resolveUrl(docker ? `http://127.0.0.1:${this.port}` : match[1].replace(/\/+$/, ""));
+        }
+      });
+      child.on("error", (error) => {
+        if (!resolved) reject(new Error(`cannot start "${command}": ${error.message}`));
+      });
+      child.on("exit", (code) => {
+        if (this.child === child) this.child = null;
+        if (!resolved) {
+          const error = new Error(`${this.label} exited with code ${code} before listening:\n${loadError(attempt) || "(no output)"}`);
+          error.summary = loadError(attempt).split("\n")[0];
+          reject(error);
+          return;
+        }
+        if (this.stopping || this.child) return;
+        this.restarts += 1;
+        this.restarting = true;
+        this.log(`${this.label} exited with code ${code}; restarting`);
+        setTimeout(() => {
+          this.start().catch((error) => this.log(`${this.label} restart failed: ${error.message}`)).finally(() => { this.restarting = false; });
+        }, Math.min(30000, 1000 * this.restarts));
+      });
+    });
+    for (let attempt = 0; attempt < 60 && !(await this.health()); attempt += 1) {
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    this.log(`${this.label} listening on ${this.url}`);
+  }
+
+  async stop() {
+    this.stopping = true;
+    const child = this.child;
+    if (!child) return;
+    const container = this.container;
+    await new Promise((done) => {
+      // A second signal makes jaiph serve cancel in-flight runs.
+      const again = setTimeout(() => child.kill("SIGTERM"), 3000);
+      const force = setTimeout(() => {
+        if (container) exec("docker", ["rm", "-f", container]);
+        child.kill("SIGKILL");
+      }, 8000);
+      child.once("exit", () => {
+        clearTimeout(again);
+        clearTimeout(force);
+        done();
+      });
+      child.kill("SIGTERM");
+    });
+  }
+
+  // Used after the workflows change, so a container that cannot watch a
+  // read-only mount for edits still picks them up.
+  async restart() {
+    await this.stop();
+    await this.start();
+  }
+
+  async request(method, path, body, headers = {}) {
+    if (!this.url) throw new Error(`${this.label} is not running`);
+    const response = await fetch(`${this.url}${path}`, {
+      method,
+      headers: {
+        ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    const text = await response.text();
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      // Non-JSON error body; reported below.
+    }
+    if (response.status === 429) throw new WorkerBusy("worker is at its concurrency limit");
+    if (!response.ok) {
+      const message = json?.error?.message ?? text.slice(0, 300);
+      const error = new Error(`${this.label} ${method} ${path}: ${response.status} ${message}`);
+      error.status = response.status;
+      throw error;
+    }
+    return json;
+  }
+
+  // Starts a run of `def`. The idempotency key makes a retried request after
+  // a network error return the first run instead of starting a second one.
+  invoke(def, args, idempotencyKey) {
+    return this.request("POST", `/${def}`, args, { "idempotency-key": idempotencyKey });
+  }
+
+  async getRun(runId) {
+    try {
+      return await this.request("GET", `/runs/${runId}`);
+    } catch (error) {
+      if (error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  cancel(runId) {
+    return this.request("POST", `/runs/${runId}/cancel`);
+  }
+
+  async defs() {
+    return (await this.request("GET", "/defs")).defs;
+  }
+
+  async health() {
+    try {
+      const response = await fetch(`${this.url}/healthz`, { signal: AbortSignal.timeout(4000) });
+      return response.ok ? await response.json() : null;
+    } catch {
+      return null;
+    }
+  }
+}

@@ -12,8 +12,12 @@ const list = (ids) => ids.join(", ");
 export function idleReason(factory) {
   const issues = factory.store.listIssues();
   const open = issues.filter((issue) => [...AGENT_STATES, "approved"].includes(issue.state));
-  if (open.length === 0 || factory.store.state.active.length > 0) return null;
+  if (open.length === 0) return null;
   const reason = (code, text) => ({ code, text });
+  // A worker that cannot start holds everything, runs in flight included.
+  const down = factory.workers.down ?? [];
+  if (down.length) return reason("worker_down", `${down[0]} No work runs until it starts; the factory tries again every minute.`);
+  if (factory.store.state.active.length > 0) return null;
 
   if (factory.paused) return reason("paused", "The factory is paused, so no work starts. Resume it to continue.");
   if (factory.workers.restarting) return reason("worker_restarting", "A worker is restarting; work starts again once it is back.");

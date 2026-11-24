@@ -73,11 +73,24 @@ export function banners() {
     out.push(h("div", { class: "banner bad" }, `The factory's clone could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Merging and landing wait until this is fixed. `,
       h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
+  for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
   if (status.last_error) {
     out.push(h("div", { class: "banner bad" }, status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));
   }
   return out;
+}
+
+// A worker on older workflows, or down: one sentence, the raw text behind Details.
+function workerBanner(problem, worker) {
+  const short = (sha) => String(sha ?? "").slice(0, 7);
+  const down = problem.kind === "down";
+  const text = down ? `${problem.error} No work runs until it starts; the factory tries again every minute.`
+    : problem.kind === "fallback" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)}, so it runs the last ones that loaded (${short(problem.commit)}).`
+    : `The ${problem.label} could not load the changed workflows, so it keeps the ones it had.`;
+  return h("div", { class: `banner${down ? " bad" : ""}`, role: "status" }, text,
+    !down && worker.issue ? [" ", h("a", { href: `#/issue/${worker.issue}` }, worker.issue), " fixes them."] : null,
+    h("details", { class: "banner-details" }, h("summary", {}, "Details"), h("pre", {}, down ? worker.log.slice(-15).join("\n") : problem.error)));
 }
 
 export function showLogin() {

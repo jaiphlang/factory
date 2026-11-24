@@ -2170,8 +2170,14 @@ details.help-entry > summary {
   margin: 0;
 }
 
-details.banner summary {
+details.banner summary,
+.banner-details summary {
   cursor: pointer;
+}
+
+.banner-details pre {
+  margin: var(--space-8) 0 0;
+  white-space: pre-wrap;
 }
 
 .tree .tree-dir,

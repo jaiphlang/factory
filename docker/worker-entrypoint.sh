@@ -7,7 +7,8 @@ set -euo pipefail
 : "${JAIPH_SERVE_TOKEN:?JAIPH_SERVE_TOKEN is required: the control plane authenticates with it}"
 
 # The control plane names the entry file (its "flows" setting); the default
-# is where init puts the workflows.
+# is where init puts the workflows. When the clone's workflows do not load,
+# it names the last good ones, mounted read-only at /last-good.
 entry="${FACTORY_ENTRY:-/repo/.jaiph/factory/flows/factory.jh}"
 [ -f "$entry" ] || { echo "worker: $entry is missing; mount the factory's clone at /repo" >&2; exit 1; }
 

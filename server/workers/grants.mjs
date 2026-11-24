@@ -34,8 +34,6 @@ export function declaredEnv(dir) {
   return [...keys].sort();
 }
 
-export const flowsDir = (config) => join(config.cloneDir, config.flowsRel);
-
 // The declared keys `granted` (key names) leaves out.
 export function missingGrants(dir, granted) {
   const have = new Set(granted);

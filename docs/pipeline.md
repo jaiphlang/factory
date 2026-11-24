@@ -114,6 +114,17 @@ If a long stage has no slot under that cap, or the worker is at its concurrency 
 
 When the workflows change (a landed or synced commit, or a save in the UI that touches them), runs already going finish on the agent container that started them, and a fresh container that reads the new workflows takes every new run at once. The old container stops when its last run settles.
 
+### When the workflows do not load
+
+Each worker records the clone commit whose workflows it last loaded, in `state/workflows.json`. When a worker cannot load the clone's workflows (after a flow change, a restart or a crash), it does not stop the factory:
+
+- **A running worker** keeps the defs it had; a fresh agent container that cannot start leaves the old one serving.
+- **A starting worker** serves the workflows of its last good commit from a read-only checkout under `state/last-good/<commit>`. The clone stays its workspace, so the defs read and write the clone as usual.
+- **One issue** asks an agent to fix them: a workflow edit, "Fix the workflows: they do not load", with the error, so a human approves the fix. Later ticks do not repeat it; a new error updates it while it has not started. Once the workflows change, the worker tries them again (a local worker when none of its runs is in flight), and when they load it goes back to the clone and the issue closes, or gets a comment if it is already being built.
+- **A worker that cannot start at all** (no last good commit, or a missing image) leaves the UI up. The factory starts no work, says why in a banner and in `idle`, and tries again every minute.
+
+`/api/status` lists each worker that is on the last good workflows, keeping its old defs, or down in `worker.problems`, and the fixing issue in `worker.issue`; the Floor shows them as a banner, with the raw error behind **Details**.
+
 Waiting happens in line order: by [priority](#priority) for triage, build, agent review and merge, oldest first otherwise and within a priority. On the Floor page, each station links to its issues in that order ("next", "2nd in line", "after I-0003"). The line starts with **New**, a white plus on a dark circle that opens a new issue; it counts nothing, because a new issue goes straight to Triage. Every station's lamp is a count. An issue waiting for triage (queued) shows at Triage as an empty circle, like one waiting for build. A dot per issue shows whether an agent is working on it, it waits for you, for another issue, or for its turn.
 
 A failed run parks the issue in **Needs attention** with the error. You choose retry, send it back to the builder, or reject. A run you cancel goes there too, marked as cancelled by you rather than failed. To change course instead, add a note: that cancels a running stage by itself and sends the issue back to triage with your note. The factory never retries on its own, except in two cases. A run that stopped on a Claude usage limit goes back in line. So does a triage, build, agent review or merge cut off by a restart of the factory or its worker (the worker reports it as interrupted, or as its service process exiting), up to three times in a row; the work starts again from the beginning. An interrupted landing waits for you, and on startup the factory undoes any git operation a restart left half done in its clone.
@@ -161,7 +172,7 @@ Anything else waits for you, with the reasons shown on the issue. A patch over 2
 
 **What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content, including the bytes of a binary file, comes back to you. A landed issue has an **Undo** button that adds a revert commit.
 
-**Why nothing runs.** `/api/status` has an `idle` field, `{ code, text }`, computed in `server/factory/idle.mjs` from the scheduler's own state, and the Floor shows its `text` under Running now. It is `null` while a run is in flight or when nothing waits for the factory. Otherwise the first that applies: `paused`; `worker_restarting`; `sync_conflict` (merges held, naming the conflict issue); `budget` (daily run budget used up); `capacity` (the usage gate is holding); `after` (every issue that could build waits on another, which it names).
+**Why nothing runs.** `/api/status` has an `idle` field, `{ code, text }`, computed in `server/factory/idle.mjs` from the scheduler's own state, and the Floor shows its `text` under Running now. It is `null` while a run is in flight or when nothing waits for the factory. Otherwise the first that applies: `worker_down` (a worker could not start; [why](#when-the-workflows-do-not-load)), even while runs are in flight; `paused`; `worker_restarting`; `sync_conflict` (merges held, naming the conflict issue); `budget` (daily run budget used up); `capacity` (the usage gate is holding); `after` (every issue that could build waits on another, which it names).
 
 Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 from `init` per 24 hours; see [`policy.max_runs_per_day`](configuration.md) for the engine default and the key), questions to the [assistant](assistant.md) count against that budget too, and a rejected finding stays rejected (audits dedupe by fingerprint).
 

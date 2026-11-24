@@ -1,0 +1,125 @@
+// The command lines that start a `jaiph serve` worker: a local process, or
+// the agent container. `root` is the directory that holds the workflows
+// directory (config.flowsRel): the clone, or a read-only checkout of the last
+// commit whose workflows loaded (fallback.mjs). The workspace is always the
+// clone, so the defs read and write the clone either way.
+
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
+import { join } from "node:path";
+
+import { declaredEnv, grantedKeys, missingGrants } from "./grants.mjs";
+
+export const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
+
+function freePort() {
+  return new Promise((done, fail) => {
+    const probe = createServer();
+    probe.once("error", fail);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => done(port));
+    });
+  });
+}
+
+// The worker does not receive this factory's token, a child factory's, or the parent's.
+// A token_env value is stripped here. A token added in Settings is not in
+// the environment at all; it stays in the ledger.
+function workerEnv(config, extra = {}) {
+  const env = { ...config.env, ...extra };
+  delete env.FACTORY_TOKEN;
+  // What a worker starts is not supervised by our launcher.
+  delete env.FACTORY_SUPERVISED;
+  for (const child of [...(config.children ?? []), config.parent].filter(Boolean)) if (child.token_env) delete env[child.token_env];
+  return env;
+}
+
+export function localCommand(worker, root) {
+  const { config } = worker;
+  const [command, ...prefix] = config.jaiph;
+  const env = workerEnv(config, {
+    JAIPH_SERVE_TOKEN: worker.token,
+    JAIPH_RUNS_DIR: config.runsDir,
+    JAIPH_SERVE_MAX_CONCURRENT: String(config.maxConcurrent),
+    JAIPH_SERVE_EXPOSE_DOCS: "false",
+  });
+  // Agent credentials stay off the host worker: it only runs scripts.
+  if (worker.role === "host") for (const key of AGENT_SECRETS) delete env[key];
+  const oauth = env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "CLAUDE_CODE_OAUTH_TOKEN=";
+  if (config.demo && worker.role === "all") {
+    // The cursor backend's custom-command mode pipes each prompt to a
+    // program and reads its answer: a deterministic stand-in agent.
+    env.JAIPH_AGENT_BACKEND = "cursor";
+    env.JAIPH_AGENT_COMMAND = join(config.home, "demo", "fake-agent");
+  }
+  const flows = join(root, config.flowsRel);
+  const args = [
+    ...prefix,
+    "serve",
+    "--host", "127.0.0.1",
+    "--port", "0",
+    "--workspace", config.cloneDir,
+    "--env", `FACTORY_SCRATCH=${config.scratchDir}`,
+    "--env", `FACTORY_JAIPH=${config.jaiph.join(" ")}`,
+    "--env", `FACTORY_CONTRACT=${config.contractFile}`,
+    "--env", `FACTORY_USAGE_CMD=${config.usageCommand}`,
+    "--env", `FACTORY_CURSOR_CMD=${config.cursorCommand}`,
+    "--env", oauth,
+    "--env", env.GITHUB_TOKEN ? "GITHUB_TOKEN" : "GITHUB_TOKEN=",
+    "--env", `FACTORY_GITHUB_API=${config.githubApi}`,
+    "--env", `FACTORY_CHAOS_CMD=${config.chaosCommand}`,
+  ];
+  // Keys newer workflows declare that this installation does not grant yet.
+  for (const key of missingGrants(flows, grantedKeys(args))) args.push("--env", `${key}=`);
+  args.push(join(flows, "factory.jh"));
+  return { command, args, env, cwd: config.cloneDir };
+}
+
+export async function dockerCommand(worker, root) {
+  const { config } = worker;
+  worker.port = await freePort();
+  worker.container = `jaiph-factory-${randomBytes(4).toString("hex")}`;
+  const env = workerEnv(config, { JAIPH_SERVE_TOKEN: worker.token });
+  const pass = ["JAIPH_SERVE_TOKEN"];
+  for (const key of [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"]) if (env[key]) pass.push(key);
+  const uid = typeof process.getuid === "function" ? `${process.getuid()}:${process.getgid()}` : "10001:10001";
+  // The last good workflows are mounted beside the clone, read-only too.
+  const lastGood = root !== config.cloneDir;
+  const args = [
+    // A missing image fails the start; it is never pulled in its place.
+    "run", "--rm", "--init", "--pull", "never",
+    "--name", worker.container,
+    "--read-only",
+    "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges",
+    "--pids-limit", "1024",
+    ...(config.workerMemory ? ["--memory", config.workerMemory] : []),
+    "--user", uid,
+    "--tmpfs", "/tmp:exec,mode=1777,size=2g",
+    "-p", `127.0.0.1:${worker.port}:5247`,
+    // The clone and the handoff directory are read-only: agents can read
+    // the code and the patch they are given, and nothing else of ours.
+    "-v", `${config.cloneDir}:/repo:ro`,
+    ...(lastGood ? ["-v", `${root}:/last-good:ro`] : []),
+    "-v", `${config.handoffDir}:/handoff:ro`,
+    "-v", `${config.scratchDir}:/scratch`,
+    "-v", `${config.runsDir}:/runs`,
+    // Related repositories: read-only, like the clone. Mounted even when
+    // none is listed, so one added while the factory runs is seen too.
+    "-v", `${config.contextDir}:/context:ro`,
+    // The factory's own files come from this installation; the image holds
+    // only the toolchain, so a new grant or contract needs no rebuild.
+    "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
+    "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
+    "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
+    ...pass.flatMap((key) => ["-e", key]),
+    "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
+    "-e", `FACTORY_ENTRY=${lastGood ? "/last-good" : "/repo"}/${config.flowsRel}/factory.jh`,
+    "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
+    "-e", `FACTORY_DECLARED_ENV=${declaredEnv(join(root, config.flowsRel)).join(" ")}`,
+    ...(config.demo ? ["-e", "FACTORY_DEMO=1"] : []),
+    config.workerImage,
+  ];
+  return { command: "docker", args, env, cwd: config.stateDir };
+}

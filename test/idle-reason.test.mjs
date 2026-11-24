@@ -56,3 +56,9 @@ test("waiting on `after` dependencies names them", () => {
   // Something else can start: no reason.
   assert.equal(idleReason(fake({ issues: [...issues, issue("I-3", "ready")] })), null);
 });
+
+test("a worker that cannot start comes first and says why", () => {
+  const reason = idleReason({ ...fake({ issues: [issue("I-1", "ready")], active: [{ def: "build" }] }), workers: { down: ["The agent worker (container) could not start: E_PARSE in flows/x.jh."] } });
+  assert.equal(reason.code, "worker_down");
+  assert.match(reason.text, /^The agent worker \(container\) could not start: E_PARSE/);
+});

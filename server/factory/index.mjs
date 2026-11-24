@@ -231,8 +231,9 @@ export class Factory {
     // Runs in flight finish on the old container; new work starts at once.
     const running = this.store.state.active.filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
     this.log(running.length ? `workflows changed; starting a fresh agent worker while ${running.length} run(s) finish on the old one` : "workflows changed; restarting the agent worker");
-    await this.workers.refreshAgent(running);
     this.flowsChanged = false;
+    // A container that cannot start is down; the status says why (workflows.mjs).
+    await this.workers.refreshAgent(running).catch((error) => this.log(`the agent worker could not start: ${error.message}`));
     await this.loadDefs().catch((error) => this.log(`reading the defs: ${error.message}`));
   }
 
@@ -241,9 +242,16 @@ export class Factory {
     this.ticking = true;
     try {
       this.ingestDropFolder();
+      await this.reviveWorkers();
+      // With a worker down no run can be read or started; idleReason says why.
+      if (this.workers.down.length) {
+        this.lastError = "";
+        return;
+      }
       for (const entry of [...this.store.state.active]) await this.settle(entry);
       await this.workers.retire(this.store.state.active);
       await this.applyFlowChanges();
+      await this.watchWorkflows();
       await this.drivePull();
       if (this.paused) return;
 

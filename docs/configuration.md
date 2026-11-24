@@ -74,7 +74,7 @@ Environment:
 | `FACTORY_PORT`, `FACTORY_HOST` | UI address. Default `127.0.0.1:7433`. |
 | `FACTORY_TOKEN` | UI and API token. Required off loopback. |
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |
-| `FACTORY_STATE` | The ledger, the clone and scratch space. Default `<workspace>/.jaiph/factory/state`. |
+| `FACTORY_STATE` | The ledger, the clone, scratch space, and the last good workflows (`workflows.json`, `last-good/`; see [the pipeline](pipeline.md#when-the-workflows-do-not-load)). Default `<workspace>/.jaiph/factory/state`. |
 | `FACTORY_RUNS` | Runs directory. Default `<workspace>/.jaiph/runs`. |
 | `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image when `worker_image` is not set, the base image the default image is built from, and a memory limit. |
 | `FACTORY_SUPERVISED` | `1` when something starts the factory again after it exits with status 75. The launcher sets it for the process it runs; set it yourself under a supervisor of your own. |
@@ -92,5 +92,7 @@ Environment:
 **Restarting.** Settings offers Restart when a saved change waits for one (the worker image). The factory records it in Activity, stops as on Ctrl-C, and exits with status 75. Runs in flight are cut off and their stages go back in line on the next start, as after any restart (see [the pipeline](pipeline.md)). `jaiph-factory start` and `demo` run the factory in a child process and start it again on that status. Under a supervisor of your own (systemd, a container restart policy), set `FACTORY_SUPERVISED=1` and have it restart on status 75. Without either, the restart is refused and Settings says to restart the factory yourself.
 
 **Startup and tick errors.** Errors are explained in one sentence with the raw text behind Details, and one that repeats opens a single issue ([pipeline](pipeline.md#plain-error-messages)). For a missing flow env grant, the sentence names the key: add it to the worker grants, or remove the `use` from the flow.
+
+**A worker that cannot start** does not stop the factory: the UI starts anyway, a worker whose workflows do not load serves the last ones that did, and otherwise the banner says why no work runs. A schedule or connector whose def the served workflows lack is then logged, not fatal. See [the pipeline](pipeline.md#when-the-workflows-do-not-load).
 
 The UI and API are guarded even on loopback: the `Host` header must match (stops DNS rebinding), cross-origin requests are refused, and writes must be JSON. A non-loopback bind requires `FACTORY_TOKEN`.
