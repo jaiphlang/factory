@@ -18,6 +18,9 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "max_runs_per_day": 40,
     "max_review_fixes": 2
   },
+  "connectors": [
+    { "id": "issues", "type": "github", "label": "factory", "trusted_authors": ["you"] }
+  ],
   "schedules": [
     { "id": "security", "def": "security_audit", "cron": "0 2 * * *",
       "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } },
@@ -41,14 +44,19 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
 
 Pause is a Settings control (the paused banner has Resume). The colour theme (light or dark) and the page background gradient are set under Appearance. Each theme has its own gradient, kept in this browser only (`localStorage` keys `jaiph-theme`, `jaiph-background` for light, and `jaiph-background-dark` for dark), not in the ledger; invalid stored values are ignored and that theme's default shows. Instead of the gradient you can choose an image file (up to 15 MB) under Appearance; it is downscaled to at most 1920×1080, re-encoded as JPEG and kept in this browser (`jaiph-background-image`, both themes), shown centred, fixed and covering the screen under a light veil. Remove brings the gradient back; a file that is not an image, is too large or does not fit in storage is rejected with a message and the current background stays.
 - `policy.risk_threshold` (0-10, default 3) is the highest risk accepted without a human, for plan approval and for automatic merging. Risk is an integer from 1 (docs, tests, an isolated fix) to 10 (authentication, secrets, CI, dependencies, migrations, contract changes, deletions); a plan or patch above the threshold waits for you. 0 reviews everything, 10 reviews nothing. An older `plan_approval` value is read as a threshold: `always` is 0, `risky` is 3, `never` is 10.
+- `policy.auto_merge` (`low` or `off`, default `low`) lets a patch at or below the risk threshold merge without a human; `off` always waits for you. See [the pipeline](pipeline.md#when-a-patch-merges-without-you).
+- `policy.auto_merge_max_lines` (positive integer, default 200) is the largest patch, in changed lines, that may merge automatically.
+- `policy.sensitive_paths` (list of path prefixes, default none) names paths whose changes never merge automatically, such as `deploy/`.
+- `policy.max_parallel_builds` (positive integer, default 1) is how many builds run at once.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
-- Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` only turns the capacity check on or off. An older `usage_threshold` is ignored.
+- Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` (`true` or `false`, default `true`) turns the capacity check on or off; nothing else is accepted. An older `usage_threshold` is ignored.
 - `policy.max_runs_per_day` (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40) caps agent runs in any 24 hours. Settings takes any positive integer.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `schedules` each run a flow (`def` with `args`) or a shell `command` on a five-field `cron` in the server's local time zone. A command runs on the agent worker, in Docker isolation inside the container, never on the host worker. The keys, the API that adds, changes and removes them, and where a command runs are in [Schedules](schedules.md).
 - `project` is the project name shown in the UI. Default: the basename of the workspace. `FACTORY_PROJECT`, when set, wins over it.
 - `docs_paths` (default `README.md docs/`) is the space-separated list of files and directories the docs audit reads.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Settings page. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials.
+- `connectors` (default none) lists trackers the factory polls for issues: an `id`, a `type` (`github`), and optional `project`, `label`, `cron`, `trusted_authors` and `write_back`. The keys and trust rules are in [connectors](connectors.md#connectors). Ids must be unique.
 - `children` lists child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's `FACTORY_TOKEN`. Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Factories tab; a child listed in this file is removed by editing the file.
 - `worker_image` is the image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). It wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image).
 - `parent` (optional) names the factory this one is a child of, so the [Factories tab](factories.md) can show the tree above it: the parent's `url` and `token_env`, with the same rules as a child. It is only read.
