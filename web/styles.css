@@ -2308,3 +2308,8 @@ button .key-hint,
   gap: var(--space-12);
   overflow-wrap: anywhere;
 }
+
+/* Pull into my checkout: pull the button left by its border and padding so its label lines up with the ids above. */
+button.small.pull-landed {
+  margin-left: calc(-1 * (var(--space-8) + 1px));
+}

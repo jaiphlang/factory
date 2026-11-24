@@ -20,7 +20,7 @@ function landed(status) {
             ? h("ul", { class: "landed-issues" }, clone.ahead_issues.map((issue) => h("li", {}, h("a", { class: "id", href: `#/issue/${issue.id}` }, issue.id), h("span", {}, issue.title))))
             : null,
           h("div", { class: "row gap-top" },
-            h("button", { class: "small", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
+            h("button", { class: "small pull-landed", disabled: Boolean(clone.pull?.pending), title: "Fast-forward only. The factory never commits to your checkout.", onclick: () => attempt(() => api("/clone/pull", {}), "Pulling into your checkout") },
               clone.pull?.pending ? "Pulling…" : "Pull into my checkout")),
           clone.pull?.pending && clone.pull.waiting
             ? h("p", { class: "muted tight" }, `Waiting for ${clone.pull.waiting} to resolve the conflict with your ${status.base_branch}; the pull goes on by itself after it lands.`)
