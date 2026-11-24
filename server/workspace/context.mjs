@@ -23,7 +23,8 @@ const NAME = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 // Plain transports only: no ext:: or fd:: helpers that run commands.
 const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "file:git:http:https:ssh" };
 
-// Checks one factory.json entry and resolves its source.
+// Checks one factory.json entry and resolves its source. The entry's own
+// path or url is kept as written, for the Resources page to edit.
 export function validateContext(entry, workspace) {
   if (!NAME.test(entry?.name ?? "")) throw new Error(`context name must be lowercase letters, digits, "-" or "_": "${entry?.name}"`);
   const { name } = entry;
@@ -33,11 +34,11 @@ export function validateContext(entry, workspace) {
   if (entry.url) {
     const url = String(entry.url);
     if (url.startsWith("-") || /^\w+::/.test(url)) throw new Error(`context "${name}" url is not a plain git URL`);
-    return { name, source: url, branch };
+    return { name, source: url, branch, url };
   }
   const path = resolve(workspace, String(entry.path).replace(/^~(?=$|\/)/, homedir()));
   if (path === workspace) throw new Error(`context "${name}" is the repository the factory works on`);
-  return { name, source: path, branch };
+  return { name, source: path, branch, path: String(entry.path) };
 }
 
 export class ContextRepos {
@@ -45,8 +46,21 @@ export class ContextRepos {
     this.config = config;
     this.log = log;
     this.dir = config.contextDir;
-    this.state = new Map(config.context.map((entry) => [entry.name, { commit: "", subject: "", date: "", synced_at: null, error: "", syncing: false }]));
+    this.state = new Map();
     this.running = null;
+    this.again = false;
+    this.reconcile();
+  }
+
+  // Follows the list in config.context, which a save from the Resources
+  // page changes while the factory runs: new names get a fresh status, and
+  // removed ones are forgotten.
+  reconcile() {
+    const names = new Set(this.config.context.map((entry) => entry.name));
+    for (const name of this.state.keys()) if (!names.has(name)) this.state.delete(name);
+    for (const name of names) {
+      if (!this.state.has(name)) this.state.set(name, { commit: "", subject: "", date: "", synced_at: null, error: "", syncing: false });
+    }
   }
 
   // Where an agent sees a repository.
@@ -57,6 +71,7 @@ export class ContextRepos {
   // Creates the directories before the workers start (Docker mounts them),
   // and removes checkouts of repositories no longer listed.
   prepare() {
+    this.reconcile();
     mkdirSync(this.dir, { recursive: true });
     for (const name of readdirSync(this.dir)) {
       if (!this.state.has(name)) rmSync(join(this.dir, name), { recursive: true, force: true });
@@ -72,6 +87,7 @@ export class ContextRepos {
 
   async syncOne(entry) {
     const status = this.state.get(entry.name);
+    if (!status) return; // removed from the list since this round started
     const dir = join(this.dir, entry.name);
     status.syncing = true;
     try {
@@ -94,12 +110,22 @@ export class ContextRepos {
     }
   }
 
-  // Refreshes every repository, one at a time. A call while one is
-  // running joins it.
+  // Refreshes every repository, one at a time, after dropping checkouts of
+  // ones no longer listed. A call while one is running joins it, and runs
+  // once more afterwards: the list may have changed in between.
   syncAll() {
-    this.running ??= (async () => {
-      for (const entry of this.config.context) await this.syncOne(entry);
-      this.writeIndex();
+    if (this.running) {
+      this.again = true;
+      return this.running;
+    }
+    this.running = (async () => {
+      do {
+        this.again = false;
+        this.prepare();
+        for (const entry of this.config.context) await this.syncOne(entry);
+        this.reconcile();
+        this.writeIndex();
+      } while (this.again);
     })().finally(() => {
       this.running = null;
     });
@@ -118,6 +144,7 @@ export class ContextRepos {
   }
 
   list() {
-    return this.config.context.map((entry) => ({ name: entry.name, source: entry.source, seen_at: this.seenAt(entry.name), ...this.state.get(entry.name) }));
+    this.reconcile();
+    return this.config.context.map((entry) => ({ name: entry.name, source: entry.source, path: entry.path, url: entry.url, branch_saved: entry.branch, seen_at: this.seenAt(entry.name), ...this.state.get(entry.name) }));
   }
 }

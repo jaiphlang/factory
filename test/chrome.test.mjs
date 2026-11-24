@@ -194,6 +194,12 @@ test("Settings switches theme into jaiph-theme", async () => {
   assert.equal(document.documentElement.getAttribute("data-theme"), null);
 });
 
+test("Settings no longer shows related repositories: they moved to Resources", async () => {
+  forgetSignature();
+  await settingsView();
+  assert.doesNotMatch(view.textContent, /Related repositories/);
+});
+
 const imageInput = () => view.querySelector('[name="worker_image"]');
 const imageForm = () => imageInput().parent;
 const submit = (form) => form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });

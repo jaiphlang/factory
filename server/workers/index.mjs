@@ -157,8 +157,9 @@ export class Worker {
       "-v", `${config.handoffDir}:/handoff:ro`,
       "-v", `${config.scratchDir}:/scratch`,
       "-v", `${config.runsDir}:/runs`,
-      // Related repositories: read-only, like the clone.
-      ...(config.context.length ? ["-v", `${config.contextDir}:/context:ro`] : []),
+      // Related repositories: read-only, like the clone. Mounted even when
+      // none is listed, so one added while the factory runs is seen too.
+      "-v", `${config.contextDir}:/context:ro`,
       // The factory's own files come from this installation, not the image:
       // a new grant in the entrypoint or a contract change then needs no
       // rebuild, also for a custom FACTORY_WORKER_IMAGE. The image holds

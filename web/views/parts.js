@@ -9,7 +9,7 @@ import { hooks } from "../lib/state.js";
 
 // Saves a setting into factory.json (a commit to the factory's clone); a
 // failure stays under the control that was changed, and what the person
-// typed stays in it.
+// typed stays in it. Resolves to whether it was saved.
 export async function saveSetting(patch, field) {
   clearFieldError(field);
   try {
@@ -18,9 +18,11 @@ export async function saveSetting(patch, field) {
     if (record.status !== "succeeded") throw new Error(`not saved: ${String(record.error ?? record.status).split("\n")[0]}`);
     toast("Saved to factory.json");
     await hooks.refresh(true);
+    return true;
   } catch (error) {
     if (error instanceof Unauthorized) hooks.login();
     else fieldError(field, error.message);
+    return false;
   }
 }
 

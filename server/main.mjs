@@ -48,7 +48,9 @@ export async function start(env = process.env) {
   context.prepare();
   await workers.start();
   context.syncAll();
-  const contextTimer = config.context.length ? setInterval(() => context.syncAll(), 15 * 60 * 1000) : null;
+  // The list can change from the Resources page while the factory runs.
+  const contextTimer = setInterval(() => context.syncAll(), 15 * 60 * 1000);
+  factory.onContextChange = () => context.syncAll();
   const defs = (await factory.loadDefs()).map((def) => def.name);
   for (const schedule of config.schedules) {
     if (schedule.command !== undefined) {

@@ -1,9 +1,8 @@
-// Settings: the check command, the gates, where the factory runs, and the
-// related repositories agents can read.
+// Settings: the check command, the gates, and where the factory runs.
 
 import { api, attempt } from "../lib/api.js";
 import { ANGLES, currentTheme, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
-import { emptyState, fieldError, h, toast } from "../lib/dom.js";
+import { fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners, pauseControl, toggleTheme } from "./chrome.js";
@@ -13,7 +12,7 @@ import { imageControl, saveSetting, select, slider } from "./parts.js";
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.context], () => {
+  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -69,7 +68,6 @@ export async function settingsView() {
                 h("button", { class: "small", onclick: () => attempt(() => api("/agent-ping", {}), "Asked the agent to answer") }, "Test")),
               status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null),
             h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION")),
-          relatedPanel(status),
           appearancePanel(gate),
           h("details", { class: "panel more" }, h("summary", {}, "Where things are"),
             h("dl", { class: "facts" },
@@ -115,28 +113,6 @@ function workerImageRow(status, save) {
 function restartFactory() {
   if (!confirm("Restart the factory? Runs in progress stop and go back in line; an interrupted landing waits for you.")) return;
   attempt(() => api("/restart", {}), "Restarting the factory");
-}
-
-// Other repositories agents may read but never change.
-function relatedPanel(status) {
-  const repos = status.context;
-  const syncing = repos.some((entry) => entry.syncing);
-  return h("section", { class: "panel" },
-    h("div", { class: "row between heading" }, h("h2", {}, "Related repositories"),
-      repos.length ? h("button", { class: "small", disabled: syncing, onclick: () => attempt(() => api("/context/sync", {}), "Refreshing") },
-        syncing ? "Refreshing…" : "Refresh now") : null),
-    repos.length
-      ? h("dl", { class: "facts" }, repos.map((entry) => [
-          h("dt", {}, entry.name),
-          h("dd", {},
-            entry.error ? chip("failed", "bad") : entry.commit ? chip(`${entry.branch} ${entry.commit.slice(0, 8)}`, "ok") : chip(entry.syncing ? "cloning" : "not checked out", entry.syncing ? "run" : ""),
-            entry.synced_at ? h("span", { class: "muted" }, ` refreshed ${ago(entry.synced_at)}`) : null,
-            h("div", { class: "mono muted caption wrap" }, entry.source, " → ", entry.seen_at),
-            entry.error ? h("div", { class: "muted caption wrap" }, entry.error) : null),
-        ]))
-      : emptyState("No related repositories."),
-    h("details", { class: "more" }, h("summary", {}, "How to add one"),
-      h("p", { class: "muted hint" }, "Agents read these but cannot change them. List them under \"context\" in .jaiph/factory/factory.json (a \"path\" or a git \"url\", optional \"branch\") and restart. They refresh every 15 minutes.")));
 }
 
 // Colour theme and page background: client-side only, kept in this browser.

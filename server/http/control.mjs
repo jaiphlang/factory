@@ -84,6 +84,9 @@ function activity({ store }) {
   return events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 80);
 }
 
+// Settings kept in factory.json.
+const FILE_SETTINGS = ["policy", "check", "worker_image", "add_context", "edit_context", "remove_context"];
+
 // A level count from the query string; anything else is left to the default.
 const levels = (value) => (value === null || value === "" ? undefined : Number(value));
 
@@ -124,10 +127,10 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   if (head === "settings" && method === "POST") {
     if (body.add_child !== undefined) factory.addChild(body.add_child ?? {});
     if (body.remove_child !== undefined) factory.removeChild(String(body.remove_child));
-    // Policy, check and the worker image are factory.json: the change is a
-    // commit (202 with the save run). Child factories carry tokens, so they
-    // stay in the ledger.
-    if (body.policy !== undefined || body.check !== undefined || body.worker_image !== undefined) {
+    // Policy, check, the worker image and related repositories are
+    // factory.json: the change is a commit (202 with the save run). Child
+    // factories carry tokens, so they stay in the ledger.
+    if (FILE_SETTINGS.some((key) => body[key] !== undefined)) {
       const run = await factory.updateSettings(body);
       return run ? send(202, { run_id: run.run_id }) : send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
     }

@@ -73,10 +73,47 @@ export async function writeSettings(factory, change, message, check) {
   return run;
 }
 
+// Related repositories ("context"), one entry at a time, so entries the
+// page did not touch stay as written. Only name, path or url, and branch
+// are set here: there is no place for credentials, and a URL that carries
+// them is refused rather than committed.
+function cleanContext(entry) {
+  const name = String(entry?.name ?? "").trim();
+  const path = String(entry?.path ?? "").trim();
+  const url = String(entry?.url ?? "").trim();
+  const branch = String(entry?.branch ?? "").trim();
+  if (url && (/^https?:\/\/[^/]*@/i.test(url) || /^[a-z+]+:\/\/[^/@]*:[^/@]*@/i.test(url))) {
+    throw new ActionError(`context "${name}" url carries credentials; use a local directory or the host's git credentials`);
+  }
+  return { name, ...(path ? { path } : {}), ...(url ? { url } : {}), ...(branch ? { branch } : {}) };
+}
+
+function changeContext(raw, { add_context: add, edit_context: edit, remove_context: remove }) {
+  const list = raw.context ?? [];
+  const at = (name) => {
+    const index = list.findIndex((entry) => entry?.name === name);
+    if (index < 0) throw new ActionError(`no related repository named "${name}"`);
+    return index;
+  };
+  if (add !== undefined) list.push(cleanContext(add));
+  if (edit !== undefined) {
+    const index = at(String(edit?.name ?? ""));
+    const { path, url, branch, ...kept } = list[index];
+    list[index] = { ...kept, ...cleanContext(edit.entry) };
+  }
+  if (remove !== undefined) list.splice(at(String(remove)), 1);
+  if (list.length) raw.context = list;
+  else delete raw.context;
+}
+
+const CONTEXT_KEYS = ["add_context", "edit_context", "remove_context"];
+
 // worker_image: a string sets it, null or "" removes it (the environment or
 // the default applies). applyBehaviour validates it with the rest.
-export function updateSettings(factory, { policy, check, worker_image: image }) {
-  const changed = [...Object.keys(policy ?? {}), ...(check === undefined ? [] : ["check"]), ...(image === undefined ? [] : ["worker_image"])];
+export function updateSettings(factory, body) {
+  const { policy, check, worker_image: image } = body;
+  const context = CONTEXT_KEYS.some((key) => body[key] !== undefined);
+  const changed = [...Object.keys(policy ?? {}), ...(check === undefined ? [] : ["check"]), ...(image === undefined ? [] : ["worker_image"]), ...(context ? ["context"] : [])];
   return factory.writeSettings((raw) => {
     if (policy) {
       raw.policy ??= {};
@@ -87,6 +124,7 @@ export function updateSettings(factory, { policy, check, worker_image: image }) 
     if (check !== undefined) raw.check = String(check).trim();
     if (image === null || image === "") delete raw.worker_image;
     else if (image !== undefined) raw.worker_image = image;
+    if (context) changeContext(raw, body);
   }, `Change settings: ${changed.join(", ") || "none"}`);
 }
 
@@ -94,10 +132,12 @@ export function updateSettings(factory, { policy, check, worker_image: image }) 
 // legacy ledger values once a settings write (which folded them in) landed.
 export function settingsSaved(factory, entry, ok) {
   if (ok && (entry.files ?? []).includes(FILE)) {
-    const { flowsRel, flowsDir, entry: served, workerImageSetting: image } = factory.config;
+    const { flowsRel, flowsDir, entry: served, workerImageSetting: image, context } = factory.config;
     try {
       applyBehaviour({ ...factory.config }, JSON.parse(readFileSync(factory.config.configFile, "utf8")));
       loadBehaviour(factory.config);
+      // New related repositories are checked out, removed ones dropped.
+      if (JSON.stringify(factory.config.context) !== JSON.stringify(context)) factory.onContextChange?.();
       // The running workers keep their image; Settings offers the restart.
       const saved = factory.config.workerImageSetting;
       if (saved !== image) {

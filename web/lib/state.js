@@ -14,6 +14,8 @@ export const ui = {
   step: null,
   zoom: 1,
   skills: { form: "", draft: null, saving: false },
+  // The related-repository form: "", "new", or the name being edited.
+  resources: { form: "" },
   flow: { path: "", loaded: false, content: "", draft: "", head: "", version: 0, diagnostics: null, save: null, tab: "edit", def: "build", depth: "2", error: "", prompting: false },
   openRuns: {},
 };
