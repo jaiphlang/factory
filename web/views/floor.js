@@ -68,7 +68,7 @@ export async function floorView() {
                     h("span", { class: "id" }, entry.issue ?? entry.schedule ?? entry.connector ?? "—"),
                     h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, `started ${ago(entry.started_at)}`)),
                     chip("running", "run", true))))
-              : emptyState("Nothing is running.")),
+              : emptyState(status.idle ? status.idle.text : "Nothing is running.")),
           landed(status),
           usagePanel(status)))];
   });

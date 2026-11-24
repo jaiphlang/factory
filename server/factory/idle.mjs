@@ -1,0 +1,41 @@
+// Why nothing is running. Read from the state the tick already works on, so
+// the status and the Floor say the same thing the scheduler does. Returns
+// null when work is running or there is nothing the factory could start.
+
+import { CLOSED_STATES } from "./intake.mjs";
+
+const AGENT_STATES = ["queued", "ready", "built", "reviewed"];
+const LANE_STATES = ["reviewed", "approved"];
+
+const list = (ids) => ids.join(", ");
+
+export function idleReason(factory) {
+  const issues = factory.store.listIssues();
+  const open = issues.filter((issue) => [...AGENT_STATES, "approved"].includes(issue.state));
+  if (open.length === 0 || factory.store.state.active.length > 0) return null;
+  const reason = (code, text) => ({ code, text });
+
+  if (factory.paused) return reason("paused", "The factory is paused, so no work starts. Resume it to continue.");
+  if (factory.workers.restarting) return reason("worker_restarting", "A worker is restarting; work starts again once it is back.");
+  if (factory.repo.needsSync() && factory.syncProblem() && open.some((issue) => LANE_STATES.includes(issue.state))) {
+    const conflict = factory.conflictIssue()?.id;
+    return reason("sync_conflict", conflict
+      ? `Merges are held by a sync conflict that ${conflict} is resolving.`
+      : "Merges are held by a sync conflict with your branch. Resolve it to continue.");
+  }
+  const agentWork = open.filter((issue) => AGENT_STATES.includes(issue.state));
+  if (agentWork.length === 0) return null;
+  if (factory.budget().exhausted) return reason("budget", "The daily agent run budget is used up. Work resumes as runs age out of the last 24 hours, or raise the limit in Settings.");
+  if (factory.usage().state === "holding") return reason("capacity", "Agent capacity is full; work starts when it frees up.");
+
+  // Only issues waiting on another remain: every startable one is blocked.
+  const blocked = agentWork.filter((issue) => issue.state === "ready" && issue.after && issue.after !== issue.id);
+  if (blocked.length === agentWork.length) {
+    const targets = [...new Set(blocked.map((issue) => issue.after))].filter((id) => {
+      const target = factory.store.getIssue(id);
+      return target && target.state !== "done" && !CLOSED_STATES.includes(target.state);
+    });
+    if (targets.length > 0) return reason("after", `Waiting for ${list(targets)} to finish before the issues that depend on ${targets.length === 1 ? "it" : "them"} can build.`);
+  }
+  return null;
+}

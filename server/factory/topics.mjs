@@ -11,6 +11,7 @@ import * as connectors from "./connectors.mjs";
 import * as delegation from "./delegate.mjs";
 import * as descendants from "./descendants.mjs";
 import * as factories from "./factories.mjs";
+import * as idle from "./idle.mjs";
 import * as intake from "./intake.mjs";
 import * as schedules from "./schedules.mjs";
 import * as settle from "./settle.mjs";
@@ -20,4 +21,4 @@ import * as usage from "./usage.mjs";
 
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, intake, schedules, settle, settings, stages, usage];
+export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, idle, intake, schedules, settle, settings, stages, usage];

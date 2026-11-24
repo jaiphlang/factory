@@ -73,6 +73,7 @@ export class Worker {
     this.stopping = false;
     this.lines = [];
     this.restarts = 0;
+    this.restarting = false; // exited, waiting to start again
     this.container = "";
   }
 
@@ -210,6 +211,7 @@ export class Worker {
         }
         if (this.stopping) return;
         this.restarts += 1;
+        this.restarting = true;
         this.log(`${this.label} exited with code ${code}; restarting`);
         setTimeout(() => {
           this.start().catch((error) => this.log(`${this.label} restart failed: ${error.message}`));
@@ -219,6 +221,7 @@ export class Worker {
     for (let attempt = 0; attempt < 60 && !(await this.health()); attempt += 1) {
       await new Promise((done) => setTimeout(done, 500));
     }
+    this.restarting = false;
     this.log(`${this.label} listening on ${this.url}`);
   }
 
@@ -386,9 +389,8 @@ export class Workers {
     await Promise.all(this.docker ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop())] : [this.host.stop()]);
   }
 
-  get restarts() {
-    return this.host.restarts + (this.docker ? this.agent.restarts : 0);
-  }
+  get restarting() { return this.host.restarting || (this.docker && this.agent.restarting); }
+  get restarts() { return this.host.restarts + (this.docker ? this.agent.restarts : 0); }
 
   get lines() {
     return this.docker ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20)] : this.host.lines;

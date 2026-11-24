@@ -157,6 +157,8 @@ Anything else waits for you, with the reasons shown on the issue. A patch over 2
 
 **What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content, including the bytes of a binary file, comes back to you. A landed issue has an **Undo** button that adds a revert commit.
 
+**Why nothing runs.** `/api/status` has an `idle` field, `{ code, text }`, computed in `server/factory/idle.mjs` from the scheduler's own state, and the Floor shows its `text` under Running now. It is `null` while a run is in flight or when nothing waits for the factory. Otherwise the first that applies: `paused`; `worker_restarting`; `sync_conflict` (merges held, naming the conflict issue); `budget` (daily run budget used up); `capacity` (the usage gate is holding); `after` (every issue that could build waits on another, which it names).
+
 Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 from `init` per 24 hours; see [`policy.max_runs_per_day`](configuration.md) for the engine default and the key), questions to the [assistant](assistant.md) count against that budget too, and a rejected finding stays rejected (audits dedupe by fingerprint).
 
 ### Capacity gate

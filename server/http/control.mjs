@@ -58,6 +58,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     counts,
     needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map(issueCard),
     in_flight: store.state.active.map((entry) => ({ ...entry, key: runs.keyForRunId(entry.run_id) })),
+    // Why nothing runs ({ code, text }), or null.
+    idle: factory.idleReason(),
     last_error: factory.lastError,
     ledger: store.dir,
     drop_folder: join(store.dir, "inbox"),
