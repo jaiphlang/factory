@@ -1202,7 +1202,7 @@ textarea.short {
   color: var(--faint);
 }
 
-.feed .what {
+.feed .feed-what {
   display: grid;
   overflow-wrap: anywhere;
 }

@@ -127,3 +127,11 @@ test("image background styles and pre-paint script exist", () => {
   assert.match(read("web/styles.css"), /html\[data-bg-image\] body \{[^}]*var\(--bg-image\) center \/ cover no-repeat fixed/);
   assert.match(read("web/theme.js"), /jaiph-background-image/);
 });
+
+test("only the Floor Activity feed stacks its text; History entries stay inline", () => {
+  const css = read("web/styles.css");
+  assert.match(css, /\.feed \.feed-what \{[^}]*display: grid/);
+  assert.doesNotMatch(css, /\.feed \.what \{[^}]*display: grid/);
+  assert.match(read("web/views/floor.js"), /class: "feed-what"/);
+  assert.match(read("web/views/timeline.js"), /class: "what"/);
+});
