@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, chip } from "../lib/format.js";
+import { ago, chip, phaseOf } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, legend, line } from "./parts.js";
@@ -70,7 +70,7 @@ export async function floorView() {
                     entry.title
                       ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, h("span", { class: "mono" }, entry.def), ` · started ${ago(entry.started_at)}`))
                       : h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, `started ${ago(entry.started_at)}`)),
-                    chip("running", "run", true))))
+                    chip(entry.issue ? phaseOf(entry.def) : "running", "run", true))))
               : emptyState(status.idle ? status.idle.text : "Nothing is running.")),
           landed(status),
           usagePanel(status)))];

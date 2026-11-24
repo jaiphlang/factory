@@ -321,3 +321,7 @@ export function neighbourNeedsYou(needsYou, currentId) {
   const at = ids.indexOf(currentId);
   return { prev: at > 0 ? ids[at - 1] : null, next: ids[at + 1] ?? null };
 }
+
+// The pipeline phase a running def belongs to; other defs keep their own name.
+const PHASES = { triage: "triage", plan: "plan", build: "build", review_patch: "review", review_merge: "merge", land_merge: "merge" };
+export const phaseOf = (def) => PHASES[def] ?? def ?? "running";
