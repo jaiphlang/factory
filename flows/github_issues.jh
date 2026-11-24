@@ -1,31 +1,54 @@
 #
-# Connectors: bring issues in from a tracker, and report back to it.
+# GitHub issues: bring open issues in for triage, and comment back on them.
 #
-# A connector is scripts only. It runs on the host side with the tracker's
-# token, never where agents run, and it returns issues in one shape:
+# A sample of an import flow. An import schedule calls import_issues on a
+# cron clock (factory.jh exports it as import_github_issues); it runs on the
+# host worker with the tracker's token, never where agents run, and returns
+# issues in one shape:
 #
-#   { "source", "project", "items": [ { id, url, title, body, labels, author } ] }
+#   { "source", "project", "items": [ { id, url, title, body, labels, author, trusted } ] }
 #
 # The control plane files each new item for triage and remembers which it
-# has seen. To add a tracker, add its scripts here and a line to each match
-# below; nothing else in the factory changes.
+# has seen. It decides trust itself from the schedule's trusted_authors, so
+# `trusted` here is only what a run by hand shows. To import from another
+# tracker, write a flow like this one, export it from factory.jh, and add it
+# to IMPORTS in the control plane (server/factory/imports.mjs).
 #
 # GitHub: GITHUB_TOKEN when the operator granted one, otherwise the token of
 # a logged-in `gh`. FACTORY_GITHUB_API overrides the API address (GitHub
 # Enterprise, tests).
 #
-script github_import use GITHUB_TOKEN FACTORY_GITHUB_API = python3'''
+# Checks an import's arguments before anything is fetched: project is
+# owner/repo, trusted_authors is logins separated by commas or spaces, and
+# write_back is "yes", "no" or "".
+script import_args = python3'''
+  import re
+  import sys
+
+  project, trusted, write_back = sys.argv[1], sys.argv[2], sys.argv[3]
+  if project.count("/") != 1 or not all(project.split("/")):
+      sys.exit(f"project must be owner/repo, got: {project!r}")
+  for login in re.split(r"[\s,]+", trusted.strip()):
+      if login and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*(\[bot\])?", login):
+          sys.exit(f"trusted_authors must be GitHub logins separated by commas, got: {login!r}")
+  if write_back not in ("yes", "no", ""):
+      sys.exit(f'write_back must be "yes" or "no", got: {write_back!r}')
+'''
+
+# Fetches the open issues of $1 carrying label $2 ("" for every open issue)
+# into a temporary file and prints its path: 50 issue bodies do not fit in
+# one argument.
+script github_fetch use GITHUB_TOKEN FACTORY_GITHUB_API = python3'''
   import json
   import os
   import subprocess
   import sys
+  import tempfile
   import urllib.error
   import urllib.parse
   import urllib.request
 
   project, label = sys.argv[1], sys.argv[2]
-  if project.count("/") != 1 or not all(project.split("/")):
-      sys.exit(f"GitHub project must be owner/repo, got: {project!r}")
   base = (os.environ.get("FACTORY_GITHUB_API") or "https://api.github.com").rstrip("/")
   token = os.environ.get("GITHUB_TOKEN") or ""
   if not token:
@@ -49,19 +72,40 @@ script github_import use GITHUB_TOKEN FACTORY_GITHUB_API = python3'''
       sys.exit(f"GitHub answered {error.code} for {project}{hint}: {error.read().decode(errors='replace')[:300]}")
   except (urllib.error.URLError, ValueError) as error:
       sys.exit(f"could not reach GitHub: {error}")
+  handle, path = tempfile.mkstemp(prefix="github-issues-", suffix=".json")
+  with os.fdopen(handle, "w", encoding="utf-8") as out:
+      json.dump(issues, out)
+  print(path, end="")
+'''
 
+# Turns the GitHub answer in file $1 (removed after reading) into the import
+# shape for project $2. Pull requests are skipped. An item whose author is
+# not in trusted_authors ($3) is marked untrusted.
+export script github_items = python3'''
+  import json
+  import os
+  import re
+  import sys
+
+  path, project, trusted = sys.argv[1], sys.argv[2], sys.argv[3]
+  with open(path, encoding="utf-8") as handle:
+      issues = json.load(handle)
+  os.remove(path)
+  logins = {login for login in re.split(r"[\s,]+", trusted.strip()) if login}
   items = []
-  for issue in issues:
+  for issue in issues if isinstance(issues, list) else []:
       # The issues endpoint also lists pull requests.
       if not isinstance(issue, dict) or "pull_request" in issue:
           continue
+      author = str((issue.get("user") or {}).get("login", ""))
       items.append({
           "id": str(issue.get("number")),
           "url": issue.get("html_url", ""),
           "title": " ".join(str(issue.get("title", "")).split())[:200],
           "body": str(issue.get("body") or "")[:20000],
           "labels": [entry.get("name", "") for entry in issue.get("labels", []) if isinstance(entry, dict)],
-          "author": (issue.get("user") or {}).get("login", ""),
+          "author": author,
+          "trusted": bool(author) and author in logins,
       })
   print(json.dumps({"source": "github", "project": project, "items": items}))
 '''
@@ -75,6 +119,8 @@ script github_comment use GITHUB_TOKEN FACTORY_GITHUB_API = python3'''
   import urllib.request
 
   project, number, message = sys.argv[1], sys.argv[2], sys.argv[3]
+  if project.count("/") != 1 or not all(project.split("/")):
+      sys.exit(f"project must be owner/repo, got: {project!r}")
   if not number.isdigit():
       sys.exit(f"not an issue number: {number!r}")
   base = (os.environ.get("FACTORY_GITHUB_API") or "https://api.github.com").rstrip("/")
@@ -102,19 +148,17 @@ script github_comment use GITHUB_TOKEN FACTORY_GITHUB_API = python3'''
       sys.exit(f"could not reach GitHub: {error}")
 '''
 
-# Lists the open issues a connector should bring in. `filter` is the
-# connector's own selector; for GitHub it is a label, or "" for every issue.
-export def import_issues(connector, project, filter) {
-  return match connector {
-    "github" => github_import(project, filter)
-    _ => fail "unknown connector; this factory has: github"
-  }
+# Lists the open issues of `project` (owner/repo) carrying `label`, or every
+# open issue when it is "". `write_back` is read by the control plane, which
+# calls comment_issue when an imported issue ends; it is checked here so a typo
+# fails the first run.
+export def import_issues(project, label, trusted_authors, write_back) {
+  import_args(project, trusted_authors, write_back)
+  const fetched = github_fetch(project, label)
+  return github_items(fetched, project, trusted_authors)
 }
 
-# Posts a message on the issue a task came from.
-export def report_issue(connector, project, external_id, message) {
-  return match connector {
-    "github" => github_comment(project, external_id, message)
-    _ => fail "unknown connector; this factory has: github"
-  }
+# Posts `message` on issue `number` of `project`.
+export def comment_issue(project, number, message) {
+  return github_comment(project, number, message)
 }

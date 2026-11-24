@@ -23,12 +23,14 @@ export async function saved(path, body) {
 }
 
 // `schedule` is the one being edited, or null when adding; `choices` is
-// { flows: [{ name, params }], commands }.
+// { flows: [{ name, params }], commands }. A new schedule starts from
+// ui.scheduleForm.preset when a suggestion opened the form.
 export function scheduleForm(schedule, choices) {
   const draft = ui.scheduleForm;
-  const mode = schedule?.command !== undefined || (!schedule && !choices.flows.length) ? "command" : "flow";
-  const flowName = schedule?.def ?? choices.flows[0]?.name ?? "";
-  const cron = cronWidget(draft.cron ?? schedule?.cron ?? "0 2 * * *", (value) => { draft.cron = value; });
+  const start = schedule ?? draft.preset ?? {};
+  const mode = start.command !== undefined || (!start.def && !choices.flows.length) ? "command" : "flow";
+  const flowName = start.def ?? choices.flows[0]?.name ?? "";
+  const cron = cronWidget(draft.cron ?? start.cron ?? "0 2 * * *", (value) => { draft.cron = value; });
   const kind = h("select", { id: "sched-kind", "aria-label": "Action", onchange: () => paintAction() },
     h("option", { value: "flow", selected: mode === "flow" }, "Flow"),
     choices.commands || mode === "command" ? h("option", { value: "command", selected: mode === "command" }, "Command") : null);
@@ -37,11 +39,13 @@ export function scheduleForm(schedule, choices) {
   flow.value = flowName;
   kind.value = mode;
   const command = h("textarea", { id: "sched-command", "aria-label": "Command", rows: "2", class: "mono", "data-keep": "sched-command" }, "");
-  command.value = schedule?.command ?? "";
+  command.value = start.command ?? "";
   const params = h("div", {});
   const note = h("div", { class: "hint" }, "Runs in the worker sandbox, in a scratch clone");
-  const title = h("input", { type: "text", id: "sched-title", "data-keep": "sched-title", value: schedule?.title ?? "", autocomplete: "off" });
-  const id = h("input", { type: "text", id: "sched-id", "data-keep": "sched-id", value: schedule?.id ?? "", autocomplete: "off", placeholder: "from the title" });
+  const title = h("input", { type: "text", id: "sched-title", "data-keep": "sched-title", value: start.title ?? "", autocomplete: "off" });
+  const id = h("input", { type: "text", id: "sched-id", "data-keep": "sched-id", value: start.id ?? "", autocomplete: "off", placeholder: "from the title" });
+  const enabled = h("input", { type: "checkbox", id: "sched-enabled", onchange: () => { draft.enabled = enabled.checked; } });
+  enabled.checked = draft.enabled ?? start.enabled ?? true;
   const failure = h("div", { class: "field-error", role: "alert", });
   failure.hidden = true;
 
@@ -52,7 +56,7 @@ export function scheduleForm(schedule, choices) {
     command.hidden = isFlow;
     note.hidden = isFlow;
     const chosen = choices.flows.find((entry) => entry.name === flow.value);
-    const given = schedule?.def === flow.value ? schedule.args ?? {} : {};
+    const given = start.def === flow.value ? start.args ?? {} : {};
     params.replaceChildren(...(isFlow && chosen ? chosen.params.map((name) => h("div", { class: "field" },
       h("label", { for: `arg-${name}` }, name),
       h("input", { type: "text", id: `arg-${name}`, "data-arg": name, "data-keep": `sched-arg-${name}`, value: given[name] ?? "", autocomplete: "off" }))) : []));
@@ -65,7 +69,7 @@ export function scheduleForm(schedule, choices) {
     for (const node of [title, id, flow, command, cron.raw]) clearFieldError(node);
     const isFlow = kind.value === "flow";
     const args = Object.fromEntries(params.querySelectorAll("input").filter((node) => node.value.trim()).map((node) => [node.attrs["data-arg"], node.value.trim()]));
-    const body = { title: title.value.trim(), cron: cron.value(), ...(isFlow ? { def: flow.value, args } : { command: command.value.trim() }) };
+    const body = { title: title.value.trim(), cron: cron.value(), ...(isFlow ? { def: flow.value, args } : { command: command.value.trim() }), enabled: enabled.checked };
     const wanted = id.value.trim() || slug(title.value);
     if (!schedule) body.id = wanted;
     else if (id.value.trim() && id.value.trim() !== schedule.id) body.id = id.value.trim();
@@ -88,7 +92,7 @@ export function scheduleForm(schedule, choices) {
 
   const cancel = () => { ui.scheduleForm = null; hooks.refresh(true); };
   // Esc is for a form that holds nothing new: any edit (even to the cron) leaves Cancel to the mouse.
-  const texts = () => [title, id, command, cron.raw, ...params.querySelectorAll("input")].map((node) => node.value);
+  const texts = () => [...[title, id, command, cron.raw, ...params.querySelectorAll("input")].map((node) => node.value), enabled.checked];
   const untouched = JSON.stringify(texts());
   const form = h("form", { class: "panel", onsubmit: submit },
     h("h2", {}, schedule ? `Edit ${schedule.title}` : "New schedule"),
@@ -96,6 +100,7 @@ export function scheduleForm(schedule, choices) {
     h("div", { class: "field" }, h("label", { for: "sched-id" }, "Id"), id),
     h("div", { class: "field" }, h("label", { for: "sched-kind" }, "Action"), h("div", { class: "row" }, kind, flow), command, note, params),
     h("div", { class: "field" }, h("label", { for: "cron-preset" }, "When"), cron.node),
+    h("div", { class: "field" }, h("label", { class: "check" }, enabled, " Enabled")),
     failure,
     h("div", { class: "row gap-top actions" },
       h("button", { type: "submit", class: "primary", "data-primary": "" }, "Save"),

@@ -52,13 +52,13 @@ export const ACTIVE_STATES = ["triaging", "building", "reviewing", "merging", "l
 
 const HISTORY = ["at", "issue", "from", "to", "by", "note"];
 const RUNS = ["at", "issue", "run_id", "def", "status"];
+// "connector" is filled only in rows older factories wrote for their connectors.
 const DISPATCH = ["at", "kind", "def", "run_id", "issue", "stage", "schedule", "connector", "by", "note"];
 const DEFAULT_STATE = {
   paused: false,
   policy: {},
   check: null,
   schedules: {},
-  connectors: {},
   active: [],
   env: null,
   usage: null,

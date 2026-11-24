@@ -1,0 +1,76 @@
+#
+# Tests for the GitHub import flow, on a saved GitHub answer: no network.
+#
+import "./github_issues.jh" as github
+
+# Writes a GitHub issues answer to a temporary file and prints its path: an
+# issue by a stranger, one by a trusted login, and a pull request.
+script saved_answer = python3'''
+  import json
+  import tempfile
+
+  issues = [
+      {"number": 7, "title": "Crash  on\nempty input", "body": "Steps.", "html_url": "https://github.test/o/r/issues/7",
+       "user": {"login": "stranger"}, "labels": [{"name": "factory"}]},
+      {"number": 8, "title": "Tidy", "body": None, "html_url": "https://github.test/o/r/issues/8",
+       "user": {"login": "maintainer"}, "labels": []},
+      {"number": 9, "title": "A pull request", "pull_request": {}, "user": {"login": "maintainer"}},
+  ]
+  with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+      json.dump(issues, handle)
+  print(handle.name, end="")
+'''
+
+script item = python3'''
+  import json
+  import sys
+
+  answer = json.loads(sys.argv[1])
+  match = [entry for entry in answer["items"] if entry["id"] == sys.argv[2]]
+  print(json.dumps(match[0], sort_keys=True) if match else "none", end="")
+'''
+
+def refused(project, trusted, write_back) {
+  const label = "factory"
+  github.import_issues(project, label, trusted, write_back) catch (problem) {
+    return "refused: ${problem}"
+  }
+  return "imported"
+}
+
+# The imported item with id `id`, as sorted JSON, or "none".
+def imported(trusted, id) {
+  const saved = saved_answer()
+  const answer = github.github_items(saved, "o/r", trusted)
+  return item(answer, id)
+}
+
+test "an issue by a login outside trusted_authors is marked untrusted, and pull requests are skipped" {
+  const stranger = imported("maintainer, someone-else", "7")
+  expect_contain stranger "\"author\": \"stranger\""
+  expect_contain stranger "\"trusted\": false"
+  expect_contain stranger "\"title\": \"Crash on empty input\""
+  expect_contain stranger "\"url\": \"https://github.test/o/r/issues/7\""
+  const trusted = imported("maintainer, someone-else", "8")
+  expect_contain trusted "\"trusted\": true"
+  expect_contain trusted "\"body\": \"\""
+  const pull = imported("maintainer", "9")
+  expect_contain pull "none"
+}
+
+test "with no trusted_authors every issue is untrusted" {
+  const nobody = ""
+  const trusted = imported("nobody", "8")
+  expect_contain trusted "\"trusted\": false"
+}
+
+# A literal "" argument would be dropped, so the empty ones are names.
+test "bad arguments fail before anything is fetched" {
+  const none = ""
+  const project = refused("not-a-project", "none", "none")
+  expect_contain project "project must be owner/repo"
+  const logins = refused("o/r", "a;b", "none")
+  expect_contain logins "trusted_authors must be GitHub logins"
+  const write_back = refused("o/r", "none", "true")
+  expect_contain write_back "write_back must be"
+}

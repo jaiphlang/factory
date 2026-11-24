@@ -21,9 +21,6 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "stall_minutes": 10,
     "pause_grace_minutes": 5
   },
-  "connectors": [
-    { "id": "issues", "type": "github", "label": "factory", "trusted_authors": ["you"] }
-  ],
   "schedules": [
     { "id": "security", "def": "security_audit", "cron": "0 2 * * *",
       "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } },
@@ -63,7 +60,7 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `project` is the project name shown in the UI. Default: the basename of the workspace. `FACTORY_PROJECT`, when set, wins over it.
 - `docs_paths` (default `README.md docs/`) is the space-separated list of files and directories the docs audit reads.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Resources page, where they are also added, edited and removed; a change is checked out at once, without a restart, and entries the page did not touch stay as written. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials; the page has no credential fields and refuses a URL that carries a user or password. Prefer a local `path`.
-- `connectors` (default none) lists trackers the factory polls for issues: an `id`, a `type` (`github`), and optional `project`, `label`, `cron`, `trusted_authors` and `write_back`. The keys and trust rules are in [connectors](connectors.md#connectors). Ids must be unique.
+- `connectors` is no longer read: tracker issues come in through an [import schedule](schedules.md#import-schedules). An old list is left in the file, unmigrated, and the start log says so.
 - `children` lists child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's `FACTORY_TOKEN`. Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Factories tab; a child listed in this file is removed by editing the file.
 - `worker_image` is the image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). It wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image).
 - `parent` (optional) names the factory this one is a child of, so the [Factories tab](factories.md) can show the tree above it: the parent's `url` and `token_env`, with the same rules as a child. It is only read.
@@ -92,7 +89,7 @@ Environment:
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |
 | `FACTORY_CHAOS_CMD` | Command the `chaos_check` schedule runs in place of `node chaos/run.mjs` ([chaos](chaos.md#as-a-schedule)). |
-| `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | GitHub connector: token (else a logged-in `gh` is used) and API address. |
+| `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | GitHub import schedule: token (else a logged-in `gh` is used) and API address. |
 
 **What the workflows are granted.** A workflow script or prompt sees an environment value only for a key it declares (`use KEY`) and the workers grant. Both workers grant the keys listed under `grants` in [contract.json](../contract.json). A key in the table above takes its value from there; the agent container grants the keys it has no use for, such as `GITHUB_TOKEN`, empty. A workflow change that declares any other key is refused when it lands or is saved, by name ([the check](pipeline.md#where-the-work-lands)). Granting a new key is a change to the factory's code (`grants`, `server/workers/commands.mjs`, `docker/worker-entrypoint.sh`; a test keeps them equal), live only after you pull it and restart.
 
@@ -100,7 +97,7 @@ Environment:
 
 **Startup and tick errors.** Errors are explained in one sentence with the raw text behind Details, and one that repeats opens a single issue ([pipeline](pipeline.md#plain-error-messages)). For a missing flow env grant, the sentence names the key: add it to the worker grants, or remove the `use` from the flow.
 
-**A worker that cannot start** does not stop the factory: the UI starts anyway, a worker whose workflows do not load serves the last ones that did (a local worker with none serves the shipped ones, for the host defs only), and otherwise the banner says what waits. A schedule or connector whose def the served workflows lack, or defs that cannot be read, are then logged, not fatal; with every worker healthy, defs that cannot be read stop the start with one sentence. See [the pipeline](pipeline.md#when-the-workflows-do-not-load).
+**A worker that cannot start** does not stop the factory: the UI starts anyway, a worker whose workflows do not load serves the last ones that did (a local worker with none serves the shipped ones, for the host defs only), and otherwise the banner says what waits. A schedule whose def the served workflows lack, or defs that cannot be read, are then logged, not fatal; with every worker healthy, defs that cannot be read stop the start with one sentence. See [the pipeline](pipeline.md#when-the-workflows-do-not-load).
 
 The UI and API are guarded even on loopback: the `Host` header must match (stops DNS rebinding), cross-origin requests are refused, and writes must be JSON. A non-loopback bind requires `FACTORY_TOKEN`.
 

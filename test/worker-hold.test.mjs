@@ -25,7 +25,6 @@ test("with only the host worker down, agent runs settle and no host def starts",
     policy: { usage_gate: false, max_runs_per_day: 100, max_parallel_builds: 1, build_floor_percent: 50 },
     check: "true",
     schedules: [],
-    connectors: [],
     maxConcurrent: 4,
   };
   const invoked = [];

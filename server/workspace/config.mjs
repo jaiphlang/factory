@@ -31,7 +31,6 @@ function factoryVersion() {
 
 export const AUTO_MERGE = ["low", "off"];
 export const ISOLATION = ["host", "docker"];
-export const CONNECTOR_TYPES = ["github"];
 export const DEFAULT_WORKER_IMAGE = "jaiph-factory/worker:latest";
 
 const DEFAULTS = {
@@ -142,32 +141,6 @@ function validateSchedule(schedule) {
     ...(def === undefined ? { command } : { def, args: args ?? {} }),
     cron: schedule.cron,
     enabled: schedule.enabled !== false,
-  };
-}
-
-// A connector polls a tracker for issues and files them for triage.
-function validateConnector(connector) {
-  if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(connector.id ?? "")) {
-    throw new Error(`connector id must be lowercase letters, digits, "-" or "_": "${connector.id}"`);
-  }
-  oneOf(connector.type, CONNECTOR_TYPES, `connector "${connector.id}" type`);
-  const cron = connector.cron ?? "*/10 * * * *";
-  parseCron(cron);
-  const trusted = connector.trusted_authors ?? [];
-  if (!Array.isArray(trusted) || trusted.some((entry) => typeof entry !== "string")) {
-    throw new Error(`connector "${connector.id}" trusted_authors must be a list of logins`);
-  }
-  return {
-    id: connector.id,
-    type: connector.type,
-    // "" means: the GitHub repository your checkout's origin points at.
-    project: String(connector.project ?? ""),
-    // Only issues carrying this label are imported. "" imports every open issue.
-    label: connector.label === undefined ? "factory" : String(connector.label),
-    cron,
-    trusted_authors: trusted,
-    write_back: connector.write_back !== false,
-    enabled: connector.enabled !== false,
   };
 }
 
@@ -302,7 +275,6 @@ export function loadConfig(env = process.env) {
     cursorCommand: env.FACTORY_CURSOR_CMD ?? "",
     githubApi: env.FACTORY_GITHUB_API ?? "",
     chaosCommand: env.FACTORY_CHAOS_CMD ?? "",
-    connectors: [],
     children: [],
     parent: null,
     demo: env.FACTORY_DEMO === "1",
@@ -361,10 +333,8 @@ export function applyBehaviour(config, raw) {
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migratePolicy(raw.policy) });
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
-  config.connectors = (raw.connectors ?? []).map(validateConnector);
-  if (new Set(config.connectors.map((connector) => connector.id)).size !== config.connectors.length) {
-    throw new Error("connector ids must be unique");
-  }
+  // Connectors were replaced by import schedules; an old list is not read.
+  config.legacyConnectors = Array.isArray(raw.connectors) && raw.connectors.length > 0;
   config.children = validateChildren(raw.children ?? []);
   config.workerImageSetting = raw.worker_image === undefined || raw.worker_image === "" ? "" : validateWorkerImage(raw.worker_image);
   config.parent = validateParent(raw.parent);

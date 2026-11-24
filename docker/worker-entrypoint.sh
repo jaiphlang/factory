@@ -26,7 +26,7 @@ fi
 oauth="CLAUDE_CODE_OAUTH_TOKEN="
 if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then oauth="CLAUDE_CODE_OAUTH_TOKEN"; fi
 
-# Tracker tokens stay on the host: the connector defs never run in here, so
+# Tracker tokens stay on the host: the import defs never run in here, so
 # their keys are granted empty. The keys are "grants" in contract.json, which
 # the landing check loads new workflows with; a test keeps the two equal.
 grants=(

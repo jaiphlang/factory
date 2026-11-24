@@ -28,6 +28,8 @@ The engine is the product; the workflows are free to change. Any set of workflow
 
 The first rule is checked every time a workflow changes. The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 
+**Retiring a def.** When the control plane stops calling a def, move it from `defs` to `retired` in contract.json, and keep the shipped `factory.jh` exporting it with the same parameters; its body may fail with one sentence. The factory that lands the change still runs the older contract and checks the new workflows against it, so dropping the def would refuse the landing. A test (`test/own-flows-contract.test.mjs`) keeps the retired defs exported. `import_issues` and `report_issue`, retired with the connectors, are the example.
+
 A script or prompt that declares an environment key (`use KEY`) gets it only when the factory grants it. The workers grant their own keys, and any other key the workflows declare is granted empty, so workflows newer than the factory's code still start; the flow sees an empty value until the factory's code grants the key properly. That covers workflows that arrive with your commits; a workflow change landed or saved through the factory is refused instead when it declares a key the workers do not grant ([the load check](pipeline.md#where-the-work-lands)).
 
 ## Agents, tiers and effort

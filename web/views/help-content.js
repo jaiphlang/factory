@@ -61,7 +61,7 @@ function faqEntries(status) {
       "- The check command **passes** on the patch replayed on the newest commit.",
       `- The patch changes at most **${policy.auto_merge_max_lines}** lines.`,
       `- It touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, ${code(".env")} files, anything under ${code(".jaiph/")}${extra}.`,
-      "- The issue did not come from a tracker author who is not on the connector's trusted list, directly, folded in by triage, or referenced by id.",
+      "- The issue did not come from a tracker author who is not on the import schedule's trusted list, directly, folded in by triage, or referenced by id.",
       "",
       "Anything else waits for you, with the reasons listed on the issue. The review card leads with the agent's recommendation; a reject recommendation keeps Approve inactive until you check **Ignore recommended rejection**. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
     ]),

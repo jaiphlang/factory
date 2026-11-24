@@ -55,7 +55,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
 | `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call; starting one; a command's last run. |
 | `audits.mjs` | Scheduled audits and filing their findings. |
-| `connectors.mjs` | Issues in from a tracker, outcomes back. |
+| `imports.mjs` | Import schedules: issues in from a tracker, outcomes written back. |
 | `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |
 | `factories.mjs` | The tree of factories: each one's stage, the parent and children around this one, starting and stopping a child. |
 | `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, and the agents' read-only copy. |

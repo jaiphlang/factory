@@ -21,8 +21,10 @@
 #   picks its agent in agents.jh; the *_on helpers below set it, because
 #   only this entry file may choose a backend.
 # - Host defs (sync, land, revert, pull_into, save_files, capacity) are scripts only
-#   and are the only code that writes to the clone. The connector defs
-#   (import_issues, report_issue) also run there, with the tracker token.
+#   and are the only code that writes to the clone. The import defs
+#   (import_github_issues, comment_github_issue) also run there, with the
+#   tracker token; an import schedule calls the first, and the control plane
+#   the second when an imported issue ends.
 # - run_command runs a command schedule's shell command where the agents
 #   run, without an agent.
 #
@@ -33,7 +35,7 @@
 # clones. FACTORY_JAIPH and FACTORY_CONTRACT are used by flow validation.
 # CLAUDE_CODE_OAUTH_TOKEN, FACTORY_USAGE_CMD and FACTORY_CURSOR_CMD are used
 # by capacity.
-# GITHUB_TOKEN and FACTORY_GITHUB_API are used by the GitHub connector.
+# GITHUB_TOKEN and FACTORY_GITHUB_API are used by the GitHub import.
 # FACTORY_CHAOS_CMD is used by chaos_check.
 #
 import "./triage.jh" as triage_flow
@@ -46,7 +48,7 @@ import "./chaos.jh" as chaos
 import "./host.jh" as host
 import "./usage.jh" as usage
 import "./agents.jh" as agents
-import "./connectors.jh" as connectors
+import "./github_issues.jh" as github
 import "./assistant.jh" as assistant
 import "./lib/git.jh" as git
 
@@ -202,16 +204,37 @@ export def save_files(source_dir, message) {
   return host.save_files(source_dir, message)
 }
 
-# Host def. List the open issues of a tracker to import. connector:
-# "github". project: "owner/repo". filter: a label, or "". Returns JSON
-# {source, project, items[{id, url, title, body, labels, author}]}.
-export def import_issues(connector, project, filter) {
-  return connectors.import_issues(connector, project, filter)
+# Host def, for an import schedule. List the open GitHub issues of
+# `project` (owner/repo) carrying `label` ("" for every open issue).
+# `trusted_authors`: logins whose issues may merge without a human, separated
+# by commas. `write_back`: "yes" to comment on the issue when it lands, is
+# rejected or is reverted. Returns JSON {source, project, items[{id, url,
+# title, body, labels, author, trusted}]}. Optional in contract.json.
+export def import_github_issues(project, label, trusted_authors, write_back) {
+  return github.import_issues(project, label, trusted_authors, write_back)
 }
 
-# Host def. Post a message on the issue a task came from.
+# Host def. Post `message` on GitHub issue `number` of `project`: the
+# write-back of an import schedule. Optional in contract.json.
+export def comment_github_issue(project, number, message) {
+  return github.comment_issue(project, number, message)
+}
+
+# Deprecated: connectors are gone and the control plane no longer calls
+# these two. They stay, with their parameters, for factories whose contract
+# still lists them; use an import schedule instead.
+export def import_issues(connector, project, filter) {
+  # A literal "" argument would be dropped, so the empty ones are names.
+  const nobody = ""
+  const no_write_back = ""
+  return match connector {
+    "github" => github.import_issues(project, filter, nobody, no_write_back)
+    _ => fail "unknown connector; this factory has: github"
+  }
+}
+
 export def report_issue(connector, project, external_id, message) {
-  return connectors.report_issue(connector, project, external_id, message)
+  fail "report_issue is retired: an import schedule with write_back set to yes comments on its issues"
 }
 
 # Host def. Can agents take work now? Reads every agent's capacity on this

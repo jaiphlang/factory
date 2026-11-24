@@ -1,5 +1,5 @@
 {
-  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant); when factory.jh exports one, it keeps these parameters. grants lists the env keys both workers grant the workflows (values are set in server/workers/commands.mjs and docker/worker-entrypoint.sh); a workflow change that uses any other key is refused, because it would not load in the running workers.",
+  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant; import_github_issues and comment_github_issue: a GitHub import schedule and its write-back); when factory.jh exports one, it keeps these parameters. The defs under retired are no longer called; the shipped factory.jh still exports them with these parameters, because a factory running an older contract checks the workflows it lands against that one. grants lists the env keys both workers grant the workflows (values are set in server/workers/commands.mjs and docker/worker-entrypoint.sh); a workflow change that uses any other key is refused, because it would not load in the running workers.",
   "defs": {
     "triage": [
       "id",
@@ -89,17 +89,6 @@
     "selfcheck": [],
     "agent_ping": [
       "readings"
-    ],
-    "import_issues": [
-      "connector",
-      "project",
-      "filter"
-    ],
-    "report_issue": [
-      "connector",
-      "project",
-      "external_id",
-      "message"
     ]
   },
   "optional": {
@@ -111,6 +100,30 @@
       "history",
       "context",
       "readings"
+    ],
+    "import_github_issues": [
+      "project",
+      "label",
+      "trusted_authors",
+      "write_back"
+    ],
+    "comment_github_issue": [
+      "project",
+      "number",
+      "message"
+    ]
+  },
+  "retired": {
+    "import_issues": [
+      "connector",
+      "project",
+      "filter"
+    ],
+    "report_issue": [
+      "connector",
+      "project",
+      "external_id",
+      "message"
     ]
   },
   "grants": [

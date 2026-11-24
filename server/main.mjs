@@ -72,9 +72,7 @@ export async function start(env = process.env) {
       if (!defs.includes(COMMAND_DEF)) refuse(`schedule "${schedule.id}" runs a command, which needs the ${COMMAND_DEF} def; factory.jh does not export it`);
     } else if (!defs.includes(schedule.def)) refuse(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
   }
-  if (config.connectors.length && !defs.includes("import_issues")) {
-    refuse("connectors need the import_issues def, which factory.jh does not export");
-  }
+  if (config.legacyConnectors) log("factory.json lists connectors, which this factory no longer reads: add an import schedule instead (docs/schedules.md)");
   recoverOrphans(store, factory);
   // Settings older factories kept in the ledger move into factory.json once.
   if (factory.hasLegacySettings() && config.settingsWritable) {
@@ -120,7 +118,7 @@ export async function start(env = process.env) {
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);
   if (config.context.length) log(`related repositories (read-only): ${config.context.map((entry) => entry.name).join(", ")}`);
-  log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}, ${config.schedules.length} schedule(s), ${config.connectors.length} connector(s), risk threshold ${factory.policy.risk_threshold}, auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
+  log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}, ${config.schedules.length} schedule(s), risk threshold ${factory.policy.risk_threshold}, auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
   log(`open http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}${config.token ? " (token required)" : ""}`);
 

@@ -3,9 +3,12 @@
 // shell string run by the run_command def on the agent worker, where agents
 // run. Adding, changing and removing one is a commit to factory.json
 // (writeSettings in settings.mjs); this file holds the checks that need the
-// served workflows, starting a schedule, and recording how it went.
+// served workflows, the suggested schedules, starting a schedule, and
+// recording how it went. An import schedule's results are filed in
+// imports.mjs.
 
 import { ActionError, HttpError } from "../core/errors.mjs";
+import { isImportDef } from "./imports.mjs";
 
 // The def that runs a command schedule. contract.json lists it as optional:
 // workflows from before command schedules keep loading without it.
@@ -29,8 +32,11 @@ function notRunning(factory, id, what) {
 
 const has = (factory, def) => Object.hasOwn(factory.defParams, def);
 
-// What a schedule from the API may call, against the served workflows. A
-// def that writes to the clone or holds a tracker token is not schedulable.
+// A host def writes to the clone or holds a tracker token, so a schedule
+// cannot run one; an import def only holds the token and is the exception.
+const schedulable = (factory, def) => def !== COMMAND_DEF && (factory.workers.roleOf(def) !== "host" || isImportDef(def));
+
+// What a schedule from the API may call, against the served workflows.
 export function checkAction(factory, schedule) {
   if (schedule.command !== undefined) {
     if (!has(factory, COMMAND_DEF)) throw new ActionError(`command schedules need the ${COMMAND_DEF} def, which this factory.jh does not export; load the shipped factory.jh on the Flows page`);
@@ -39,18 +45,37 @@ export function checkAction(factory, schedule) {
   const { def, args } = schedule;
   if (!has(factory, def)) throw new ActionError(`unknown flow "${def}": factory.jh does not export it`);
   if (def === COMMAND_DEF) throw new ActionError(`set command instead of naming ${COMMAND_DEF}`);
-  if (factory.workers.roleOf(def) === "host") throw new ActionError(`"${def}" writes to the clone or holds a tracker token; a schedule cannot run it`);
+  if (!schedulable(factory, def)) throw new ActionError(`"${def}" writes to the clone or holds a tracker token; a schedule cannot run it`);
   const unknown = Object.keys(args).filter((key) => !factory.defParams[def].includes(key));
   if (unknown.length) throw new ActionError(`"${def}" takes no ${unknown.join(", ")}; it takes ${factory.defParams[def].join(", ") || "nothing"}`);
 }
 
-// The flows a schedule may name, with their parameters, and whether commands
-// are available: what the Schedules page offers.
+// Schedules the page offers to add. Each pre-fills the add form, disabled,
+// so nothing is created or runs without a save and a switch. One is left
+// out when factory.jh does not export its def, when a schedule already runs
+// that def, or (the GitHub import) when the checkout has no GitHub origin.
+function suggestions(factory) {
+  const project = factory.repo.githubProject();
+  return [
+    project ? {
+      id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *",
+      def: "import_github_issues", args: { project, label: "factory", trusted_authors: "", write_back: "no" },
+    } : null,
+    {
+      id: "docs-audit", title: "Docs audit every weekday", cron: "30 3 * * 1-5",
+      def: "docs_parity", args: { docs_paths: factory.config.docs_paths },
+    },
+  ].filter((entry) => entry && has(factory, entry.def) && !factory.config.schedules.some((schedule) => schedule.def === entry.def))
+    .map((entry) => ({ ...entry, enabled: false }));
+}
+
+// The flows a schedule may name, with their parameters, whether commands
+// are available, and the suggestions: what the Schedules page offers.
 export function scheduleChoices(factory) {
   const flows = Object.entries(factory.defParams)
-    .filter(([def]) => def !== COMMAND_DEF && factory.workers.roleOf(def) !== "host")
+    .filter(([def]) => schedulable(factory, def))
     .map(([name, params]) => ({ name, params }));
-  return { flows, commands: has(factory, COMMAND_DEF) };
+  return { flows, commands: has(factory, COMMAND_DEF), suggestions: suggestions(factory) };
 }
 
 // Sets the action fields a request names. "" or null clears one; naming
@@ -117,11 +142,19 @@ export function deleteSchedule(factory, id) {
   }, `Remove the ${id} schedule`);
 }
 
+// The schedule's args with "" for each parameter it leaves out: the worker
+// refuses a call that misses one, and the form does not send empty fields.
+// `readings` is left to dispatch.
+function withEveryParam(factory, { def, args }) {
+  const missing = (factory.defParams[def] ?? []).filter((param) => param !== "readings" && !(param in args));
+  return { ...args, ...Object.fromEntries(missing.map((param) => [param, ""])) };
+}
+
 export async function runSchedule(factory, schedule, by) {
   if (factory.store.state.active.some((entry) => entry.schedule === schedule.id)) {
     throw new ActionError(`${schedule.id} is already running`);
   }
-  if (schedule.command === undefined) return factory.dispatch(schedule.def, schedule.args, { schedule: schedule.id, by });
+  if (schedule.command === undefined) return factory.dispatch(schedule.def, withEveryParam(factory, schedule), { schedule: schedule.id, by });
   if (!has(factory, COMMAND_DEF)) throw new ActionError(`${schedule.id} is a command schedule, and this factory.jh does not export ${COMMAND_DEF}`);
   return factory.dispatch(COMMAND_DEF, { command: schedule.command }, { schedule: schedule.id, by });
 }

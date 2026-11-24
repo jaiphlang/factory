@@ -178,9 +178,6 @@ export function useFactory() {
         { id: "docs", def: "docs_parity", cron: "0 0 1 1 *", args: { docs_paths: "README.md" } },
       ],
       context: [{ name: "lib", path: related }],
-      connectors: [
-        { id: "issues", type: "github", project: "acme/widgets", label: "factory", cron: "0 0 1 1 *", trusted_authors: ["maintainer"] },
-      ],
     }));
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "init");

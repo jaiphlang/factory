@@ -50,8 +50,8 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [The watchdog](docs/watchdog.md) | Stuck runs and issues: the fixes that need no agent, the symptoms that need a diagnosis, `policy.stall_minutes`. |
 | [Workflows and skills](docs/workflows.md) | `init`, adapting the workflows to a repository, the convention a workflow set must keep, editing, skills. |
 | [The tree of factories](docs/factories.md) | The Factories tab: parent and child factories, their stages, start, stop and open. |
-| [Connectors and other ways in](docs/connectors.md) | The GitHub connector, the API, the drop folder, audits. |
-| [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs. |
+| [Ways in](docs/intake.md) | The UI, the API, the drop folder, audits, submitted patches. |
+| [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs, tracker imports, suggested schedules. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
 | [Decision: authentication between factories](docs/factory-auth.md) | Signed requests with pinned keys in place of shared tokens between a parent and its children; threat model and the follow-up plan. |
 | [Decision: Firecracker](docs/firecracker.md) | Whether to move the agent worker to a microVM, the KVM prerequisite, and the follow-up plan. |

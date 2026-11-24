@@ -1,6 +1,6 @@
 // Routes for the factory as a whole: its status, progress and activity feed,
 // the pause switch, the tree of factories, the read-only data of the factories
-// below it, settings (child factories among them), schedules, connectors, the
+// below it, settings (child factories among them), schedules, the
 // clone, and the related repositories.
 
 import { join } from "node:path";
@@ -212,18 +212,5 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     }
   }
 
-  if (head === "connectors") {
-    if (!id && method === "GET") return send(200, { connectors: factory.connectors() });
-    if (id && !sub && method === "POST") {
-      factory.updateConnector(id, body);
-      return send(200, { connectors: factory.connectors() });
-    }
-    if (id && sub === "run" && method === "POST") {
-      const connector = factory.connectors().find((entry) => entry.id === id);
-      if (!connector) throw new HttpError(404, `unknown connector: ${id}`);
-      const run = await factory.runConnector(connector, "human");
-      return send(202, { run_id: run.run_id });
-    }
-  }
   return false;
 }

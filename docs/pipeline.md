@@ -33,7 +33,7 @@
 | `land` | **no** | Commits the reviewed patch to the factory's clone. Refuses if the clone moved since the review. |
 | `land_merge` | **no** | Lands an approved conflict resolution as a merge commit of the clone's commit and yours, and validates the workflows. |
 | `sync`, `revert`, `pull_into`, `save_files` | **no** | Take your new commits; undo a landed issue; fast-forward your checkout; commit a file edited in the UI. |
-| `import_issues`, `report_issue` | **no** | Connectors: list a tracker's issues; comment on one. |
+| `import_github_issues`, `comment_github_issue` | **no** | [Import schedules](schedules.md#import-schedules): list a tracker's issues; comment on one. `import_issues` and `report_issue` are retired. |
 | `security_audit` | yes, read-only | Runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
 | `docs_parity`, `dependency_audit`, `code_health` | yes, read-only | The other scheduled audits. |
 | `chaos_check` | yes, read-only | Runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
@@ -54,7 +54,7 @@ queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─a
                                      └─ child rejected or failed ─▶ needs_info
 ```
 
-**Every new issue starts in `queued`**, waiting for triage, whichever way it came in: the UI, the API, the drop folder, a [submitted patch](connectors.md#submitted-patches), a connector (untrusted authors too), an audit, or a split. Nothing waits to be accepted first. A workflow edit has no triage and starts in `ready`. Older ledgers kept some issues in a `proposed` state until a human accepted them; on start, the factory moves each one to `queued` (a workflow edit to `ready`) and records that in its history.
+**Every new issue starts in `queued`**, waiting for triage, whichever way it came in: the UI, the API, the drop folder, a [submitted patch](intake.md#submitted-patches), an import schedule (untrusted authors too), an audit, or a split. Nothing waits to be accepted first. A workflow edit has no triage and starts in `ready`. Older ledgers kept some issues in a `proposed` state until a human accepted them; on start, the factory moves each one to `queued` (a workflow edit to `ready`) and records that in its history.
 
 ### How triage cuts the work
 

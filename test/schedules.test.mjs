@@ -151,7 +151,9 @@ test("the list names the flows a schedule may run, and whether commands are avai
   const names = flows.map((flow) => flow.name);
   assert.ok(names.includes("security_audit"));
   assert.ok(!names.includes("run_command"), "a command is set as a command");
-  for (const host of ["sync", "land", "save_files"]) assert.ok(!names.includes(host), `${host} runs on the host worker`);
+  for (const host of ["sync", "land", "save_files", "comment_github_issue", "import_issues", "report_issue"]) assert.ok(!names.includes(host), `${host} runs on the host worker`);
+  assert.ok(names.includes("import_github_issues"), "an import holds a tracker token but writes nothing, so it may be scheduled");
+  assert.equal(app.workers.roleOf("import_github_issues"), "host", "it runs where the token is");
   assert.ok(flows.find((flow) => flow.name === "security_audit").params.includes("profile"));
 });
 

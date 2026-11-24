@@ -55,7 +55,12 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 let schedules = [];
 let sent = [];
 let refuse = null;
-const choices = { flows: [{ name: "security_audit", params: ["profile", "scope"] }, { name: "build", params: [] }], commands: true };
+const github = { id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues", args: { project: "acme/widgets", label: "factory", trusted_authors: "", write_back: "no" }, enabled: false };
+const choices = {
+  flows: [{ name: "security_audit", params: ["profile", "scope"] }, { name: "build", params: [] }, { name: "import_github_issues", params: ["project", "label", "trusted_authors", "write_back"] }],
+  commands: true,
+  suggestions: [github],
+};
 globalThis.fetch = async (url, options) => {
   const respond = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
   if (options?.method === "POST") {
@@ -64,7 +69,6 @@ globalThis.fetch = async (url, options) => {
     return refuse ? respond(409, { error: refuse }) : respond(200, { schedules });
   }
   if (url === "/api/schedules") return respond(200, { schedules, ...choices });
-  if (url === "/api/connectors") return respond(200, { connectors: [] });
   if (url === "/api/status") return respond(200, { needs_you: [], setup: [], usage: { state: "ok" }, budget: {}, clone: {}, paused: false, policy: {}, config_file: "factory.json" });
   return respond(200, {});
 };
@@ -86,7 +90,8 @@ test("New schedule opens a form with the flow dropdown, its args, and the cron b
   assert.ok(text(view).includes("No schedules."));
   view.querySelectorAll("button").find((node) => text(node) === "New schedule").fire("click");
   await flush();
-  assert.deepEqual(byId("sched-flow").children.map((node) => node.value), ["security_audit", "build"]);
+  assert.deepEqual(byId("sched-flow").children.map((node) => node.value), ["security_audit", "build", "import_github_issues"]);
+  assert.equal(byId("sched-enabled").checked, true, "a new schedule starts enabled");
   assert.deepEqual(view.querySelectorAll("input").filter((node) => node.attrs["data-arg"]).map((node) => node.attrs["data-arg"]), ["profile", "scope"]);
   assert.ok(byId("cron-preset"));
   assert.equal(byId("sched-command").hidden, true);
@@ -100,7 +105,7 @@ test("adding a flow schedule sends def, args and cron, then closes the form", as
   view.querySelectorAll("input").find((node) => node.attrs["data-arg"] === "profile").value = "deep";
   view.querySelector("form").fire("submit");
   await flush();
-  assert.deepEqual(sent, [["/api/schedules", { title: "Weekly audit", cron: "0 2 * * 1-5", def: "security_audit", args: { profile: "deep" }, id: "weekly-audit" }]]);
+  assert.deepEqual(sent, [["/api/schedules", { title: "Weekly audit", cron: "0 2 * * 1-5", def: "security_audit", args: { profile: "deep" }, enabled: true, id: "weekly-audit" }]]);
   assert.equal(ui.scheduleForm, null);
   assert.equal(view.querySelector("form"), null);
 });
@@ -116,7 +121,7 @@ test("a command schedule sends the command, and notes the sandbox", async () => 
   byId("sched-title").value = "Lint";
   view.querySelector("form").fire("submit");
   await flush();
-  assert.deepEqual(sent[0][1], { title: "Lint", cron: "0 2 * * *", command: "npm run lint", id: "lint" });
+  assert.deepEqual(sent[0][1], { title: "Lint", cron: "0 2 * * *", command: "npm run lint", enabled: true, id: "lint" });
 });
 
 test("a server refusal shows under the field it names, and keeps the form as typed", async () => {
@@ -153,7 +158,7 @@ test("editing fills the form from the schedule and sends the changes to its id",
   byId("cron-raw").fire("input");
   view.querySelector("form").fire("submit");
   await flush();
-  assert.deepEqual(sent, [["/api/schedules/security", { title: "Security audit", cron: "0 6 * * 1", def: "security_audit", args: { profile: "quick" } }]]);
+  assert.deepEqual(sent, [["/api/schedules/security", { title: "Security audit", cron: "0 6 * * 1", def: "security_audit", args: { profile: "quick" }, enabled: true }]]);
 });
 
 test("editing a command schedule opens on Command with its text", async () => {
@@ -210,4 +215,40 @@ test("Esc on an unedited edit form cancels; an edited one does not", async () =>
   byId("sched-command").value = "npm run lint";
   assert.equal(esc().handled, false);
   ui.scheduleForm = null;
+});
+
+test("the page has no connectors, and a suggestion fills the add form, disabled, until Save adds it", async () => {
+  schedules = [];
+  sent = [];
+  ui.scheduleForm = null;
+  await schedulesView();
+  assert.doesNotMatch(text(view), /connector/i);
+  assert.match(text(view), /Suggested/);
+  view.querySelector('[data-suggest="github-issues"]').fire("click");
+  await flush();
+  assert.deepEqual(sent, [], "a click only opens the form");
+  assert.equal(byId("sched-title").value, "Check GitHub issues every 15 minutes");
+  assert.equal(byId("sched-id").value, "github-issues");
+  assert.equal(byId("sched-flow").value, "import_github_issues");
+  const arg = (name) => view.querySelectorAll("input").find((node) => node.attrs["data-arg"] === name).value;
+  assert.deepEqual([arg("project"), arg("label"), arg("write_back")], ["acme/widgets", "factory", "no"]);
+  assert.equal(byId("cron-raw").value, "*/15 * * * *");
+  assert.equal(byId("sched-enabled").checked, false, "Enabled is off");
+  assert.equal(view.querySelector('[data-suggest="github-issues"]'), null, "the list makes room for the form");
+  view.querySelector("form").fire("submit");
+  await flush();
+  assert.deepEqual(sent, [["/api/schedules", {
+    title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues",
+    args: { project: "acme/widgets", label: "factory", write_back: "no" }, enabled: false, id: "github-issues",
+  }]]);
+  assert.equal(ui.scheduleForm, null);
+});
+
+test("without suggestions the Suggested list is not drawn", async () => {
+  const kept = choices.suggestions;
+  choices.suggestions = [];
+  ui.scheduleForm = null;
+  await schedulesView();
+  assert.doesNotMatch(text(view), /Suggested/);
+  choices.suggestions = kept;
 });

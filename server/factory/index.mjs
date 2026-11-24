@@ -165,7 +165,7 @@ export class Factory {
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.
     const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF;
-    // (Host defs include the connectors: polling a tracker is not agent work;
+    // (Host defs include the imports: polling a tracker is not agent work;
     // a command schedule runs on the agent worker but calls no agent.)
     this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
@@ -258,26 +258,22 @@ export class Factory {
       const minute = now.toISOString().slice(0, 16);
       const newMinute = minute !== this.lastMinute;
       this.lastMinute = minute;
-      if (newMinute && host) {
-        for (const connector of this.connectors()) {
-          if (connector.enabled && !connector.running && connector.project && cronMatches(parseCron(connector.cron), now) && this.needsDef("import_issues")) {
-            await this.runConnector(connector, "cron");
-          }
-        }
-      }
       const agent = this.workers.up("agent");
-      const due = newMinute && agent
-        ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && cronMatches(parseCron(schedule.cron), now)
+      // An import schedule runs on the host worker, the others on the agent worker.
+      const roleOf = (schedule) => this.workers.roleOf(schedule.command === undefined ? schedule.def : COMMAND_DEF);
+      const due = newMinute
+        ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && this.workers.up(roleOf(schedule)) && cronMatches(parseCron(schedule.cron), now)
           && this.needsDef(schedule.command === undefined ? schedule.def : COMMAND_DEF))
         : [];
-      // A command calls no agent, so it waits for neither capacity nor budget.
-      for (const schedule of due.filter((entry) => entry.command !== undefined)) {
+      // A command or an import calls no agent, so it waits for neither capacity nor budget.
+      const free = (schedule) => schedule.command !== undefined || roleOf(schedule) === "host";
+      for (const schedule of due.filter(free)) {
         await this.runSchedule(schedule, "cron").catch((error) => {
           if (error instanceof WorkerBusy) throw error;
           this.log(`schedule ${schedule.id}: ${error.message}`);
         });
       }
-      const flows = due.filter((schedule) => schedule.command === undefined);
+      const flows = due.filter((schedule) => !free(schedule));
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
       if (host) await this.reportOutcomes(issues);

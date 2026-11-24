@@ -10,6 +10,7 @@ import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChang
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
+import { isImportDef } from "./imports.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
@@ -145,7 +146,7 @@ export function mergeDecision(factory, issue, facts) {
   if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
   const risk = normalizeRisk(issue.risk);
   if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);
-  if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the connector's trusted_authors`);
+  if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the import schedule's trusted_authors`);
   if (issue.untrusted) reasons.push(`it includes input from ${issue.untrusted}, which came from an author who is not trusted`);
   if (issue.review.recommendation !== "merge") reasons.push(`the reviewing agent says "${issue.review.recommendation}"`);
   if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
@@ -331,11 +332,11 @@ export async function settle(factory, entry) {
     }
   } else if (AUDIT_DEFS.includes(entry.def)) {
     factory.settleAudit(entry, run ?? { run_id: entry.run_id, status, result_text: text });
+  } else if (entry.schedule && isImportDef(entry.def)) {
+    factory.settleImport(entry, run, status, text);
   } else if (entry.schedule) {
     factory.settleScheduled(entry, status, text);
-  } else if (entry.def === "import_issues") {
-    factory.settleImport(entry, run, status, text);
-  } else if (entry.def === "report_issue") {
+  } else if (entry.report_for) {
     const issue = factory.store.getIssue(entry.report_for);
     if (issue && status !== "succeeded") factory.store.say(issue, "factory", "could not report to the tracker", clip(text, 800) || `report ${status}`);
   } else if (entry.def === "capacity") {

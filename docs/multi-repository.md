@@ -20,7 +20,7 @@ Today a factory and a repository are the same thing. Every part below assumes on
 | Budget and concurrency | `max_runs_per_day`, `max_parallel_builds`, `FACTORY_MAX_CONCURRENT`, one merge lane, one capacity gate. | [Pipeline](pipeline.md#what-runs-at-once) |
 | Flows | One `jaiph serve` on one flows directory (`flows`, default `.jaiph/factory/flows`). One agent container mounts the clone at `/repo:ro`. | [Workflows](workflows.md), `server/workers/index.mjs` |
 | Patch gates | `.jaiph/` refusal, the `flowsRel` workflow-path rule and `sensitive_paths`, all relative to the one repository. | `server/core/patch.mjs`, `server/factory/settle.mjs` |
-| Schedules, skills, connectors | One list of each, next to the flows. | [Schedules](schedules.md), [Workflows](workflows.md#skills) |
+| Schedules, skills | One list of each, next to the flows. | [Schedules](schedules.md), [Workflows](workflows.md#skills) |
 
 The request needs a "factory root", which does not exist yet. The cheapest root that changes nothing: **the workspace the factory starts in stays the root and the default repository.** Its `.jaiph/factory` holds `factory.json`, the root flows and the skills, as it does now. Other repositories are listed in it.
 
@@ -60,7 +60,7 @@ Proposed order: the repository's flows, then the factory root's flows, then the 
 
 **Pick the whole set, not def by def.** One `jaiph serve` serves one directory. `factory.jh` must export every def in [contract.json](../contract.json), and defs import helpers (`agents.jh`, `usage.jh`) from the same set. Mixing a repository's `build` with the root's `triage` would join files that were never compiled or tested together. So the lookup takes the first directory whose `factory.jh` passes the contract check, and serves that set for the repository.
 
-**The host defs never come from a repository.** `land`, `land_merge`, `sync`, `revert`, `pull_into`, `save_files`, `capacity` and the connectors run on the host worker. That worker writes the clone and holds tracker tokens and your stored logins. They always come from the root set. The engine already knows this list (`HOST_DEFS`).
+**The host defs never come from a repository.** `land`, `land_merge`, `sync`, `revert`, `pull_into`, `save_files`, `capacity` and the import defs run on the host worker. That worker writes the clone and holds tracker tokens and your stored logins. They always come from the root set. The engine already knows this list (`HOST_DEFS`).
 
 ### Threat notes for repository flows
 
@@ -93,7 +93,7 @@ A flow is code the factory runs with its own trust. A repository's flows are wri
 - **Scheduling.** Within one priority, take repositories in turn, oldest first in each, so one busy repository cannot starve another. The daily budget and `max_parallel_builds` stay factory-wide. An optional per-repository cap on daily runs may be added later, if the open question below asks for it.
 - **Merge lane.** One per repository, because each writes only its own clone. Different repositories can land at the same time.
 - **Schedules** take an optional `repo`, defaulting to the default repository. An audit is about one repository.
-- **Connectors** name the repository their tracker items go to.
+- **Import schedules** name the repository their tracker items go to.
 - **Skills** follow the flow set that serves the repository.
 - **UI** (expert profile, [ui-density](../skills/ui-density/SKILL.md)). With one repository, nothing new shows. With more: a repository selector in the header (All, or one) that filters the lists, Floor and search. A repository badge on issue rows only while the selector is on All. A repository field on New issue, defaulting to the last one used. The Floor keeps one set of stations and shows the filtered counts. Settings gains a Repositories group.
 
@@ -131,6 +131,6 @@ Open them in this order, and only after the questions are answered. Every **high
 | 6 | Flow lookup: whole-set lookup with the contract check, `"flows": "repo"` opt-in, host defs only from the root, and a hold on synced flow changes. | **high** (flow gates, trust) |
 | 7 | Triage across repositories: the repository list and backlog in the prompt, splits per repository with `after`, and the sibling factory clone as context. Changes `contract.json`. | **high** (contract, flows) |
 | 8 | Scheduling: take repositories in turn within a priority, and add optional per-repository run caps if question 3 asks for them. | medium (4) |
-| 9 | Schedules, connectors and skills: an optional `repo` on each. | medium (4) |
+| 9 | Schedules and skills: an optional `repo` on each. | medium (4) |
 | 10 | UI: the repository selector, filters, badge, New issue field, Floor counts, and the Settings group. | low (3) |
 | 11 | Docs: move the settled rules into their owner pages and mark this record accepted. | low (1) |

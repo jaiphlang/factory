@@ -1,4 +1,4 @@
-// How issues enter besides the UI, the API and connectors: the drop folder,
+// How issues enter besides the UI, the API and import schedules: the drop folder,
 // workflow edits by prompt, and the first-start workflow edit. And what triage
 // makes of a request once it has read it against the backlog.
 
