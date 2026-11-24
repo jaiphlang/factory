@@ -1,0 +1,12 @@
+Jaiph Factory
+Copyright 2025-2026 The Jaiph Factory authors
+
+This product is licensed under the Apache License 2.0 (see LICENSE).
+
+It bundles third-party work under its own licences. The full list, with
+licence texts and sources, is in THIRD-PARTY.md:
+
+- web/vendor/mermaid.min.js (Mermaid, MIT, Copyright (c) 2014 - 2022 Knut Sveidqvist;
+  licence in web/vendor/mermaid.LICENSE)
+- skills/security-audit (Cloudflare security-audit-skill, MIT, Copyright (c) 2025-2026
+  Cloudflare, Inc.; licence in skills/security-audit/LICENSE)
