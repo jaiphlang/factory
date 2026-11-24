@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { forbiddenForChange, forbiddenForFlows, inspectPatch, sensitivePaths, workflowPaths } from "./patch.mjs";
+import { forbiddenForChange, forbiddenForFlows, inspectPatch, patchFileSizes, sensitivePaths, workflowPaths } from "./patch.mjs";
 
 test("a patch is read as data: paths, size, and an id that survives a rebase", () => {
   const patch = (line) => `From abc Mon Sep 17 00:00:00 2001\nSubject: [PATCH] x\n\n---\n a.js | 2 +-\n\ndiff --git a/src/a.js b/src/a.js\nindex 1..2 100644\n--- a/src/a.js\n+++ b/src/a.js\n@@ -${line},2 +${line},2 @@\n ctx\n-old\n+new\n-- \n2.39.0\n`;
@@ -30,6 +30,60 @@ test("a binary payload is part of the id, up to the next file or the signature",
   );
   // A text-only patch keeps the id it had before binary payloads were hashed.
   assert.equal(inspectPatch(text).id, "37bcbb453e031c60c4386c8e83e56877");
+});
+
+// One `git format-patch` mail around `body`; `trailer` is its signature.
+const mail = (body, trailer = "-- \n2.39.0\n\n") => `From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\nFrom: Jaiph Factory <factory@example.invalid>\nSubject: [PATCH] x\n\nBuilt by jaiph-factory task I-1.\n---\n src/a.js | 2 +-\n\n${body}${trailer}`;
+// Two files; the first hunk deletes a line "- ", which is written "-- ".
+const tricky = "diff --git a/src/a.js b/src/a.js\nindex 1..2 100644\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1,4 +1,3 @@\n ctx\n-- \n-old\n+new\n more\n@@ -10 +9 @@ function f() {\n-x\n+y\n\\ No newline at end of file\ndiff --git a/src/b.js b/src/b.js\nnew file mode 100644\nindex 0..3\n--- /dev/null\n+++ b/src/b.js\n@@ -0,0 +1 @@\n+b\n";
+const plain = tricky.replace("-- \n", "-zz\n");
+
+test("a well-formed patch keeps the id it had, with or without the signature", () => {
+  const facts = inspectPatch(mail(plain));
+  assert.equal(facts.malformed, "");
+  assert.deepEqual(facts.paths, ["src/a.js", "src/b.js"]);
+  assert.deepEqual([facts.insertions, facts.deletions], [3, 3], "the no-newline marker is not a line");
+  assert.equal(facts.id, "40ee3114e52c41c2f9fa3e3c8a9c509c", "the id earlier approvals were stored with");
+  assert.equal(inspectPatch(mail(plain, "")).id, facts.id, "a patch written with --no-signature");
+  assert.equal(inspectPatch(plain).id, facts.id, "a bare git diff");
+  assert.equal(inspectPatch(mail(plain, "-- \n2.39.3 (Apple Git-146)\n\n")).malformed, "");
+  assert.equal(inspectPatch(plain.replace("\n ctx\n", "\n\n")).malformed, "", "git reads an empty line in a hunk as context");
+});
+
+test("a deleted \"- \" line is counted and hashed with everything after it", () => {
+  const facts = inspectPatch(mail(tricky));
+  assert.equal(facts.malformed, "");
+  assert.deepEqual(facts.paths, ["src/a.js", "src/b.js"]);
+  assert.equal(facts.lines, inspectPatch(mail(plain)).lines);
+  assert.notEqual(facts.id, inspectPatch(mail(plain)).id);
+  assert.notEqual(facts.id, "aaf0728d8beb05a49130f62822bf5fa4", "the id of the earlier reading, which stopped at that line");
+  assert.notEqual(inspectPatch(mail(tricky.replace("+b\n", "+c\n"))).id, facts.id, "a later file is hashed too");
+});
+
+test("text git am would apply but the reading would not see makes a patch malformed", () => {
+  const signature = "-- \n2.39.0\n--- a/.jaiph/x\n+++ b/.jaiph/x\n@@ -0,0 +1 @@\n+evil\n";
+  const cases = {
+    "a signature carrying a diff": mail(plain, signature),
+    "a signature carrying a git diff": mail(plain, "-- \ndiff --git a/.jaiph/x b/.jaiph/x\n"),
+    "a second mail": mail(plain) + mail("diff --git a/.jaiph/x b/.jaiph/x\n--- a/.jaiph/x\n+++ b/.jaiph/x\n@@ -1 +1 @@\n-a\n+b\n"),
+    "a second mail with no signature between": mail(plain, "") + mail(plain),
+    "a diff header git does not write": mail(`${plain}diff -u .jaiph/x .jaiph/x\n`),
+    "a traditional diff after a hunk": mail(`${plain}--- a/.jaiph/x\n+++ b/.jaiph/x\n@@ -1 +1 @@\n-a\n+b\n`),
+    "a hunk after a blank line": mail(plain.replace("+b\n", "+b\n\n@@ -1 +1 @@\n-a\n+b\n")),
+    "a diff in the mail before the first file": mail(`--- a/.jaiph/x\n+++ b/.jaiph/x\n@@ -1 +1 @@\n-a\n+b\n${plain}`),
+    "a hunk shorter than its counts": mail(plain.replace(" more\n", "")),
+    "a patch that ends inside a hunk": plain.replace("+b\n", ""),
+    "text after the version": mail(plain, "-- \n2.39.0\nthanks\n"),
+  };
+  for (const [name, text] of Object.entries(cases)) assert.notEqual(inspectPatch(text).malformed, "", name);
+  assert.match(inspectPatch(mail(plain, signature)).malformed, /^line \d+ follows the signature: "--- a\/\.jaiph\/x"$/);
+});
+
+test("file sizes come from the same reading and leave the signature out", () => {
+  assert.deepEqual(patchFileSizes(mail(plain)), [
+    { path: "src/a.js", bytes: Buffer.byteLength(plain.slice(0, plain.indexOf("diff --git a/src/b.js"))) },
+    { path: "src/b.js", bytes: Buffer.byteLength(plain.slice(plain.indexOf("diff --git a/src/b.js"))) },
+  ]);
 });
 
 test("sensitive paths are recognised, including your own prefixes", () => {

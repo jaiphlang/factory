@@ -66,7 +66,7 @@ export function takePatch(factory, issue, run, result, stage) {
   }
   const text = factory.runs.readArtifact(key, "changes.patch", PATCH_MAX_BYTES);
   const facts = inspectPatch(text);
-  if (facts.paths.length === 0) throw new Error("the run produced a patch that changes no file");
+  if (facts.paths.length === 0 && !facts.malformed) throw new Error("the run produced a patch that changes no file");
   factory.store.savePatch(issue.id, text);
   issue.patch = {
     stage,
@@ -90,9 +90,23 @@ function megabytes(bytes) {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
+// A patch that is not one git would write may change more than the paths
+// read from it, so it is refused. Returns true when it was.
+export function refusesMalformed(factory, issue, facts, stage) {
+  if (!facts.malformed) return false;
+  factory.needsAttention(
+    issue,
+    "ready",
+    `The patch is not one git writes, so git am could apply changes the checks never read: ${facts.malformed}. Retry builds it again.`,
+    `patch refused after ${stage}: it is malformed`,
+  );
+  return true;
+}
+
 // The rule that keeps agents out of the factory's own workflows, and a
 // workflow edit out of the project. Returns true when the patch broke it.
 export function refusesPaths(factory, issue, facts, stage) {
+  if (factory.refusesMalformed(issue, facts, stage)) return true;
   const flows = issue.type === "flows";
   const flowsRel = factory.config?.flowsRel ?? DEFAULT_FLOWS;
   const bad = flows ? forbiddenForFlows(facts.paths, flowsRel) : forbiddenForChange(facts.paths);
@@ -127,6 +141,7 @@ export function mergeDecision(factory, issue, facts) {
   const policy = factory.policy;
   const reasons = [];
   if (issue.type === "flows") return { auto: false, reasons: ["workflow edits always need a human: these files define the factory's gates"] };
+  if (facts.malformed) return { auto: false, reasons: [`the patch is malformed: ${facts.malformed}`] };
   if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
   const risk = normalizeRisk(issue.risk);
   if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);

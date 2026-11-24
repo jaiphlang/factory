@@ -179,7 +179,10 @@ script write_patch_script = '''
     exit 3
   fi
   git commit --quiet --no-verify -m "$3" -m "Built by jaiph-factory task $4."
-  git format-patch --quiet --stdout "$base..HEAD" > "$5/changes.patch"
+  # No signature, notes or cover letter: config in this clone, which the
+  # agent could write, must not add text that git am would apply.
+  git -c format.signature= -c format.signatureFile= format-patch --quiet \
+    --no-signature --no-notes --no-cover-letter --stdout "$base..HEAD" > "$5/changes.patch"
   stat="$(git diff --shortstat "$base" HEAD)"
   num() { printf '%s' "$stat" | sed -n "s/.* \([0-9][0-9]*\) $1.*/\1/p"; }
   printf '%s|%s|%s|%s' "$base" \

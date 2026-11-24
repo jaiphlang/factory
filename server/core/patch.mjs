@@ -44,98 +44,176 @@ export const PATCH_MAX_BYTES = 64_000_000;
 
 // The size of each file's part of a patch, largest first: [{ path, bytes }].
 export function patchFileSizes(text) {
-  const parts = text.split(/^(?=diff --git )/m).filter((part) => part.startsWith("diff --git "));
-  return parts.map((part) => {
-    const match = /^diff --git a\/(.+?) b\//.exec(part);
-    return { path: match ? unquote(match[1]) : "?", bytes: Buffer.byteLength(part) };
-  }).sort((one, other) => other.bytes - one.bytes);
+  return parsePatch(text).files.sort((one, other) => other.bytes - one.bytes);
 }
 
 export function inspectPatch(text) {
+  const parsed = parsePatch(text);
+  return {
+    paths: [...parsed.paths].filter((path) => path !== "/dev/null").sort(),
+    insertions: parsed.insertions,
+    deletions: parsed.deletions,
+    lines: parsed.insertions + parsed.deletions,
+    // Stable across a clean rebase: the same change has the same id.
+    id: parsed.id,
+    // Why the patch is not one git would write, or "". Such a patch is
+    // refused: git am might apply text this reading did not count.
+    malformed: parsed.malformed,
+  };
+}
+
+const DIFF_HEADER = /^diff --git (?:"?a\/(.+?)"?) (?:"?b\/(.+?)"?)$/;
+// The lines git writes between "diff --git" and the first hunk.
+const FILE_HEADER = /^(index |--- |\+\+\+ |old mode |new mode |deleted file mode |new file mode |similarity index |dissimilarity index |rename from |rename to |copy from |copy to |Binary files )/;
+// Of those, the ones that are the change itself, not where it applies.
+const HASHED_HEADER = /^(new file mode|deleted file mode|rename from|rename to|old mode|new mode|Binary files)/;
+const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
+const BINARY = /^((literal|delta) \d+|[A-Za-z][0-9A-Za-z!#$%&()*+;<=>?@^_`{|}~-]*)$/;
+// What git writes after the "-- " that ends a mail: its version.
+const VERSION = /^\d+\.\d+\S*( \([^()]*\))?$/;
+
+// Reads a patch the way git am does, and fails closed: anything git would
+// not write marks it malformed. The hunk counts say where a hunk ends, so
+// a deleted "- " line ("-- ") inside one is a deletion, not the signature.
+// Ids are those of the earlier reading for every patch it read in full;
+// only a patch it cut short at such a line gets a new one.
+function parsePatch(text) {
+  const lines = String(text).split("\n");
   const paths = new Set();
+  const files = [];
+  const hash = createHash("sha256");
   let insertions = 0;
   let deletions = 0;
-  let inDiff = false;
-  let inHunk = false;
-  let inBinary = false;
-  // Lines the current hunk header still promises. A deleted "- " line looks
-  // like the format-patch signature "-- ", so it is only the signature once
-  // both are used up.
+  // preamble: the mail before the first diff; header: a file's header;
+  // hunk; after: right after a hunk; binary: a binary payload; gap: after a
+  // blank line, where git looks for a new patch; trailer: the signature.
+  let state = "preamble";
+  let file = null;
   let oldLeft = 0;
   let newLeft = 0;
-  const hash = createHash("sha256");
+  let version = false;
+  let malformed = "";
+  // Where the current line starts, in bytes; a file's part ends where the
+  // next file's or the signature starts.
+  let at = 0;
+  const close = (end) => {
+    if (file) file.bytes = end - file.start;
+  };
+  const fail = (index, why) => {
+    malformed = `line ${index + 1} ${why}: ${JSON.stringify(lines[index].slice(0, 80))}`;
+  };
 
-  for (const line of String(text).split("\n")) {
-    const header = /^diff --git (?:"?a\/(.+?)"?) (?:"?b\/(.+?)"?)$/.exec(line);
-    if (header) {
-      inDiff = true;
-      inHunk = false;
-      inBinary = false;
+  for (let index = 0; index < lines.length && !malformed; index += 1) {
+    const line = lines[index];
+    if (index > 0) at += Buffer.byteLength(lines[index - 1]) + 1;
+    if (state === "hunk") {
+      // What follows the text's last newline is not a line.
+      if (line === "" && index === lines.length - 1) break;
+      if (line.startsWith("+")) {
+        insertions += 1;
+        newLeft -= 1;
+      } else if (line.startsWith("-")) {
+        deletions += 1;
+        oldLeft -= 1;
+      } else if (line.startsWith(" ") || line === "") {
+        oldLeft -= 1;
+        newLeft -= 1;
+      } else if (!line.startsWith("\\")) {
+        fail(index, "ends a hunk before its line counts");
+        break;
+      }
+      if (oldLeft < 0 || newLeft < 0) {
+        fail(index, "goes past its hunk's line counts");
+        break;
+      }
+      hash.update(`${line.replace(/\s+$/, "")}\n`);
+      if (oldLeft === 0 && newLeft === 0) state = "after";
+      continue;
+    }
+    if (state === "trailer") {
+      if (line === "") continue;
+      if (!version && VERSION.test(line)) {
+        version = true;
+        continue;
+      }
+      fail(index, "follows the signature");
+      break;
+    }
+    if (line.startsWith("diff ")) {
+      const header = DIFF_HEADER.exec(line);
+      if (!header) {
+        fail(index, "is a diff header git does not write");
+        break;
+      }
       paths.add(unquote(header[1]));
       paths.add(unquote(header[2]));
       hash.update(`diff ${header[1]} ${header[2]}\n`);
+      close(at);
+      file = { path: unquote(header[1]), start: at, bytes: 0 };
+      files.push(file);
+      state = "header";
       continue;
     }
-    if (!inDiff) continue;
+    if (state === "preamble") {
+      if ((index > 0 && line.startsWith("From ")) || /^(--- |\+\+\+ |@@|Index: )/.test(line)) {
+        fail(index, "comes before the first diff header");
+        break;
+      }
+      continue;
+    }
+    if (line === "-- ") {
+      close(at);
+      state = "trailer";
+      continue;
+    }
     // A binary payload runs from "GIT binary patch" to the next file or the
     // signature: "literal"/"delta" size lines, base85 data and blank lines.
     // Base85 has no space, so a data line can never look like a header or
     // "-- ". The bytes are hashed, so a replay with other bytes gets a new
     // id; a delta against a changed old blob does too, which sends the
     // issue back to review. Binary lines are not counted as changed lines.
-    if (inBinary) {
-      if (line === "-- ") inDiff = false;
-      else hash.update(`${line.replace(/\s+$/, "")}\n`);
+    if (line === "") {
+      if (state === "binary") hash.update("\n");
+      else state = "gap";
       continue;
     }
-    if (line.startsWith("@@")) {
-      inHunk = true;
-      const counts = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
-      oldLeft = counts ? Number(counts[1] ?? 1) : 0;
-      newLeft = counts ? Number(counts[2] ?? 1) : 0;
+    if (state === "binary" && BINARY.test(line)) {
+      hash.update(`${line}\n`);
+      continue;
+    }
+    if (line.startsWith("@@") && (state === "header" || state === "after")) {
+      const counts = HUNK.exec(line);
+      if (!counts) {
+        fail(index, "is a hunk header git does not write");
+        break;
+      }
+      oldLeft = counts[1] === undefined ? 1 : Number(counts[1]);
+      newLeft = counts[2] === undefined ? 1 : Number(counts[2]);
+      state = oldLeft === 0 && newLeft === 0 ? "after" : "hunk";
       // Line numbers move when a patch is replayed on a newer base; the
       // change itself does not.
       hash.update("@@\n");
       continue;
     }
-    if (!inHunk) {
-      if (/^(new file mode|deleted file mode|rename from|rename to|old mode|new mode|Binary files|GIT binary patch)/.test(line)) {
-        hash.update(`${line}\n`);
-        if (line === "GIT binary patch") inBinary = true;
-      }
+    if (state === "after" && line.startsWith("\\")) {
+      hash.update(`${line.replace(/\s+$/, "")}\n`);
       continue;
     }
-    // `git format-patch` ends the mail with "-- " and a version line.
-    // Inside a hunk the same text is a deleted "- " line. Only patches with
-    // such a line change id: they used to be cut short and mis-hashed.
-    if (line === "-- " && oldLeft === 0 && newLeft === 0) {
-      inDiff = false;
+    if (state === "header" && line === "GIT binary patch") {
+      hash.update(`${line}\n`);
+      state = "binary";
       continue;
     }
-    if (line.startsWith("+")) {
-      insertions += 1;
-      newLeft = Math.max(0, newLeft - 1);
-    } else if (line.startsWith("-")) {
-      deletions += 1;
-      oldLeft = Math.max(0, oldLeft - 1);
-    } else if (line.startsWith(" ")) {
-      oldLeft = Math.max(0, oldLeft - 1);
-      newLeft = Math.max(0, newLeft - 1);
-    } else if (!line.startsWith("\\")) {
-      inHunk = false;
+    if (state === "header" && FILE_HEADER.test(line)) {
+      if (HASHED_HEADER.test(line)) hash.update(`${line}\n`);
       continue;
     }
-    hash.update(`${line.replace(/\s+$/, "")}\n`);
+    fail(index, "is not part of any file's change");
   }
+  if (!malformed && state === "hunk") malformed = "the patch ends inside a hunk";
+  if (state !== "trailer") close(Buffer.byteLength(String(text)));
 
-  return {
-    paths: [...paths].filter((path) => path !== "/dev/null").sort(),
-    insertions,
-    deletions,
-    lines: insertions + deletions,
-    // Stable across a clean rebase: the same change has the same id.
-    id: hash.digest("hex").slice(0, 32),
-  };
+  return { paths, files: files.map(({ path, bytes }) => ({ path, bytes })), insertions, deletions, id: hash.digest("hex").slice(0, 32), malformed };
 }
 
 // Paths the patch of an ordinary issue may not touch at all: the factory's own files.

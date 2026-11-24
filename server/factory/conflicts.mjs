@@ -40,6 +40,7 @@ export function openConflictIssue(factory, { ours, upstream, files }) {
 // The agent's resolution: always a human's decision, never merged alone.
 export function settleConflictBuild(factory, issue, result, run) {
   const facts = factory.takePatch(issue, run, result, "built");
+  if (factory.refusesMalformed(issue, facts, "build")) return;
   const conflicts = String(result.conflicts ?? "").split(/\s*\n\s*/).filter(Boolean);
   issue.feedback = "";
   issue.approved_patch_id = "";
