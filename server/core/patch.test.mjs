@@ -51,3 +51,26 @@ test("a workflow edit stays out of the runtime directories in any case", () => {
   assert.deepEqual(forbiddenForFlows([".jaiph/RUNS/x", ".jaiph/factory/STATE/ledger", ".jaiph/Tmp/a", ".JAIPH/factory/flows/x.jh", ".jaiph/factory/flows/x.jh"]),
     [".jaiph/RUNS/x", ".jaiph/factory/STATE/ledger", ".jaiph/Tmp/a", ".JAIPH/factory/flows/x.jh"]);
 });
+
+const hunk = (file, body, header = "@@ -1,3 +1,2 @@") => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n${header}\n${body}`;
+
+test("a deleted \"- \" line does not end the hunk or hide what follows", () => {
+  const trick = hunk("a.txt", " keep\n-- \n-gone\n+new\n", "@@ -1,3 +1,2 @@") + hunk("b.txt", "-one\n-two\n+x\n", "@@ -1,2 +1 @@");
+  const plain = hunk("a.txt", " keep\n-x\n-gone\n+new\n", "@@ -1,3 +1,2 @@") + hunk("b.txt", "-one\n-two\n+x\n", "@@ -1,2 +1 @@");
+  const cut = hunk("a.txt", " keep\n", "@@ -1,3 +1,2 @@");
+  assert.equal(inspectPatch(trick).lines, 6);
+  assert.equal(inspectPatch(trick).lines, inspectPatch(plain).lines);
+  assert.notEqual(inspectPatch(trick).id, inspectPatch(cut).id);
+  assert.deepEqual(inspectPatch(trick).paths, ["a.txt", "b.txt"]);
+});
+
+test("a format-patch trailer after the last hunk is ignored", () => {
+  const text = hunk("a.txt", " keep\n-gone\n+new\n", "@@ -1,2 +1,2 @@") + "-- \n2.43.0\n\n";
+  assert.equal(inspectPatch(text).lines, 2);
+  assert.equal(inspectPatch(text).id, inspectPatch(text.replace("-- \n2.43.0\n\n", "")).id);
+});
+
+test("a \\ No newline marker does not use up the hunk counts", () => {
+  const text = hunk("a.txt", "-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n", "@@ -1 +1 @@") + "-- \n2.43.0\n";
+  assert.equal(inspectPatch(text).lines, 2);
+});

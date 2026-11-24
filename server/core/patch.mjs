@@ -58,6 +58,11 @@ export function inspectPatch(text) {
   let inDiff = false;
   let inHunk = false;
   let inBinary = false;
+  // Lines the current hunk header still promises. A deleted "- " line looks
+  // like the format-patch signature "-- ", so it is only the signature once
+  // both are used up.
+  let oldLeft = 0;
+  let newLeft = 0;
   const hash = createHash("sha256");
 
   for (const line of String(text).split("\n")) {
@@ -85,6 +90,9 @@ export function inspectPatch(text) {
     }
     if (line.startsWith("@@")) {
       inHunk = true;
+      const counts = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+      oldLeft = counts ? Number(counts[1] ?? 1) : 0;
+      newLeft = counts ? Number(counts[2] ?? 1) : 0;
       // Line numbers move when a patch is replayed on a newer base; the
       // change itself does not.
       hash.update("@@\n");
@@ -98,13 +106,22 @@ export function inspectPatch(text) {
       continue;
     }
     // `git format-patch` ends the mail with "-- " and a version line.
-    if (line === "-- ") {
+    // Inside a hunk the same text is a deleted "- " line. Only patches with
+    // such a line change id: they used to be cut short and mis-hashed.
+    if (line === "-- " && oldLeft === 0 && newLeft === 0) {
       inDiff = false;
       continue;
     }
-    if (line.startsWith("+")) insertions += 1;
-    else if (line.startsWith("-")) deletions += 1;
-    else if (!line.startsWith(" ") && !line.startsWith("\\")) {
+    if (line.startsWith("+")) {
+      insertions += 1;
+      newLeft = Math.max(0, newLeft - 1);
+    } else if (line.startsWith("-")) {
+      deletions += 1;
+      oldLeft = Math.max(0, oldLeft - 1);
+    } else if (line.startsWith(" ")) {
+      oldLeft = Math.max(0, oldLeft - 1);
+      newLeft = Math.max(0, newLeft - 1);
+    } else if (!line.startsWith("\\")) {
       inHunk = false;
       continue;
     }
