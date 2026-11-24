@@ -111,3 +111,29 @@ test("a review result without verdict_reason stores an empty reason", () => {
   settleMerge(factory, issue, { recommendation: "unsure", summary: "s", notes: "", check: "passed" }, { run_id: "r1" });
   assert.equal(issue.review.verdict_reason, "");
 });
+
+const longPatch = (path, hunks) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n` + hunks.map(({ at, context, changes }) =>
+  `@@ -${at},${context + changes} +${at},${context + changes} @@\n${Array.from({ length: context }, (_, i) => ` c${i}\n`).join("")}${Array.from({ length: changes }, (_, i) => `+n${i}\n`).join("")}`).join("");
+const diffRows = (view) => view.all((node) => ["add", "del", "hunk", ""].includes(node.className) && node.tag === "div" && node.children.length > 0 && node.className !== "diff-body" && node.className !== "diff-file");
+const buttons = (view, label) => view.all((node) => node.tag === "button" && node.textContent === label);
+
+test("a long key-change diff shows the busiest hunk, capped, with a count and expand button", () => {
+  const text = longPatch("a.js", [{ at: 1, context: 3, changes: 2 }, { at: 50, context: 10, changes: 30 }]);
+  const view = diffView(text, { highlights: [{ path: "a.js", note: "n" }] });
+  const rows = diffRows(view);
+  assert.equal(rows.length, 20);
+  assert.match(rows[0].textContent, /^@@ -50,/);
+  assert.match(view.textContent, /Showing 20 of 48 diff lines/);
+  const [button] = buttons(view, "Show whole diff");
+  assert.ok(button);
+  button.onclick?.({ preventDefault() {} });
+});
+
+test("a short key-change diff, and files outside Key changes, show whole with no button", () => {
+  const short = diffView(longPatch("a.js", [{ at: 1, context: 3, changes: 10 }]), { highlights: [{ path: "a.js", note: "n" }] });
+  assert.equal(diffRows(short).length, 15);
+  assert.equal(buttons(short, "Show whole diff").length, 0);
+  const plain = diffView(longPatch("a.js", [{ at: 1, context: 5, changes: 40 }]));
+  assert.equal(diffRows(plain).length, 47);
+  assert.equal(buttons(plain, "Show whole diff").length, 0);
+});

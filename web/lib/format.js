@@ -143,6 +143,19 @@ export function prose(text) {
 // Full files a human opened from a diff, by issue and path, so they stay
 // open when the page redraws.
 const fullFiles = new Map();
+// Key-change diffs a human expanded past their excerpt, by issue and path.
+const wholeDiffs = new Set();
+// The most rows a key change shows before "Show whole diff".
+export const EXCERPT_ROWS = 20;
+
+// The rows of the hunk with the most added or deleted lines, from its `@@`
+// header, cut to EXCERPT_ROWS. A diff that fits is returned whole.
+function excerptRows(file) {
+  if (file.rows.length <= EXCERPT_ROWS) return file.rows;
+  let best = file.hunks[0];
+  for (const hunk of file.hunks) if (hunk.changes > best.changes) best = hunk;
+  return best.rows.slice(0, EXCERPT_ROWS);
+}
 
 function fullFileView(file, added, path) {
   if (file.error) return h("p", { class: "muted", style: "margin:8px 12px" }, file.error);
@@ -188,7 +201,7 @@ export function diffView(text, { key = "", load = null, rawUrl = null, highlight
   const files = [];
   for (const raw of lines.slice(0, 6000)) {
     if (raw.startsWith("diff --git")) {
-      current = { path: / b\/(.*)$/.exec(raw)?.[1] ?? raw, rows: [], added: new Set(), deleted: false, added_file: false };
+      current = { path: / b\/(.*)$/.exec(raw)?.[1] ?? raw, rows: [], hunks: [], added: new Set(), deleted: false, added_file: false };
       files.push(current);
       continue;
     }
@@ -204,7 +217,14 @@ export function diffView(text, { key = "", load = null, rawUrl = null, highlight
     else if (!raw.startsWith("-") && !raw.startsWith("\\")) line += 1;
     const kind = hunk ? "hunk" : raw.startsWith("+") ? "add" : raw.startsWith("-") ? "del" : "";
     const marked = !hunk && /^[-+ ]/.test(raw);
-    current.rows.push(h("div", { class: kind }, marked ? raw[0] : null, hunk ? raw || " " : highlight(marked ? raw.slice(1) : raw, current.path)));
+    const row = h("div", { class: kind }, marked ? raw[0] : null, hunk ? raw || " " : highlight(marked ? raw.slice(1) : raw, current.path));
+    current.rows.push(row);
+    if (hunk) current.hunks.push({ rows: [], changes: 0 });
+    const last = current.hunks.at(-1);
+    if (last) {
+      last.rows.push(row);
+      if (kind === "add" || kind === "del") last.changes += 1;
+    }
   }
   const notes = new Map();
   for (const item of Array.isArray(highlights) ? highlights : []) {
@@ -214,7 +234,7 @@ export function diffView(text, { key = "", load = null, rawUrl = null, highlight
   if (keyFiles.length === 0) root.append(...files.map((file) => fileView(file, "", key, load, rawUrl)));
   else {
     const rest = files.filter((file) => !keyFiles.includes(file));
-    root.append(h("section", { class: "diff-group" }, h("h3", {}, "Key changes"), keyFiles.map((file) => fileView(file, notes.get(file.path), key, load, rawUrl))));
+    root.append(h("section", { class: "diff-group" }, h("h3", {}, "Key changes"), keyFiles.map((file) => fileView(file, notes.get(file.path), key, load, rawUrl, true))));
     if (rest.length) root.append(h("section", { class: "diff-group" }, h("h3", {}, "Other changes"), rest.map((file) => fileView(file, "", key, load, rawUrl))));
   }
   if (files.length === 0) root.append(emptyState("The diff is empty."));
@@ -222,7 +242,8 @@ export function diffView(text, { key = "", load = null, rawUrl = null, highlight
 }
 
 // One file of a diff, with the reviewer's note above its body when it has one.
-function fileView(file, note, key, load, rawUrl) {
+// With `excerpt`, a long diff shows only its main hunk until expanded.
+function fileView(file, note, key, load, rawUrl, excerpt = false) {
   const noteLine = note ? h("p", { class: "diff-note" }, note) : null;
   const tag = rawUrl && Object.keys(MEDIA).find((name) => MEDIA[name].test(file.path));
   if (tag) {
@@ -233,13 +254,22 @@ function fileView(file, note, key, load, rawUrl) {
   const body = h("div", { class: "diff-body" });
   const show = () => {
     const full = fullFiles.get(id);
-    body.replaceChildren(...(full?.open ? (full.file ? fullFileView(full.file, file.added, file.path) : [h("p", { class: "muted", style: "margin:8px 12px" }, "Loading…")]) : file.rows));
+    const cut = excerpt && file.hunks.length > 0 && file.rows.length > EXCERPT_ROWS && !wholeDiffs.has(id);
+    const rows = cut ? excerptRows(file) : file.rows;
+    const more = cut ? h("p", { class: "muted", style: "margin:8px 12px" }, `Showing ${rows.length} of ${file.rows.length} diff lines `,
+      h("button", { class: "small", type: "button", onclick: (event) => {
+        event.preventDefault();
+        wholeDiffs.add(id);
+        show();
+      } }, "Show whole diff")) : null;
+    body.replaceChildren(...(full?.open ? (full.file ? fullFileView(full.file, file.added, file.path) : [h("p", { class: "muted", style: "margin:8px 12px" }, "Loading…")]) : more ? [...rows, more] : rows));
     toggle.textContent = full?.open ? "Changes only" : "Full file";
   };
   const toggle = h("button", { class: "small", type: "button", onclick: (event) => {
     event.preventDefault();
     const full = fullFiles.get(id) ?? { open: false, file: null };
     full.open = !full.open;
+    if (!full.open) wholeDiffs.delete(id);
     fullFiles.set(id, full);
     if (full.open && !full.file) {
       load(file.path).then((loaded) => { full.file = loaded; }, (error) => { full.file = { error: error.message }; }).then(show);

@@ -157,8 +157,9 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
     - highlights: the changed files that matter most to a human reviewing
       this change, most important first, at most 5. A JSON array, written
       as one string, of objects with the fields path (a file the patch
-      changes, exactly as it appears in the patch) and note (one line on
-      why it matters). "[]" when no file stands out.
+      changes, exactly as it appears in the patch) and note (one or two short
+      lines on why it matters; the human sees only a short excerpt of the
+      diff beside it). "[]" when no file stands out.
     </task>
   """
   returns "{ recommendation: string, verdict_reason: string, summary: string, notes: string, highlights: string }"
