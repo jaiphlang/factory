@@ -52,6 +52,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Connectors and other ways in](docs/connectors.md) | The GitHub connector, the API, the drop folder, audits. |
 | [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
+| [Decision: authentication between factories](docs/factory-auth.md) | Signed requests with pinned keys in place of shared tokens between a parent and its children; threat model and the follow-up plan. |
 | [Decision: Firecracker](docs/firecracker.md) | Whether to move the agent worker to a microVM, the KVM prerequisite, and the follow-up plan. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
