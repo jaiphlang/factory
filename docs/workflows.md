@@ -28,6 +28,8 @@ The engine is the product; the workflows are free to change. Any set of workflow
 
 The first rule is checked every time a workflow changes. The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 
+A script or prompt that declares an environment key (`use KEY`) gets it only when the factory grants it. The workers grant their own keys, and any other key the workflows declare is granted empty, so workflows newer than the factory's code still start; the flow sees an empty value until the factory's code grants the key properly.
+
 ## Agents, tiers and effort
 
 `agents.jh` is the one file that knows models and backends. Its `roster` lists, for each tier of work, the agents in order of preference as `backend:model`, and `|` means OR: the first agent with capacity takes the work. `claude_max_percent` is how much of Claude's session or week may be used before Claude counts as full.

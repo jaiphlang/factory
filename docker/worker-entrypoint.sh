@@ -27,14 +27,24 @@ if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then oauth="CLAUDE_CODE_OAUTH_TOKEN"; 
 
 # Tracker tokens stay on the host: the connector defs never run in here, so
 # their keys are granted empty.
+grants=(
+  --env FACTORY_SCRATCH=/scratch
+  --env FACTORY_JAIPH=jaiph
+  --env FACTORY_CONTRACT=/opt/factory/contract.json
+  --env "FACTORY_USAGE_CMD=${FACTORY_USAGE_CMD:-}"
+  --env FACTORY_CURSOR_CMD=
+  --env "$oauth"
+  --env GITHUB_TOKEN=
+  --env FACTORY_GITHUB_API=
+)
+# Keys the workflows declare that this entrypoint does not grant: workflows
+# in the clone can be newer than this installation. Granted empty, so the
+# worker starts and no value reaches the flow.
+for key in ${FACTORY_DECLARED_ENV:-}; do
+  case " ${grants[*]} " in
+    *" $key="* | *" $key "*) ;;
+    *) grants+=(--env "$key=") ;;
+  esac
+done
 cd /repo
-exec jaiph serve --host 0.0.0.0 --port 5247 --workspace /repo \
-  --env FACTORY_SCRATCH=/scratch \
-  --env FACTORY_JAIPH=jaiph \
-  --env FACTORY_CONTRACT=/opt/factory/contract.json \
-  --env "FACTORY_USAGE_CMD=${FACTORY_USAGE_CMD:-}" \
-  --env FACTORY_CURSOR_CMD= \
-  --env "$oauth" \
-  --env GITHUB_TOKEN= \
-  --env FACTORY_GITHUB_API= \
-  "$entry"
+exec jaiph serve --host 0.0.0.0 --port 5247 --workspace /repo "${grants[@]}" "$entry"

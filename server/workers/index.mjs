@@ -16,6 +16,8 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
+import { declaredEnv, flowsDir, grantedKeys, missingGrants } from "./grants.mjs";
+
 export class WorkerBusy extends Error {}
 
 // Defs that write to the clone or hold a tracker token. They never run
@@ -126,8 +128,10 @@ export class Worker {
       "--env", oauth,
       "--env", env.GITHUB_TOKEN ? "GITHUB_TOKEN" : "GITHUB_TOKEN=",
       "--env", `FACTORY_GITHUB_API=${config.githubApi}`,
-      config.entry,
     ];
+    // Keys newer workflows declare that this installation does not grant yet.
+    for (const key of missingGrants(flowsDir(config), grantedKeys(args))) args.push("--env", `${key}=`);
+    args.push(config.entry);
     return { command, args, env, cwd: config.cloneDir };
   }
 
@@ -170,6 +174,7 @@ export class Worker {
       "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
       "-e", `FACTORY_ENTRY=/repo/${config.flowsRel}/factory.jh`,
       "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
+      "-e", `FACTORY_DECLARED_ENV=${declaredEnv(flowsDir(config)).join(" ")}`,
       ...(config.demo ? ["-e", "FACTORY_DEMO=1"] : []),
       config.workerImage,
     ];
