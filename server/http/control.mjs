@@ -57,7 +57,7 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     budget: factory.budget(),
     counts,
     needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map(issueCard),
-    in_flight: store.state.active.map((entry) => ({ ...entry, key: runs.keyForRunId(entry.run_id) })),
+    in_flight: inFlight(store.state.active, issues, runs),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
     last_error: factory.lastError,
@@ -65,6 +65,14 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     ledger: store.dir,
     drop_folder: join(store.dir, "inbox"),
   };
+}
+
+// Running entries with their run key and, for issue runs, the issue title.
+export function inFlight(active, issues, runs) {
+  return active.map((entry) => {
+    const title = entry.issue ? issues.find((issue) => issue.id === entry.issue)?.title : undefined;
+    return { ...entry, ...(title ? { title } : {}), key: runs.keyForRunId(entry.run_id) };
+  });
 }
 
 export function aheadIssues(repo, issues) {

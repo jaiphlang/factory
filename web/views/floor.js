@@ -67,7 +67,9 @@ export async function floorView() {
               ? h("div", { class: "list" }, status.in_flight.map((entry) =>
                   h("a", { class: "item", href: entry.key ? `#/run/${encodeURIComponent(entry.key)}` : "#/runs" },
                     h("span", { class: "id" }, entry.issue ?? entry.schedule ?? entry.connector ?? "—"),
-                    h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, `started ${ago(entry.started_at)}`)),
+                    entry.title
+                      ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, h("span", { class: "mono" }, entry.def), ` · started ${ago(entry.started_at)}`))
+                      : h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, `started ${ago(entry.started_at)}`)),
                     chip("running", "run", true))))
               : emptyState(status.idle ? status.idle.text : "Nothing is running.")),
           landed(status),
