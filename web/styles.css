@@ -329,6 +329,13 @@ body[data-chord="f"] .line .nav-key {
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
+.history {
+  position: sticky;
+  top: calc(52px + var(--space-16));
+  max-height: calc(100vh - 52px - var(--space-32));
+  overflow-y: auto;
+}
+
 .stack {
   display: grid;
   gap: var(--space-16);
@@ -1897,6 +1904,12 @@ a.tree-file:hover {
 
   .page {
     padding: var(--space-16) var(--space-16) var(--space-48);
+  }
+
+  .history {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .cols-2,
