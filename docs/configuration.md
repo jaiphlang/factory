@@ -86,6 +86,7 @@ Environment:
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |
+| `FACTORY_CHAOS_CMD` | Command the `chaos_check` schedule runs in place of `node chaos/run.mjs` ([chaos](chaos.md#as-a-schedule)). |
 | `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | GitHub connector: token (else a logged-in `gh` is used) and API address. |
 
 **Restarting.** Settings offers Restart when a saved change waits for one (the worker image). The factory records it in Activity, stops as on Ctrl-C, and exits with status 75. Runs in flight are cut off and their stages go back in line on the next start, as after any restart (see [the pipeline](pipeline.md)). `jaiph-factory start` and `demo` run the factory in a child process and start it again on that status. Under a supervisor of your own (systemd, a container restart policy), set `FACTORY_SUPERVISED=1` and have it restart on status 75. Without either, the restart is refused and Settings says to restart the factory yourself.

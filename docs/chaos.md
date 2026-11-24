@@ -93,4 +93,17 @@ The run refuses to start inside a container and prints `chaos: skipped: …` wit
 
 Why: the run starts three control planes, three `jaiph serve` workers and their git and agent processes, and listens on loopback ports. The factory's agent container ([isolation](isolation.md)) limits processes to 1024 and `/tmp` to 2 GB and has a read-only root filesystem; a chaos run there competes for those limits with the build that launched it, and its findings may be about the container, not the factory.
 
-What was tried: with `--force`, the default scenario and a smaller one (two factories, two rounds) ran to the end inside the container this harness was built in, so the harness itself works in a container (it uses no Docker, passes its own git identity, and needs only loopback ports and the temp directory). The skip is a default, not a hard limit. Running it on a schedule with an agent fixing what it finds was asked for, and is left for a later issue; on a host, a cron entry running `npm run chaos` and filing the output works today.
+What was tried: with `--force`, the default scenario and a smaller one (two factories, two rounds) ran to the end inside the container this harness was built in, so the harness itself works in a container (it uses no Docker, passes its own git identity, and needs only loopback ports and the temp directory). The skip is a default, not a hard limit. The agent container is where the flow below skips itself.
+
+## As a schedule
+
+`chaos_check` is a def of `factory.jh` (`flows/chaos.jh`) that runs the harness and files what it finds. Add it on the Schedules page or with `POST /api/schedules`, as a flow schedule with no arguments; the factory ships none, so nothing runs until someone adds it, and `"enabled": false` adds it paused.
+
+```json
+{ "id": "chaos", "title": "Chaos run", "cron": "0 4 * * 0", "def": "chaos_check", "args": {}, "enabled": false }
+```
+
+- The harness is `node chaos/run.mjs` in the factory's clone, or the command in `FACTORY_CHAOS_CMD` (a repository without `chaos/` needs it). The run takes several minutes.
+- **Pass:** no issue is filed. **Failure:** one agent step reads the seed, the failing invariants and the log, and writes the issue text; the control plane files it like an audit finding, so it goes through triage, review and the risk gates and is never committed directly. The body always carries the seed, the replay command and a log excerpt. The same failing invariants are not filed again while their issue is open or rejected.
+- **Skipped:** in the agent container (Docker isolation), or without a harness, the run ends with no findings and the reason as its summary. Use host isolation for this schedule. A harness that cannot start (exit 2) fails the run instead.
+- The run is an agent def, so it counts against the daily run budget and waits for capacity, even when it skips.

@@ -34,6 +34,7 @@
 # CLAUDE_CODE_OAUTH_TOKEN, FACTORY_USAGE_CMD and FACTORY_CURSOR_CMD are used
 # by capacity.
 # GITHUB_TOKEN and FACTORY_GITHUB_API are used by the GitHub connector.
+# FACTORY_CHAOS_CMD is used by chaos_check.
 #
 import "./triage.jh" as triage_flow
 import "./build.jh" as build_flow
@@ -41,6 +42,7 @@ import "./merge.jh" as merge_flow
 import "./flow_edit.jh" as flow_edit
 import "./sync_resolve.jh" as sync_resolve
 import "./audits.jh" as audits
+import "./chaos.jh" as chaos
 import "./host.jh" as host
 import "./usage.jh" as usage
 import "./agents.jh" as agents
@@ -297,6 +299,24 @@ def code_health_on(backend, model, focus) {
   return audits.code_health(focus)
 }
 
+# Scheduled chaos check: runs the chaos harness on this machine and, when an
+# invariant fails, files one issue with the seed and a log excerpt. It cannot
+# run in the agent container: there it returns no findings and says why.
+# Operator grant: FACTORY_CHAOS_CMD overrides the harness command.
+export def chaos_check(readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return chaos_check_on(backend, model)
+}
+
+def chaos_check_on(backend, model) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return chaos.run("", "/.dockerenv /run/.containerenv", "/proc/1/cgroup")
+}
+
 script environment_report use FACTORY_SCRATCH = python3'''
   import json
   import os
@@ -405,5 +425,5 @@ def ask_on(backend, model, question, history, context) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, capacity, selfcheck, agent_ping, run_command, ask."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, chaos_check, capacity, selfcheck, agent_ping, run_command, ask."
 }

@@ -1,0 +1,35 @@
+#
+# Tests for the chaos check with a stubbed harness (a shell snippet) and a
+# mocked agent. "/" always exists, so it stands in for a container marker;
+# a path that does not exist stands in for no container.
+#
+import "./chaos.jh" as chaos
+
+test "a passing run files nothing and never calls the agent" {
+  const out = chaos.run("echo 'chaos: seed 5'; echo 'chaos: PASSED, seed 5'", "/nonexistent-marker", "/nonexistent-cgroup")
+  expect_contain out "\"findings\": []"
+  expect_contain out "Chaos run passed"
+}
+
+test "a failing run files one issue with the seed and the log excerpt" {
+  mock prompt "ok"
+  const out = chaos.run("echo 'chaos: seed 4242'; echo 'chaos: replay with: npm run chaos -- --seed 4242'; echo 'invariants:'; echo '  FAIL no issue is lost'; echo '       f1-r1-1 missing'; exit 1", "/nonexistent-marker", "/nonexistent-cgroup")
+  expect_contain out "Chaos run failed: no issue is lost"
+  expect_contain out "4242"
+  expect_contain out "npm run chaos -- --seed 4242"
+  expect_contain out "f1-r1-1 missing"
+  expect_contain out "\"severity\": \"high\""
+}
+
+test "inside a container it is skipped and files nothing" {
+  const out = chaos.run("exit 1", "/", "/nonexistent-cgroup")
+  expect_contain out "\"findings\": []"
+  expect_contain out "Chaos run skipped"
+  expect_contain out "looks like a container"
+}
+
+test "a harness that skips itself is reported as skipped" {
+  const out = chaos.run("echo 'chaos: skipped: this looks like a container'", "/nonexistent-marker", "/nonexistent-cgroup")
+  expect_contain out "\"findings\": []"
+  expect_contain out "Chaos run skipped"
+}

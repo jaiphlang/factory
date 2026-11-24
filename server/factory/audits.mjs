@@ -2,7 +2,7 @@
 
 import { clip } from "../core/text.mjs";
 
-export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health"];
+export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health", "chaos_check"];
 
 export function settleAudit(factory, entry, run) {
   const scheduleId = entry.schedule;

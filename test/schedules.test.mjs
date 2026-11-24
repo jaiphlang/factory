@@ -154,3 +154,13 @@ test("the list names the flows a schedule may run, and whether commands are avai
   for (const host of ["sync", "land", "save_files"]) assert.ok(!names.includes(host), `${host} runs on the host worker`);
   assert.ok(flows.find((flow) => flow.name === "security_audit").params.includes("profile"));
 });
+
+test("the chaos check is added through the API as a flow schedule, disabled, and it is an audit def", async () => {
+  const { flows } = (await api("/api/schedules")).json;
+  assert.deepEqual(flows.find((flow) => flow.name === "chaos_check")?.params, ["readings"]);
+  await change("/api/schedules", { id: "chaos", title: "Chaos run", cron: "0 4 * * 0", def: "chaos_check", args: {}, enabled: false });
+  assert.deepEqual(inFile().find((entry) => entry.id === "chaos"), { id: "chaos", title: "Chaos run", cron: "0 4 * * 0", def: "chaos_check", args: {}, enabled: false });
+  const schedule = await one("chaos");
+  assert.equal(schedule.enabled, false);
+  assert.equal(app.workers.roleOf("chaos_check"), "agent", "the agent step runs where agents run; in a container the flow skips itself");
+});

@@ -37,4 +37,5 @@ exec jaiph serve --host 0.0.0.0 --port 5247 --workspace /repo \
   --env "$oauth" \
   --env GITHUB_TOKEN= \
   --env FACTORY_GITHUB_API= \
+  --env FACTORY_CHAOS_CMD= \
   "$entry"

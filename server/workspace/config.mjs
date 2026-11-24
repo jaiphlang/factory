@@ -297,6 +297,7 @@ export function loadConfig(env = process.env) {
     usageCommand: env.FACTORY_USAGE_CMD ?? "",
     cursorCommand: env.FACTORY_CURSOR_CMD ?? "",
     githubApi: env.FACTORY_GITHUB_API ?? "",
+    chaosCommand: env.FACTORY_CHAOS_CMD ?? "",
     connectors: [],
     children: [],
     parent: null,

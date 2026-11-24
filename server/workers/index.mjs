@@ -126,6 +126,7 @@ export class Worker {
       "--env", oauth,
       "--env", env.GITHUB_TOKEN ? "GITHUB_TOKEN" : "GITHUB_TOKEN=",
       "--env", `FACTORY_GITHUB_API=${config.githubApi}`,
+      "--env", `FACTORY_CHAOS_CMD=${config.chaosCommand}`,
       config.entry,
     ];
     return { command, args, env, cwd: config.cloneDir };
