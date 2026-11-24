@@ -200,6 +200,14 @@ test("Settings no longer shows related repositories: they moved to Resources", a
   assert.doesNotMatch(view.textContent, /Related repositories/);
 });
 
+test("Settings has no collapsible sections and groups limits under their own heading", async () => {
+  forgetSignature();
+  await settingsView();
+  assert.equal(view.all().filter((node) => node.tag === "details" || node.tag === "summary").length, 0);
+  for (const heading of ["Check command", "Gates", "Agents and limits", "Where agents run", "Where things are"]) assert.match(view.textContent, new RegExp(heading));
+  assert.match(view.textContent, /Agent runs per 24 hours/);
+});
+
 const imageInput = () => view.querySelector('[name="worker_image"]');
 const imageForm = () => imageInput().parent;
 const submit = (form) => form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
