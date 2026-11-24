@@ -335,6 +335,8 @@ export async function settle(factory, entry) {
     } catch {
       // A malformed selfcheck only costs the environment panel.
     }
+  } else if (entry.assistant) {
+    factory.settleAsk(entry, run, status, text);
   } else if (entry.def === "agent_ping") {
     factory.store.state.agent = { at: new Date().toISOString(), ok: status === "succeeded", detail: clip(text, 400), run_id: entry.run_id };
     factory.store.saveState();

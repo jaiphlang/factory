@@ -15,7 +15,7 @@
 #
 # Three groups of defs:
 # - Agent defs (triage, build, review_patch, review_merge, edit_flows, the audits,
-#   agent_ping) read the factory's clone and write only to a scratch
+#   agent_ping, ask) read the factory's clone and write only to a scratch
 #   directory and the run's artifacts. Their product is a git patch or a
 #   list of findings. Each takes `readings` (from `capacity`, or "") and
 #   picks its agent in agents.jh; the *_on helpers below set it, because
@@ -45,6 +45,7 @@ import "./host.jh" as host
 import "./usage.jh" as usage
 import "./agents.jh" as agents
 import "./connectors.jh" as connectors
+import "./assistant.jh" as assistant
 import "./lib/git.jh" as git
 
 config {
@@ -380,8 +381,29 @@ def ping_on(backend, model) {
   return answer
 }
 
+# Answer a question for the Help page's assistant with the quick tier.
+# `context` is the control plane's snapshot of issues and settings,
+# `history` the earlier turns of the chat or "". Read-only by construction:
+# ask_on gives the agent no tools, no MCP servers and no permission to run
+# or write anything. Returns JSON {answer}. Optional in contract.json.
+export def ask(question, history, context, readings) {
+  const backend = agents.backend_for("quick", readings)
+  const model = agents.model_for("quick", readings)
+  return ask_on(backend, model, question, history, context)
+}
+
+def ask_on(backend, model, question, history, context) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
+    agent.cursor_flags = "--mode ask"
+  }
+  return assistant.run(question, history, context)
+}
+
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, capacity, selfcheck, agent_ping, run_command."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, capacity, selfcheck, agent_ping, run_command, ask."
 }

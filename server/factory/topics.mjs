@@ -3,6 +3,7 @@
 // COMMAND_DEF passes through here so index.mjs stays under the import cap.
 
 import * as actions from "./actions.mjs";
+import * as assistant from "./assistant.mjs";
 import * as audits from "./audits.mjs";
 import * as clone from "./clone.mjs";
 import * as conflicts from "./conflicts.mjs";
@@ -19,4 +20,4 @@ import * as usage from "./usage.mjs";
 
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, audits, clone, conflicts, connectors, delegation, descendants, factories, intake, schedules, settle, settings, stages, usage];
+export const TOPICS = [actions, assistant, audits, clone, conflicts, connectors, delegation, descendants, factories, intake, schedules, settle, settings, stages, usage];

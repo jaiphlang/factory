@@ -37,6 +37,7 @@
 | `security_audit` | yes, read-only | Runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
 | `docs_parity`, `dependency_audit`, `code_health` | yes, read-only | The other scheduled audits. |
 | `run_command` | no, runs on the agent worker | Runs a command schedule's shell command in a scratch clone; see [Schedules](schedules.md). Optional in the contract. |
+| `ask` | yes, no tools | Answers a question from the Help page's assistant with the quick tier, from a snapshot the control plane passes; see [The assistant](assistant.md). Optional in the contract. |
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `agents.jh` whether an agent can take work. Runs on the host. |
 
 ```
@@ -155,7 +156,7 @@ Anything else waits for you, with the reasons shown on the issue. A patch over 2
 
 **What you approve is the exact change.** If the clone moves before the patch lands, the patch is replayed. A clean replay keeps your approval; a replay that changes the content, including the bytes of a binary file, comes back to you. A landed issue has an **Undo** button that adds a revert commit.
 
-Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 from `init` per 24 hours; see [`policy.max_runs_per_day`](configuration.md) for the engine default and the key), and a rejected finding stays rejected (audits dedupe by fingerprint).
+Also: **Pause** and the colour theme on the Settings page (the paused banner has Resume), a **daily budget** of agent runs (default 40 from `init` per 24 hours; see [`policy.max_runs_per_day`](configuration.md) for the engine default and the key), questions to the [assistant](assistant.md) count against that budget too, and a rejected finding stays rejected (audits dedupe by fingerprint).
 
 ### Capacity gate
 

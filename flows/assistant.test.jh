@@ -1,0 +1,10 @@
+#
+# The Help page's assistant: one prompt, answered as JSON.
+#
+import "./assistant.jh" as assistant
+
+test "the assistant returns the agent's answer as JSON" {
+  mock prompt "I-0002 is waiting for your plan review."
+  const out = assistant.run("What needs me?", "", "<issues>- I-0002 [plan_review] Add a flag</issues>")
+  expect_contain out "\"answer\": \"I-0002 is waiting for your plan review.\""
+}

@@ -20,7 +20,8 @@ package.json, DEMO_RELATED makes it list the related repositories it was
 offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
 refuses), and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_LARGE makes it
 write a 2.2 MB file (a patch too large to show). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
-outside .jaiph and DEMO_FLOW_BREAK breaks the def contract.
+outside .jaiph and DEMO_FLOW_BREAK breaks the def contract. A question to the
+assistant containing DEMO_ASSISTANT_EMPTY gets an empty answer.
 """
 import json
 import os
@@ -55,7 +56,14 @@ def title():
     return match.group(1).strip() if match else "Untitled"
 
 
-if "- decision:" in prompt:  # triage
+if "<assistant_question>" in prompt:  # the Help page's assistant
+    question = prompt.split("<assistant_question>")[1].split("</assistant_question>")[0].strip()
+    if "DEMO_ASSISTANT_EMPTY" in question:
+        sys.exit(0)
+    snapshot = prompt.split("<factory_snapshot>")[1].split("</factory_snapshot>")[0]
+    issues = re.findall(r"^\s*- (I-\d+) \[", snapshot, re.M)
+    print(f"Demo answer to: {question}\n\n- The snapshot lists {len(issues)} issue(s): {', '.join(issues)}.")
+elif "- decision:" in prompt:  # triage
     answered = "Human (answer)" in prompt
     item = prompt.split("<context>")[0]
     if "DEMO_DECLINE" in item:

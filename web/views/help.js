@@ -1,12 +1,13 @@
 // Help: a searchable reference. How this factory decides things, with its
-// current settings filled in. The right-hand column is left free for the
-// assistant.
+// current settings filled in. The right-hand column holds the assistant
+// (views/assistant.js); below the content on narrow screens.
 
 import { api } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
 import { prose } from "../lib/format.js";
 import { keyLabel, isMac } from "../lib/shortcuts.js";
 import { hooks, paint, ui } from "../lib/state.js";
+import { assistantPanel } from "./assistant.js";
 import { filterSections, helpSections } from "./help-content.js";
 
 let query = "";
@@ -37,7 +38,7 @@ function results(sections) {
 export async function helpView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.isolation, status.base_branch, status.clone.path, status.ledger, status.version, status.project, status.flows, status.usage?.last?.tiers], () => {
+  paint([status.policy, status.isolation, status.base_branch, status.clone.path, status.ledger, status.version, status.project, status.flows, status.usage?.last?.tiers, status.budget], () => {
     const sections = helpSections(status, hooks.commands, isMac, keyLabel);
     const list = h("div", { class: "help-results" }, results(sections));
     const search = h("input", {
@@ -48,7 +49,7 @@ export async function helpView() {
       h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "An orchestration layer for agents: orchestration, human–agent communication, progress tracking. How this factory decides things."))),
       h("div", { class: "help-layout" },
         h("div", { class: "stack" }, h("div", { class: "row" }, search), list),
-        h("aside", { class: "help-side", "aria-label": "Assistant" })),
+        h("aside", { class: "help-side", "aria-label": "Assistant" }, assistantPanel(status.budget))),
     ];
   });
 }

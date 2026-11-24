@@ -1,5 +1,5 @@
 {
-  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules); when factory.jh exports one, it keeps these parameters.",
+  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant); when factory.jh exports one, it keeps these parameters.",
   "defs": {
     "triage": [
       "id",
@@ -105,6 +105,12 @@
   "optional": {
     "run_command": [
       "command"
+    ],
+    "ask": [
+      "question",
+      "history",
+      "context",
+      "readings"
     ]
   }
 }

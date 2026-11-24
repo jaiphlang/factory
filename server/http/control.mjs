@@ -156,6 +156,11 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     return send(202, { run_id: run.run_id });
   }
 
+  // The Help page's assistant: a question starts a read-only agent run; the
+  // browser polls for its answer (server/factory/assistant.mjs).
+  if (head === "assistant" && !id && method === "POST") return send(202, await factory.askAssistant(body));
+  if (head === "assistant" && id && !sub && method === "GET") return send(200, await factory.assistantAnswer(id));
+
   if (head === "agent-ping" && method === "POST") {
     const run = await factory.dispatch("agent_ping", {}, { by: "human" });
     return send(202, { run_id: run.run_id });

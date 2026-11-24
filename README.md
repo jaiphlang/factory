@@ -53,6 +53,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
 | [Decision: Firecracker](docs/firecracker.md) | Whether to move the agent worker to a microVM, the KVM prerequisite, and the follow-up plan. |
+| [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |
@@ -60,7 +61,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Architecture](docs/architecture.md) | The code: packages, layers, contracts, tests. |
 | [AGENT.md](AGENT.md) | How coding agents should work in this repository. |
 
-The **Help** page in the UI is a searchable reference: shortcuts, pipeline stages, the version and non-secret config, and an FAQ that explains the gates with the running factory's settings filled in.
+The **Help** page in the UI is a searchable reference: shortcuts, pipeline stages, the version and non-secret config, and an FAQ that explains the gates with the running factory's settings filled in. Beside it, a read-only [assistant](docs/assistant.md) answers questions about the factory's issues and settings with the quick-tier agent; each question is one agent run against the daily budget.
 
 ## Develop
 

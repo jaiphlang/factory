@@ -1,6 +1,7 @@
-// The Help page: four sections, client-side search, an empty state, and a
-// config summary without secrets. Drawn on a small fake DOM (there is no
-// browser in the test suite).
+// The Help page: four sections, client-side search, an empty state, a
+// config summary without secrets, and the assistant: asking, thinking, the
+// answer and errors. Drawn on a small fake DOM (there is no browser in the
+// test suite).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -39,31 +40,54 @@ const status = {
   usage: { last: { tiers: { quick: "claude:haiku", deep: null } } },
   // Present in the payload; the page must never show them.
   token: "s3cret-token", worker: { log: ["ANTHROPIC_API_KEY=sk-leak"] },
+  budget: { used: 12, limit: 80, exhausted: false },
 };
-globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(status) });
+// The assistant's endpoints answer from `assistant`; everything else is the status.
+const assistant = { asked: [], start: null, polls: [] };
+const reply = (code, body) => ({ ok: code < 400, status: code, text: async () => JSON.stringify(body) });
+globalThis.fetch = async (url, options = {}) => {
+  if (url === "/api/assistant") {
+    assistant.asked.push(JSON.parse(options.body));
+    return assistant.start();
+  }
+  if (url.startsWith("/api/assistant/")) return assistant.polls.shift();
+  return reply(200, status);
+};
 
 const { helpView } = await import("../web/views/help.js");
 const { filterSections, helpSections } = await import("../web/views/help-content.js");
 const { forgetSignature, hooks, view } = await import("../web/lib/state.js");
+const { assistantState, wait } = await import("../web/views/assistant.js");
+wait.ms = 0;
 hooks.commands = [
   { id: "help", label: "Show shortcuts", keys: "?" },
   { id: "close", label: "Close", keys: "Escape" },
 ];
 hooks.refresh = async () => {};
 
+async function waitUntil(check) {
+  for (let tries = 0; tries < 100 && !check(); tries += 1) await new Promise((next) => setTimeout(next, 0));
+  assert.ok(check(), "timed out");
+}
 const render = async () => { forgetSignature(); await helpView(); };
-const headings = () => view.all().filter((node) => node.tag === "h2").map((node) => node.textContent);
+const headings = () => view.all().filter((node) => node.tag === "h2" && node.textContent !== "Ask the factory").map((node) => node.textContent);
 const search = () => view.all().find((node) => node.tag === "input");
+const side = () => view.all().find((node) => node.tag === "aside");
+const box = () => side().all().find((node) => node.tag === "textarea");
+const askButton = () => side().all().find((node) => node.tag === "button");
+const statusLine = () => side().all().find((node) => node.attrs.role === "status");
 const type = (text) => { search().value = text; search().dispatch("input"); };
 
-test("all four sections render, with Esc among the shortcuts and an empty assistant column", async () => {
+test("all four sections render, with Esc among the shortcuts and the assistant beside them", async () => {
   await render();
   assert.deepEqual(headings(), ["Keyboard shortcuts", "Pipeline stages", "Version and config", "FAQ and troubleshooting"]);
   assert.match(view.textContent, /CloseEsc/);
   for (const stage of ["Triage", "Plan review", "Build", "Review", "Land"]) assert.match(view.textContent, new RegExp(stage));
   assert.equal(view.all().filter((node) => node.tag === "details").length, 6);
   const side = view.all().find((node) => node.tag === "aside");
-  assert.equal(side.children.length, 0);
+  assert.equal(side.children.length, 1);
+  assert.match(side.textContent, /Ask the factory/);
+  assert.match(side.textContent, /Each question is one agent run: 12 of 80 used in the last 24 hours/);
 });
 
 test("the config summary shows version, project, tiers and limits and no secrets", async () => {
@@ -104,4 +128,55 @@ test("filterSections matches every word, ignores case, and a title match keeps t
   assert.equal(filterSections(sections, "red blue").length, 0);
   assert.equal(filterSections(sections, "alpha")[0].entries.length, 2);
   assert.equal(filterSections(sections, "  "), sections);
+});
+
+test("asking shows the question and a thinking state, then the answer, and sends the last turns", async () => {
+  assistantState.turns = [];
+  await render();
+  let release;
+  assistant.start = () => new Promise((done) => { release = () => done(reply(202, { run_id: "r1" })); });
+  assistant.polls = [reply(200, { state: "running" }), reply(200, { state: "done", answer: "**I-0002** waits for you." })];
+  box().value = "What needs me?";
+  const asking = askButton().dispatch("click");
+  await new Promise((next) => setTimeout(next, 0));
+  assert.match(side().textContent, /What needs me\?/);
+  assert.equal(statusLine().textContent, "Thinking…");
+  assert.equal(askButton().disabled, true);
+  assert.equal(box().value, "");
+  release();
+  await waitUntil(() => statusLine().textContent === "");
+  assert.match(side().textContent, /I-0002 waits for you\./);
+  assert.equal(askButton().disabled, false);
+  assert.deepEqual(assistant.asked.at(-1), { question: "What needs me?", history: [] });
+
+  assistant.start = async () => reply(202, { run_id: "r2" });
+  assistant.polls = [reply(200, { state: "done", answer: "Yes." })];
+  box().value = "And then?";
+  askButton().dispatch("click");
+  await waitUntil(() => assistantState.turns.length === 2);
+  assert.deepEqual(assistant.asked.at(-1).history, [{ question: "What needs me?", answer: "**I-0002** waits for you." }]);
+});
+
+test("a refused question shows the server's message and puts the question back", async () => {
+  assistantState.turns = [];
+  await render();
+  assistant.start = async () => reply(409, { error: "Today's agent budget is used up (80 of 80 runs in the last 24 hours). Ask later, or raise the runs per day in Settings." });
+  box().value = "Anything stuck?";
+  askButton().dispatch("click");
+  await waitUntil(() => /budget is used up/.test(statusLine().textContent));
+  assert.equal(box().value, "Anything stuck?");
+  assert.equal(assistantState.turns.length, 0);
+});
+
+test("a failed run shows its error inline", async () => {
+  assistantState.turns = [];
+  await render();
+  assistant.start = async () => reply(202, { run_id: "r3" });
+  assistant.polls = [reply(200, { state: "failed", error: "The assistant could not answer: agent exited. Ask again, or read the run's log under Runs." })];
+  box().value = "Why?";
+  askButton().dispatch("click");
+  await waitUntil(() => /could not answer/.test(statusLine().textContent));
+  const error = statusLine().all().find((node) => node.className === "field-error");
+  assert.ok(error, "the error is shown as an inline error");
+  assert.equal(box().value, "Why?");
 });

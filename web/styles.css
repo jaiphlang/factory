@@ -2031,6 +2031,34 @@ details.help-entry > summary {
   align-items: start;
 }
 
+/* The assistant: the chat scrolls inside the panel; the question box stays below it. */
+.assistant-log:not(:empty) {
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-top: var(--space-12);
+}
+
+.assistant-turn + .assistant-turn {
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--line);
+}
+
+.assistant-question {
+  margin: 0 0 var(--space-8);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.assistant textarea {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.assistant-status:not(:empty) {
+  margin-top: var(--space-8);
+}
+
 
 /* ---- command palette, shortcut cheat-sheet ------------------------------------------------------- */
 
