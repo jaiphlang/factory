@@ -1,5 +1,5 @@
 {
-  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant); when factory.jh exports one, it keeps these parameters.",
+  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant); when factory.jh exports one, it keeps these parameters. grants lists the env keys both workers grant the workflows (values are set in server/workers/commands.mjs and docker/worker-entrypoint.sh); a workflow change that uses any other key is refused, because it would not load in the running workers.",
   "defs": {
     "triage": [
       "id",
@@ -112,5 +112,16 @@
       "context",
       "readings"
     ]
-  }
+  },
+  "grants": [
+    "FACTORY_SCRATCH",
+    "FACTORY_JAIPH",
+    "FACTORY_CONTRACT",
+    "FACTORY_USAGE_CMD",
+    "FACTORY_CURSOR_CMD",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "GITHUB_TOKEN",
+    "FACTORY_GITHUB_API",
+    "FACTORY_CHAOS_CMD"
+  ]
 }

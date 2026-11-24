@@ -128,6 +128,32 @@ test("a workflow edit that breaks the def contract is rolled back at landing", a
   await act(edit.id, "reject");
 });
 
+// The workers grant the keys in contract.json "grants"; a key they do not
+// grant would stop jaiph serve from loading the workflows on every tick.
+test("workflows that use an env key the workers do not grant are refused at landing and on save, naming the key", async () => {
+  const edit = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_UNGRANTED" })).json;
+  await waitForState(edit.id, ["review"]);
+  const head = cloneGit("rev-parse", "HEAD");
+  await act(edit.id, "approve");
+  const failed = await waitFor("the refusal", async () => {
+    const issue = (await api(`/api/issues/${edit.id}`)).json;
+    return issue.state === "attention" ? issue : null;
+  });
+  assert.match(failed.error, /The workflows would not load in the workers: \.jaiph\/factory\/flows\/usage\.jh uses FACTORY_NOT_GRANTED, which this installation does not grant;/);
+  assert.match(failed.error, /E_ENV_MISSING/, "the raw output is kept for Details");
+  assert.equal(failed.failed_from, "approved");
+  assert.equal(cloneGit("rev-parse", "HEAD"), head);
+  await act(edit.id, "reject");
+
+  const path = ".jaiph/factory/flows/usage.jh";
+  const source = (await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content;
+  const refused = await save([{ path, content: source.replace(/^(script read_usage use [^=]*?)\s*=/m, "$1 FACTORY_NOT_GRANTED =") }]);
+  assert.equal(refused.status, "failed");
+  assert.match(refused.error, /usage\.jh uses FACTORY_NOT_GRANTED, which this installation does not grant/);
+  assert.equal(cloneGit("rev-parse", "HEAD"), head, "the clone is as it was");
+  assert.equal(readFileSync(inClone(path), "utf8"), source);
+});
+
 test("files under .jaiph are browsed, checked and saved from the UI", async () => {
   const listing = (await api("/api/files")).json;
   const paths = listing.files.map((file) => file.path);

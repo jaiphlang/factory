@@ -28,7 +28,7 @@ The engine is the product; the workflows are free to change. Any set of workflow
 
 The first rule is checked every time a workflow changes. The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 
-A script or prompt that declares an environment key (`use KEY`) gets it only when the factory grants it. The workers grant their own keys, and any other key the workflows declare is granted empty, so workflows newer than the factory's code still start; the flow sees an empty value until the factory's code grants the key properly.
+A script or prompt that declares an environment key (`use KEY`) gets it only when the factory grants it. The workers grant their own keys, and any other key the workflows declare is granted empty, so workflows newer than the factory's code still start; the flow sees an empty value until the factory's code grants the key properly. That covers workflows that arrive with your commits; a workflow change landed or saved through the factory is refused instead when it declares a key the workers do not grant ([the load check](pipeline.md#where-the-work-lands)).
 
 ## Agents, tiers and effort
 
@@ -52,7 +52,7 @@ The **Flows** page browses the whole `.jaiph` directory. Files open in an editor
 - **Agents doing issues cannot change workflows under `.jaiph/`.** An issue patch that touches `.jaiph/`, in any letter case (`.JAIPH/`, `.Jaiph/`), is refused.
 - **Workflows kept elsewhere** (`"flows": "flows"` in factory.json; this engine serves its own `flows/` that way) can change in an ordinary issue, together with the code that needs it. Such a patch never merges without you, and landing it checks the workflows like an edit below, rolling back when they break.
 - **You can, by hand or with a prompt.** "Edit with a prompt" starts an agent that may read the whole repository and change only `.jaiph/`. Its patch is refused if it touches anything else, and it always needs your approval.
-- **An edit goes live only if it is valid:** the files compile, `factory.jh` still has every def in [contract.json](../contract.json) with the same parameters, and the flow tests pass. Otherwise the clone is left as it was and the running version stays.
+- **An edit goes live only if it is valid:** the files compile, `factory.jh` still has every def in [contract.json](../contract.json) with the same parameters, the flow tests pass, and `jaiph serve` loads them with the keys the workers grant ([the load check](pipeline.md#where-the-work-lands)). Otherwise the clone is left as it was and the running version stays.
 
 **Upgrading the factory does not change your copies.** When a newer factory ships a changed workflow file, the Flows page says so and lets you load the shipped version into the editor to review and save. Nothing is overwritten for you. **Keep mine** records the shipped versions as seen and leaves your copies as they are; the notice comes back only when a shipped file changes again.
 

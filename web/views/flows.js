@@ -2,7 +2,7 @@
 // you type, see its graph, and ask an agent to change the workflows.
 
 import { api, attempt, commitChange, Unauthorized } from "../lib/api.js";
-import { emptyState, h, pageError, toast } from "../lib/dom.js";
+import { emptyState, failureText, h, pageError, toast } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
@@ -190,7 +190,7 @@ export async function flowsView(arg) {
             h("button", { class: "small", onclick: () => { flow.draft = flow.content; flow.version += 1; flow.save = null; flow.saveError = ""; flow.diagnostics = null; hooks.refresh(true); } }, "Discard"),
             h("button", { class: "primary", id: "save-file", onclick: saveFile }, "Save"))),
         h("div", { id: "save-error" }, saveFailure ? h("div", { class: "field-error", role: "alert" }, saveFailure,
-          failed && !flow.saveError ? h("pre", { class: "out" }, flow.save.error) : flow.saveError ? " Your edits are kept." : null) : null),
+          failed && !flow.saveError ? failureText(flow.save.error) : flow.saveError ? " Your edits are kept." : null) : null),
         h("p", { class: "note" }, flow.path.startsWith(`${flow.flowsDir}/`)
           ? "Saving checks the workflows, then commits. An invalid edit is refused."
           : "Saving commits this file to the factory's clone."),

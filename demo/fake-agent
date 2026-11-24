@@ -20,7 +20,8 @@ package.json, DEMO_RELATED makes it list the related repositories it was
 offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
 refuses), and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_LARGE makes it
 write a 2.2 MB file (a patch too large to show). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
-outside .jaiph and DEMO_FLOW_BREAK breaks the def contract. A question to the
+outside .jaiph, DEMO_FLOW_BREAK breaks the def contract and DEMO_FLOW_UNGRANTED
+makes a script use an env key the workers do not grant. A question to the
 assistant containing DEMO_ASSISTANT_EMPTY gets an empty answer.
 """
 import json
@@ -152,6 +153,12 @@ elif "<flow_edit" in prompt:  # edit the factory's workflows
             text = handle.read()
         with open(entry, "w", encoding="utf-8") as handle:
             handle.write(text.replace("export def agent_ping(", "export def agent_pong("))
+    if "DEMO_FLOW_UNGRANTED" in prompt:
+        usage = os.path.join(flows, "usage.jh")
+        with open(usage, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(usage, "w", encoding="utf-8") as handle:
+            handle.write(re.sub(r"^(script read_usage use [^=]*?)\s*=", r"\1 FACTORY_NOT_GRANTED =", text, count=1, flags=re.M))
     print("Edited the workflows.")
 elif "check command failed" in prompt:
     append_work("check repaired")

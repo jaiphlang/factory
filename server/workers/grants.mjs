@@ -4,10 +4,25 @@
 // than this installation: a landed patch may add a flow together with the
 // grant its new key needs, and the grant only takes effect once you pull it
 // and restart. Until then the worker grants such keys empty, so it still
-// starts; an empty grant never hands a host value to a flow.
+// starts; an empty grant never hands a host value to a flow. Landing a
+// workflow change still refuses such a key (validate in flows/host.jh): it
+// loads the workflows with only the keys in `grants` of contract.json.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
+// The keys both workers grant, from contract.json: the landing check reads
+// the same list, so it loads the workflows the way the workers do.
+export const GRANTED = JSON.parse(readFileSync(new URL("../../contract.json", import.meta.url), "utf8")).grants;
+
+// `--env` arguments for GRANTED. `values` maps each key to its value, or to
+// null to forward the host's value.
+export function grantArgs(values) {
+  return GRANTED.flatMap((key) => {
+    if (!(key in values)) throw new Error(`no value for ${key}, which contract.json grants`);
+    return ["--env", values[key] === null ? key : `${key}=${values[key]}`];
+  });
+}
 
 const USE = /^\s*(?:export\s+)?(?:script|prompt|import\s+script)\b[^\n]*?\buse((?:\s+[A-Za-z_][A-Za-z0-9_]*)+)\s*(?:=|$)/gm;
 

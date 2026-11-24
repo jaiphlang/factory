@@ -68,6 +68,16 @@ export const banner = (message, bad = false) => h("div", { class: `banner${bad ?
 export const emptyState = (message, action = null) =>
   h("div", { class: "empty" }, message, action ? h("div", { class: "action" }, action) : null);
 
+// A failure the workflows put in one sentence for a human (the load check in
+// flows/host.jh): that sentence, with the full text behind Details. Any other
+// failure is shown as it is.
+const PLAIN_REASON = /The workflows would not load in the workers: [^\n]+/;
+export function failureText(text) {
+  const reason = PLAIN_REASON.exec(text ?? "")?.[0];
+  const out = h("pre", { class: "out" }, text);
+  return reason ? [h("p", {}, reason), h("details", {}, h("summary", {}, "Details"), out)] : [out];
+}
+
 // The one page-level error: it stays, above the page, until it is dismissed
 // or the next action starts.
 export function pageError(message) {

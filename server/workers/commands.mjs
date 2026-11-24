@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
-import { declaredEnv, grantedKeys, missingGrants } from "./grants.mjs";
+import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
 
 export const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
 
@@ -46,7 +46,6 @@ export function localCommand(worker, root) {
   });
   // Agent credentials stay off the host worker: it only runs scripts.
   if (worker.role === "host") for (const key of AGENT_SECRETS) delete env[key];
-  const oauth = env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "CLAUDE_CODE_OAUTH_TOKEN=";
   if (config.demo && worker.role === "all") {
     // The cursor backend's custom-command mode pipes each prompt to a
     // program and reads its answer: a deterministic stand-in agent.
@@ -60,15 +59,17 @@ export function localCommand(worker, root) {
     "--host", "127.0.0.1",
     "--port", "0",
     "--workspace", config.cloneDir,
-    "--env", `FACTORY_SCRATCH=${config.scratchDir}`,
-    "--env", `FACTORY_JAIPH=${config.jaiph.join(" ")}`,
-    "--env", `FACTORY_CONTRACT=${config.contractFile}`,
-    "--env", `FACTORY_USAGE_CMD=${config.usageCommand}`,
-    "--env", `FACTORY_CURSOR_CMD=${config.cursorCommand}`,
-    "--env", oauth,
-    "--env", env.GITHUB_TOKEN ? "GITHUB_TOKEN" : "GITHUB_TOKEN=",
-    "--env", `FACTORY_GITHUB_API=${config.githubApi}`,
-    "--env", `FACTORY_CHAOS_CMD=${config.chaosCommand}`,
+    ...grantArgs({
+      FACTORY_SCRATCH: config.scratchDir,
+      FACTORY_JAIPH: config.jaiph.join(" "),
+      FACTORY_CONTRACT: config.contractFile,
+      FACTORY_USAGE_CMD: config.usageCommand,
+      FACTORY_CURSOR_CMD: config.cursorCommand,
+      CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN ? null : "",
+      GITHUB_TOKEN: env.GITHUB_TOKEN ? null : "",
+      FACTORY_GITHUB_API: config.githubApi,
+      FACTORY_CHAOS_CMD: config.chaosCommand,
+    }),
   ];
   // Keys newer workflows declare that this installation does not grant yet.
   for (const key of missingGrants(flows, grantedKeys(args))) args.push("--env", `${key}=`);

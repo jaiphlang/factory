@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { GRANTED } from "./grants.mjs";
 import { REVIVE_MS, Worker, Workers } from "./index.mjs";
 
 const config = (workerImage) => ({
@@ -178,4 +179,21 @@ test("a worker down is started again once a minute", async (t) => {
   assert.equal(await workers.revive(Date.now()), false);
   assert.equal(await workers.revive(Date.now() + REVIVE_MS), true);
   assert.deepEqual(workers.down, []);
+});
+
+// The landing check loads new workflows with GRANTED (contract.json "grants"),
+// so both workers must grant exactly those keys, or the check and the
+// workers would disagree on what loads.
+test("both workers grant the keys contract.json lists, and nothing else", async () => {
+  const { readFileSync } = await import("node:fs");
+  const local = { ...config(""), isolation: "host", cloneDir: "/nonexistent", jaiph: ["jaiph"], entry: "/nonexistent/factory.jh", githubApi: "", chaosCommand: "" };
+  const { args } = new Worker(local, "all").localCommand();
+  const keys = args.flatMap((arg, index) => (args[index - 1] === "--env" ? [arg.split("=")[0]] : []));
+  assert.deepEqual(keys, GRANTED);
+  assert.ok(!args.includes("CLAUDE_CODE_OAUTH_TOKEN") && !args.includes("GITHUB_TOKEN"), "an unset secret is granted empty, not forwarded");
+
+  const entrypoint = readFileSync(new URL("../../docker/worker-entrypoint.sh", import.meta.url), "utf8");
+  const block = /^grants=\(\n([\s\S]*?)^\)/m.exec(entrypoint)[1];
+  const granted = [...block.matchAll(/--env "?\$?\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]);
+  assert.deepEqual(granted.map((key) => (key === "oauth" ? "CLAUDE_CODE_OAUTH_TOKEN" : key)), GRANTED);
 });

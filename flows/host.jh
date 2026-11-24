@@ -86,14 +86,141 @@ script validate_script use FACTORY_JAIPH FACTORY_CONTRACT = python3'''
   print(f"{len(contract)} defs match the contract; flows compile; tests pass", end="")
 '''
 
+# The env keys both workers grant the workflows: "grants" in the control
+# plane's contract file, space-separated, or "-" when the installation is
+# older than that list.
+script granted_env use FACTORY_CONTRACT = python3'''
+  import json
+  import os
+
+  try:
+      with open(os.environ["FACTORY_CONTRACT"], encoding="utf-8") as handle:
+          grants = json.load(handle).get("grants")
+  except (KeyError, OSError, ValueError):
+      grants = None
+  print(" ".join(grants) if isinstance(grants, list) else "-", end="")
+'''
+
+# Loads the workflows in $1 the way the workers will: `jaiph serve` on port 0
+# with the same entry file and env keys ($3; "-" skips the check), stopped
+# once its module graph is ready. Values are granted empty: loading only
+# needs the keys, and no secret reaches the check. A serve that is not ready
+# within $2 seconds is killed with everything it started. $4 is the jaiph
+# command; empty means FACTORY_JAIPH. On failure the first line is one
+# sentence for a human, and the deduplicated output follows.
+export script load_workflows use FACTORY_JAIPH = python3'''
+  import os
+  import re
+  import secrets
+  import select
+  import shlex
+  import shutil
+  import signal
+  import subprocess
+  import sys
+  import tempfile
+  import time
+
+  # jaiph drops an empty argument, so the ones that may be empty come last.
+  flows, seconds, granted, command = (sys.argv[1:] + ["", ""])[:4]
+  seconds = float(seconds)
+  if granted == "-":
+      print("load check skipped: this installation does not list its grants", end="")
+      sys.exit(0)
+  jaiph = shlex.split(command or os.environ.get("FACTORY_JAIPH") or "jaiph")
+  workspace = os.path.realpath(os.environ.get("JAIPH_WORKSPACE") or os.getcwd())
+  entry = os.path.abspath(os.path.join(flows, "factory.jh"))
+  lead = "The workflows would not load in the workers"
+  runs = tempfile.mkdtemp(prefix="factory-load-check-")
+  env = dict(os.environ, JAIPH_RUNS_DIR=runs, JAIPH_SERVE_TOKEN=secrets.token_hex(24), JAIPH_SERVE_EXPOSE_DOCS="false")
+  grants = [part for key in granted.split() for part in ("--env", f"{key}=")]
+
+  def stop(child):
+      # The whole process group, so nothing jaiph started outlives the check.
+      for sig in (signal.SIGTERM, signal.SIGKILL):
+          try:
+              os.killpg(child.pid, sig)
+          except (ProcessLookupError, PermissionError):
+              # Gone already. macOS reports a group whose leader exited as EPERM rather than ESRCH.
+              break
+          try:
+              child.wait(timeout=3)
+          except subprocess.TimeoutExpired:
+              pass
+      child.wait()
+
+  # A cancelled run still stops the server.
+  signal.signal(signal.SIGTERM, lambda *_: sys.exit(f"{lead}: the check was cancelled."))
+  output, timed_out = b"", False
+  try:
+      child = subprocess.Popen([*jaiph, "serve", "--host", "127.0.0.1", "--port", "0", "--workspace", workspace, *grants, entry],
+                               cwd=workspace, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, start_new_session=True)
+  except OSError as error:
+      shutil.rmtree(runs, ignore_errors=True)
+      sys.exit(f"{lead}: {jaiph[0]} could not be started ({error.strerror}).")
+  try:
+      deadline = time.monotonic() + seconds
+      while b"module graph ready" not in output:
+          left = deadline - time.monotonic()
+          if left <= 0:
+              timed_out = True
+              break
+          if not select.select([child.stdout], [], [], left)[0]:
+              continue
+          chunk = os.read(child.stdout.fileno(), 65536)
+          if not chunk:
+              break
+          output += chunk
+  finally:
+      stop(child)
+      shutil.rmtree(runs, ignore_errors=True)
+
+  text = output.decode("utf-8", "replace")
+  if "module graph ready" in text:
+      print("the workflows load with the keys the workers grant", end="")
+      sys.exit(0)
+
+  def listing(items):
+      return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+  def shown(path):
+      real = os.path.realpath(path)
+      return os.path.relpath(real, workspace) if real.startswith(workspace + os.sep) else real
+
+  missing = {}
+  for path, key in re.findall(r"E_ENV_MISSING .*?\(([^()\n]+)\) uses ([A-Za-z_][A-Za-z0-9_]*) but it was not granted", text):
+      keys = missing.setdefault(shown(path), [])
+      if key not in keys:
+          keys.append(key)
+  if timed_out:
+      reason = f"jaiph serve did not finish loading them within {seconds:g} s, so it was stopped"
+  elif missing:
+      uses = [f"{path} uses {listing(keys)}" for path, keys in missing.items()]
+      reason = (f"{', and '.join(uses)}, which this installation does not grant; "
+                "land the grant on its own first, pull it into your checkout and restart the factory, then retry")
+  else:
+      reason = "jaiph serve stopped before their module graph was ready"
+  lines = []
+  for line in text.splitlines():
+      if line.strip() and line not in lines:
+          lines.append(line)
+  sys.exit(f"{lead}: {reason}.\n\n" + "\n".join(lines)[-4000:])
+'''
+
 # The workflows directory: where this file lives, relative to the clone.
 export def flows_dir() {
   return common.repo_relative("${module.dir}")
 }
 
+# Compiles, checks the contract and runs the flow tests, then loads the
+# workflows as the workers will (load_workflows), within 60 seconds.
 export def validate() {
   const flows = flows_dir()
-  return validate_script(flows)
+  const checked = validate_script(flows)
+  const grants = granted_env()
+  const loaded = load_workflows(flows, "60", grants)
+  return "${checked}; ${loaded}"
 }
 
 # Bring the clone up to date with the user's checkout.

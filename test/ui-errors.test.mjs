@@ -43,7 +43,7 @@ slots["page-error"] = new Element("div");
 slots.view = new Element("main");
 slots.toast = new Element("div");
 
-const { clearPageError, emptyState, fieldError, h, pageError } = await import("../web/lib/dom.js");
+const { clearPageError, emptyState, failureText, fieldError, h, pageError } = await import("../web/lib/dom.js");
 const { imageField } = await import("../web/lib/attach.js");
 
 test("a field error is persistent, announced, and cleared when the user edits", () => {
@@ -79,6 +79,21 @@ test("the empty state is one line and an optional action", () => {
   assert.equal(empty.className, "empty");
   assert.equal(empty.textContent, "No runs yet.");
   assert.equal(emptyState("None.", h("button", {}, "Add")).children.length, 2);
+});
+
+test("a workflow load failure shows its one sentence, with the raw output behind Details", () => {
+  const reason = "The workflows would not load in the workers: flows/chaos.jh uses FACTORY_CHAOS_CMD, which this installation does not grant; land the grant on its own first, pull it into your checkout and restart the factory, then retry.";
+  const raw = `run land failed (exit 1)\n\nthe patch was not landed because the workflows would be invalid: ${reason}\n\nE_ENV_MISSING script default_command (/clone/flows/chaos.jh) uses FACTORY_CHAOS_CMD but it was not granted`;
+  const [sentence, details] = failureText(raw);
+  assert.equal(sentence.tag, "p");
+  assert.equal(sentence.textContent, reason);
+  assert.equal(details.tag, "details");
+  assert.equal(details.attrs.open, undefined, "the raw output is collapsed");
+  assert.equal(details.children[0].textContent, "Details");
+  assert.equal(details.children[1].textContent, raw);
+
+  const [plain] = failureText("def triage must take (id, title)");
+  assert.equal(plain.tag, "pre", "any other failure is shown as it is");
 });
 
 test("a failed upload keeps the typed text and shows an inline error, not a toast", async () => {
@@ -176,8 +191,11 @@ test("run-view prompt, stdout and stderr grow with the page; other .out blocks s
   assert.match(css, /\.out\.fit \{[^}]*max-height: none;[^}]*overflow: visible/);
   assert.equal((runs.match(/class: "out fit"/g) ?? []).length, 3);
   assert.doesNotMatch(runs, /\bsticky\b/);
-  assert.match(issue, /h\("pre", \{ class: "out" \}/);
-  assert.match(flows, /h\("pre", \{ class: "out" \}/);
+  const dom = await readFile(new URL("../web/lib/dom.js", import.meta.url), "utf8");
+  // Failures are capped .out blocks, through failureText.
+  assert.match(dom, /h\("pre", \{ class: "out" \}/);
+  assert.match(issue, /failureText\(issue\.error\)/);
+  assert.match(flows, /failureText\(flow\.save\.error\)/);
   assert.match(skills, /class: "out flush"/);
 });
 

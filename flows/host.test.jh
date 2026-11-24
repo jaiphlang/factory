@@ -1,0 +1,82 @@
+#
+# Tests for the load check at landing, on scratch workflows in a temporary
+# directory. A stand-in jaiph that never gets ready plays a hung serve.
+#
+import "./host.jh" as host
+
+# A temporary workflows directory whose factory.jh has a script that uses
+# the env keys in $1.
+script scratch_flows = python3'''
+  import sys
+  import tempfile
+
+  quotes = "'" * 3
+  path = tempfile.mkdtemp(prefix="factory-flows-")
+  with open(f"{path}/factory.jh", "w", encoding="utf-8") as handle:
+      handle.write(f"script ping_script use {sys.argv[1]} = {quotes}\n  echo pong\n{quotes}\n\n"
+                   "export def ping() {\n  return ping_script()\n}\n")
+  print(path, end="")
+'''
+
+# A stand-in jaiph that never gets ready: it starts a child, writes the
+# child's pid to $1 and waits.
+script hung_jaiph = '''
+  printf "sh -c 'sleep 60 & echo \$! > %s; wait'" "$1"
+'''
+
+script drop_flows = '''
+  rm -rf "$1"
+'''
+
+# Whether the process whose pid is in $1 is gone.
+script gone = '''
+  if kill -0 "$(cat "$1")" 2>/dev/null; then echo "still running"; else echo "gone"; fi
+'''
+
+def outcome(flows, seconds, grants, command) {
+  host.load_workflows(flows, seconds, grants, command) catch (problem) {
+    return "refused: ${problem}"
+  }
+  return "loaded"
+}
+
+# Loads scratch workflows that use `keys` while the workers grant `grants`.
+def load(keys, grants) {
+  const flows = scratch_flows(keys)
+  const out = outcome(flows, "30", grants, "")
+  drop_flows(flows)
+  return out
+}
+
+def hung() {
+  const flows = scratch_flows("FACTORY_JAIPH")
+  const pid = "${flows}/serve.pid"
+  const command = hung_jaiph(pid)
+  const out = outcome(flows, "1", "FACTORY_JAIPH", command)
+  const after = gone(pid)
+  drop_flows(flows)
+  return "${out} / ${after}"
+}
+
+test "a flow that uses a key the workers do not grant is refused, naming the file and the key" {
+  const out = load("FACTORY_JAIPH NEW_KEY", "FACTORY_JAIPH FACTORY_CONTRACT")
+  expect_contain out "refused: The workflows would not load in the workers:"
+  expect_contain out "factory.jh uses NEW_KEY, which this installation does not grant"
+  expect_contain out "E_ENV_MISSING"
+}
+
+test "a flow that uses only granted keys loads" {
+  const out = load("FACTORY_JAIPH", "FACTORY_JAIPH FACTORY_CONTRACT")
+  expect_contain out "loaded"
+}
+
+test "a serve that never gets ready is stopped after the timeout" {
+  const out = hung()
+  expect_contain out "did not finish loading them within 1 s, so it was stopped"
+  expect_contain out "/ gone"
+}
+
+test "an installation that does not list its grants skips the check" {
+  const out = outcome("/nonexistent", "30", "-", "")
+  expect_contain out "loaded"
+}

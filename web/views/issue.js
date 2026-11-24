@@ -4,7 +4,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { emptyState, h, toast } from "../lib/dom.js";
+import { emptyState, failureText, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
@@ -222,7 +222,7 @@ function decision(issue) {
     case "attention": {
       const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The merge", approved: "Landing" }[issue.failed_from] ?? "A run";
       return h("section", { class: "panel decision" }, h("h2", {}, `${stage} did not finish`),
-        h("pre", { class: "out" }, issue.error),
+        ...failureText(issue.error),
         issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
         buttons(h("button", { "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
           issue.patch ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
