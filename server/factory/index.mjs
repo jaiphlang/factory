@@ -50,6 +50,8 @@ export class Factory {
     this.ticking = false;
     this.lastMinute = "";
     this.lastError = "";
+    this.lastErrorDetails = "";
+    this.errorRun = null;
     this.flowsChanged = false;
     // Each def's parameters, as the workers serve them (see loadDefs).
     this.defParams = {};
@@ -287,10 +289,10 @@ export class Factory {
       }
       if (ready) await this.driveLane(issues, agentsAllowed);
       if (agentsAllowed) await this.startWaiting(issues, ready);
-      this.lastError = "";
+      this.clearTickError();
     } catch (error) {
       if (!(error instanceof WorkerBusy)) {
-        this.lastError = error.message;
+        this.recordTickError(error.message);
         this.log(`tick: ${error.message}`);
       }
     } finally {

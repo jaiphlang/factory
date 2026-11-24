@@ -61,6 +61,7 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
     last_error: factory.lastError,
+    last_error_details: factory.lastErrorDetails ?? "",
     ledger: store.dir,
     drop_folder: join(store.dir, "inbox"),
   };

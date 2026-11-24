@@ -73,7 +73,10 @@ export function banners() {
     out.push(h("div", { class: "banner bad" }, `The factory's clone could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Merging and landing wait until this is fixed. `,
       h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
-  if (status.last_error) out.push(h("div", { class: "banner bad" }, `Last tick failed: ${status.last_error}`));
+  if (status.last_error) {
+    out.push(h("div", { class: "banner bad" }, status.last_error,
+      status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));
+  }
   return out;
 }
 

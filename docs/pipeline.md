@@ -169,6 +169,12 @@ Before starting agent work the factory asks the workflows whether an agent can t
 
 While holding, it checks again every ten minutes; while agents work or wait to start, it re-reads in the background every five, so the reading stays fresh. The Floor page shows Capacity as the current tier chips; Settings shows Usage with the run count, the same chips, Check now, and the last Claude and Cursor readings (Cursor as logged in, without naming the env key). A run that stops on a usage limit goes back in line and capacity is read again at once. If capacity cannot be read, it holds too; you can turn the check off on the Settings page.
 
+### Plain error messages
+
+A failed tick shows one sentence and a next step, never a raw stack. `server/core/explain.mjs` maps known failures: a worker that exits before listening (repeated lines folded; for `E_ENV_MISSING` it names the flow file and the env key), a missing Docker image, a git lock or stash error, and a check command that is not found. Anything else gets a short generic sentence. The raw text is in `last_error_details` of `/api/status` and sits behind **Details** in the banner.
+
+When the same error repeats for more than five minutes, the factory opens one issue (fingerprint `tick-error:<error>`) and keeps its body current; it never opens a second while that one is open. When the error stops, the issue is rejected if nobody has started on it, otherwise it gets a note and stays open.
+
 ## Where the work lands
 
 The factory never writes to the checkout you work in. It keeps its own clone under `.jaiph/factory/state/clone` and commits there, on your base branch.
