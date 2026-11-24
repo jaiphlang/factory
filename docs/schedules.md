@@ -16,7 +16,7 @@
 - `title`: optional; defaults to the id.
 - `cron`: five fields (minute, hour, day of month, month, day of week) in the server's local time zone, with `*`, lists, ranges and steps. Each field is checked against its range.
 - The action, exactly one of:
-  - `def` with `args`: a def `factory.jh` exports, and the values of its parameters. The audits are defs like this; their findings arrive as proposals.
+  - `def` with `args`: a def `factory.jh` exports, and the values of its parameters. The audits are defs like this; their findings are filed as issues for triage.
   - `command`: a shell string, at most 4000 characters. It takes no `args`.
 - `enabled`: optional, default `true`.
 
