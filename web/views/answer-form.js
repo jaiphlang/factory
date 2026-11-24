@@ -16,6 +16,16 @@ const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 const usable = (form) => (Array.isArray(form) ? form.filter((field) => field && TYPES.includes(field.type) && field.id) : []);
 const optionsOf = (field) => (Array.isArray(field.options) ? field.options.map(String) : []);
 
+// What the agent recommends for a choice field: the options it names that
+// still exist, and its reason. Advice only; nothing is preselected from it.
+function adviceOf(field) {
+  if (field.type === "text") return { picks: [], why: "" };
+  const options = optionsOf(field);
+  const named = Array.isArray(field.recommended) ? field.recommended : [field.recommended];
+  const picks = named.map(String).filter((value) => options.includes(value));
+  return { picks, why: picks.length ? oneLine(field.why) : "" };
+}
+
 // A field's value: what was picked if it is still an option, else the default.
 function valueOf(field, answers) {
   const picked = answers?.[field.id] ?? field.default;
@@ -66,6 +76,7 @@ export function answerForm(issue) {
   const controls = new Map();
   const choices = (field, type) => {
     const value = valueOf(field, answers);
+    const advice = adviceOf(field);
     const box = h("fieldset", { class: "form-choice" }, h("legend", {}, oneLine(field.label), optional(field)),
       h("div", { class: "form-options" }, optionsOf(field).map((option) =>
         h("label", { class: "check" },
@@ -73,7 +84,9 @@ export function answerForm(issue) {
             const picked = [...box.querySelectorAll("input")].filter((input) => input.checked).map((input) => input.value);
             set(field, type === "radio" ? picked[0] ?? "" : picked);
           } }),
-          oneLine(option)))));
+          oneLine(option),
+          advice.picks.includes(option) ? h("span", { class: "badge recommended" }, "Recommended") : null))),
+        advice.why ? h("div", { class: "muted form-why" }, advice.why) : null);
     return box;
   };
   const drawField = (field) => {
@@ -90,7 +103,12 @@ export function answerForm(issue) {
       : h("input", { type: "text", id: name(field), maxlength: "500", value, oninput: (event) => set(field, event.target.value) });
     if (field.type === "select") control.value = value;
     controls.set(field.id, control);
-    return h("div", { class: "field" }, h("label", { for: name(field) }, oneLine(field.label), optional(field)), control);
+    const advice = adviceOf(field);
+    const note = advice.picks.length
+      ? h("div", { class: "form-why" }, h("span", { class: "badge recommended" }, "Recommended"), ` ${oneLine(advice.picks[0])}`,
+          advice.why ? h("span", { class: "muted" }, ` – ${advice.why}`) : null)
+      : null;
+    return h("div", { class: "field" }, h("label", { for: name(field) }, oneLine(field.label), optional(field)), control, note);
   };
 
   const node = h("div", { class: "answer-form" }, fields.map(drawField));

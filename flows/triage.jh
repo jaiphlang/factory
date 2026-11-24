@@ -230,6 +230,13 @@ export def run(id, title, body, context) {
       - required: true or false
       - default: optional; an option for radio and select, a list of
         options for checkbox, text for text
+      - recommended: optional advice for radio, select and checkbox: one
+        of the options (a list of options for checkbox), never for text.
+        Use it only when you have a real preference, and give why. It is
+        shown beside the choice; it is not an answer and nothing is
+        selected from it, so never use it to answer for the requester.
+      - why: plain text, at most 300 characters, the reason for the
+        recommendation. Give it whenever you recommend.
       Example: [{"id":"db","label":"Which database?","type":"radio","options":["Postgres","SQLite"],"required":true}]
       Ask the question in the question field as well: a form that does
       not fit these rules is dropped and the question is shown alone.

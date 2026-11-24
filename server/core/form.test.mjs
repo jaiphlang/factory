@@ -23,6 +23,38 @@ test("a valid form of every type is kept, with defaults filled in", () => {
   assert.deepEqual(checkForm(fields).form, form, "an already parsed list is checked the same way");
 });
 
+test("a recommendation and its reason are kept, and old forms are unchanged", () => {
+  const advised = [
+    { ...radio, recommended: "SQLite", why: "  Fewer moving parts. " },
+    { id: "checks", label: "Which checks?", type: "checkbox", options: ["unit", "e2e"], recommended: ["unit", "unit"] },
+    { id: "tier", label: "Tier", type: "select", options: ["quick", "deep"], recommended: "deep", default: "quick" },
+  ];
+  const { form, problem } = checkForm(advised);
+  assert.equal(problem, "");
+  assert.deepEqual([form[0].recommended, form[0].why], ["SQLite", "Fewer moving parts."]);
+  assert.deepEqual(form[1].recommended, ["unit"]);
+  assert.ok(!("why" in form[1]));
+  assert.deepEqual([form[2].recommended, form[2].default], ["deep", "quick"], "a recommendation is not a default");
+  assert.ok(checkForm(fields).form.every((field) => !("recommended" in field) && !("why" in field)));
+});
+
+test("a recommendation that is not an option is dropped, the rest stays", () => {
+  const { form, problem } = checkForm([
+    { ...radio, recommended: "Mongo", why: "Fast." },
+    { id: "checks", label: "Checks", type: "checkbox", options: ["unit", "e2e"], recommended: ["unit", "lint"] },
+    { id: "notes", label: "Notes", type: "text", options: [], recommended: "x", why: "y" },
+    { id: "tier", label: "Tier", type: "select", options: ["quick", "deep"], recommended: "deep", why: "<b>bold</b>" },
+  ]);
+  assert.equal(problem, "");
+  assert.equal(form.length, 4);
+  for (const field of form) assert.ok(!("recommended" in field) && !("why" in field), field.id);
+});
+
+test("a reason over the limit is cut", () => {
+  const { form } = checkForm([{ ...radio, recommended: "SQLite", why: "a".repeat(FORM_LIMITS.why + 50) }]);
+  assert.equal(form[0].why.length, FORM_LIMITS.why);
+});
+
 test("no form is no form, and not a problem", () => {
   for (const raw of [undefined, null, "", "  ", "[]"]) assert.deepEqual(checkForm(raw), { form: null, problem: "" });
 });

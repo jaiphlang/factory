@@ -152,6 +152,32 @@ test("a typed answer stands in for the form", async () => {
   assert.match(posted[0].body.text, /^- Which module\? .*: \(no answer\)\n[\s\S]*\n\nNeither; put it in the CLI\.$/);
 });
 
+test("a recommendation shows a badge and the reason as text, and selects nothing", async () => {
+  await load([
+    { id: "module", label: "Module", type: "radio", options: ["server", "web"], required: false, default: "", recommended: "web", why: `Closest to the UI ${MARKUP}` },
+    { id: "checks", label: "Checks", type: "checkbox", options: ["unit", "e2e"], required: false, default: [], recommended: ["unit"], why: "Cheap." },
+    { id: "tier", label: "Tier", type: "select", options: ["quick", "deep"], required: false, default: "", recommended: "deep", why: "Risky area." },
+    { id: "notes", label: "Notes", type: "text", options: [], required: false, default: "" },
+  ]);
+  const badges = view.querySelectorAll("span").filter((node) => node.className === "badge recommended");
+  assert.equal(badges.length, 3);
+  const labelOf = (value) => view.querySelectorAll("label").find((label) => label.children.some((child) => child.value === value));
+  assert.ok(labelOf("web").textContent.endsWith("Recommended"));
+  assert.ok(!labelOf("server").textContent.includes("Recommended"));
+  assert.ok(view.textContent.includes(`Closest to the UI ${MARKUP}`));
+  assert.ok(view.textContent.includes("Risky area."));
+  assert.equal(view.querySelectorAll("img").length, 0);
+  assert.ok(inputs("radio").every((input) => !("checked" in input.attrs) && !input.checked));
+  assert.ok(inputs("checkbox").every((input) => !("checked" in input.attrs)));
+  assert.equal(view.querySelector("#form-I-1-tier").value, "");
+});
+
+test("a form without recommendations shows no badge", async () => {
+  await load(FORM);
+  assert.equal(view.querySelectorAll("span").filter((node) => /recommended/.test(node.className)).length, 0);
+  assert.ok(!view.textContent.includes("Recommended"));
+});
+
 test("an issue without a form shows the plain question as before", async () => {
   await load(null);
   assert.equal(view.querySelector("fieldset"), null);

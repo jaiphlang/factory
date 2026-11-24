@@ -4,9 +4,9 @@
 // dropped and the question stays free text.
 
 export const FORM_TYPES = ["radio", "checkbox", "select", "text"];
-export const FORM_LIMITS = { fields: 8, options: 12, id: 40, label: 200, option: 120, text: 500, json: 12000 };
+export const FORM_LIMITS = { fields: 8, options: 12, id: 40, label: 200, option: 120, text: 500, why: 300, json: 12000 };
 
-const FIELD_KEYS = ["id", "label", "type", "options", "required", "default"];
+const FIELD_KEYS = ["id", "label", "type", "options", "required", "default", "recommended", "why"];
 const ID = /^[a-z][a-z0-9_-]*$/i;
 // Markup, or a character that has no place in a one-line label.
 const MARKUP = /<[a-z!/?]|&#?\w+;/i;
@@ -25,6 +25,26 @@ function plainText(value, what, max) {
   if (CONTROL.test(text)) fail(`${what} has a control character`);
   if (MARKUP.test(text)) fail(`${what} looks like markup`);
   return text;
+}
+
+// The agent's advice on a choice: one option (a list of options for a
+// checkbox) and the reason. Advice that does not check out is dropped on its
+// own; the field and the form stay. A reason longer than the limit is cut.
+function checkAdvice(field, options) {
+  if (field.recommended === undefined || field.recommended === null || field.recommended === "") return {};
+  const picked = field.type === "checkbox" ? field.recommended : [field.recommended];
+  if (!Array.isArray(picked) || picked.length === 0 || picked.some((value) => !options.includes(value))) return {};
+  let why = "";
+  if (field.why !== undefined && field.why !== null && String(field.why).trim() !== "") {
+    try {
+      why = plainText(typeof field.why === "string" ? field.why.slice(0, FORM_LIMITS.why * 4) : field.why, "why", FORM_LIMITS.why * 4);
+    } catch {
+      return {};
+    }
+    why = why.slice(0, FORM_LIMITS.why).trim();
+  }
+  const recommended = field.type === "checkbox" ? [...new Set(picked)] : picked[0];
+  return why ? { recommended, why } : { recommended };
 }
 
 function checkField(field, index, seen) {
@@ -59,7 +79,7 @@ function checkField(field, index, seen) {
     if (!Array.isArray(picked) || picked.some((value) => !options.includes(value))) fail(`${where} default is not one of its options`);
     fallback = field.type === "checkbox" ? [...new Set(picked)] : picked[0];
   }
-  return { id: field.id, label, type: field.type, options, required, default: fallback };
+  return { id: field.id, label, type: field.type, options, required, default: fallback, ...checkAdvice(field, options) };
 }
 
 // Checks a form as triage returned it: a JSON array of fields, as text or

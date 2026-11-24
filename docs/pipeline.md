@@ -85,8 +85,10 @@ When triage asks (`needs_info`) and the answer is a choice among a few options, 
 | `options` | 2 to 12 distinct plain-text choices of at most 120 characters (1 is enough for a checkbox); none for `text` |
 | `required` | optional, `true` or `false` |
 | `default` | optional: one option for `radio` and `select`, a list of options for `checkbox`, text for `text` |
+| `recommended` | optional advice: one option for `radio` and `select`, a list of options for `checkbox`, none for `text`; a value that is not an option drops the advice, not the form |
+| `why` | optional, plain text, the reason for `recommended`; at most 300 characters, and longer text is cut. Dropped with the advice when it looks like markup, and ignored without a recommendation |
 
-A form has at most 8 fields and 12,000 characters. Text that looks like markup (`<b`, `&amp;`) or holds a control character breaks the rules. The control plane checks the form strictly (`server/core/form.mjs`) and stores it on the issue only when every part passes; otherwise it logs the reason and the question is shown as plain text, so a form that breaks a rule never fails triage. A plan, a new question, or a child factory's failure replaces it. The page builds every label and option as a text node.
+A form has at most 8 fields and 12,000 characters. Text that looks like markup (`<b`, `&amp;`) or holds a control character breaks the rules. The control plane checks the form strictly (`server/core/form.mjs`) and stores it on the issue only when every part passes; otherwise it logs the reason and the question is shown as plain text, so a form that breaks a rule never fails triage. A plan, a new question, or a child factory's failure replaces it. The page builds every label and option as a text node. A recommended option carries a **Recommended** badge and the reason shows as plain text beside the choice; it is advice only, so nothing is selected unless `default` says so, and the requester may choose anything.
 
 The page keeps the text box under the form, for a comment or an answer in your own words. **Send answer** needs every required field, or that text. It sends one line per field (`- Which database? Postgres`, `(no answer)` for an empty one), then the text, as an ordinary answer: the same action, the same History entry, and triage runs again with it.
 
