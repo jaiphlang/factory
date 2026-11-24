@@ -108,11 +108,12 @@ export const LINKS = [
   ["resources", "Resources"],
   ["factories", "Factories"],
   ["flows", "Flows"],
+  ["runs", "Runs"],
   ["settings", "Settings"],
   ["help", "Help"],
 ];
 // The go-to letter of each page (`g` then the letter); each sits inside its label.
-export const GO_KEYS = { floor: "f", issues: "i", schedules: "s", resources: "r", flows: "l", factories: "a", settings: "e", help: "h" };
+export const GO_KEYS = { floor: "f", issues: "i", schedules: "s", resources: "r", flows: "l", runs: "u", factories: "a", settings: "e", help: "h" };
 
 // The chord letter of each pipeline station (`f` then the letter); each sits inside its label.
 export const STATION_KEYS = { triage: "t", plan: "p", build: "b", merge: "m", review: "v", land: "l", done: "d", closed: "c" };
