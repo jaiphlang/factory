@@ -71,7 +71,7 @@ export function initRepository(workspace, { check, force = false, home = FACTORY
   // child factories' data with the Parent factory skill.
   put("skills.json", (file) => writeFileSync(file, `${JSON.stringify({
     note: "Which steps of the factory see which skill. Edited from the Skills & tools page.",
-    stages: { "docs-parity": ["audit"], "parent-factory": ["triage"], "security-audit": ["audit"] },
+    stages: { diataxis: ["audit"], "docs-parity": ["audit"], "parent-factory": ["triage"], "security-audit": ["audit"] },
   }, null, 2)}\n`));
 
   // The run journal and the factory's state are not source.

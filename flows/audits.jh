@@ -201,6 +201,12 @@ export def docs_parity(docs_paths, skills_dir) {
     file paths, error codes, configuration keys, and examples that no
     longer run, plus user-facing behaviour that has no documentation at
     all. Verify every claim against the code before you report it.
+
+    Then follow ${skills_dir}/diataxis/SKILL.md to judge the structure of
+    the pages: report pages that mix tutorial, how-to, reference and
+    explanation, and types of documentation readers need but lack. This is
+    secondary. Code-versus-docs drift comes first; report structure
+    findings separately, at low severity or below.
   """
   return report_audit("docs", brief)
 }

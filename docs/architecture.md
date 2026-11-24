@@ -11,7 +11,7 @@ bin/factory          launcher: init, start, demo; starts the factory again on Re
 server/              the control plane
 web/                 the UI: static files, ES modules, no build step; web/vendor holds Mermaid
 flows/               the default workflows, copied into a repository by init
-skills/              the skills copied by init: the audits', ui-density and parent-factory
+skills/              the skills copied by init: the audits' (docs-parity, diataxis, security-audit), ui-density and parent-factory
 contract.json        the defs the control plane calls, with their parameters
 demo/                a deterministic stand-in agent and usage command
 docker/              the agent worker image for Docker isolation
