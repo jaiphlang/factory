@@ -86,7 +86,8 @@ Environment:
 |---|---|
 | `FACTORY_WORKSPACE` | Repository to work on (or `--workspace`). |
 | `FACTORY_ISOLATION` | `host` or `docker` (or `--isolation`). |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential. Required under Docker isolation; a stored `claude` login works only with `--isolation host`. |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential, handed to the agent worker. Required under Docker isolation; a stored `claude` login works only with `--isolation host`. See the note below the table. |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | Agent credentials, honoured when set. Handed to the agent worker like the other agent credentials; see the note below the table. |
 | `FACTORY_PORT`, `FACTORY_HOST` | UI address. Default `127.0.0.1:7433`. |
 | `FACTORY_TOKEN` | UI and API token; wins over the stored one. `off` runs without a token, on loopback only. See [the UI token](#the-ui-token). |
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |
@@ -100,10 +101,12 @@ Environment:
 | `FACTORY_TICK_MS` | Scheduler tick in milliseconds. Default `5000`. |
 | `FACTORY_MAX_CONCURRENT` | Agent runs at once, in place of `policy.max_agents`, for older setups. Unset by default. Settings shows when it overrides the saved value. |
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
-| `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
+| `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent worker; required under Docker isolation, where a stored login is not visible. See the note below the table. |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |
 | `FACTORY_CHAOS_CMD` | Command the `chaos_check` schedule runs in place of `node chaos/run.mjs` ([chaos](chaos.md#as-a-schedule)). |
 | `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | GitHub import schedule: token (else a logged-in `gh` is used) and API address. |
+
+**Agent credentials.** `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CURSOR_API_KEY` and `OPENAI_API_KEY` are the agent credentials. Under Docker isolation they are removed from the environment of the host worker that runs scripts, and only the agent worker receives them. Under host isolation one worker runs both scripts and agents, so it holds all four. [Command schedules](schedules.md#where-a-command-runs) get none of them in either mode. See [isolation](isolation.md).
 
 **What the workflows are granted.** A workflow script or prompt sees an environment value only for a key it declares (`use KEY`) and the workers grant. Both workers grant the keys listed under `grants` in [contract.json](../contract.json). A key in the table above takes its value from there; the agent container grants the keys it has no use for, such as `GITHUB_TOKEN`, empty. A workflow change that declares any other key is refused when it lands or is saved, by name ([the check](pipeline.md#where-the-work-lands)). Granting a new key is a change to the factory's code (`grants`, `server/workers/commands.mjs`, `docker/worker-entrypoint.sh`; a test keeps them equal), live only after you pull it and restart.
 
