@@ -25,7 +25,7 @@ test "Claude under its limit keeps the work" {
 test "with Claude full and Cursor logged out nothing has capacity" {
   const out = agents.has_capacity("{\"claude\": {\"session\": 40, \"week\": 97}, \"cursor\": {\"ok\": false, \"error\": \"not logged in\"}}")
   expect_contain out "\"ok\": false"
-  expect_contain out "Cursor: not logged in"
+  expect_contain out "Claude is at 97% (limit 90%)"
 }
 
 test "an unreadable Claude reading counts as no capacity" {

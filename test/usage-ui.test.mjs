@@ -129,7 +129,6 @@ test("usagePanel has Agent runs, Capacity and Usage as sibling rows, and never p
   const text = panel.textContent;
   assert.match(text, /53 of 512 in the last 24 hours/);
   assert.match(text, /deep: cursor grok-4\.7/);
-  assert.match(text, /Claude session 8%, week 98%/);
   assert.match(text, /Cursor logged in/);
   assert.match(text, /Check again/);
   const detail = panel.querySelectorAll("div").find((d) => d.className.includes("usage-detail"));
@@ -157,7 +156,7 @@ for (const [name, render] of [["Floor", floorView], ["Settings", settingsView]])
     assert.deepEqual(rows(view).map(([label]) => label).filter((l) => ["Agent runs", "Capacity", "Usage"].includes(l)), ["Agent runs", "Capacity", "Usage"]);
     assert.match(text, /53 of 512 in the last 24 hours/);
     assert.match(text, /deep: cursor grok-4\.7/);
-    assert.match(text, /Claude session 8%, week 98%/);
+    assert.match(text, /Claude is at 98% \(limit 90%\)/);
     assert.match(text, /Check again/);
     assert.doesNotMatch(text, /Check now/);
     assert.doesNotMatch(text, /CURSOR_API_KEY/);
@@ -268,4 +267,33 @@ test("Settings Health says when the machine slept and when stall checks resume",
   await settingsView();
   delete status.health;
   assert.match(view.textContent, new RegExp(`paused for 52 minutes \\(machine asleep\\); stall checks resumed at ${time(after)}`));
+});
+
+test("capacity messages are calm: one reason, a hold chip, one fallback line", async () => {
+  const held = (cursor, why = "Claude is at 91% (limit 90%)") => ({
+    ...status,
+    usage: { enabled: true, state: "holding", next_check_at: new Date(Date.now() + 200000).toISOString(), last: { at: new Date().toISOString(), tiers: { deep: "" }, why, readings: { claude: { session: 91, week: 5, session_resets: "Nov 24 at 5:29pm (Europe/Warsaw)" }, cursor } } },
+  });
+  const cursorOff = { ok: false, error: "Run cursor-agent login: not logged in" };
+  const panel = usagePanel(held(cursorOff));
+  assert.match(panel.textContent, /deep: on hold/);
+  assert.ok(panel.all().some((n) => n.className === "chip hold"));
+  assert.equal(panel.textContent.match(/Claude is at 91%/g).length, 1);
+  assert.equal(panel.textContent.match(/No fallback provider configured\./g).length, 1);
+  assert.doesNotMatch(panel.textContent, /cursor-agent|not logged in/);
+  assert.ok(panel.all().some((n) => n.className === "usage-warn" && /Claude is at 91%/.test(n.textContent)));
+
+  const quota = usagePanel(held(cursorOff, ""));
+  assert.doesNotMatch(quota.textContent, /No fallback/);
+  assert.doesNotMatch(usagePanel(held({ ok: true })).textContent, /No fallback/);
+
+  const original = globalThis.fetch;
+  const { banners } = await import("../web/views/chrome.js");
+  const { ui } = await import("../web/lib/state.js");
+  ui.status = held(cursorOff);
+  const text = h("div", {}, banners()).all().find((n) => /Waiting for agent capacity/.test(n.textContent) && n.className === "banner").children[0].textContent
+    + h("div", {}, banners()).all().find((n) => n.className === "banner").children.slice(1).map((c) => c.textContent).join("");
+  assert.match(text, /^Waiting for agent capacity: Claude is at 91% \(limit 90%\)\. Runs in flight finish; no new agent work starts\. Next check in 3m\. Claude's session resets Nov 24 at 5:29pm \(Europe\/Warsaw\)\. No fallback provider configured\./);
+  assert.doesNotMatch(text, /cursor-agent|not logged in/);
+  globalThis.fetch = original;
 });

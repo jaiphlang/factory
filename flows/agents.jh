@@ -62,7 +62,6 @@ script choose = python3'''
           cursor = readings.get("cursor") or {}
           if cursor.get("ok"):
               return True
-          why.append("Cursor: " + (cursor.get("error") or "not logged in"))
           return False
       why.append(f"unknown backend {backend}")
       return False

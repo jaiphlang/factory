@@ -4,7 +4,7 @@
 import { api, attempt, Unauthorized } from "../lib/api.js";
 import { applyBackground, savedBackground } from "../lib/background.js";
 import { fieldError, h, pageError } from "../lib/dom.js";
-import { chip, until } from "../lib/format.js";
+import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
 import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
 import { commandButton, keyAttrs } from "./parts.js";
@@ -61,7 +61,8 @@ export function banners() {
     const resets = status.usage.last.readings?.claude?.session_resets;
     out.push(h("div", { class: "banner" }, `Waiting for agent capacity: ${status.usage.last.why || "no agent can take work"}. Runs in flight finish; no new agent work starts.`,
       status.usage.next_check_at ? ` Next check ${until(status.usage.next_check_at)}.` : "",
-      resets ? ` Claude's session resets ${resets}.` : "", " ",
+      resets ? ` Claude's session resets ${resets}.` : "",
+      noFallback(status.usage.last) ? ` ${NO_FALLBACK}` : "", " ",
       h("button", { class: "small", disabled: status.usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
         status.usage.probing ? "Checking…" : "Check now")));
   }

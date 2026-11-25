@@ -68,6 +68,13 @@ export function chip(text, tone = "", live = false) {
   return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, text);
 }
 
+export const NO_FALLBACK = "No fallback provider configured.";
+
+// True when Claude cannot take work and Cursor is no way out (not usable or unread).
+export function noFallback(last) {
+  return /^Claude/.test(last?.why ?? "") && !last?.readings?.cursor?.ok;
+}
+
 export function stateChip(state) {
   const [label, tone] = STATE[state] ?? [state, ""];
   return chip(label, tone, tone === "run");

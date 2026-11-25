@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, chip, phaseOf } from "../lib/format.js";
+import { NO_FALLBACK, ago, chip, noFallback, phaseOf } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { healthPanel } from "./health.js";
@@ -125,22 +125,25 @@ export function usagePanel(status) {
 
 function capacityTiers(last) {
   const tiers = Object.entries(last.tiers ?? {});
-  return tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "none"}`, agent ? "ok" : "bad"), " "]) : chip("held", "bad");
+  return tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "on hold"}`, agent ? "ok" : "hold"), " "]) : chip("held", "bad");
 }
 
-// Readings, when they were read, a Check again link, and why.
+// Readings, when they were read, a Check again link, and why (once).
 function usageReadings(usage) {
   const last = usage.last;
   const claude = last.readings?.claude ?? {};
   const cursor = last.readings?.cursor;
-  const claudeLine = claude.error ? `Claude: ${claude.error}`
+  const over = /^Claude is at \d/.test(last.why ?? "");
+  const claudeLine = over ? last.why
+    : claude.error ? `Claude: ${claude.error}`
     : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}`
     : "";
-  const cursorLine = cursor ? `Cursor ${cursor.ok ? "logged in" : cursor.error ?? "not logged in"}` : "";
-  const reading = [claudeLine, cursorLine].filter(Boolean).join(" · ");
+  const cursorLine = cursor?.ok ? "Cursor logged in" : "";
+  const lines = [h("span", { class: over ? "usage-warn" : "" }, claudeLine), cursorLine && " · ", cursorLine].filter((x) => x !== "");
+  const reading = claudeLine || cursorLine ? lines : null;
   return h("div", { class: "capacity" },
     h("div", { class: "muted usage-detail" }, reading, reading ? h("br") : null, `read ${ago(last.at)}`, " · ",
       h("button", { class: "link", disabled: usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
         usage.probing ? "Checking…" : "Check again")),
-    last.why ? h("div", { class: "muted usage-detail" }, last.why) : null);
+    noFallback(last) ? h("div", { class: "usage-detail usage-warn" }, NO_FALLBACK) : null);
 }

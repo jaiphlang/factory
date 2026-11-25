@@ -152,6 +152,10 @@ code {
   border: 1px solid var(--line);
 }
 
+.usage-warn {
+  color: var(--amber);
+}
+
 .muted {
   color: var(--muted);
 }
@@ -456,6 +460,7 @@ body[data-chord="f"] .line .nav-key {
 .chip.bad,
 .chip.green,
 .chip.yellow,
+.chip.hold,
 .chip.agent {
   color: var(--hue);
   border-color: color-mix(in oklch, var(--hue) 35%, var(--line));
@@ -481,6 +486,7 @@ body[data-chord="f"] .line .nav-key {
 .bad { --hue: var(--red); }
 .green { --hue: var(--green); }
 .yellow { --hue: var(--yellow); }
+.hold { --hue: var(--amber); }
 .agent { --hue: var(--purple); }
 
 .dot {
