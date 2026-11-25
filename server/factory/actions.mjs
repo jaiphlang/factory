@@ -3,6 +3,7 @@
 import { ActionError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
+import { startRequests } from "./requests.mjs";
 
 async function cancelActiveRun(factory, issue) {
   const entry = factory.store.state.active.find((item) => item.issue === issue.id);
@@ -81,6 +82,8 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         issue.plan = plan;
         factory.store.say(issue, "human", "edited plan", "The plan was edited before approval.");
       }
+      // Requests for changes made before this approval are behind it.
+      startRequests(factory, issue);
       // A submitted patch is the work already: it skips the build.
       if (issue.type === "patch") factory.store.transition(issue, "built", "human", "plan approved; the submitted patch skips the build");
       else factory.store.transition(issue, "ready", "human", "plan approved");
@@ -113,6 +116,10 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       if (delegatedResult(issue)) throw new ActionError(`${issue.id} was built on ${issue.delegated.child}; ask for changes there, or approve or reject it here`);
       if (refusedSubmission(issue)) throw new ActionError(`${issue.id} was refused before triage, so no agent may build it; submit a corrected patch, or reject it`);
       requireNote("the requested changes");
+      // Kept in the thread; the builder and reviewers get every request
+      // since the plan was approved (requests.mjs). An issue from before
+      // that list existed starts it here.
+      if (!Number.isInteger(issue.requests_from)) startRequests(factory, issue);
       issue.feedback = note;
       issue.fresh = Boolean(fresh) || !issue.patch;
       issue.error = "";

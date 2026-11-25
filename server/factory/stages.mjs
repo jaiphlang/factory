@@ -151,7 +151,7 @@ export function stageCall(factory, stage, issue) {
     return ["triage", { id: issue.id, title: issue.title, body: factory.forAgent(clip(issue.body, 40000), "triage"), context: factory.forAgent(context, "triage") }];
   }
   if (stage === "build" && issue.type === "sync") {
-    return ["resolve_sync", { id: issue.id, upstream: issue.upstream, check_cmd: factory.check, feedback: factory.forAgent(issue.feedback, "resolve_sync") }];
+    return ["resolve_sync", { id: issue.id, upstream: issue.upstream, check_cmd: factory.check, feedback: factory.forAgent(factory.builderFeedback(issue), "resolve_sync") }];
   }
   if (stage === "land" && issue.type === "sync") {
     return ["land_merge", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, upstream: issue.upstream }];
@@ -161,16 +161,16 @@ export function stageCall(factory, stage, issue) {
     // A submitted patch is always the previous attempt: the build keeps it.
     const prior = issue.type === "patch" || (issue.feedback && !issue.fresh) ? factory.handoff(issue, def) : "";
     if (def === "edit_flows") {
-      return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(issue.feedback, def), prior_patch: prior }];
+      return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(factory.builderFeedback(issue), def), prior_patch: prior }];
     }
     const plan = withReferences(issue.type === "patch" ? `${issue.plan}\n\n${SUBMITTED_NOTE}` : issue.plan, factory.referencedIssues(issue));
-    return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(plan, def), feedback: factory.forAgent(issue.feedback, def), check_cmd: factory.check, prior_patch: prior, tier: issue.tier ?? "", effort: issue.effort ?? "" }];
+    return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(plan, def), feedback: factory.forAgent(factory.builderFeedback(issue), def), check_cmd: factory.check, prior_patch: prior, tier: issue.tier ?? "", effort: issue.effort ?? "" }];
   }
   if (stage === "review") {
     return ["review_patch", {
       id: issue.id,
       title: issue.title,
-      plan: factory.forAgent(withConfidence(issue.plan || issue.body, issue.confidence), "review_patch"),
+      plan: factory.forAgent(factory.withRequests(issue, withConfidence(issue.plan || issue.body, issue.confidence)), "review_patch"),
       patch: factory.handoff(issue, "review_patch"),
       base_sha: issue.patch.base_sha ?? "",
       check: issue.patch.check || "not run",
@@ -182,7 +182,7 @@ export function stageCall(factory, stage, issue) {
     return ["review_merge", {
       id: issue.id,
       title: issue.title,
-      plan: factory.forAgent(withConfidence(issue.plan || issue.body, issue.confidence), "review_merge"),
+      plan: factory.forAgent(factory.withRequests(issue, withConfidence(issue.plan || issue.body, issue.confidence)), "review_merge"),
       patch: factory.handoff(issue, "review_merge"),
       check_cmd: issue.type === "flows" ? "true" : factory.check,
       // Reviewed already (by the reviewing agent or by you): the merge step

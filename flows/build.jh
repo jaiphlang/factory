@@ -108,10 +108,11 @@ def verify(dir, check_cmd, title, model, effort, scores) {
 }
 
 # Build one task. `feedback` carries requested changes ("" on the first
-# attempt). `prior_patch` is the path of the previous attempt's patch, or ""
-# to start from the base. The result adds the builder's confidence
-# (confidence, confidence_reason, confidence_note, assumptions; see
-# optional_results in contract.json).
+# attempt): every human request since the plan was approved, oldest first,
+# then any reviewer notes on the last attempt. `prior_patch` is the path of
+# the previous attempt's patch, or "" to start from the base. The result adds
+# the builder's confidence (confidence, confidence_reason, confidence_note,
+# assumptions; see optional_results in contract.json).
 # `model` and `effort` come from triage; "" keeps the defaults.
 export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
   config {
@@ -160,6 +161,11 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
     the directory already holds your earlier work: keep what was right and
     address every requested change. Images linked in the plan are files you
     can open.
+
+    The requested changes list every request since the plan was approved,
+    oldest first. Earlier requests still apply unless a later one replaces
+    them. Before you finish, check the final tree against each one, and end
+    your answer with the list of requests and how the change meets each.
 
     When the plan ends with a "Submitted patch" section, the previous
     attempt is a patch a human submitted ready-made. Keep it, and change

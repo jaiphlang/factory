@@ -194,6 +194,30 @@ test("a high-risk plan waits for approval, and its patch always comes to a human
   assert.match(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /built: Risky change/);
 });
 
+test("the reviewing agent rejects a rebuild that drops an earlier change request", async () => {
+  await setPolicy({ max_review_fixes: 0 });
+  try {
+    const { id } = await newIssue("DEMO_FORGET_EARLIER keep every request", "DEMO_HIGH_RISK");
+    await waitForState(id, ["plan_review"]);
+    await act(id, "approve_plan");
+    await waitForState(id, ["review"]);
+    const rebuilt = (attempts) => waitFor(`build ${attempts} reviewed`, async () => {
+      const issue = (await api(`/api/issues/${id}`)).json;
+      return issue.state === "review" && issue.attempts === attempts ? issue : null;
+    });
+    await act(id, "request_changes", { text: "Record DEMO_REQUIRE:alpha." });
+    assert.equal((await rebuilt(2)).review.recommendation, "merge");
+    await act(id, "request_changes", { text: "Now record DEMO_REQUIRE:beta too." });
+    const dropped = await rebuilt(3);
+    assert.equal(dropped.review.recommendation, "reject");
+    assert.match(dropped.review.notes, /earlier change request is no longer met: DEMO_REQUIRE:alpha/);
+    assert.doesNotMatch(dropped.review.notes, /beta/);
+    await act(id, "reject");
+  } finally {
+    await setPolicy({ max_review_fixes: 2 });
+  }
+});
+
 test("with automatic merging off, every patch waits for a human", async () => {
   await setPolicy({ auto_merge: "off" });
   const { id } = await newIssue("Small but reviewed");

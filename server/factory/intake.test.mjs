@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { settleTriage, splitIssue, triageTasks, waitingFor } from "./intake.mjs";
+import { builderFeedback, withRequests } from "./requests.mjs";
 import { stageCall } from "./stages.mjs";
 
 const plan = "### Goal\nDo it.";
@@ -21,7 +22,14 @@ test("a result with no task list takes tier and effort from its own fields", () 
   assert.deepEqual([task.tier, task.effort], ["quick", "low"]);
 });
 
-const factory = { check: "npm test", forAgent: (text) => text, handoff: () => "", referencedIssues: () => "" };
+const factory = {
+  check: "npm test",
+  forAgent: (text) => text,
+  handoff: () => "",
+  referencedIssues: () => "",
+  builderFeedback: (issue) => builderFeedback(factory, issue),
+  withRequests: (issue, text) => withRequests(factory, issue, text),
+};
 
 test("build and merge are called with the issue's tier and effort", () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low" };

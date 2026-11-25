@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { builderFeedback } from "../server/factory/requests.mjs";
 import { mergeDecision } from "../server/factory/gates.mjs";
 import { referencedIssues, stageCall } from "../server/factory/stages.mjs";
 
@@ -22,6 +23,7 @@ function fakeFactory(others) {
     handoff: () => "",
     triageContext: () => "the backlog",
     referencedIssues: (target) => referencedIssues(factory, target),
+    builderFeedback: (target) => builderFeedback(factory, target),
     passed,
   };
   return factory;

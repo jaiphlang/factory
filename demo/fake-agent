@@ -18,13 +18,17 @@ recommend against merging, DEMO_OTHER_FILE makes the build write
 OTHER_DEMO.md instead of FACTORY_DEMO.md, DEMO_SENSITIVE makes it touch
 package.json, DEMO_RELATED makes it list the related repositories it was
 offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
-refuses), and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_HANG makes it
+refuses), DEMO_FORGET_EARLIER makes it drop the work for earlier change
+requests, and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_HANG makes it
 hang for ten minutes or until its run is gone (for the watchdog's doctor to kill), DEMO_TRICKLE makes
 it print a line every tenth of a second for five minutes or until its run is gone (a busy agent the
 watchdog must leave alone), DEMO_LARGE makes it
 write a 2.2 MB file (a patch too large to show). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
 outside .jaiph, DEMO_FLOW_BREAK breaks the def contract and DEMO_FLOW_UNGRANTED
-makes a script use an env key the workers do not grant. A question to the
+makes a script use an env key the workers do not grant. A change request
+containing DEMO_REQUIRE:<word> makes the build record "requested <word>",
+and the reviewing agent rejects a patch that lacks any word the change
+requests in its plan ask for. A question to the
 assistant containing DEMO_ASSISTANT_EMPTY gets an empty answer. The doctor
 kills every process of the run it is shown, else removes a stale
 index.lock, else leaves the run alone.
@@ -62,6 +66,37 @@ def append_work(note):
     target = os.path.join(directory("Task directory"), name)
     with open(target, "a", encoding="utf-8") as handle:
         handle.write(f"- {note}\n")
+
+
+def section(start, end):
+    return prompt.split(start)[1].split(end)[0] if start in prompt else ""
+
+
+def required(text):
+    return re.findall(r"DEMO_REQUIRE:(\w+)", text)
+
+
+def keep_requests():
+    """Records the words the change requests ask for (only the newest request's with DEMO_FORGET_EARLIER)."""
+    block = section("<requested_changes>", "</requested_changes>")
+    newest = re.split(r"^\s*\d+\. Requested ", block, flags=re.M)[-1]
+    words = required(newest) if "DEMO_FORGET_EARLIER" in prompt else required(block)
+    target = os.path.join(directory("Task directory"), "FACTORY_DEMO.md")
+    lines = open(target, encoding="utf-8").readlines() if os.path.exists(target) else []
+    kept = [line for line in lines if not line.startswith("- requested ") or line.split()[-1] in words]
+    kept += [f"- requested {word}\n" for word in words if f"- requested {word}\n" not in kept]
+    with open(target, "w", encoding="utf-8") as handle:
+        handle.writelines(kept)
+
+
+def unmet_requests():
+    requests = section("<approved_plan>", "</approved_plan>").split("Change requests so far")[1:]
+    match = re.search(r"git patch in the file (\S+)\.$", prompt, re.M)
+    if not requests or not match:
+        return []
+    with open(match.group(1), encoding="utf-8") as handle:
+        patch = handle.read()
+    return [word for word in required(requests[0]) if f"requested {word}" not in patch]
 
 
 def title():
@@ -169,7 +204,12 @@ elif "- decision:" in prompt:  # triage
         result["tasks"] = json.dumps(planned)
     print(json.dumps({"kind": "chore", "tier": "quick", "effort": "low", "priority": "", "title": title()[:70], "form": "", **result}))
 elif "- recommendation:" in prompt:  # review & merge step
-    if "DEMO_REVIEW_REJECT" in prompt:
+    unmet = unmet_requests()
+    if unmet:
+        notes = "\n".join(f"An earlier change request is no longer met: DEMO_REQUIRE:{word}" for word in unmet)
+        print(json.dumps({"recommendation": "reject", "verdict_reason": "The patch drops what an earlier change request asked for.",
+                          "summary": "Appends a line to FACTORY_DEMO.md.", "notes": notes, "highlights": "[]"}))
+    elif "DEMO_REVIEW_REJECT" in prompt:
         print(json.dumps({"recommendation": "reject", "verdict_reason": "The demo asked for a rejected review.", "summary": "Appends a line to FACTORY_DEMO.md.",
                           "notes": "The demo asked for a rejected review.", "highlights": "[]", **quality()}))
     elif "DEMO_REPLAN" in title():
@@ -239,6 +279,7 @@ elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
                 sys.exit(1)
             time.sleep(1)
     append_work(f"built: {title()}")
+    keep_requests()
     if "DEMO_LARGE" in title():
         write(os.path.join(directory("Task directory"), "vendor", "large.js"), "// vendored\n" + "x" * 2_200_000 + "\n")
     offered = re.findall(r"^- ([a-z0-9_-]+): .*\n  Read \S+SKILL\.md", prompt, re.M)

@@ -11,6 +11,7 @@ import { after, test } from "node:test";
 import { ActionError } from "../core/errors.mjs";
 import { inspectPatch } from "../core/patch.mjs";
 import { Repo } from "../workspace/index.mjs";
+import { builderFeedback } from "./requests.mjs";
 import { stageCall } from "./stages.mjs";
 import { SUBMITTED_NOTE, TRIAGE_PATCH_CHARS, patchTriageInput, refusesSubmitted, authoredPatch, splitMails, submitPatch } from "./submit.mjs";
 
@@ -64,7 +65,7 @@ function fakeFactory() {
     triageContext: () => "Priority: medium",
     check: "npm test",
   };
-  for (const fn of [submitPatch, refusesSubmitted, patchTriageInput]) factory[fn.name] = (...args) => fn(factory, ...args);
+  for (const fn of [submitPatch, refusesSubmitted, patchTriageInput, builderFeedback]) factory[fn.name] = (...args) => fn(factory, ...args);
   return factory;
 }
 

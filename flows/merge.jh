@@ -38,6 +38,11 @@ const reviewer_role = """
   "replan" when the plan itself is wrong: built perfectly, it would still
   not do what the request needs. Recommend "unsure" when you cannot tell; a
   human will decide.
+
+  When the plan ends with "Change requests so far", each request there is
+  part of the agreement unless a later one replaces it. A patch that no
+  longer meets one, an earlier one included, is a blocking finding:
+  recommend "reject" and name the request in your notes.
 """
 
 const resolver_role = """

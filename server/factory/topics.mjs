@@ -16,6 +16,7 @@ import * as gates from "./gates.mjs";
 import * as idle from "./idle.mjs";
 import * as imports from "./imports.mjs";
 import * as intake from "./intake.mjs";
+import * as requests from "./requests.mjs";
 import * as schedules from "./schedules.mjs";
 import * as settle from "./settle.mjs";
 import * as settings from "./settings.mjs";
@@ -29,4 +30,4 @@ import * as workflows from "./workflows.mjs";
 
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, gates, idle, imports, intake, schedules, settle, settings, stages, submit, tickError, usage, verdicts, watchdog, workflows];
+export const TOPICS = [actions, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, gates, idle, imports, intake, requests, schedules, settle, settings, stages, submit, tickError, usage, verdicts, watchdog, workflows];

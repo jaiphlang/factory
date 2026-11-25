@@ -190,6 +190,7 @@ export class Store {
       question: "",
       form: null, // the fields triage asked the question with, or null for free text
       feedback: "",
+      requests_from: null, // where in the thread the current change requests start (factory/requests.mjs)
       review_fixes: 0, // rounds the reviewing agent has sent this back to build
       fresh: false,
       attempts: 0,

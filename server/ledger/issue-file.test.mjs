@@ -5,7 +5,7 @@ import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
   id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, tier: "deep", effort: "high",
-  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", after_closed: "", limit_retries: 0, interruptions: 1, interventions: 1,
+  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, requests_from: 1, failed_from: "", after_closed: "", limit_retries: 0, interruptions: 1, interventions: 1,
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
   submitted: { file: "fix.patch", base_sha: "0123456789abcdef", author: "Sam Submitter", email: "sam@example.invalid" },
@@ -37,11 +37,12 @@ test("the file reads as Markdown: a title, then the request", () => {
 });
 
 test("a file written before tier, effort, delegation and forms existed still loads", () => {
-  const old = serializeIssue(issue).replace(/^(tier|effort|delegated|form): .*\n/gm, "");
+  const old = serializeIssue(issue).replace(/^(tier|effort|delegated|form|requests_from): .*\n/gm, "");
   const back = parseIssue(old);
   assert.equal(back.tier, undefined);
   assert.equal(back.delegated, undefined);
   assert.equal(back.form, undefined);
+  assert.equal(back.requests_from, undefined);
   assert.equal(back.title, issue.title);
 });
 
