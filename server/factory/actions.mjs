@@ -2,6 +2,7 @@
 
 import { ActionError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
+import { recordFieldChange } from "./fields.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 import { startRequests } from "./requests.mjs";
 
@@ -107,7 +108,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // Only the order among waiting issues changes; a running one keeps running.
       if (CLOSED_STATES.includes(issue.state)) throw new ActionError(`the priority of ${issue.id} cannot change while it is ${issue.state}`);
       if (!isPriority(priority)) throw new ActionError(`priority must be one of ${PRIORITIES.join(", ")}`);
-      issue.priority = priority;
+      recordFieldChange(issue, "priority", priority, "human");
       factory.store.saveIssue(issue);
       break;
     case "answer":

@@ -55,9 +55,11 @@ All three are CSV with a header row and RFC 4180 quoting, so a multi-line note i
 
 | File | Columns | A row is written when |
 |---|---|---|
-| `history.csv` | `at, issue, from, to, by, note` | an issue changes state |
+| `history.csv` | `at, issue, from, to, by, note` | an issue changes state, or a tracked field (priority, after, tier, effort, risk) |
 | `runs.csv` | `at, issue, run_id, def, status` | a run starts, and again when its status changes; the last row for a `run_id` wins |
 | `dispatch.csv` | `at, kind, def, run_id, issue, stage, schedule, connector, by, note` | the factory starts any run (`kind` is `run` for agent work, `system` for scripts) or is paused or resumed (`control`), starts or stops a child factory (`child`), or moves runs to the archive or deletes archived ones (`archive`); `connector` is filled only in rows older factories wrote; a run's `note` is its label, such as `merge (check only)`, shown on the issue's run |
+
+A field-change row uses the same columns: `from` and `to` are the old and new values, `note` is `priority medium → low`. Reload recognises it by that arrow in the note, not by the first word alone, so a state note such as auto-merge's `risk 2 is within your threshold…` stays a state change. Older ledgers have no field-change rows.
 
 The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`.
 

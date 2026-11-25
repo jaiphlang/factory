@@ -53,7 +53,7 @@ function runCard(run) {
 // State changes, messages and runs, oldest first.
 export function timeline(issue) {
   const entries = [
-    ...issue.history.map((entry, index) => ({ at: entry.at, order: index, kind: "state", entry })),
+    ...issue.history.map((entry, index) => ({ at: entry.at, order: index, kind: entry.field ? "field" : "state", entry })),
     ...issue.thread.map((entry, index) => ({ at: entry.at, order: index, kind: "message", entry })),
     ...issue.runs.map((entry, index) => ({ at: entry.started_at, order: index, kind: "run", entry })),
   ].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
@@ -63,6 +63,12 @@ export function timeline(issue) {
       return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
         h("div", {}, h("time", {}, clock(entry.at)),
           h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${entry.by} · ${entry.kind}`), prose(entry.text))));
+    }
+    if (kind === "field") {
+      const line = h("span", {});
+      line.textContent = `${entry.field} ${entry.from} → ${entry.to} (${entry.by})`;
+      return h("li", {}, h("span", { class: "pin" }),
+        h("div", { class: "what" }, line, h("span", { class: "muted" }, " · "), h("time", {}, clock(entry.at))));
     }
     const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
     return h("li", {}, h("span", { class: `pin ${tone}` }),

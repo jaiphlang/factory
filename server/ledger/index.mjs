@@ -2,7 +2,7 @@
 // and edit with any tool.
 //
 //   issues/I-0007.md   one issue: header fields, request, plan, conversation
-//   history.csv        every state change of every issue (append-only)
+//   history.csv        every state or field change of every issue (append-only)
 //   runs.csv           every run started for an issue, and how it ended (append-only)
 //   dispatch.csv       every run the factory started, and control events (append-only)
 //   patches/I-0007.patch   the issue's current patch
@@ -51,6 +51,18 @@ export const HUMAN_STATES = ["needs_info", "plan_review", "review", "attention"]
 export const ACTIVE_STATES = ["triaging", "building", "reviewing", "merging", "landing"];
 
 const HISTORY = ["at", "issue", "from", "to", "by", "note"];
+// Field-change rows keep the same columns; the field name is recovered from
+// a note like `priority medium → low`. A first-word match is not enough:
+// auto-merge's Approved note is `risk N is within your threshold…`.
+const FIELD_NOTE = /^(priority|after|tier|effort|risk) .* → /;
+
+function historyEntry(row) {
+  const entry = { at: row.at, from: row.from, to: row.to, by: row.by, note: row.note };
+  if (STATES.includes(row.to)) return entry;
+  const field = FIELD_NOTE.exec(row.note ?? "")?.[1];
+  if (field) entry.field = field;
+  return entry;
+}
 const RUNS = ["at", "issue", "run_id", "def", "status"];
 // "connector" is filled only in rows older factories wrote for their connectors.
 const DISPATCH = ["at", "kind", "def", "run_id", "issue", "stage", "schedule", "connector", "by", "note"];
@@ -126,7 +138,7 @@ export class Store {
       this.issues.set(issue.id, issue);
     }
     for (const row of this.history.read()) {
-      this.issues.get(row.issue)?.history.push({ at: row.at, from: row.from, to: row.to, by: row.by, note: row.note });
+      this.issues.get(row.issue)?.history.push(historyEntry(row));
     }
     // A run has a row when it starts and another when its status changes;
     // the last row wins. Its label is the note of its dispatch row.

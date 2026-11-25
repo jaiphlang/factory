@@ -110,7 +110,10 @@ function activity({ store }) {
   const events = [];
   for (const issue of store.listIssues()) {
     for (const entry of issue.history) {
-      events.push({ at: entry.at, issue: issue.id, title: issue.title, by: entry.by, text: entry.note || `${entry.from} → ${entry.to}`, state: entry.to });
+      const text = entry.field
+        ? `${entry.field} ${entry.from} → ${entry.to}`
+        : entry.note || `${entry.from} → ${entry.to}`;
+      events.push({ at: entry.at, issue: issue.id, title: issue.title, by: entry.by, text, state: entry.field ? undefined : entry.to });
     }
   }
   for (const entry of store.dispatches().slice(-200)) {

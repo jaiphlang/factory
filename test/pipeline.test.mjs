@@ -26,7 +26,7 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.equal(done.review.recommendation, "merge");
   assert.deepEqual(done.merge, { auto: true, reasons: [] });
   assert.equal((await api("/api/status")).json.idle, null, "nothing is left to start, so nothing is explained");
-  assert.deepEqual(done.history.map((entry) => entry.to),
+  assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
     ["queued", "triaging", "ready", "building", "built", "reviewing", "reviewed", "merging", "approved", "landing", "done"]);
   const review = done.runs.find((run) => run.def === "review_patch");
   assert.equal(done.review.run_id, review.run_id, "a clean replay keeps the agent's review; the merge step calls no agent");

@@ -335,6 +335,25 @@ test("request_changes after triage finishes records the note and answers 409", a
   assert.equal(current.state, "ready");
 });
 
+test("the priority action records one history entry with the old value, the new value and who", async () => {
+  const current = issue("queued", { priority: "medium" });
+  await act(factory(current), current.id, "priority", { priority: "low" });
+  const changes = current.history.filter((entry) => entry.field);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].field, "priority");
+  assert.equal(changes[0].from, "medium");
+  assert.equal(changes[0].to, "low");
+  assert.equal(changes[0].by, "human");
+  assert.equal(current.priority, "low");
+});
+
+test("setting the same priority adds no history entry", async () => {
+  const current = issue("queued", { priority: "medium" });
+  await act(factory(current), current.id, "priority", { priority: "medium" });
+  assert.equal(current.history.length, 0);
+  assert.equal(current.priority, "medium");
+});
+
 test("an unexpected cancel error is logged with its stack", async () => {
   const current = issue("building", { runs: [{ run_id: "run-1", status: "running" }] });
   const app = factory(current, {

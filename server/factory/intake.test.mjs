@@ -105,6 +105,30 @@ test("triage sets the priority it gives, and the plan shows the change", () => {
   assert.match(issue.plan, /\nPriority: high \(was medium\)\.$/);
 });
 
+test("triage records each field it changes, and skips an unchanged one", () => {
+  const { fake } = triageFactory();
+  fake.dependency = (id) => id;
+  const issue = { id: "I-1", state: "triaging", history: [], priority: "medium", risk: "", tier: "", effort: "", after: "" };
+  settleTriage(fake, issue, planned({ priority: "low", risk: "8", tier: "deep", effort: "high", after: "I-9" }));
+  const changes = Object.fromEntries(issue.history.filter((entry) => entry.field).map((entry) => [entry.field, entry]));
+  assert.deepEqual(["priority", "tier", "effort", "risk", "after"].map((field) => [field, changes[field].from, changes[field].to, changes[field].by]), [
+    ["priority", "medium", "low", "triage"],
+    ["tier", "", "deep", "triage"],
+    ["effort", "", "high", "triage"],
+    ["risk", "", 8, "triage"],
+    ["after", "", "I-9", "triage"],
+  ]);
+  assert.equal(issue.history.filter((entry) => entry.field).length, 5);
+});
+
+test("triage adds no history entry for a field it leaves as it is", () => {
+  const { fake } = triageFactory();
+  fake.dependency = () => "I-9";
+  const issue = { id: "I-1", state: "triaging", history: [], priority: "low", risk: 5, tier: "quick", effort: "low", after: "I-9" };
+  settleTriage(fake, issue, planned({ priority: "low", risk: "5", tier: "quick", effort: "low", after: "I-9" }));
+  assert.deepEqual(issue.history.filter((entry) => entry.field), []);
+});
+
 test("triage does not copy the suggested risk into the issue's risk", () => {
   const { fake } = triageFactory();
   const issue = { id: "I-1", state: "triaging", priority: "medium", suggested_risk: 1, body: "", title: "t" };
@@ -183,9 +207,11 @@ test("a reviewed patch whose dependency closed waits for you to retry, saying so
   fake.store.getIssue = (id) => (id === "I-7" ? { id: "I-7", state: "rejected" } : null);
   fake.store.saveIssue = () => {};
   fake.needsAttention = (target, from, message) => Object.assign(target, { state: "attention", failed_from: from, error: message, after_closed: "" });
-  const issue = { id: "I-1", type: "patch", state: "reviewed", after: "I-7" };
+  const issue = { id: "I-1", type: "patch", state: "reviewed", after: "I-7", history: [] };
   assert.equal(waitingFor(fake, issue), null);
   assert.deepEqual([issue.state, issue.failed_from, issue.after, issue.after_closed], ["attention", "reviewed", "", "I-7"]);
+  const change = issue.history.find((entry) => entry.field === "after");
+  assert.deepEqual([change.from, change.to, change.by], ["I-7", "", "waitingFor"]);
   assert.match(issue.error, /to be merged after I-7, which is rejected\. Retry to merge it anyway/);
 });
 

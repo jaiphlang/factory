@@ -58,6 +58,42 @@ test("an older ledger's proposed issues load as queued, a workflow edit as ready
   assert.deepEqual(rows.map((row) => row.to), ["proposed", "queued"]);
 });
 
+test("a field-change history row reloads with its field, and older rows have none", () => {
+  const dir = ledger();
+  const store = new Store(dir);
+  const issue = store.createIssue({ title: "Fix it" });
+  issue.history.push({
+    at: new Date().toISOString(), by: "human", field: "priority", from: "medium", to: "low", note: "priority medium → low",
+  });
+  store.saveIssue(issue);
+  const loaded = new Store(dir).getIssue(issue.id);
+  assert.equal(loaded.history[0].field, undefined);
+  const change = loaded.history.find((entry) => entry.to === "low");
+  assert.equal(change.field, "priority");
+  assert.equal(change.from, "medium");
+  assert.equal(change.by, "human");
+});
+
+test("an auto-merge Approved note is still a state change after reload", () => {
+  const dir = ledger();
+  const store = new Store(dir);
+  const issue = store.createIssue({ title: "Merge it" });
+  issue.history.push(
+    { at: "2026-01-01T00:00:01Z", by: "triage", field: "risk", from: "", to: "2", note: "risk  → 2" },
+    { at: "2026-01-01T00:00:02Z", from: "reviewed", to: "approved", by: "agent",
+      note: "risk 2 is within your threshold, agent recommends merging, guardrails pass: merging without review" },
+  );
+  store.saveIssue(issue);
+  const loaded = new Store(dir).getIssue(issue.id);
+  const change = loaded.history.find((entry) => entry.note === "risk  → 2");
+  const approved = loaded.history.find((entry) => entry.to === "approved");
+  assert.equal(change.field, "risk");
+  assert.equal(change.to, "2");
+  assert.equal(approved.field, undefined);
+  assert.equal(approved.by, "agent");
+  assert.match(approved.note, /risk 2 is within your threshold/);
+});
+
 test("a run's label comes back from its dispatch note when the ledger is read again", () => {
   const dir = ledger();
   const store = new Store(dir);

@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
 import { checkForm } from "../core/form.mjs";
-import { isPriority, normalizePriority } from "../core/priority.mjs";
+import { isPriority, normalizePriority, recordFieldChange } from "./fields.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { auditOrigin } from "./audits.mjs";
@@ -142,15 +142,15 @@ export function planGate(factory, risk) {
 function applyPlan(factory, issue, task, by, note) {
   issue.title = task.title;
   issue.kind = task.kind;
-  issue.risk = task.risk;
-  issue.tier = task.tier;
-  issue.effort = task.effort;
+  recordFieldChange(issue, "risk", task.risk, "triage");
+  recordFieldChange(issue, "tier", task.tier ?? "", "triage");
+  recordFieldChange(issue, "effort", task.effort ?? "", "triage");
   issue.summary = task.summary || issue.summary;
   issue.plan = task.plan;
   // Triage changes the priority only when it says so, and the plan shows it.
   const was = normalizePriority(issue.priority);
   if (task.priority && task.priority !== was) issue.plan = `${task.plan.trimEnd()}\n\nPriority: ${task.priority} (was ${was}).`;
-  issue.priority = task.priority || was;
+  recordFieldChange(issue, "priority", task.priority || was, "triage");
   issue.question = "";
   issue.form = null;
   // A new plan starts a fresh list of change requests (requests.mjs).
@@ -164,7 +164,7 @@ function applyPlan(factory, issue, task, by, note) {
 
 export function settleTriage(factory, issue, result) {
   issue.kind = String(result.kind ?? "");
-  issue.risk = normalizeRisk(result.risk);
+  recordFieldChange(issue, "risk", normalizeRisk(result.risk), "triage");
   issue.summary = String(result.summary ?? "");
   if (result.decision === "ask") {
     issue.question = String(result.question ?? "");
@@ -203,7 +203,7 @@ export function settleTriage(factory, issue, result) {
   }
 
   if (tasks.length === 1 && !tasks[0].existing) {
-    issue.after = factory.dependency(tasks[0].after, issue.id);
+    recordFieldChange(issue, "after", factory.dependency(tasks[0].after, issue.id), "triage");
     applyPlan(factory, issue, tasks[0], "agent", "planned");
     return;
   }
@@ -266,7 +266,7 @@ export function splitIssue(factory, issue, tasks) {
   tasks.forEach((task, index) => {
     const target = placed[index];
     const sibling = /^\d+$/.test(task.after) ? placed[Number(task.after) - 1] : null;
-    target.after = sibling ? (sibling.id === target.id ? "" : sibling.id) : factory.dependency(task.after, target.id);
+    recordFieldChange(target, "after", sibling ? (sibling.id === target.id ? "" : sibling.id) : factory.dependency(task.after, target.id), "triage");
     if (!task.existing) applyPlan(factory, target, task, "agent", task.note || `planned as part of ${issue.id}`);
     else factory.store.saveIssue(target);
   });
@@ -287,7 +287,7 @@ export function waitingFor(factory, issue) {
   if (!target || CLOSED_STATES.includes(target.state)) {
     const why = target ? `is ${target.state}` : "does not exist";
     const verb = issue.state === "ready" ? "built" : "merged";
-    issue.after = "";
+    recordFieldChange(issue, "after", "", "waitingFor");
     factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${why}. Retry to ${verb === "built" ? "build" : "merge"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
     // No run failed: the page offers Retry, not a build.
     issue.after_closed = target?.id ?? issue.id;

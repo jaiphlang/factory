@@ -70,6 +70,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `remote.mjs` | The client for another factory's API, with its token; not a topic. |
 | `drift.mjs` | The code each half runs: the clone's newer factory code, and pulling and restarting onto it, by the button or by itself. |
 | `workflows.mjs` | The workers and the clone's workflows: a fresh agent container after a change, tried again until it starts; workers that cannot load them, started again; the one issue that fixes them. |
+| `fields.mjs` | Recording a change to priority, after, tier, effort or risk; not a topic. |
 | `intake.mjs` | The drop folder, workflow edits by prompt, the first-start workflow edit. |
 | `submit.mjs` | Submitted patches: reading a patch file into one mail on its base, the gates before triage, what triage and the build get. |
 
