@@ -1,0 +1,32 @@
+#
+# The doctor: the agent's choice is carried out only within the run.
+#
+import "./doctor.jh" as doctor
+
+test "the doctor kills no process that is not the run's" {
+  mock prompt "{\"diagnosis\":\"The init process hangs.\",\"action\":\"killed\",\"details\":\"pid 1\",\"pids\":\"1\",\"remove_lock\":\"no\",\"remove_clone\":\"no\"}"
+  const out = doctor.run("No new event for 11 minutes.", "no-such-run", "build", "I-0001", "")
+  expect_contain out "\"action\": \"none\""
+  expect_contain out "killed nothing"
+  expect_contain out "The init process hangs."
+}
+
+test "the doctor cleans nothing that is not there" {
+  mock prompt "{\"diagnosis\":\"A stale lock.\",\"action\":\"cleaned\",\"details\":\"\",\"pids\":\"\",\"remove_lock\":\"yes\",\"remove_clone\":\"yes\"}"
+  const out = doctor.run("No new event for 11 minutes.", "no-such-run", "build", "I-0001", "")
+  expect_contain out "\"action\": \"none\""
+  expect_contain out "cleaned nothing"
+}
+
+test "the doctor passes an action for the control plane through" {
+  mock prompt "{\"diagnosis\":\"The flow loops.\",\"action\":\"open_issue\",\"details\":\"merge.jh retries forever\",\"pids\":\"\",\"remove_lock\":\"no\",\"remove_clone\":\"no\"}"
+  const out = doctor.run("No new event for 11 minutes.", "no-such-run", "review_merge", "I-0002", "")
+  expect_contain out "\"action\": \"open_issue\""
+  expect_contain out "merge.jh retries forever"
+}
+
+test "the doctor turns an unknown action into none" {
+  mock prompt "{\"diagnosis\":\"Unsure.\",\"action\":\"reboot\",\"details\":\"\",\"pids\":\"\",\"remove_lock\":\"no\",\"remove_clone\":\"no\"}"
+  const out = doctor.run("No new event for 11 minutes.", "no-such-run", "triage", "I-0003", "")
+  expect_contain out "\"action\": \"none\""
+}

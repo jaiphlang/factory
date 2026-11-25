@@ -1,0 +1,219 @@
+// The doctor: which hung runs it is handed, and what the control plane does
+// with its finding. A fake factory with the real settle, watch and doctor.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { WorkerBusy } from "../workers/index.mjs";
+import * as doctor from "./doctor.mjs";
+import * as settle from "./settle.mjs";
+import * as watchdog from "./watchdog.mjs";
+
+const T0 = Date.parse("2026-11-24T10:00:00Z");
+const MINUTE = 60000;
+const iso = (ms) => new Date(ms).toISOString();
+
+function fakeFactory({ interventions = 0, defs = true } = {}) {
+  const issue = { id: "I-0001", title: "Hung build", state: "building", interventions, thread: [], history: [], runs: [] };
+  const issues = [issue];
+  // What the worker says of each run.
+  const results = new Map([["build-run-1", { run_id: "build-run-1", status: "running" }]]);
+  const worker = {
+    label: "agent worker",
+    calls: [],
+    cancelled: [],
+    restarts: 0,
+    busy: false,
+    async getRun(id) { return results.get(id) ?? null; },
+    async cancel(id) { this.cancelled.push(id); results.set(id, { run_id: id, status: "cancelled", result_text: "cancelled" }); },
+    async restart() { this.restarts += 1; },
+  };
+  const store = {
+    state: { active: [{ run_id: "build-run-1", def: "build", role: "agent", issue: issue.id, stage: "build", started_at: iso(T0) }] },
+    activity: [],
+    listIssues: () => issues,
+    getIssue: (id) => issues.find((item) => item.id === id) ?? null,
+    saveIssue() {},
+    saveState() {},
+    logDispatch: (entry) => store.activity.push(entry),
+    say: (target, by, kind, text) => target.thread.push({ at: iso(Date.now()), by, kind, text }),
+    transition(target, to, by, note) {
+      target.history.push({ at: iso(Date.now()), from: target.state, to, by, note });
+      target.state = to;
+    },
+    removeActive(id) { store.state.active = store.state.active.filter((entry) => entry.run_id !== id); },
+    createIssue(fields) {
+      const created = { id: `I-000${issues.length + 1}`, state: "queued", thread: [], history: [], ...fields };
+      issues.push(created);
+      return created;
+    },
+  };
+  const factory = {
+    store, issue, issues, results, worker, policy: { stall_minutes: 10 }, paused: false, lastError: "", flowsChanged: false, errorRun: null,
+    defParams: defs ? { doctor: ["symptom", "run_id", "run_def", "issue", "tail", "readings"] } : { build: [] },
+    workers: { byRun: () => worker, current: () => [], up: () => true, restarting: false },
+    log() {}, setup: () => [], idleReason: () => null, laneBusy: () => false, repo: { needsSync: () => false }, syncProblem: () => "",
+    budget: () => ({ exhausted: false }),
+    needsDef: (def) => def in factory.defParams,
+    parseResult: (run) => JSON.parse(run.result_text),
+    async dispatch(def, args, link) {
+      if (worker.busy) throw new WorkerBusy("worker is at its concurrency limit");
+      worker.calls.push({ def, args });
+      const run = { run_id: `doctor-run-${worker.calls.length}` };
+      results.set(run.run_id, { ...run, status: "running" });
+      store.state.active.push({ run_id: run.run_id, def, role: "agent", started_at: iso(T0 + 11 * MINUTE), ...link });
+      return run;
+    },
+  };
+  factory.runs = { keyForRunId: () => null }; // no journal: silent since the start
+  for (const topic of [doctor, settle, watchdog]) {
+    for (const [name, fn] of Object.entries(topic)) if (typeof fn === "function") factory[name] = (...args) => fn(factory, ...args);
+  }
+  return factory;
+}
+
+// The watchdog's pass at `now`, then the doctor's.
+async function pass(factory, now) {
+  await factory.watch(now);
+  await factory.consultDoctor(now);
+}
+
+// The doctor's run ends with `result`, and the tick settles everything.
+async function finish(factory, result) {
+  const entry = factory.store.state.active.find((item) => item.doctor_for);
+  factory.results.set(entry.run_id, { run_id: entry.run_id, status: "succeeded", result_text: JSON.stringify(result) });
+  for (const item of [...factory.store.state.active]) await factory.settle(item);
+  for (const item of [...factory.store.state.active]) await factory.settle(item);
+}
+
+const stalled = T0 + 11 * MINUTE;
+
+test("a stalled build goes to the doctor once, with its symptom, journal tail and def", async () => {
+  const factory = fakeFactory();
+  await pass(factory, stalled);
+  assert.equal(factory.worker.calls.length, 1);
+  const [{ def, args }] = factory.worker.calls;
+  assert.equal(def, "doctor");
+  assert.deepEqual(Object.keys(args), ["symptom", "run_id", "run_def", "issue", "tail"]);
+  assert.match(args.symptom, /^No new event from build run build-ru for 11 minutes\.$/);
+  assert.equal(args.run_id, "build-run-1");
+  assert.equal(args.run_def, "build");
+  assert.equal(factory.issue.interventions, 1, "a doctor call is a fix");
+  await pass(factory, stalled + MINUTE);
+  assert.equal(factory.worker.calls.length, 1, "once per run");
+});
+
+test("killed: the run is cancelled when the doctor settles, and its stage starts again", async () => {
+  const factory = fakeFactory();
+  await pass(factory, stalled);
+  // The kill ended the build before the doctor's run settled: it waits for the finding.
+  factory.results.set("build-run-1", { run_id: "build-run-1", status: "failed", result_text: "prompt failed" });
+  await factory.settle(factory.store.state.active[0]);
+  assert.equal(factory.issue.state, "building", "the build waits for the doctor's finding");
+  await finish(factory, { action: "killed", diagnosis: "The test runner waits on stdin.", details: "killed 42 (npm test)" });
+  assert.deepEqual(factory.worker.cancelled, ["build-run-1"]);
+  assert.equal(factory.issue.state, "ready");
+  const note = factory.issue.history.at(-1);
+  assert.equal(note.by, "doctor");
+  assert.equal(note.note, "The doctor killed a hung process of build run build-ru, so the build starts again (fix 1 of 2): the test runner waits on stdin.");
+  assert.deepEqual(factory.store.state.active, []);
+});
+
+test("cancel_run, open_issue and restart_worker are carried out by the control plane", async () => {
+  const cancel = fakeFactory();
+  await pass(cancel, stalled);
+  await finish(cancel, { action: "cancel_run", diagnosis: "The agent loops on one file.", details: "" });
+  assert.deepEqual(cancel.worker.cancelled, ["build-run-1"]);
+  assert.equal(cancel.issue.state, "attention");
+  assert.equal(cancel.issue.failed_from, "ready");
+  assert.match(cancel.issue.error, /^The doctor cancelled build run build-ru: The agent loops on one file\./);
+  assert.equal(cancel.issue.history.at(-1).note, "The doctor cancelled build run build-ru, so it waits for you: the agent loops on one file.");
+
+  const file = fakeFactory();
+  await pass(file, stalled);
+  await finish(file, { action: "open_issue", diagnosis: "The build flow never times out its check.", details: "build.jh runs the check without a limit." });
+  const filed = file.issues.filter((item) => item.fingerprint === "doctor:build");
+  assert.equal(filed.length, 1, "one issue");
+  assert.match(filed[0].title, /^Doctor: The build flow never times out its check\./);
+  assert.match(filed[0].body, /build\.jh runs the check without a limit\./);
+  assert.equal(file.issue.state, "attention");
+  assert.match(file.issue.history.at(-1).note, new RegExp(`cancelled build run build-ru and filed ${filed[0].id}, so it waits for you`));
+
+  const restart = fakeFactory();
+  await pass(restart, stalled);
+  await finish(restart, { action: "restart_worker", diagnosis: "The worker no longer answers.", details: "" });
+  assert.equal(restart.worker.restarts, 1);
+  assert.deepEqual(restart.worker.cancelled, []);
+  assert.equal(restart.issue.thread.at(-1).text, "The doctor restarted the agent worker for build run build-ru, so its runs go back in line: the worker no longer answers.");
+  assert.ok(restart.store.activity.some((entry) => entry.by === "doctor" && entry.issue === "I-0001"), "in Activity too");
+});
+
+test("your cancel while the doctor works stands over its finding", async () => {
+  const factory = fakeFactory();
+  await pass(factory, stalled);
+  factory.store.state.active[0].cancelled_by = "human";
+  await factory.worker.cancel("build-run-1");
+  await finish(factory, { action: "killed", diagnosis: "npm hung.", details: "" });
+  assert.equal(factory.issue.state, "attention");
+  assert.match(factory.issue.history.at(-1).note, /cancelled by you/);
+});
+
+test("none leaves the run alone; an unknown action counts as none", async () => {
+  const factory = fakeFactory();
+  await pass(factory, stalled);
+  await finish(factory, { action: "reboot", diagnosis: "The suite is just slow.", details: "" });
+  assert.equal(factory.issue.state, "building");
+  assert.deepEqual(factory.worker.cancelled, []);
+  assert.equal(factory.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the suite is just slow.");
+});
+
+test("a third failure does not call the doctor: the issue goes to attention with its last finding", async () => {
+  const factory = fakeFactory({ interventions: 2 });
+  factory.issue.history.push({ at: iso(T0), by: "doctor", note: "The doctor killed a hung process of build run old, so the build starts again (fix 2 of 2): npm hung." });
+  await pass(factory, stalled);
+  assert.equal(factory.worker.calls.length, 0, "refused beyond 2 interventions");
+  assert.equal(factory.issue.state, "attention");
+  assert.match(factory.issue.error, /after 2 fixes in a row, so the watchdog stopped/);
+  assert.match(factory.issue.error, /The doctor's last finding: The doctor killed a hung process of build run old.*npm hung\.$/);
+  assert.deepEqual(factory.worker.cancelled, ["build-run-1"], "the hung run does not keep its slot");
+});
+
+test("a missing doctor def is a note, not an error; a full worker is tried again", async () => {
+  const missing = fakeFactory({ defs: false, interventions: 2 });
+  await pass(missing, stalled);
+  assert.equal(missing.worker.calls.length, 0);
+  assert.equal(missing.issue.state, "building", "the stall is only reported");
+
+  const busy = fakeFactory();
+  busy.worker.busy = true;
+  await pass(busy, stalled);
+  assert.equal(busy.issue.interventions, 0, "not counted while it could not start");
+  busy.worker.busy = false;
+  await pass(busy, stalled + MINUTE);
+  assert.equal(busy.worker.calls.length, 1);
+});
+
+test("a run whose silence overlaps a pause is never handed to the doctor", async () => {
+  const pauses = [{ start: T0 + 2 * MINUTE, ms: 60 * MINUTE, end: T0 + 62 * MINUTE, grace_end: T0 + 67 * MINUTE }];
+  const symptom = (since) => ({ quiet_since: iso(since) });
+  assert.equal(doctor.overlapsPause(pauses, symptom(T0), T0 + 80 * MINUTE), true, "the silence spans the sleep");
+  assert.equal(doctor.overlapsPause(pauses, symptom(T0 + 64 * MINUTE), T0 + 66 * MINUTE), true, "within the grace period");
+  assert.equal(doctor.overlapsPause(pauses, symptom(T0 + 67 * MINUTE), T0 + 80 * MINUTE), false);
+
+  // Through the watchdog: a pause noted between two ticks, then its grace.
+  const factory = fakeFactory();
+  factory.config = { tickMs: 5000 };
+  factory.policy.pause_grace_minutes = 5;
+  await factory.watch(T0 + MINUTE, 0);
+  await factory.watch(T0 + 61 * MINUTE, 5000);
+  await factory.consultDoctor(T0 + 61 * MINUTE);
+  await pass(factory, T0 + 70 * MINUTE);
+  assert.equal(factory.worker.calls.length, 0, "silence counts from the end of the grace period");
+  // A symptom whose silence overlaps the pause, however it came about.
+  factory.watchdogState.symptoms = [{ type: "stalled", run_id: "build-run-1", issue: "I-0001", text: "No new event.", tail: [], quiet_since: iso(T0) }];
+  await factory.consultDoctor(T0 + 72 * MINUTE);
+  assert.equal(factory.worker.calls.length, 0);
+  // Silent for stall_minutes after the grace period: a real stall.
+  await pass(factory, T0 + 77 * MINUTE);
+  assert.equal(factory.worker.calls.length, 1);
+});

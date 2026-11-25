@@ -12,7 +12,8 @@
 // Symptoms: a run with no new event for policy.stall_minutes, a run past its
 // stage's time limit, a worker that cannot be started, work waiting with
 // nothing running and no reason, and the same tick error repeating (which
-// tick-error.mjs turns into one issue).
+// tick-error.mjs turns into one issue). A stalled or overtime run of an
+// issue then goes to the doctor (doctor.mjs).
 //
 // After the machine slept (pause.mjs), no run or idle symptom is raised
 // until a grace period has passed; a run's silence then counts from there,
@@ -83,12 +84,13 @@ function tell(factory, issue, text) {
 
 // One fix on an issue: counted, until the count is used up; then the issue
 // goes to attention instead, and nothing more is done. `why` is what went
-// wrong, as a clause. Returns whether the fix may go ahead.
-export function intervene(factory, issue, stage, why) {
+// wrong, as a clause; `more` follows the message then. Returns whether the
+// fix may go ahead.
+export function intervene(factory, issue, stage, why, more = "") {
   const count = issue.interventions ?? 0;
   if (count >= MAX_INTERVENTIONS) {
     factory.needsAttention(issue, STAGES[stage].from,
-      `${why} after ${count} fixes in a row, so the watchdog stopped and left it for you to retry or reject.`,
+      `${why} after ${count} fixes in a row, so the watchdog stopped and left it for you to retry or reject.${more ? `\n\n${more}` : ""}`,
       `the watchdog stopped after ${count} fixes in a row`);
     return false;
   }
@@ -186,7 +188,8 @@ function runs(factory, state, symptoms, now) {
     const beats = activity?.silent_s && (activity.beat_at ?? now) - activity.silent_s * 1000 >= resumed;
     const quiet = Math.max(now - from, beats && activity.growing ? activity.silent_s * 1000 : 0);
     const ran = now - started - pausedWithin(pauses, started, now);
-    const run = { run_id: entry.run_id, def: entry.def, issue: entry.issue ?? "", stage: entry.stage ?? "", tail: activity?.tail ?? [] };
+    // quiet_since: where the silence it reports begins, for the doctor.
+    const run = { run_id: entry.run_id, def: entry.def, issue: entry.issue ?? "", stage: entry.stage ?? "", tail: activity?.tail ?? [], quiet_since: new Date(now - quiet).toISOString() };
     const name = `${entry.def} run ${short(entry.run_id)}`;
     if (quiet >= limit) {
       const agent = beats ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";

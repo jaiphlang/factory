@@ -1,7 +1,8 @@
-// The watchdog: a run whose journal stops moving is flagged, an orphaned
-// issue in flight goes back in line with a history note, and the third
-// repeated failure goes to attention instead. Time is a fake clock the test
-// moves; nothing here sleeps or waits for the real one.
+// The watchdog: a run whose journal stops moving is flagged, the doctor's
+// kill ends it so its stage starts again, an orphaned issue in flight goes
+// back in line with a history note, and the third repeated failure goes to
+// attention instead. Time is a fake clock the test moves; only the doctor's
+// demo run waits for the real one.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
@@ -11,7 +12,7 @@ import { test } from "node:test";
 
 import { RunsReader } from "../server/workspace/index.mjs";
 import { ORPHAN_GRACE_MS, symptoms, watch } from "../server/factory/watchdog.mjs";
-import { act, api, app, useFactory } from "./harness.mjs";
+import { act, api, app, newIssue, sleep, useFactory, waitFor, waitForState } from "./harness.mjs";
 
 useFactory();
 
@@ -81,6 +82,46 @@ test("a build whose journal stops moving is flagged once, with its journal's tai
   assert.equal(said[0].text, stalled.text, "in one sentence");
   assert.equal(activity.filter((event) => event.by === "watchdog" && /No new event/.test(event.note)).length, 1);
   assert.equal(building.state, "building", "a flag is not a fix");
+});
+
+test("the doctor kills a hung build's process, the run ends and the build starts again", async () => {
+  const { id } = await newIssue("DEMO_HANG Hangs until the doctor comes");
+  try {
+    await waitForState(id, ["building"]);
+    const entry = await waitFor("the build to be in flight", async () => app.store.state.active.find((item) => item.issue === id && item.stage === "build"));
+    const key = await waitFor("its journal", async () => app.runs.keyForRunId(entry.run_id));
+    await waitFor("its agent to be at work", async () => app.runs.journal(key, "")?.events?.some((event) => event.type === "PROMPT_START"));
+    await sleep(500);
+
+    // As the watchdog would see it eleven minutes from now, with no new event.
+    const later = Date.now() + 11 * MINUTE;
+    await app.factory.watch(later);
+    await app.factory.consultDoctor(later);
+    assert.ok(app.store.state.active.some((item) => item.def === "doctor" && item.doctor_for === entry.run_id), "the doctor is called");
+
+    // Any outcome ends the wait: a doctor that cannot see the run's
+    // processes cancels it, and the match below names the outcome.
+    const issue = await waitFor("the doctor's finding", async () => {
+      const current = app.store.getIssue(id);
+      return current.history.some((row) => row.by === "doctor") ? current : null;
+    }, 30_000);
+    const note = issue.history.find((row) => row.by === "doctor");
+    assert.match(note.note, /^The doctor killed a hung process of build run \w+, so the build starts again \(fix 1 of 2\): the run's agent waits on a process that never returns\.$/);
+    assert.equal(note.to, "ready");
+    assert.ok(!app.store.state.active.some((item) => item.run_id === entry.run_id), "the hung run ended");
+    const activity = (await api("/api/activity")).json.events;
+    assert.ok(activity.some((event) => event.issue === id && event.text === note.note), "the same sentence is in Activity");
+
+    await waitFor("its build to start again", async () => app.store.state.active.find((item) => item.issue === id && item.stage === "build" && item.run_id !== entry.run_id));
+  } finally {
+    // No hung demo build outlives the test, whatever it ended on.
+    await act(id, "cancel");
+    for (const item of app.store.state.active.filter((other) => other.issue === id)) {
+      await app.factory.workers.byRun(item).cancel(item.run_id).catch(() => {});
+    }
+    await waitForState(id, ["attention"], 20_000).catch(() => {});
+    await act(id, "reject");
+  }
 });
 
 test("an orphaned issue is requeued with a history note; the third time it goes to attention", async () => {

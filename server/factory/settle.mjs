@@ -297,6 +297,8 @@ export async function settle(factory, entry) {
   const worker = factory.workers.byRun(entry);
   const run = await worker.getRun(entry.run_id);
   if (run && run.status === "running") return;
+  // A run the doctor is treating ends with its finding (doctor.mjs).
+  if (entry.doctor_run && factory.store.state.active.some((item) => item.run_id === entry.doctor_run)) return;
   factory.store.removeActive(entry.run_id);
   const status = run ? run.status : "interrupted";
   const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
@@ -320,6 +322,7 @@ export async function settle(factory, entry) {
         `${label} cancelled by you`);
       return;
     }
+    if (entry.cancelled_by === "doctor" && status !== "succeeded") return factory.afterDoctor(issue, entry);
     // The text is only trusted on a failed run: a finished one may mention it.
     if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text))) {
       factory.requeueInterrupted(issue, entry.stage, text);
@@ -364,6 +367,8 @@ export async function settle(factory, entry) {
     } catch {
       // A malformed selfcheck only costs the environment panel.
     }
+  } else if (entry.doctor_for) {
+    await factory.settleDoctor(entry, run, status, text);
   } else if (entry.assistant) {
     factory.settleAsk(entry, run, status, text);
   } else if (entry.def === "agent_ping") {

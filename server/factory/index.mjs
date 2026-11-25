@@ -307,7 +307,10 @@ export class Factory {
     } finally {
       // Also paused or after a failed tick: the watchdog is what notices a
       // factory that keeps failing (watchdog.mjs).
-      await this.watch(now.getTime(), this.clock.mono()).catch((error) => this.log(`watchdog: ${error.message}`));
+      // Then the doctor, for the hung runs it found (doctor.mjs).
+      await this.watch(now.getTime(), this.clock.mono())
+        .then(() => this.consultDoctor(now.getTime()))
+        .catch((error) => this.log(`watchdog: ${error.message}`));
       this.ticking = false;
     }
   }

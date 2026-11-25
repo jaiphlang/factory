@@ -268,7 +268,7 @@ export function nextToMerge(factory, issues) {
 }
 
 // Builds, merges and reviews run long. They may fill every slot but one, so
-// triage, selfcheck, capacity and assistant runs always find a free one.
+// triage, selfcheck, capacity, assistant and doctor runs always find a free one.
 const LONG_STAGES = ["build", "review", "merge"];
 
 export function longRunCap(maxConcurrent) {

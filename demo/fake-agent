@@ -18,11 +18,14 @@ recommend against merging, DEMO_OTHER_FILE makes the build write
 OTHER_DEMO.md instead of FACTORY_DEMO.md, DEMO_SENSITIVE makes it touch
 package.json, DEMO_RELATED makes it list the related repositories it was
 offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
-refuses), and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_LARGE makes it
+refuses), and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_HANG makes it
+hang for ten minutes or until its run is gone (for the watchdog's doctor to kill), DEMO_LARGE makes it
 write a 2.2 MB file (a patch too large to show). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
 outside .jaiph, DEMO_FLOW_BREAK breaks the def contract and DEMO_FLOW_UNGRANTED
 makes a script use an env key the workers do not grant. A question to the
-assistant containing DEMO_ASSISTANT_EMPTY gets an empty answer.
+assistant containing DEMO_ASSISTANT_EMPTY gets an empty answer. The doctor
+kills every process of the run it is shown, else removes a stale
+index.lock, else leaves the run alone.
 """
 import json
 import os
@@ -64,6 +67,16 @@ if "<assistant_question>" in prompt:  # the Help page's assistant
     snapshot = prompt.split("<factory_snapshot>")[1].split("</factory_snapshot>")[0]
     issues = re.findall(r"^\s*- (I-\d+) \[", snapshot, re.M)
     print(f"Demo answer to: {question}\n\n- The snapshot lists {len(issues)} issue(s): {', '.join(issues)}.")
+elif "<doctor_facts>" in prompt:  # the watchdog's doctor
+    facts = json.loads(prompt.split("<doctor_facts>")[1].split("</doctor_facts>")[0])
+    pids = " ".join(str(proc["pid"]) for proc in facts["run_processes"])
+    lock = facts["scratch_clone"].get("index_lock_age_s") is not None
+    action = "killed" if pids else "cleaned" if lock else "none"
+    print(json.dumps({"action": action, "pids": pids, "remove_lock": "yes" if lock else "no", "remove_clone": "no",
+                      "diagnosis": {"killed": "The run's agent waits on a process that never returns.",
+                                    "cleaned": "A stale git index lock blocks the run's scratch clone.",
+                                    "none": "The run shows no hung process or stale lock."}[action],
+                      "details": f"Demo doctor: run processes {pids or 'none'}."}))
 elif "- decision:" in prompt:  # triage
     answered = "Human (answer)" in prompt
     item = prompt.split("<context>")[0]
@@ -164,9 +177,14 @@ elif "check command failed" in prompt:
     append_work("check repaired")
     print("Repaired.")
 elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
-    if "DEMO_SLOW" in title():
+    if "DEMO_SLOW" in title() or "DEMO_HANG" in title():
         import time
-        time.sleep(20)
+        parent = os.getppid()
+        # A hang ends early if its run is gone, so no test leaves one behind.
+        for _ in range(600 if "DEMO_HANG" in title() else 20):
+            if os.getppid() != parent:
+                sys.exit(1)
+            time.sleep(1)
     append_work(f"built: {title()}")
     if "DEMO_LARGE" in title():
         write(os.path.join(directory("Task directory"), "vendor", "large.js"), "// vendored\n" + "x" * 2_200_000 + "\n")
