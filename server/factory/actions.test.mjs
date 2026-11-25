@@ -16,12 +16,24 @@ function issue(state, extra = {}) {
   };
 }
 
-function factory(current, { active = [] } = {}) {
+function workerError(status, message) {
+  const error = new Error(`agent worker POST /runs/run-1/cancel: ${status} ${message}`);
+  error.status = status;
+  return error;
+}
+
+function factory(current, { active = [], failCancel, issues = [current] } = {}) {
   const cancelled = [];
+  const logs = [];
+  const saved = [];
   return {
     cancelled,
+    logs,
+    saved,
+    log: (message) => logs.push(message),
     store: {
-      getIssue: (id) => (id === current.id ? current : null),
+      getIssue: (id) => issues.find((item) => item.id === id) ?? null,
+      listIssues: () => issues,
       say(target, by, kind, text) {
         target.thread.push({ by, kind, text });
       },
@@ -29,6 +41,7 @@ function factory(current, { active = [] } = {}) {
         target.history.push({ from: target.state, to, by, note });
         target.state = to;
       },
+      saveIssue(target) { saved.push(target.id); },
       removeActive(runId) {
         this.state.active = this.state.active.filter((entry) => entry.run_id !== runId);
       },
@@ -38,6 +51,7 @@ function factory(current, { active = [] } = {}) {
       byRun: (entry) => ({
         cancel: async (runId) => {
           cancelled.push({ role: entry.role, runId });
+          if (failCancel) await failCancel(entry, runId);
         },
       }),
     },
@@ -210,4 +224,122 @@ test("a submitted patch refused before triage cannot be sent to a builder", asyn
   const current = issue("attention", { type: "patch", failed_from: "queued", patch: { id: "p" } });
   await assert.rejects(() => act(factory(current), current.id, "request_changes", { text: "fix it" }), /refused before triage/);
   assert.equal(current.state, "attention");
+});
+
+test("a run that settles during cancel still records the comment and requeues", async () => {
+  const current = issue("triaging", { runs: [{ run_id: "run-1", def: "triage", status: "running" }] });
+  const active = [{ issue: "I-1", run_id: "run-1", role: "agent" }];
+  const app = factory(current, {
+    active,
+    failCancel: () => {
+      current.state = "ready";
+      current.runs[0].status = "succeeded";
+      active.length = 0;
+      throw workerError(409, "run already finished");
+    },
+  });
+  await act(app, current.id, "comment", { text: "also cover retries" });
+  assert.equal(current.state, "queued");
+  assert.equal(current.runs[0].status, "succeeded", "a finished run is not marked cancelled");
+  assert.equal(current.thread.at(-1).text, "also cover retries");
+  assert.equal(current.history.at(-1).note, "sent back to triage");
+  assert.equal(app.logs.length, 0);
+});
+
+test("a comment that finds the issue now closed keeps the note and does not requeue", async () => {
+  for (const state of ["done", "rejected", "split"]) {
+    const current = issue("triaging", { runs: [{ run_id: "run-1", def: "triage", status: "running" }] });
+    const active = [{ issue: "I-1", run_id: "run-1", role: "agent" }];
+    const app = factory(current, {
+      active,
+      failCancel: () => {
+        current.state = state;
+        current.runs[0].status = "succeeded";
+        active.length = 0;
+        throw workerError(409, "run already finished");
+      },
+    });
+    await act(app, current.id, "comment", { text: "also cover retries" });
+    assert.equal(current.state, state);
+    assert.equal(current.history.length, 0);
+    assert.equal(current.thread.at(-1).text, "also cover retries");
+    assert.equal(app.logs.length, 0);
+  }
+});
+
+test("a cancel 404 or 409 is already finished for comment, request_changes and reject with dependents", async () => {
+  for (const [status, message] of [[404, "run not found"], [409, "already finished"]]) {
+    const failCancel = () => { throw workerError(status, message); };
+    const noted = issue("building", { runs: [{ run_id: "run-1", status: "running" }] });
+    const commented = factory(noted, { active: [{ issue: "I-1", run_id: "run-1", role: "agent" }], failCancel });
+    await act(commented, noted.id, "comment", { text: "also cover retries" });
+    assert.equal(noted.state, "queued");
+    assert.equal(noted.thread.at(-1).text, "also cover retries");
+
+    const reviewed = issue("review", { runs: [{ run_id: "run-1", status: "running" }] });
+    await act(factory(reviewed, { active: [{ issue: "I-1", run_id: "run-1", role: "agent" }], failCancel }), reviewed.id, "request_changes", { text: "rename it" });
+    assert.equal(reviewed.state, "ready");
+    assert.equal(reviewed.thread.at(-1).kind, "requested changes");
+
+    const parent = issue("queued", { runs: [{ run_id: "run-1", status: "running" }] });
+    const child = issue("building", { id: "I-2", after: "I-1", runs: [{ run_id: "run-2", status: "running" }] });
+    const rejected = factory(parent, {
+      active: [{ issue: "I-1", run_id: "run-1", role: "agent" }, { issue: "I-2", run_id: "run-2", role: "agent" }],
+      failCancel,
+      issues: [parent, child],
+    });
+    await act(rejected, parent.id, "reject", { text: "out of scope" });
+    assert.equal(parent.state, "rejected");
+    assert.equal(parent.thread.at(-1).text, "out of scope");
+    assert.equal(child.runs[0].status, "cancelled");
+    assert.ok(rejected.saved.includes("I-2"));
+    assert.equal(child.state, "ready", "a building dependent is put back in line, not left in flight");
+    assert.equal(rejected.store.state.active.length, 0);
+  }
+});
+
+test("reject persists a dependent's cancelled run and takes it out of flight", async () => {
+  const parent = issue("queued");
+  const child = issue("triaging", { id: "I-2", after: "I-1", runs: [{ run_id: "run-2", status: "running" }] });
+  const app = factory(parent, {
+    active: [{ issue: "I-2", run_id: "run-2", role: "agent" }],
+    issues: [parent, child],
+  });
+  await act(app, parent.id, "reject", { text: "out of scope" });
+  assert.equal(parent.state, "rejected");
+  assert.equal(child.runs[0].status, "cancelled");
+  assert.ok(app.saved.includes("I-2"));
+  assert.equal(child.state, "queued");
+  assert.equal(child.history.at(-1).note, "I-1 was rejected");
+  assert.equal(app.store.state.active.length, 0);
+});
+
+test("request_changes after triage finishes records the note and answers 409", async () => {
+  const current = issue("review", { runs: [{ run_id: "run-1", status: "running" }] });
+  const active = [{ issue: "I-1", run_id: "run-1", role: "agent" }];
+  const app = factory(current, {
+    active,
+    failCancel: () => {
+      current.state = "ready";
+      active.length = 0;
+      throw workerError(409, "run already finished");
+    },
+  });
+  await assert.rejects(() => act(app, current.id, "request_changes", { text: "rename it" }), /Triage just finished; the plan is ready, and your note was added/);
+  assert.equal(current.thread.at(-1).text, "rename it");
+  assert.equal(current.state, "ready");
+});
+
+test("an unexpected cancel error is logged with its stack", async () => {
+  const current = issue("building", { runs: [{ run_id: "run-1", status: "running" }] });
+  const app = factory(current, {
+    active: [{ issue: "I-1", run_id: "run-1", role: "agent" }],
+    failCancel: () => { throw Object.assign(new Error("agent worker is down"), { status: 503 }); },
+  });
+  await assert.rejects(() => act(app, current.id, "comment", { text: "stop" }), /agent worker is down/);
+  assert.match(app.logs[0], /comment I-1:/);
+  assert.match(app.logs[0], /agent worker is down/);
+  assert.match(app.logs[0], /\n +at /);
+  assert.equal(current.thread.length, 0, "the note is not recorded when cancel fails");
+  assert.equal(current.state, "building");
 });

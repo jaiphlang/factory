@@ -64,7 +64,7 @@ Triage works like a product owner who knows what everyone is doing. With the req
 - **One new task** (the usual case): the issue gets the plan.
 - **Several tasks**: each becomes its own issue, linked to the request. The request moves to **Split**.
 - **A task naming an existing issue**: that issue's plan is rewritten to cover both requests, and the request's text is appended to it. Only an issue in `queued`, `needs_info`, `plan_review` or `ready` can take it, and not one whose build [asked about its guesses](scores.md#what-the-scores-decide) and holds the patch; anything else gets a new issue instead.
-- **`after`**: a task can wait for another one. It is not built until that issue is done; if that issue is rejected, the task goes to **Needs attention**.
+- **`after`**: a task can wait for another one. It is not built until that issue is done; if that issue is rejected, a run in flight on a dependent is cancelled and put back in line, then the task goes to **Needs attention**.
 
 Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither merges without you. An audit finding is carried the same way.
 
@@ -72,7 +72,7 @@ Every resulting plan goes through the plan gate on its own, by its own risk. Unt
 
 Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.
 
-**A note on an open issue sends it back to triage.** Adding a note on the issue page records the comment and re-queues the issue, cancelling an in-flight run if one is running. A patch already on the issue stays. A delegated issue is the exception: the note is recorded and the issue stays delegated, so the child keeps the work and this factory does not build it. Closed issues (`done`, `rejected`, `reverted`, `split`) keep the note and stay as they are. Triage may send the issue on again immediately, to plan review or past it when risk is within the threshold.
+**A note on an open issue sends it back to triage.** Adding a note records the comment and re-queues the issue, cancelling an in-flight run, or treating a run that already finished as cancelled. The note is kept even if the issue just moved (triaging to ready); a request for changes or a rejection that cannot apply to the new state answers 409 with the reason. A patch already on the issue stays. A delegated issue is the exception: the note is recorded and the issue stays delegated, so the child keeps the work and this factory does not build it. Closed issues (`done`, `rejected`, `reverted`, `split`) keep the note and stay as they are, including when the run settles during cancel. Triage may send the issue on again immediately, to plan review or past it when risk is within the threshold.
 
 ### Questions with a form
 

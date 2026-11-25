@@ -5,14 +5,50 @@ import { isPriority, PRIORITIES } from "../core/priority.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 import { startRequests } from "./requests.mjs";
 
+// The worker says the run is gone: 404, 409, or those two phrases. Other
+// worker errors still fail. Shared by comment, request_changes, and reject.
+function alreadyFinished(error) {
+  const status = error.status;
+  const text = String(error.message ?? "");
+  return status === 404 || status === 409 || /run already finished|run not found/i.test(text);
+}
+
 async function cancelActiveRun(factory, issue) {
   const entry = factory.store.state.active.find((item) => item.issue === issue.id);
-  if (!entry) return;
-  await factory.workers.byRun(entry).cancel(entry.run_id);
+  if (!entry) return false;
+  try {
+    await factory.workers.byRun(entry).cancel(entry.run_id);
+  } catch (error) {
+    if (!alreadyFinished(error)) throw error;
+  }
+  // Settle may have already taken the entry; do not overwrite a finished run.
+  if (!factory.store.state.active.some((item) => item.run_id === entry.run_id)) return false;
   const record = issue.runs.find((item) => item.run_id === entry.run_id);
   if (record) record.status = "cancelled";
   factory.store.removeActive(entry.run_id);
+  factory.store.saveIssue(issue);
+  return true;
 }
+
+function dependentsOf(factory, issue) {
+  return (factory.store.listIssues?.() ?? []).filter((other) => other.after === issue.id && other.id !== issue.id);
+}
+
+// A cancelled dependent is no longer in flight: put it back where its stage
+// starts so the watchdog does not have to treat it as an orphan.
+const IN_FLIGHT_FROM = { triaging: "queued", building: "ready", reviewing: "built", merging: "reviewed", landing: "approved" };
+
+function releaseIfInFlight(factory, issue, note) {
+  const from = IN_FLIGHT_FROM[issue.state];
+  if (from) factory.store.transition(issue, from, "human", note);
+}
+
+function racedReason(issue) {
+  if (issue.state === "ready") return "Triage just finished; the plan is ready, and your note was added";
+  return `The run just finished; ${issue.id} is ${issue.state}, and your note was added`;
+}
+
+const REJECTABLE = ["plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "reviewed", "delegated"];
 
 // A child factory finished this issue. Approve accepts that result and does
 // not land anything here. A patch still on the issue was built here earlier
@@ -24,7 +60,7 @@ const delegatedResult = (issue) => issue.delegated?.state === "done";
 const refusedSubmission = (issue) => issue.type === "patch" && issue.state === "attention" && issue.failed_from === "queued";
 
 export async function act(factory, id, action, { text = "", plan, fresh = false, priority = "" } = {}) {
-  const issue = factory.store.getIssue(id);
+  let issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const note = String(text).trim();
   const expect = (...states) => {
@@ -35,8 +71,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
   const requireNote = (what) => {
     if (!note) throw new ActionError(`${what} is required`);
   };
+  const refresh = () => {
+    issue = factory.store.getIssue(id) ?? issue;
+  };
 
-  switch (action) {
+  try {
+    switch (action) {
     case "comment": {
       requireNote("a comment");
       // A delegated issue stays with the child. The note is recorded; the
@@ -47,8 +87,9 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       }
       // Any other open issue goes back to triage. Cancel an in-flight run
       // first so the tick does not start a second one, then record the note.
+      if (!CLOSED_STATES.includes(issue.state)) await cancelActiveRun(factory, issue);
+      refresh();
       const requeue = !CLOSED_STATES.includes(issue.state);
-      if (requeue) await cancelActiveRun(factory, issue);
       // Sending it back ends a finished delegation, so a later question is ours.
       if (requeue) issue.delegated = null;
       factory.store.say(issue, "human", "comment", note);
@@ -118,6 +159,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       if (delegatedResult(issue)) throw new ActionError(`${issue.id} was built on ${issue.delegated.child}; ask for changes there, or approve or reject it here`);
       if (refusedSubmission(issue)) throw new ActionError(`${issue.id} was refused before triage, so no agent may build it; submit a corrected patch, or reject it`);
       requireNote("the requested changes");
+      await cancelActiveRun(factory, issue);
+      refresh();
+      if (!["review", "attention"].includes(issue.state)) {
+        factory.store.say(issue, "human", "requested changes", note);
+        throw new ActionError(racedReason(issue));
+      }
       // Kept in the thread; the builder and reviewers get every request
       // since the plan was approved (requests.mjs). An issue from before
       // that list existed starts it here.
@@ -146,11 +193,24 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       factory.store.say(issue, "human", "sent to build", issue.feedback);
       factory.store.transition(issue, "ready", "human", "sent to build: an agent fixes the submitted patch");
       break;
-    case "reject":
-      expect("plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "reviewed", "delegated");
+    case "reject": {
+      expect(...REJECTABLE);
+      await cancelActiveRun(factory, issue);
+      const dependents = dependentsOf(factory, issue);
+      const cancelled = [];
+      for (const other of dependents) {
+        if (await cancelActiveRun(factory, other)) cancelled.push(other);
+      }
+      refresh();
+      if (!REJECTABLE.includes(issue.state)) {
+        if (note) factory.store.say(issue, "human", "rejected", note);
+        throw new ActionError(racedReason(issue));
+      }
       if (note) factory.store.say(issue, "human", "rejected", note);
       factory.store.transition(issue, "rejected", "human", "rejected");
+      for (const other of cancelled) releaseIfInFlight(factory, other, `${issue.id} was rejected`);
       break;
+    }
     case "retry":
       expect("attention");
       issue.error = "";
@@ -171,8 +231,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       break;
     default:
       throw new ActionError(`unknown action: ${action}`);
+    }
+    return issue;
+  } catch (error) {
+    if (!(error instanceof ActionError)) factory.log?.(`${action} ${id}: ${error.stack ?? error.message}`);
+    throw error;
   }
-  return issue;
 }
 
 export async function cancelIssue(factory, id) {
