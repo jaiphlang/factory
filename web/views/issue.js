@@ -278,9 +278,9 @@ function decision(issue) {
         h("button", { "data-cmd": "reopen", class: "small", onclick: () => act("reopen", {}, "Reopened") }, "Reopen")));
     default:
       return issue.cancellable
-        ? h("div", { class: "grid cols-2" },
-            h("section", { class: "panel" }, h("span", { class: "row" }, stateChip(issue.state), h("span", { class: "muted" }, "An agent is working on this."))),
-            h("div", { class: "row end" },
+        ? h("section", { class: "panel" },
+            h("div", { class: "row between" },
+              h("span", { class: "row" }, stateChip(issue.state), h("span", { class: "muted" }, "An agent is working on this.")),
               h("button", { "data-cmd": "cancel", class: "danger small", onclick: () => act("cancel", {}, "Cancel requested") }, "Cancel run")))
         : null;
   }
