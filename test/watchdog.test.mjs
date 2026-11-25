@@ -1,52 +1,105 @@
-// The watchdog in a demo factory: a run whose journal stops moving is
-// flagged, an orphaned issue in flight goes back in line with a history
-// note, and the third repeated failure goes to attention instead.
+// The watchdog: a run whose journal stops moving is flagged, an orphaned
+// issue in flight goes back in line with a history note, and the third
+// repeated failure goes to attention instead. Time is a fake clock the test
+// moves; nothing here sleeps or waits for the real one.
 
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { ORPHAN_GRACE_MS } from "../server/factory/watchdog.mjs";
-import { act, api, app, newIssue, useFactory, waitFor, waitForState } from "./harness.mjs";
+import { RunsReader } from "../server/workspace/index.mjs";
+import { ORPHAN_GRACE_MS, symptoms, watch } from "../server/factory/watchdog.mjs";
+import { act, api, app, useFactory } from "./harness.mjs";
 
 useFactory();
 
 const MINUTE = 60_000;
+const T0 = Date.parse("2026-11-24T10:00:00Z");
+const iso = (ms) => new Date(ms).toISOString();
+
+// A fake clock for the watchdog: `wall` and `mono` move together, in steps
+// shorter than a pause, calling `tick(wall, mono)` after each.
+function clock(start, tick, mono = 0) {
+  const now = { wall: start, mono };
+  return {
+    now,
+    async advance(ms) {
+      for (let left = ms; left > 0; left -= 30_000) {
+        const step = Math.min(left, 30_000);
+        now.wall += step;
+        now.mono += step;
+        await tick(now.wall, now.mono);
+      }
+    },
+  };
+}
 
 test("a build whose journal stops moving is flagged once, with its journal's tail", async () => {
-  const { id } = await newIssue("DEMO_SLOW Watched while it is quiet");
-  await waitForState(id, ["building"]);
-  const entry = await waitFor("the build to be in flight", async () => app.store.state.active.find((item) => item.issue === id && item.stage === "build"));
-  await waitFor("its journal", async () => app.runs.keyForRunId(entry.run_id));
+  // A journal the test writes: its last event is stamped T0, and the file's
+  // own time is set to match rather than left to the machine's clock.
+  const dir = mkdtempSync(join(tmpdir(), "watchdog-runs-"));
+  const run = join(dir, "2026-11-24", "10-00-00-factory.jh");
+  mkdirSync(run, { recursive: true });
+  const file = join(run, "run_summary.jsonl");
+  const events = [
+    { type: "RUN_START", def: "build", source: "factory.jh", ts: iso(T0), run_id: "run-1" },
+    { type: "STEP_START", ts: iso(T0), name: "build" },
+  ];
+  writeFileSync(file, events.map((event) => `${JSON.stringify(event)}\n`).join(""));
+  utimesSync(file, T0 / 1000, T0 / 1000);
 
-  // As the watchdog would see it eleven minutes from now, with no new event.
-  const later = Date.now() + 11 * MINUTE;
-  await app.factory.watch(later);
-  await app.factory.watch(later + 1000);
-  const stalled = (await api("/api/status")).json.symptoms.find((symptom) => symptom.run_id === entry.run_id);
-  assert.equal(stalled?.type, "stalled");
-  assert.equal(stalled.issue, id);
-  assert.match(stalled.text, /^No new event from build run \w+ for 1\d minutes\.$/);
+  const building = { id: "I-0001", state: "building", title: "x", thread: [], history: [] };
+  const activity = [];
+  const store = {
+    state: { active: [{ run_id: "run-1", def: "build", issue: "I-0001", stage: "build", started_at: iso(T0) }] },
+    listIssues: () => [building],
+    getIssue: () => building,
+    logDispatch: (entry) => activity.push(entry),
+    say: (issue, by, kind, text) => issue.thread.push({ by, kind, text }),
+  };
+  const factory = {
+    store, runs: new RunsReader(dir), policy: { stall_minutes: 10 }, paused: false, lastError: "", flowsChanged: false, errorRun: null,
+    workers: { current: () => [], byRun: () => null, restarting: false },
+    log() {}, setup: () => [], idleReason: () => null, laneBusy: () => false, repo: { needsSync: () => false }, syncProblem: () => "",
+  };
+  const time = clock(T0, (wall, mono) => watch(factory, wall, mono));
+
+  await time.advance(9 * MINUTE);
+  assert.deepEqual(symptoms(factory), [], "nine quiet minutes are under the limit");
+  await time.advance(MINUTE);
+  const [stalled] = symptoms(factory);
+  assert.equal(stalled.type, "stalled");
+  assert.equal(stalled.issue, "I-0001");
+  assert.match(stalled.text, /^No new event from build run run-1 for 10 minutes\.$/);
   assert.ok(stalled.tail.length > 0);
-  const said = app.store.getIssue(id).thread.filter((message) => message.by === "watchdog");
+  await time.advance(4 * MINUTE);
+  assert.equal(symptoms(factory).length, 1, "still the one symptom");
+  const said = building.thread.filter((message) => message.by === "watchdog");
   assert.equal(said.length, 1, "said once");
   assert.equal(said[0].text, stalled.text, "in one sentence");
-  const activity = (await api("/api/activity")).json.events;
-  assert.ok(activity.some((event) => event.by === "watchdog" && event.issue === id && /No new event/.test(event.text)));
-
-  // The build itself goes on: a flag is not a fix.
-  await waitForState(id, ["done"], 90_000);
+  assert.equal(activity.filter((event) => event.by === "watchdog" && /No new event/.test(event.note)).length, 1);
+  assert.equal(building.state, "building", "a flag is not a fix");
 });
 
 test("an orphaned issue is requeued with a history note; the third time it goes to attention", async () => {
+  let restore = () => {};
   app.factory.setPaused(true);
   try {
     const issue = app.store.createIssue({ title: "Orphaned while building", body: "x", by: "factory" });
-    let t = Date.now() + MINUTE;
+    // The factory's own ticks would call the watchdog with the real clock, at
+    // moments the test does not choose: while this test runs only its fake
+    // clock reaches it.
+    const watchdog = Object.getPrototypeOf(app.factory).watch;
+    app.factory.watch = async () => {};
+    restore = () => { delete app.factory.watch; };
+    const time = clock(T0, (wall, mono) => watchdog.call(app.factory, wall, mono));
     const orphan = async () => {
       app.store.transition(issue, "building", "factory", "starting build");
-      await app.factory.watch(t);
-      await app.factory.watch(t + ORPHAN_GRACE_MS);
-      t += 10 * MINUTE;
+      await time.advance(ORPHAN_GRACE_MS);
+      await time.advance(ORPHAN_GRACE_MS);
+      await time.advance(10 * MINUTE);
     };
 
     await orphan();
@@ -66,7 +119,7 @@ test("an orphaned issue is requeued with a history note; the third time it goes 
     assert.equal(parked.state, "attention");
     assert.equal(parked.failed_from, "ready");
     assert.match(parked.error, /^The issue was building with no build run in flight after 2 fixes in a row, so the watchdog stopped/);
-    await app.factory.watch(t + 10 * MINUTE);
+    await time.advance(10 * MINUTE);
     assert.equal(app.store.getIssue(issue.id).state, "attention", "no further action");
 
     // A retry starts the count again.
@@ -74,6 +127,7 @@ test("an orphaned issue is requeued with a history note; the third time it goes 
     assert.equal(app.store.getIssue(issue.id).interventions, 0);
     assert.equal((await act(issue.id, "reject")).status, 200);
   } finally {
+    restore();
     app.factory.setPaused(false);
   }
 });
