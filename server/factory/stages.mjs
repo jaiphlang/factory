@@ -272,12 +272,15 @@ export function needsDef(factory, def) {
   return false;
 }
 
-// The reviewed issue the merge step takes next: by priority, then oldest. A
-// submitted patch skips the build, so it waits for its `after` here;
+// The reviewed issue the merge step takes next. A patch you approved that only
+// went stale (it still carries approved_patch_id) is replayed before any patch
+// never approved, at every priority; inside each group, by priority, then
+// oldest. A submitted patch skips the build, so it waits for its `after` here;
 // waitingFor may send it to you instead.
 export function nextToMerge(factory, issues) {
   const waits = (issue) => issue.type === "patch" && (factory.waitingFor(issue) || issue.state !== "reviewed");
-  return byPriority(issues).find((issue) => issue.state === "reviewed" && !waits(issue)) ?? null;
+  const ready = byPriority(issues).filter((issue) => issue.state === "reviewed" && !waits(issue));
+  return ready.find((issue) => issue.approved_patch_id) ?? ready[0] ?? null;
 }
 
 // Builds, merges and reviews run long. They may fill every slot but one, so

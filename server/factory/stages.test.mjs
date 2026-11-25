@@ -304,3 +304,33 @@ test("a submitted patch, which skips the build, waits for its dependency before 
   issues[1].after = "";
   assert.equal(nextToMerge(factory, issues).id, "I-2");
 });
+
+test("an approved stale patch is replayed before unapproved ones, at every priority", () => {
+  const issues = [
+    { id: "I-1", state: "reviewed", priority: "high" },
+    { id: "I-2", state: "reviewed", priority: "low", approved_patch_id: "p2" },
+    { id: "I-3", state: "reviewed", priority: "normal" },
+  ];
+  const { factory } = queueFactory(issues);
+  assert.equal(nextToMerge(factory, issues).id, "I-2", "approved low priority goes before unapproved high");
+  issues[1].state = "approved";
+  assert.equal(nextToMerge(factory, issues).id, "I-1", "without an approved replay: priority");
+});
+
+test("inside each merge group the order is priority, then age", () => {
+  const issues = [
+    { id: "I-1", state: "reviewed", priority: "low", approved_patch_id: "a" },
+    { id: "I-2", state: "reviewed", priority: "high", approved_patch_id: "b" },
+    { id: "I-3", state: "reviewed", priority: "high", approved_patch_id: "c" },
+    { id: "I-4", state: "reviewed", priority: "high" },
+  ];
+  const { factory } = queueFactory(issues);
+  const order = [];
+  while (issues.length) {
+    const next = nextToMerge(factory, issues);
+    if (!next) break;
+    order.push(next.id);
+    issues.splice(issues.indexOf(next), 1);
+  }
+  assert.deepEqual(order, ["I-2", "I-3", "I-1", "I-4"]);
+});
