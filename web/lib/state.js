@@ -26,6 +26,7 @@ export const hooks = {
   refresh: () => {},
   login: () => {},
   commands: [],
+  afterPaint: () => {},
 };
 
 export function route() {
@@ -74,4 +75,5 @@ export function paint(signatureSource, build) {
   if (signature === lastSignature) return;
   lastSignature = signature;
   keepInputs(() => view.replaceChildren(...[build()].flat(Infinity).filter((node) => node !== null && node !== undefined && node !== false)));
+  hooks.afterPaint();
 }

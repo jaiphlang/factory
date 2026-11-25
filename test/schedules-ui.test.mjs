@@ -28,9 +28,14 @@ class Element extends FakeNode {
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   after(node) { node.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node); }
   remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+  getAttribute(key) { return key in this.attrs ? this.attrs[key] : null; }
   setAttribute(key, value) { this.attrs[key] = String(value); }
   removeAttribute(key) { delete this.attrs[key]; }
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  dispatchEvent(event) {
+    for (const fn of this.listeners[event.type] ?? []) fn(event);
+    this.parent?.dispatchEvent?.(event);
+  }
   fire(type, extra = {}) { for (const fn of this.listeners[type] ?? []) fn({ type, target: this, preventDefault() {}, ...extra }); }
   click() { this.fire("click"); }
   closest(tag) { for (let node = this; node; node = node.parent) if (node.tag === tag) return node; return null; }
@@ -227,6 +232,30 @@ test("Esc on an unedited edit form cancels; an edited one does not", async () =>
   assert.equal(esc().command.id, "cancel");
   byId("sched-command").value = "npm run lint";
   assert.equal(esc().handled, false);
+  ui.scheduleForm = null;
+});
+
+test("Cancel's Esc hint follows the schedule form's dirty() flag", async () => {
+  const { buildCommands } = await import("../web/views/commands.js");
+  hooks.commands = buildCommands();
+  schedules = [nightly];
+  ui.scheduleForm = { id: "nightly" };
+  await schedulesView();
+  const cancel = view.querySelector("[data-cancel]");
+  const hint = cancel.all().find((node) => node.tag === "kbd");
+  assert.equal(hint.className, "key-hint");
+  assert.equal(cancel.attrs.title, "Cancel (Esc)");
+  const field = byId("sched-command");
+  field.value = "npm run lint";
+  field.dispatchEvent({ type: "input" });
+  assert.ok(hint.className.split(/\s+/).includes("off"));
+  assert.equal(cancel.attrs.title, "Cancel (Esc off)");
+  assert.equal(cancel.attrs["aria-label"], "Cancel (Esc off)");
+  field.value = nightly.command;
+  field.dispatchEvent({ type: "input" });
+  assert.equal(hint.className, "key-hint");
+  assert.equal(cancel.attrs.title, "Cancel (Esc)");
+  assert.ok(!("aria-label" in cancel.attrs));
   ui.scheduleForm = null;
 });
 

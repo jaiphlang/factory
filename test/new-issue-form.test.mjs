@@ -25,6 +25,7 @@ class Element extends FakeNode {
   }
   append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  getAttribute(key) { return key in this.attrs ? this.attrs[key] : null; }
   setAttribute(key, value) { this.attrs[key] = String(value); }
   removeAttribute(key) { delete this.attrs[key]; }
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
@@ -196,4 +197,43 @@ test("Esc cancels the New issue form when it is empty, and keeps a typed message
   assert.equal(ui.newIssue, false);
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(esc().handled, false);
+});
+
+const cancelHint = () => {
+  const cancel = view.querySelector("[data-cancel]");
+  return { cancel, hint: cancel.all().find((node) => node.tag === "kbd") };
+};
+
+test("Cancel's Esc hint is struck through while the New issue form holds typed text", async () => {
+  const { buildCommands } = await import("../web/views/commands.js");
+  const { hooks } = await import("../web/lib/state.js");
+  hooks.commands = buildCommands();
+  (await import("../web/lib/state.js")).forgetSignature();
+  ui.newIssue = true;
+  await issuesView();
+  const { cancel, hint } = cancelHint();
+  assert.equal(hint.textContent, "Esc");
+  assert.equal(hint.className, "key-hint");
+  assert.equal(cancel.attrs.title, "Cancel (Esc)");
+  assert.equal(cancel.attrs["aria-keyshortcuts"], "Escape");
+  assert.ok(!("aria-label" in cancel.attrs));
+  const field = view.querySelector("#body");
+  field.value = "draft";
+  field.dispatchEvent({ type: "input" });
+  assert.ok(hint.className.split(/\s+/).includes("off"));
+  assert.equal(cancel.attrs.title, "Cancel (Esc off)");
+  assert.equal(cancel.attrs["aria-label"], "Cancel (Esc off)");
+  assert.ok(!("aria-keyshortcuts" in cancel.attrs));
+  (await import("../web/lib/state.js")).forgetSignature();
+  await issuesView();
+  const painted = cancelHint();
+  assert.ok(painted.hint.className.split(/\s+/).includes("off"));
+  assert.equal(painted.cancel.attrs.title, "Cancel (Esc off)");
+  const cleared = view.querySelector("#body");
+  cleared.value = "";
+  cleared.dispatchEvent({ type: "input" });
+  assert.equal(painted.hint.className, "key-hint");
+  assert.equal(painted.cancel.attrs.title, "Cancel (Esc)");
+  assert.equal(painted.cancel.attrs["aria-keyshortcuts"], "Escape");
+  assert.ok(!("aria-label" in painted.cancel.attrs));
 });

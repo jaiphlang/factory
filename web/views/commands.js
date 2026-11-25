@@ -4,7 +4,7 @@
 // clicks that button: the keyboard and the mouse run the same handler.
 
 import { closeDialog, openCheatSheet, openPalette, paletteOpen } from "./palette.js";
-import { GO_KEYS, LINKS, neighbourIssue, STATION_KEYS } from "../lib/shortcuts.js";
+import { ariaKeys, GO_KEYS, LINKS, neighbourIssue, STATION_KEYS } from "../lib/shortcuts.js";
 import { hooks, route, ui, view } from "../lib/state.js";
 import { STATIONS } from "./parts.js";
 
@@ -30,13 +30,54 @@ const primary = () => [...view.querySelectorAll("[data-primary]")].find((node) =
 
 // The first visible, enabled button tagged `data-cancel` that would discard nothing: in a form, typed text blocks it (Esc never loses a draft).
 // A form may bring its own `dirty()` when its fields start filled (the schedule editor).
-const typed = (node) => {
+export const typed = (node) => {
   const form = node.closest?.("form");
   if (typeof form?.dirty === "function") return form.dirty();
   return Boolean(form) && [...form.querySelectorAll("textarea"), ...form.querySelectorAll("input")]
     .some((field) => field.type !== "checkbox" && String(field.value ?? "").trim() !== "");
 };
 const cancel = () => [...view.querySelectorAll("[data-cancel]")].find((node) => !node.hidden && !node.disabled && !typed(node)) ?? null;
+
+const getAttr = (node, name) => (typeof node.getAttribute === "function" ? node.getAttribute(name) : node.attrs?.[name]) ?? "";
+const hintOf = (node) => [...node.querySelectorAll("kbd")].find((kbd) => String(kbd.className).split(/\s+/).includes("key-hint")) ?? null;
+
+function setOff(node, on) {
+  const parts = String(node.className).split(/\s+/).filter(Boolean);
+  const has = parts.includes("off");
+  if (on === has) return;
+  node.className = on ? [...parts, "off"].join(" ") : parts.filter((part) => part !== "off").join(" ");
+}
+
+function markCancel(node) {
+  const hint = hintOf(node);
+  if (!hint) return;
+  const off = typed(node);
+  setOff(hint, off);
+  const base = getAttr(node, "title").replace(/ \(Esc(?: off)?\)$/, "") || "Cancel";
+  node.setAttribute("title", off ? `${base} (Esc off)` : `${base} (Esc)`);
+  if (off) {
+    node.setAttribute("aria-label", `${base} (Esc off)`);
+    node.removeAttribute("aria-keyshortcuts");
+  } else {
+    node.removeAttribute("aria-label");
+    const keys = ariaKeys(hooks.commands, "cancel");
+    if (keys) node.setAttribute("aria-keyshortcuts", keys);
+  }
+}
+
+// Strike through the Esc chip when typed text would block the key, so the hint and the key cannot disagree.
+export function syncCancelHints() {
+  if (!view) return;
+  for (const node of view.querySelectorAll("[data-cancel]")) markCancel(node);
+}
+
+let watching = false;
+function watchCancelHints() {
+  if (watching) return;
+  watching = true;
+  view?.addEventListener("input", syncCancelHints);
+  hooks.afterPaint = syncCancelHints;
+}
 
 // Opens the New issue form on the Issues screen and focuses its message; it never closes the form.
 function openNewIssue() {
@@ -54,6 +95,7 @@ const goIssue = (step) => () => { location.hash = `#/issue/${neighbourIssue(ui.i
 const hasIssue = (step) => () => neighbourIssue(ui.issueIds, openIssueId(), step) !== null;
 
 export function buildCommands() {
+  watchCancelHints();
   const commands = [];
   commands.push(
     { id: "palette", label: "Open command palette", keys: "mod+k", run: () => openPalette(commands) },

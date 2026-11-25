@@ -97,4 +97,7 @@ test("button shortcut chips cannot outgrow the button label", () => {
   assert.match(rule, /padding:\s*var\(--space-4\) var\(--space-8\);/);
   assert.match(rule, /line-height:\s*1;/);
   assert.match(rule, /letter-spacing:\s*0\.12em;/);
+  const off = css.match(/button \.key-hint\.off,\n\.button \.key-hint\.off \{[^}]+\}/)?.[0];
+  assert.ok(off, "button .key-hint.off has a rule");
+  assert.match(off, /text-decoration:\s*line-through;/);
 });

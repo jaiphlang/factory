@@ -2280,6 +2280,12 @@ button .key-hint,
   background: color-mix(in oklch, #000 22%, transparent);
 }
 
+button .key-hint.off,
+.button .key-hint.off {
+  text-decoration: line-through;
+  color: color-mix(in oklch, currentColor 50%, transparent);
+}
+
 .preview {
   height: var(--space-24);
   border: 1px solid var(--line);
