@@ -42,13 +42,14 @@ export async function helpView() {
     const sections = helpSections(status, hooks.commands, isMac, keyLabel);
     const list = h("div", { class: "help-results" }, results(sections));
     const search = h("input", {
-      type: "search", name: "help-search", class: "grow", "data-keep": "help-search", value: query, "aria-label": "Search Help",
+      type: "search", name: "help-search", class: "grow", "data-keep": "help-search", value: query,
+      placeholder: "Search", "aria-label": "Search Help",
       oninput: (event) => { query = event.target.value; list.replaceChildren(results(sections)); },
     });
     return [
       h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "An orchestration layer for agents: orchestration, human–agent communication, progress tracking. How this factory decides things."))),
       h("div", { class: "help-layout" },
-        h("div", { class: "stack" }, h("div", { class: "row" }, search), list),
+        h("div", { class: "stack" }, h("label", { class: "search-field grow" }, "Search", search), list),
         h("aside", { class: "help-side", "aria-label": "Assistant" }, assistantPanel(status.budget))),
     ];
   });

@@ -4,6 +4,7 @@
 // test suite).
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 class FakeNode {}
@@ -111,6 +112,35 @@ test("typing filters sections and entries, and the page keeps the query across a
   assert.equal(search().value, "land", "the query survives a redraw");
   type("");
   assert.equal(headings().length, 4);
+});
+
+test("the Help search input has a Search placeholder and accessible name, and typing still filters", async () => {
+  await render();
+  const input = search();
+  assert.equal(input.attrs.placeholder, "Search");
+  assert.equal(input.attrs["aria-label"], "Search Help");
+  const label = view.all().find((node) => node.tag === "label" && node.children.includes(input));
+  assert.ok(label, "the search field has a visible label");
+  assert.match(label.textContent, /^Search/);
+  type("dictates");
+  assert.deepEqual(headings(), ["FAQ and troubleshooting"]);
+  type("");
+});
+
+test("the shortcuts list is multi-column and still lists every shortcut with its key hint", async () => {
+  await render();
+  const list = view.all().find((node) => node.tag === "ul" && node.className.split(/\s+/).includes("keys"));
+  assert.ok(list, "the shortcuts use the keys list");
+  const items = list.children.filter((node) => node.tag === "li");
+  assert.equal(items.length, hooks.commands.length);
+  for (const command of hooks.commands) {
+    const item = items.find((node) => node.textContent.includes(command.label));
+    assert.ok(item, command.label);
+    assert.ok(item.all().some((child) => child.tag === "kbd" && child.textContent.length > 0), `${command.label} has a key hint`);
+  }
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.plain-list\.keys \{[^}]*grid-template-columns: repeat\(auto-fill, minmax\(16rem, 1fr\)\)/);
+  assert.match(css, /\.plain-list\.keys \{[^}]*list-style: none/);
 });
 
 test("a query with no match shows an empty state that clears the search", async () => {
