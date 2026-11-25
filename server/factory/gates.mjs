@@ -5,6 +5,7 @@ import { sensitivePaths, workflowPaths } from "../core/patch.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { scoreReasons } from "../core/scores.mjs";
 import { megabytes } from "../core/text.mjs";
+import { auditOrigin } from "./audits.mjs";
 import { DEFAULT_FLOWS } from "./settle.mjs";
 
 function recommendationReason(recommendation) {
@@ -25,6 +26,9 @@ export function mergeDecision(factory, issue, facts) {
   if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);
   if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the import schedule's trusted_authors`);
   if (issue.untrusted) reasons.push(`it includes input from ${issue.untrusted}, which came from an author who is not trusted`);
+  const audited = auditOrigin(issue);
+  if (audited === issue.id) reasons.push(`it was filed by the ${issue.source.slice("audit:".length)} audit, and audit findings need a human to approve the patch`);
+  else if (audited) reasons.push(`it includes input from ${audited}, which an audit filed, and audit findings need a human to approve the patch`);
   if (issue.review.recommendation !== "merge") reasons.push(recommendationReason(issue.review.recommendation));
   if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
   if (facts.lines > policy.auto_merge_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_merge_max_lines}`);

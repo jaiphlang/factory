@@ -161,6 +161,11 @@ test("scheduled audits file findings once, for triage, and a rejected one stays 
   assert.equal((await runAudit("security")).filed, 0, "a rejected finding stays rejected");
   await api("/api/pause", { paused: false });
   const other = findings.find((issue) => issue.source === "audit:docs");
+  // Triaged and built like any issue, but its patch never merges without a human.
+  const held = await waitForState(other.id, ["review"]);
+  assert.equal(held.merge.auto, false);
+  assert.match(held.merge.reasons.join(";"), /filed by the docs audit, and audit findings need a human to approve the patch/);
+  await act(other.id, "approve");
   await waitForState(other.id, ["done"]);
 });
 

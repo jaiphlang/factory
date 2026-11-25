@@ -8,7 +8,7 @@ import { referencedAttachments, rewriteAttachments } from "../core/attachments.m
 import { byPriority } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { CLOSED_STATES, holdsPatch } from "./intake.mjs";
+import { CLOSED_STATES, holdsPatch, inheritMarks } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
 // How Activity and notes name a stage.
@@ -74,8 +74,8 @@ export function backlog(factory, issue) {
 
 // Other issues this one names by id (I-0042) in its request, plan,
 // feedback or a human's message, at most five, for the agent to read. A
-// reference to untrusted input marks this issue too, so it never merges
-// without a human.
+// reference to untrusted input or to an audit finding marks this issue
+// too, so it never merges without a human.
 // With `withhold`, triage of an untrusted issue gets only title and state
 // of a trusted one, never its text.
 export function referencedIssues(factory, issue, withhold = false) {
@@ -85,8 +85,7 @@ export function referencedIssues(factory, issue, withhold = false) {
   const found = [...ids].map((id) => factory.store.getIssue(id)).filter(Boolean).slice(0, 5);
   if (found.length === 0) return "";
   const blocks = found.map((other) => {
-    const untrusted = other.external && !other.external.trusted ? other.id : other.untrusted;
-    if (untrusted && !issue.untrusted) issue.untrusted = untrusted;
+    const untrusted = inheritMarks(issue, other);
     const field = other.plan ? "Plan" : "Request";
     if (withhold && !untrusted) return `### ${other.id}: ${other.title}\nState: ${other.state}\n(text withheld for this request)`;
     return [

@@ -67,9 +67,9 @@ Triage works like a product owner who knows what everyone is doing. With the req
 - **A task naming an existing issue**: that issue's plan is rewritten to cover both requests, and the request's text is appended to it. Only an issue in `queued`, `needs_info`, `plan_review` or `ready` can take it, and not one whose build [asked about its guesses](scores.md#what-the-scores-decide) and holds the patch; anything else gets a new issue instead.
 - **`after`**: a task can wait for another one. It is not built until that issue is done; if that issue is rejected, the task goes to **Needs attention**.
 
-Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither merges without you.
+Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither merges without you. An audit finding is carried the same way.
 
-**Referencing issues.** A request, a plan, feedback or a note can name other issues by id, such as I-0042 ("I reverted I-0042, do it another way"). Triage and build get each referenced issue as read-only context: its title, its state, whether it landed or was reverted (with the commits), and its plan or request, clipped. At most five are included; the issue's own id and ids that do not exist are ignored. Referencing an issue with untrusted input marks this one as untrusted too. On an issue's page, ids in the text link to those issues.
+**Referencing issues.** A request, a plan, feedback or a note can name other issues by id, such as I-0042 ("I reverted I-0042, do it another way"). Triage and build get each referenced issue as read-only context: its title, its state, whether it landed or was reverted (with the commits), and its plan or request, clipped. At most five are included; the issue's own id and ids that do not exist are ignored. Referencing an issue with untrusted input marks this one as untrusted too, and referencing an audit finding marks this one as audited. On an issue's page, ids in the text link to those issues.
 
 Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.
 
@@ -160,6 +160,7 @@ Only when **all** of these hold. The control plane computes them from the patch 
 - automatic merging is on (`policy.auto_merge: "low"`),
 - triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10),
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
+- it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a low risk score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,
 - the reviewing agent recommends merge,
 - the builder's confidence is at least `policy.min_confidence` and the reviewer's quality at least `policy.min_quality` (default 7 each), when the workflows score them; a score that is missing from an answer is not scored and waits for you ([Scores](scores.md)),
 - the check command passes on the patch replayed on the newest commit,

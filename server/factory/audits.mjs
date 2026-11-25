@@ -4,6 +4,11 @@ import { clip } from "../core/text.mjs";
 
 export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health", "chaos_check"];
 
+// The audit-filed issue this one came from: itself when an audit filed it
+// (any `audit:` source), or the one triage folded in, split it from or it
+// references. "" when none. Its patch never merges without a human.
+export const auditOrigin = (issue) => (String(issue.source ?? "").startsWith("audit:") ? issue.id : issue.audited || "");
+
 export function settleAudit(factory, entry, run) {
   const scheduleId = entry.schedule;
   const saved = scheduleId ? (factory.store.state.schedules[scheduleId] ??= {}) : null;

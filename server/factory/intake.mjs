@@ -10,6 +10,7 @@ import { checkForm } from "../core/form.mjs";
 import { isPriority, normalizePriority } from "../core/priority.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
+import { auditOrigin } from "./audits.mjs";
 import { startRequests } from "./requests.mjs";
 
 // States after which nothing more happens to an issue.
@@ -216,16 +217,28 @@ export function dependency(factory, id, self) {
   return target && !["rejected", "reverted", "split"].includes(target.state) ? target.id : "";
 }
 
+const untrustedOrigin = (issue) => (issue.external && !issue.external.trusted ? issue.id : issue.untrusted);
+
+// Untrusted input and audit findings stay marked wherever they go, folded
+// in or referenced, so neither merges without a human. Returns the
+// untrusted origin of `from`, or "".
+export function inheritMarks(target, from) {
+  const untrusted = untrustedOrigin(from);
+  if (untrusted && !target.untrusted) target.untrusted = untrusted;
+  const audited = auditOrigin(from);
+  if (audited && !target.audited) target.audited = audited;
+  return untrusted;
+}
+
 // Turns one request into several issues, some of them existing ones.
 export function splitIssue(factory, issue, tasks) {
-  // Untrusted input stays marked wherever it goes, so it never merges
-  // without a human.
-  const untrusted = issue.external && !issue.external.trusted ? issue.id : issue.untrusted;
+  const untrusted = untrustedOrigin(issue);
+  const audited = auditOrigin(issue);
   const placed = tasks.map((task) => {
     if (task.existing) {
       const target = factory.store.getIssue(task.existing);
       target.body = `${target.body}\n\n---\nAdded by triage from ${issue.id} (${issue.title}):\n\n${issue.body}`.trim();
-      if (untrusted) target.untrusted = untrusted;
+      inheritMarks(target, issue);
       factory.store.say(target, "agent", "combined", `Triage folded ${issue.id} into this issue and rewrote the plan. ${task.summary}`.trim());
       applyPlan(factory, target, task, "agent", `plan rewritten to include ${issue.id}`);
       return target;
@@ -246,6 +259,7 @@ export function splitIssue(factory, issue, tasks) {
       parent: issue.id,
       external: issue.external ? { ...issue.external, reported: "" } : null,
       untrusted,
+      audited,
     });
   });
 
