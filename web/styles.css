@@ -180,9 +180,14 @@ code {
   border-bottom: 1px solid var(--line);
 }
 
+/* Logo and title share the tab centre line. The project name hangs under the
+   title without stretching that row, and still counts toward the brand's width
+   so a long name ellipsizes instead of running into the tabs. */
 .brand {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  height: 22px;
+  min-height: 0;
   gap: var(--space-8);
   color: var(--navy);
   white-space: nowrap;
@@ -193,10 +198,10 @@ code {
 }
 
 .brand-text {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: grid;
+  grid-template-rows: 22px 0;
   min-width: 0;
+  min-height: 0;
   line-height: 1.1;
 }
 
@@ -205,6 +210,7 @@ code {
 }
 
 .brand small {
+  align-self: start;
   margin-top: 3px;
   color: var(--muted);
   font-family: var(--mono);
