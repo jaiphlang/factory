@@ -11,8 +11,12 @@ import { ActionError, HttpError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
 import { ACTIVE_STATES } from "../ledger/index.mjs";
 
-// The short form of an issue used in lists.
-export function issueCard(issue) {
+// The short form of an issue used in lists. `reason` is { kind, text } from
+// waitReason, or omitted to use whatever the issue already carries.
+export function issueCard(issue, reason) {
+  const wait = reason === undefined
+    ? (issue.waiting ? { kind: issue.wait_kind ?? "", text: issue.waiting } : null)
+    : reason;
   return {
     id: issue.id,
     title: issue.title,
@@ -35,6 +39,7 @@ export function issueCard(issue) {
       deletions: issue.patch.deletions,
       check: issue.patch.check,
     },
+    ...(wait?.text ? { waiting: wait.text, ...(wait.kind ? { wait_kind: wait.kind } : {}) } : {}),
     recommendation: issue.review?.recommendation ?? "",
     error: issue.state === "attention"
       ? String(issue.error ?? "").split("\n")[0].slice(0, 200)
@@ -134,7 +139,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     return send(200, { results: store.searchIssues(String(url.searchParams.get("q") ?? "").slice(0, 200), SEARCH_LIMIT) });
   }
   if (head === "issues") {
-    if (!id && method === "GET") return send(200, { issues: store.listIssues().map(issueCard) });
+    if (!id && method === "GET") return send(200, { issues: store.listIssues().map((issue) => issueCard(issue, factory?.waitReason?.(issue))) });
     if (!id && method === "POST") {
       const text = String(body.body ?? "");
       const priority = body.priority ?? "";
@@ -151,8 +156,10 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     const issue = store.getIssue(id);
     if (!issue) throw new HttpError(404, `no such issue: ${id}`);
     if (!sub && method === "GET") {
-      return send(200, {
+      const reason = factory?.waitReason?.(issue);
+      const payload = {
         ...issue,
+        ...(reason?.text ? { waiting: reason.text, ...(reason.kind ? { wait_kind: reason.kind } : {}) } : {}),
         has_patch: store.readPatch(issue.id) !== null,
         base_branch: factory.baseBranch,
         // Each run with what the journal says about it, for the timeline.
@@ -168,7 +175,12 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
           children: (issue.children ?? []).map((child) => card(store, child)).filter(Boolean),
           blocks: store.listIssues().filter((other) => other.after === issue.id && other.id !== issue.id).map(issueCard),
         },
-      });
+      };
+      if (!reason) {
+        delete payload.waiting;
+        delete payload.wait_kind;
+      }
+      return send(200, payload);
     }
     if (sub === "patch" && method === "GET") {
       const patch = store.readPatch(issue.id);

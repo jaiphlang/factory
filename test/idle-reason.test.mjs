@@ -5,22 +5,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { idleReason } from "../server/factory/idle.mjs";
+import { noteWaitReasons } from "../server/factory/waiting.mjs";
 
 function fake({ issues = [], active = [], paused = false, restarting = false, sync = false, conflict = null, budget = false, usage = "open", missing = [] } = {}) {
   return {
     paused,
     missingDefs: new Set(missing),
     missingDefNote: (def) => `The workflows in the factory's clone have no ${def} def.`,
-    store: { state: { active }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id) },
+    config: { maxConcurrent: 4 },
+    store: { state: { active }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), saveIssue() {} },
     workers: { restarting },
     repo: { needsSync: () => sync },
     syncProblem: () => (sync ? "conflict" : ""),
     conflictIssue: () => conflict,
     budget: () => ({ exhausted: budget }),
-    usage: () => ({ state: usage }),
+    usage: () => ({ state: usage, last: usage === "holding" ? { why: "Claude is at 93% (limit 90%)" } : null }),
+    laneBusy: () => false,
   };
 }
-const issue = (id, state, after = "") => ({ id, state, after });
+const issue = (id, state, after = "", extra = {}) => ({ id, state, after, ...extra });
 
 test("nothing to do, or work running: no reason", () => {
   assert.equal(idleReason(fake()), null);
@@ -47,16 +50,32 @@ test("daily budget used up", () => {
 });
 
 test("agent capacity held", () => {
-  assert.equal(idleReason(fake({ issues: [issue("I-1", "queued")], usage: "holding" })).code, "capacity");
+  const issues = [issue("I-1", "queued")];
+  const factory = fake({ issues, usage: "holding" });
+  noteWaitReasons(factory, issues);
+  assert.equal(issues[0].wait_kind, "capacity");
+  assert.equal(idleReason(factory).code, "capacity");
 });
 
 test("waiting on `after` dependencies names them", () => {
   const issues = [issue("I-1", "ready", "I-5"), issue("I-2", "ready", "I-6"), issue("I-5", "plan_review"), issue("I-6", "needs_info")];
-  const reason = idleReason(fake({ issues }));
+  const factory = fake({ issues });
+  noteWaitReasons(factory, issues);
+  assert.equal(issues[0].wait_kind, "blocked");
+  const reason = idleReason(factory);
   assert.equal(reason.code, "after");
   assert.match(reason.text, /I-5, I-6/);
-  // Something else can start: no reason.
-  assert.equal(idleReason(fake({ issues: [...issues, issue("I-3", "ready")] })), null);
+  // Something else can start: no reason, even once waiting is written.
+  const extra = [...issues, issue("I-3", "ready")];
+  noteWaitReasons(fake({ issues: extra }), extra);
+  assert.equal(idleReason(fake({ issues: extra })), null);
+});
+
+test("a slot wait is the idle reason only when the wait is for a slot", () => {
+  const queued = issue("I-1", "queued", "", { waiting: "waiting for an agent slot: 4 of 4 in use by I-2", wait_kind: "slot" });
+  assert.equal(idleReason(fake({ issues: [queued] })).code, "slots");
+  const legacy = issue("I-1", "queued", "", { waiting: "waiting for an agent slot: 4 of 4 in use by I-2" });
+  assert.equal(idleReason(fake({ issues: [legacy] })).code, "slots", "an old slot note with no wait_kind still counts");
 });
 
 test("a worker that cannot start comes first and says what waits for it", () => {

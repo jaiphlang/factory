@@ -204,8 +204,21 @@ test("the line has no text labels and the legend counts each tone, zeros include
     { id: "I-6", state: "ready", created_at: "6", after: "I-4" },
   ];
   const entries = (list) => legend(list).children.map((node) => node.textContent);
-  assert.deepEqual(entries(mix), ["agent working (2)", "waiting for you (1)", "waiting for another issue (1)", "waiting its turn (2)"]);
-  assert.deepEqual(entries([]), ["agent working (0)", "waiting for you (0)", "waiting for another issue (0)", "waiting its turn (0)"]);
+  assert.deepEqual(entries(mix), ["agent working (2)", "waiting for you (1)", "waiting for another issue (1)", "waiting for a slot (2)"]);
+  assert.deepEqual(entries([]), ["agent working (0)", "waiting for you (0)", "waiting for another issue (0)", "waiting for a slot (0)"]);
+});
+
+test("a blocked issue shows waiting for the other id and is not counted as waiting for a slot", () => {
+  const mix = [
+    { id: "I-0187", state: "building", created_at: "1" },
+    { id: "I-1", state: "ready", created_at: "2", after: "I-0187", waiting: "waiting for I-0187 (building)", wait_kind: "blocked" },
+    { id: "I-2", state: "queued", created_at: "3", waiting: "waiting for an agent slot: 1 of 1 in use by I-0187", wait_kind: "slot" },
+  ];
+  assert.match(issueItem(mix[1]).textContent, /waiting for I-0187 \(building\)/);
+  assert.equal(positions(mix).get("I-1").tone, "blocked");
+  assert.equal(positions(mix).get("I-2").tone, "queued");
+  const entries = legend(mix).children.map((node) => node.textContent);
+  assert.deepEqual(entries, ["agent working (1)", "waiting for you (0)", "waiting for another issue (1)", "waiting for a slot (1)"]);
 });
 
 test("agent-run states are blue (running) and human-wait states orange (yours); no purple in the flow widget", () => {

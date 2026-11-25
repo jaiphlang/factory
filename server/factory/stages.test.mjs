@@ -134,7 +134,7 @@ test("the waiting note names the occupying issues and is written once", async ()
   let saves = 0;
   factory.store.saveIssue = () => (saves += 1);
   await assert.rejects(() => startStage(factory, "review", issue), WorkerBusy);
-  assert.equal(issue.waiting, "waiting for a free agent slot: 4 of 4 in use by I-1, I-2, I-3, I-4");
+  assert.equal(issue.waiting, "waiting for an agent slot: 4 of 4 in use by I-1, I-2, I-3, I-4");
   assert.equal(saves, 2, "the claim and its undo; the note itself is not written again");
   assert.deepEqual(issue.history, [{ note: "created" }]);
 });
@@ -147,7 +147,7 @@ test("a refused start is a wait: the note is kept and cleared once it starts", a
   }, [running("I-7", "triage")]);
   const issue = issueAt("queued");
   await assert.rejects(() => startStage(factory, "triage", issue), WorkerBusy);
-  assert.match(issue.waiting, /^waiting for a free agent slot: 1 of 4 in use by I-7$/);
+  assert.match(issue.waiting, /^waiting for an agent slot: 1 of 4 in use by I-7$/);
   busy = false;
   await startStage(factory, "triage", issue);
   assert.equal(issue.waiting, undefined);

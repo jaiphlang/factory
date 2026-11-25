@@ -7,6 +7,23 @@ import { test } from "node:test";
 import { Store } from "../ledger/index.mjs";
 import { issueCard, issueRoutes } from "./issues.mjs";
 
+test("the issue payload carries a waiting reason and its kind", async () => {
+  const card = issueCard(
+    { id: "I-1", title: "Ready", state: "ready" },
+    { kind: "blocked", text: "waiting for I-0187 (ready)" },
+  );
+  assert.equal(card.waiting, "waiting for I-0187 (ready)");
+  assert.equal(card.wait_kind, "blocked");
+  assert.equal(issueCard({ id: "I-2", title: "Queued", state: "queued" }).waiting, undefined);
+  const issues = [{ id: "I-1", title: "Ready", state: "ready" }];
+  const { value } = await issueRoutes(
+    { store: { listIssues: () => issues }, factory: { waitReason: () => ({ kind: "slot", text: "waiting for an agent slot: 1 of 1 in use by I-9" }) } },
+    { method: "GET", head: "issues", send: (_code, body) => ({ value: body }) },
+  );
+  assert.equal(value.issues[0].waiting, "waiting for an agent slot: 1 of 1 in use by I-9");
+  assert.equal(value.issues[0].wait_kind, "slot");
+});
+
 test("a delegated card names the child and shows a network error", () => {
   const card = issueCard({
     id: "I-0001", title: "Add a button", state: "delegated", source: "human",

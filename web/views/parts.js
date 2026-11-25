@@ -63,10 +63,10 @@ function ordinal(n) {
 }
 
 // Why each issue is where it is: an agent works on it ("running"), it waits
-// for you ("yours"), for another issue ("blocked"), or for its turn
-// ("queued", with its place in line). Turns follow the factory's order
-// within each waiting state: by priority for triage, build, agent review and
-// merge, then oldest first.
+// for you ("yours"), for another issue ("blocked"), or for a slot
+// ("queued", with its place in line). wait_kind from the API wins when set.
+// Turns follow the factory's order within each waiting state: by priority
+// for triage, build, agent review and merge, then oldest first.
 export const lineOrder = (a, b) => takenFirst(a) - takenFirst(b) || String(a.created_at).localeCompare(String(b.created_at));
 const takenFirst = (issue) => (["queued", "ready", "built", "reviewed"].includes(issue.state) ? priorityRank(issue) : 0);
 
@@ -79,8 +79,9 @@ export function positions(issues) {
     let place = { tone: issue.state === "done" ? "done" : "", note: "" };
     if (RUNNING.includes(issue.state)) place = { tone: "running", note: "" };
     else if (YOURS.includes(issue.state)) place = { tone: "yours", note: "" };
-    else if (issue.state === "ready" && dependency && dependency.state !== "done") place = { tone: "blocked", note: `after ${dependency.id}` };
-    else if (QUEUES.includes(issue.state)) {
+    else if (issue.wait_kind === "blocked" || (issue.state === "ready" && dependency && dependency.state !== "done")) {
+      place = { tone: "blocked", note: `after ${dependency?.id ?? issue.after}` };
+    } else if (QUEUES.includes(issue.state)) {
       const turn = (turns.get(issue.state) ?? 0) + 1;
       turns.set(issue.state, turn);
       place = { tone: "queued", note: ordinal(turn) };
@@ -107,7 +108,7 @@ export function issueItem(issue, options) {
     h("span", { class: "id" }, issue.id),
     h("span", {},
       h("div", { class: "title" }, issue.title),
-      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, issue.parent ? `part of ${issue.parent}` : "", delegatedLine(issue), issue.after && issue.state === "ready" && !note ? `waits for ${issue.after}` : "", stats].filter(Boolean).join(" · "))),
+      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, issue.parent ? `part of ${issue.parent}` : "", delegatedLine(issue), issue.waiting || (issue.after && issue.state === "ready" && !note ? `waits for ${issue.after}` : ""), stats].filter(Boolean).join(" · "))),
     h("span", { class: "row" },
       issue.type === "flows" ? chip("workflow edit", "agent") : null,
       issue.external ? chip(`${issue.external.type} #${issue.external.id}`) : null,
@@ -161,7 +162,7 @@ function stationLabel(station) {
   const [before, letter, after] = underlineKey(station.label, STATION_KEYS[station.key]);
   return letter ? [h("span", {}, before, h("u", { class: "nav-key" }, letter), after)] : [station.label];
 }
-const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting its turn" };
+const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting for a slot" };
 
 // The line: the new-issue button, then one station per stage, each a link to
 // the issues there. Under the count, a dot per issue says why it is there;
@@ -174,7 +175,7 @@ export function line(issues, policy, active = "") {
     const dotted = RECENT_ONLY.includes(station.key) ? [] : here
       .map((issue) => [circleGroup(place.get(issue.id)?.tone, issue), issue])
       .sort((a, b) => a[0] - b[0]).map(([, issue]) => issue);
-    const tones = here.map((issue) => place.get(issue.id)?.tone);
+    const tones = here.map((issue) => legendTone(issue, place.get(issue.id)?.tone));
     // A station whose issues all wait on other issues is idle, and looks it.
     const tone = tones.includes("running") ? "running" : tones.includes("yours") ? "waiting"
       : station.key === "done" && here.length ? "finished"
@@ -203,9 +204,19 @@ function newIssueCell() {
     h("span", { class: "dots", "aria-hidden": "true" }));
 }
 
+// Slot vs blocked: wait_kind wins; without it, the line's tone. Lane and
+// capacity waits are not counted as waiting for a slot.
+function legendTone(issue, tone) {
+  if (issue.wait_kind === "blocked") return "blocked";
+  if (issue.wait_kind === "slot") return "queued";
+  if (issue.wait_kind === "lane" || issue.wait_kind === "capacity") return "";
+  return tone;
+}
+
 // Each entry counts the issues drawn in its tone, from the same positions the line uses.
 export function legend(issues) {
-  const tones = [...positions(issues).values()].map((place) => place.tone);
+  const place = positions(issues);
+  const tones = issues.map((issue) => legendTone(issue, place.get(issue.id)?.tone));
   return h("p", { class: "line-legend muted" },
     Object.entries(TONE_LABEL).map(([key, label]) => h("span", {}, h("i", { class: key }), `${label} (${tones.filter((t) => t === key).length})`)));
 }

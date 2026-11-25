@@ -238,9 +238,10 @@ export function nextToMerge(factory, issues) {
 export function noteWaiting(factory, issue, active, why = "") {
   const agents = active.filter((entry) => entry.role === "agent");
   const holders = [...new Set(agents.map((entry) => entry.issue).filter(Boolean))];
-  const text = why || `waiting for a free agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
-  if (issue.waiting === text) return;
+  const text = why || `waiting for an agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
+  if (issue.waiting === text && (why || issue.wait_kind === "slot")) return;
   issue.waiting = text;
+  if (!why) issue.wait_kind = "slot";
   factory.store.saveIssue(issue);
 }
 

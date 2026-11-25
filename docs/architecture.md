@@ -57,6 +57,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `archive.mjs` | The run archive's clock: what stays in the runs directory, the move at start and daily, the cap, and their Activity entries. |
 | `pause.mjs` | Machine sleep for the watchdog: a pause between two ticks, its grace period, and how much of a span it covers. |
 | `slots.mjs` | The agent slots: what waits for one, filling the free ones each tick, due schedules waiting in line, and what Settings shows about them. |
+| `waiting.mjs` | Why each waiting issue waits (blocked, slot, lane, capacity). |
 | `picker.mjs` | The one rule a free slot follows (priority, then stage in turn, then age); pure, not a topic. |
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |

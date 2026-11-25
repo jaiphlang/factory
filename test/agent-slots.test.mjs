@@ -59,7 +59,7 @@ test("demo factory: the tick fills every slot by the picker, with none reserved 
   const queued = issue("Queued six", { state: "queued" });
   await factory.tick(new Date("2026-11-25T10:00:05Z"));
   assert.equal(invoked.length, 1, "every slot is in use");
-  assert.match(store.getIssue(queued.id).waiting, /^waiting for a free agent slot: 4 of 4 in use by /);
+  assert.match(store.getIssue(queued.id).waiting, /^waiting for an agent slot: 4 of 4 in use by /);
 
   // A build finishes with a patch: the freed slot goes to the next stage in
   // turn after build, the review, ahead of the older triage.

@@ -21,8 +21,10 @@ function slotFactory(issues, { slots = 4, builds = 4, workers = Infinity, budget
     store: {
       state: { active },
       saveIssue() {},
+      getIssue: (id) => issues.find((issue) => issue.id === id),
       transition(issue, to) { issue.state = to; },
     },
+    usage: () => ({ state: "open" }),
     log: (line) => logged.push(line),
     budget: () => ({ exhausted: started.length >= budget }),
     laneBusy: () => active.some((entry) => entry.lane),
@@ -68,10 +70,15 @@ test("with only builds waiting, builds take every slot", async () => {
   assert.ok(started.every((entry) => entry.startsWith("build")));
 });
 
-test("an issue waiting for another never counts as waiting for a slot", () => {
+test("an issue waiting for another never counts as waiting for a slot", async () => {
   const issues = [{ id: "I-1", state: "ready" }, { id: "I-2", state: "ready", priority: "high", after: "I-1" }];
-  const { factory } = slotFactory(issues);
+  const { factory } = slotFactory(issues, { slots: 1 });
+  factory.store.state.active.push({ role: "agent", stage: "build", issue: "I-9" });
+  await fill(factory, issues);
   assert.deepEqual(waitingWork(factory, issues, { ready: true, merge: null }).map((item) => item.issue.id), ["I-1"]);
+  assert.equal(issues[1].waiting, "waiting for I-1 (ready)");
+  assert.equal(issues[1].wait_kind, "blocked");
+  assert.equal(issues[0].wait_kind, "slot");
   assert.deepEqual(waitingWork(factory, issues, { ready: false, merge: null }), [], "without a check command nothing builds");
 });
 
@@ -94,8 +101,10 @@ test("with every slot taken, the issue next in line keeps the waiting note", asy
   active.push({ role: "agent", stage: "build", issue: "I-9" });
   await fill(factory, issues);
   assert.deepEqual(started, []);
-  assert.equal(issues[0].waiting, "waiting for a free agent slot: 1 of 1 in use by I-9");
-  assert.equal(issues[1].waiting, undefined);
+  assert.equal(issues[0].waiting, "waiting for an agent slot: 1 of 1 in use by I-9");
+  assert.equal(issues[0].wait_kind, "slot");
+  assert.equal(issues[1].waiting, "waiting for an agent slot: 1 of 1 in use by I-9");
+  assert.equal(issues[1].wait_kind, "slot");
 });
 
 test("a due schedule stays queued when the worker is busy, and leaves once it started", async () => {
@@ -133,6 +142,8 @@ test("the daily budget stops the starts", async () => {
   const { factory, started } = slotFactory(issues, { budget: 1 });
   await fill(factory, issues);
   assert.deepEqual(started, ["triage I-1"]);
+  assert.equal(issues[1].waiting, "waiting for capacity: budget");
+  assert.equal(issues[1].wait_kind, "capacity");
 });
 
 test("Settings gets the split, the override and the max_parallel_builds warning", () => {

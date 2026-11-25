@@ -71,7 +71,9 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     flows: config.flowsRel,
     budget: factory.budget(),
     counts,
-    needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map(issueCard),
+    // How many issues wait, by kind; a blocked issue is never a slot wait.
+    waiting: factory.waitCounts(issues),
+    needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map((issue) => issueCard(issue, factory.waitReason(issue))),
     in_flight: inFlight(store.state.active, issues, runs, (entry) => factory.checkWait(entry.run_id)),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),

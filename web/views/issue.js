@@ -357,7 +357,7 @@ export async function issueView(id) {
           h("div", { class: "crumbs" }, h("a", { href: "#/issues" }, "Issues"), "/", h("span", { class: "mono" }, issue.id)),
           h("h1", {}, issue.title),
           issueMeta(issue),
-          related(issue)),
+          related(issue), issue.waiting ? h("p", { class: "muted tight" }, issue.waiting) : null),
         delegateTo(issue) ?? pager(issue)),
       banners(),
       h("div", { class: "grid cols-2" },

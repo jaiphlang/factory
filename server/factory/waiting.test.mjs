@@ -1,0 +1,100 @@
+// One waiting reason per issue, and the Floor's slot vs blocked counts.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { noteWaitReasons, waitCounts, waitReason } from "./waiting.mjs";
+
+function fake({ issues = [], active = [], paused = false, budget = false, usage = "open", why = "", lane = false, slots = 3 } = {}) {
+  return {
+    paused,
+    config: { maxConcurrent: slots },
+    store: {
+      state: { active },
+      listIssues: () => issues,
+      getIssue: (id) => issues.find((issue) => issue.id === id),
+      saveIssue() {},
+    },
+    budget: () => ({ exhausted: budget }),
+    usage: () => ({ state: usage, last: why ? { why } : null }),
+    laneBusy: () => lane || active.some((entry) => entry.lane),
+  };
+}
+
+const issue = (id, state, extra = {}) => ({ id, state, ...extra });
+const agent = (id, extra = {}) => ({ role: "agent", issue: id, ...extra });
+
+test("a blocked issue shows waiting for the other id and is not counted as waiting for a slot", () => {
+  const issues = [
+    issue("I-0187", "ready"),
+    issue("I-1", "ready", { after: "I-0187" }),
+    issue("I-2", "queued"),
+  ];
+  const factory = fake({ issues, active: [agent("I-0210"), agent("I-0152"), agent("I-0182")], slots: 3 });
+  assert.deepEqual(waitReason(factory, issues[1]), { kind: "blocked", text: "waiting for I-0187 (ready)" });
+  assert.equal(waitReason(factory, issues[2]).kind, "slot");
+  assert.deepEqual(waitCounts(factory, issues), { blocked: 1, slot: 2, lane: 0, capacity: 0 });
+});
+
+test("slot, merge-lane and capacity reasons name the occupying issues", () => {
+  const slots = fake({
+    issues: [issue("I-9", "queued")],
+    active: [agent("I-0210"), agent("I-0152"), agent("I-0182")],
+    slots: 3,
+  });
+  assert.deepEqual(waitReason(slots, slots.store.listIssues()[0]), {
+    kind: "slot",
+    text: "waiting for an agent slot: 3 of 3 in use by I-0210, I-0152, I-0182",
+  });
+
+  const lane = fake({
+    issues: [issue("I-9", "reviewed")],
+    active: [{ role: "agent", issue: "I-0182", stage: "merge", lane: true }],
+    lane: true,
+    slots: 4,
+  });
+  assert.deepEqual(waitReason(lane, lane.store.listIssues()[0]), {
+    kind: "lane",
+    text: "waiting for the merge lane: I-0182 is merging",
+  });
+
+  const held = fake({ issues: [issue("I-9", "queued")], usage: "holding", why: "Claude is at 93% (limit 90%)" });
+  assert.deepEqual(waitReason(held, held.store.listIssues()[0]), { kind: "capacity", text: "waiting for capacity: Claude at 93%" });
+  assert.equal(waitReason(fake({ issues: [issue("I-9", "ready")], paused: true }), issue("I-9", "ready")).text, "waiting for capacity: paused");
+  assert.equal(waitReason(fake({ issues: [issue("I-9", "built")], budget: true }), issue("I-9", "built")).text, "waiting for capacity: budget");
+});
+
+test("a blocked issue stays blocked when slots are full, paused, or the lane is busy", () => {
+  const issues = [issue("I-1", "ready"), issue("I-2", "ready", { after: "I-1" })];
+  const factory = fake({ issues, active: [agent("I-9"), { role: "agent", issue: "I-1", stage: "merge", lane: true }], paused: true, slots: 1 });
+  assert.equal(waitReason(factory, issues[1]).kind, "blocked");
+});
+
+test("a reviewed submitted patch waits for its after, not for a slot", () => {
+  const issues = [issue("I-1", "ready"), issue("I-2", "reviewed", { type: "patch", after: "I-1" })];
+  const factory = fake({ issues, active: [agent("I-9")], slots: 1 });
+  assert.deepEqual(waitReason(factory, issues[1]), { kind: "blocked", text: "waiting for I-1 (ready)" });
+  assert.equal(waitCounts(factory, issues).slot, 1);
+  assert.equal(waitCounts(factory, issues).blocked, 1);
+});
+
+test("a missing-def note is kept, not replaced by a slot wait", () => {
+  const issue = { id: "I-9", state: "queued", waiting: "waiting for the workflows to have the triage def, which this version of the factory calls" };
+  const factory = fake({ issues: [issue], active: [agent("I-1")], slots: 1 });
+  assert.equal(waitReason(factory, issue).text, issue.waiting);
+  noteWaitReasons(factory, [issue]);
+  assert.match(issue.waiting, /triage def/);
+});
+
+test("the note is rewritten in place and adds no history", () => {
+  const queued = issue("I-9", "queued");
+  const factory = fake({ issues: [queued], active: [agent("I-1")], slots: 1 });
+  let saves = 0;
+  factory.store.saveIssue = () => (saves += 1);
+  noteWaitReasons(factory, [queued]);
+  noteWaitReasons(factory, [queued]);
+  assert.equal(queued.waiting, "waiting for an agent slot: 1 of 1 in use by I-1");
+  assert.equal(queued.wait_kind, "slot");
+  assert.equal(saves, 1);
+  assert.equal(queued.history, undefined);
+});

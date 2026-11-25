@@ -6,6 +6,9 @@ import { CLOSED_STATES } from "./intake.mjs";
 
 const AGENT_STATES = ["queued", "ready", "built", "reviewed"];
 const LANE_STATES = ["reviewed", "approved"];
+// Per-issue waiting (waiting.mjs) is also written onto blocked, lane and
+// capacity issues. Those must not count as the factory-level slots reason.
+const NOT_SLOT = new Set(["blocked", "capacity", "lane"]);
 
 const list = (ids) => ids.join(", ");
 // What waits while a worker is down, by its role.
@@ -50,7 +53,7 @@ export function idleReason(factory) {
   const agentWork = open.filter((issue) => AGENT_STATES.includes(issue.state));
   if (agentWork.length === 0) return null;
   if (factory.budget().exhausted) return reason("budget", "The daily agent run budget is used up. Work resumes as runs age out of the last 24 hours, or raise the limit in Settings.");
-  const waiting = agentWork.find((issue) => issue.waiting);
+  const waiting = agentWork.find((issue) => issue.waiting && !NOT_SLOT.has(issue.wait_kind));
   if (waiting) return reason("slots", `${waiting.id} is ${waiting.waiting}.`);
   if (factory.usage().state === "holding") return reason("capacity", "Agent capacity is full; work starts when it frees up.");
 

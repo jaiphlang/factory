@@ -7,7 +7,8 @@ import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { MAX_REBASES } from "./freshen.mjs";
 import { pickNext } from "./picker.mjs";
-import { STAGES, noteWaiting, serves } from "./stages.mjs";
+import { STAGES, serves } from "./stages.mjs";
+import { noteWaitReasons } from "./waiting.mjs";
 
 // Due schedules that call an agent wait here, by id, until a slot takes
 // them. In memory, like the rotation pointer: a restart drops them, and
@@ -80,8 +81,7 @@ async function start(factory, item) {
 
 // Fills the free agent slots. The pointer moves only when something
 // started. A worker at its limit throws WorkerBusy, which ends the tick.
-// When the slots are full and work still waits, the issue next in line
-// keeps the one note that says so.
+// When work still waits, each waiting issue keeps one note that says why.
 export async function fillSlots(factory, issues, { ready = true, merge = null } = {}) {
   const work = waitingWork(factory, issues, { ready, merge });
   const running = agentRuns(factory);
@@ -96,8 +96,7 @@ export async function fillSlots(factory, issues, { ready = true, merge = null } 
     running.push({ stage: next.item.stage, issue: next.item.issue?.id });
     if (next.item.stage === "merge") limits.lane = true;
   }
-  const waiting = pickNext(work.filter((item) => !tried.has(item)), running, factory.rotation ?? 0, { ...limits, slots: Infinity });
-  if (waiting?.item.issue && running.length >= limits.slots) noteWaiting(factory, waiting.item.issue, factory.store.state.active);
+  noteWaitReasons(factory, issues);
 }
 
 // What Settings shows about the slots: the effective number, the saved

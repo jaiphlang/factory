@@ -77,7 +77,7 @@ export function oneBanner(items) {
 export async function floorView() {
   const [status, activity, { issues }] = await Promise.all([api("/status"), api("/activity"), api("/issues")]);
   ui.status = status;
-  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after])], () => {
+  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after, issue.waiting, issue.wait_kind])], () => {
     const other = [["attention", "need attention"]]
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
