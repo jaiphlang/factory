@@ -19,7 +19,7 @@ export async function api(path, body) {
     // Plain-text endpoints (a patch) return text.
   }
   if (response.status === 401) throw new Unauthorized();
-  if (!response.ok) throw new Error(data?.error ?? `request failed (${response.status})`);
+  if (!response.ok) throw Object.assign(new Error(data?.error ?? `request failed (${response.status})`), { status: response.status });
   return data;
 }
 

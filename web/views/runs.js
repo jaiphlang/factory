@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { clock, runChip, span, took } from "../lib/format.js";
+import { chip, clock, runChip, span, took } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui } from "../lib/state.js";
 
@@ -26,9 +26,21 @@ export async function runsView() {
   ]);
 }
 
+// A run in neither the runs directory nor the archive: a plain state, not an error.
+export function missingRun(key) {
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Run not found"))),
+    h("section", { class: "panel" }, emptyState(`No run ${key.replace("~", " / ")} in the runs directory or the archive.`, h("a", { href: "#/runs" }, "Go to Runs"))),
+  ];
+}
+
 export async function runView(key) {
-  const run = await api(`/runs/${encodeURIComponent(key)}`);
+  const run = await api(`/runs/${encodeURIComponent(key)}`).catch((error) => {
+    if (error.status === 404) return null;
+    throw error;
+  });
   ui.status = await api("/status");
+  if (!run) return paint(["missing", key], () => missingRun(key));
   if (ui.step && !run.steps.some((step) => step.seq === ui.step)) ui.step = null;
   const selected = run.steps.find((step) => step.seq === ui.step) ?? null;
   const output = selected && selected.kind !== "def"
@@ -84,7 +96,7 @@ export async function runView(key) {
         h("div", {},
           h("div", { class: "row crumbs" }, h("a", { href: "#/runs", class: "muted" }, "Runs"), h("span", { class: "muted" }, "/"), h("span", { class: "mono" }, key.replace("~", " / "))),
           h("h1", {}, h("span", { class: "mono" }, run.def), h("span", { class: "muted" }, ` in ${run.source}`)),
-          h("div", { class: "row meta" }, runChip(run.status), h("span", { class: "muted" }, `started ${clock(run.started_at)}`),
+          h("div", { class: "row meta" }, runChip(run.status), run.archived ? chip("archived") : null, h("span", { class: "muted" }, `started ${clock(run.started_at)}`),
             run.ended_at ? h("span", { class: "muted" }, `took ${span(run.started_at, run.ended_at)}`) : null,
             h("span", { class: "mono muted" }, run.run_id))),
         run.cancellable ? h("button", { class: "danger", onclick: () => attempt(() => api(`/runs/${encodeURIComponent(key)}/cancel`, {}), "Cancel requested") }, "Cancel run") : null),

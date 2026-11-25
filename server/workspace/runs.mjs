@@ -2,10 +2,14 @@
 //   <runs>/<YYYY-MM-DD>/<HH-MM-SS>-<source>/run_summary.jsonl
 // plus per-step .out/.err captures and published artifacts. Every run in the
 // directory is browsable, whether the factory, `jaiph run`, or another server
-// started it. Nothing here writes.
+// started it. A run moved to the archive (archive.mjs) is found there,
+// marked archived. Nothing here writes, except unpacking a compressed run
+// into the archive's cache.
 
 import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
+
+import { Archive } from "./archive.mjs";
 
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
 const HEARTBEAT_STALE_MS = 90_000;
@@ -26,21 +30,42 @@ function parseLines(text) {
 }
 
 export class RunsReader {
-  constructor(dir) {
+  // `archive`: { archiveDir, cacheDir, log } to read and keep the archive.
+  constructor(dir, archive = null) {
     this.dir = dir;
+    this.archive = archive ? new Archive({ runsDir: dir, ...archive }, archive) : null;
     this.cache = new Map(); // key -> { stamp, summary }
     this.byRunId = new Map(); // run uuid -> key
   }
 
   // Keys look like "2026-11-14~14-09-28-factory.jh": the two directory
-  // names, which is all that is needed to find the run again.
-  resolve(key) {
+  // names, which is all that is needed to find the run again. A name never
+  // starts with "." or "-", so it is neither hidden nor taken for a tar option.
+  parse(key) {
     const [date, name, ...rest] = String(key).split("~");
-    if (rest.length || !DATE_DIR.test(date ?? "") || !name || name.includes("/") || name.includes("\\") || name.startsWith(".")) {
+    if (rest.length || !DATE_DIR.test(date ?? "") || !name || name.includes("/") || name.includes("\\") || /^[.-]/.test(name)) {
       return null;
     }
-    const path = join(this.dir, date, name);
-    return existsSync(join(path, "run_summary.jsonl")) ? path : null;
+    return { date, name };
+  }
+
+  // The run's directory: in the runs directory, else in the archive.
+  resolve(key) {
+    const parts = this.parse(key);
+    if (!parts) return null;
+    const path = join(this.dir, parts.date, parts.name);
+    if (existsSync(join(path, "run_summary.jsonl"))) return path;
+    return this.archive?.locate(parts.date, parts.name) ?? null;
+  }
+
+  // Unpacks a run of a compressed archived day, so resolve() finds it.
+  async ready(key) {
+    const parts = this.parse(key);
+    if (parts && !this.resolve(key)) await this.archive?.open(parts.date, parts.name);
+  }
+
+  archived(path) {
+    return !path.startsWith(join(this.dir, sep));
   }
 
   keys() {
@@ -70,10 +95,11 @@ export class RunsReader {
 
   summarize(key) {
     const path = this.resolve(key);
-    if (!path) return null;
+    if (!path) return this.packed(key);
     const journal = join(path, "run_summary.jsonl");
     const stat = statSync(journal);
-    const stamp = `${stat.size}:${stat.mtimeMs}`;
+    const archived = this.archived(path);
+    const stamp = `${archived}:${stat.size}:${stat.mtimeMs}`;
     const cached = this.cache.get(key);
     if (cached && cached.stamp === stamp && cached.summary.status !== "running") return cached.summary;
 
@@ -97,10 +123,22 @@ export class RunsReader {
       steps: steps.length,
       failed_steps: steps.filter((event) => event.status !== 0).length,
       prompts: events.filter((event) => event.type === "PROMPT_END").length,
+      ...(archived ? { archived: true } : {}),
     };
     this.cache.set(key, { stamp, summary });
     this.byRunId.set(start.run_id, key);
     return summary;
+  }
+
+  // A run of a compressed archived day, from the archive's index: what is
+  // known without unpacking it.
+  packed(key) {
+    const row = this.archive?.record(key);
+    if (!row || !this.archive.compressed(this.parse(key)?.date)) return null;
+    return {
+      key, run_id: row.run_id, def: row.def, source: row.source, started_at: row.started_at || null, ended_at: row.ended_at || null,
+      status: row.status || "finished", steps: null, failed_steps: 0, prompts: 0, archived: true, compressed: true,
+    };
   }
 
   list({ limit = 50, offset = 0 } = {}) {
@@ -122,7 +160,7 @@ export class RunsReader {
       this.summarize(key);
       if (this.byRunId.has(runId)) return this.byRunId.get(runId);
     }
-    return null;
+    return this.archive?.keyFor(runId) ?? null;
   }
 
   // A run's journal events, for the watchdog, which reads every run in

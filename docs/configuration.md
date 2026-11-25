@@ -38,6 +38,9 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     { "id": "web", "url": "http://127.0.0.1:7434", "token_env": "WEB_FACTORY_TOKEN" }
   ],
   "worker_image": "registry.example/team/worker:1",
+  "run_retention_days": 14,
+  "run_archive_max_gb": 50,
+  "run_archive_delete": false,
   "parent": { "url": "http://127.0.0.1:7432", "token_env": "TOP_FACTORY_TOKEN" }
 }
 ```
@@ -65,6 +68,9 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `policy.max_runs_per_day` (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40) caps agent runs in any 24 hours; the doctor's runs count. Settings takes any positive integer.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `schedules` each run a flow (`def` with `args`) or a shell `command` on a five-field `cron` in the server's local time zone. A command runs on the agent worker, in Docker isolation inside the container, never on the host worker. The keys, the API that adds, changes and removes them, and where a command runs are in [Schedules](schedules.md).
+- `run_retention_days` (positive integer, default 14) is how long a finished run stays in the runs directory before it moves to the [run archive](ledger.md#the-run-archive), at start and then daily. Runs in flight, runs of an open issue and each schedule's last run stay whatever their age.
+- `run_archive_max_gb` (positive number, default none) caps the archive. Over it, the oldest days are compressed, one `tar.gz` per day; nothing is deleted. Without it the archive only grows.
+- `run_archive_delete` (`true` or `false`, default `false`) lets the oldest compressed days be deleted once every day is compressed and the archive is still over `run_archive_max_gb`. It is never implied by the cap; each deletion is an Activity entry.
 - `project` is the project name shown in the UI. Default: the basename of the workspace. `FACTORY_PROJECT`, when set, wins over it.
 - `docs_paths` (default `README.md docs/`) is the space-separated list of files and directories the docs audit reads.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Resources page, where they are also added, edited and removed; a change is checked out at once, without a restart, and entries the page did not touch stay as written. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials; the page has no credential fields and refuses a URL that carries a user or password. Prefer a local `path`.
@@ -84,7 +90,7 @@ Environment:
 | `FACTORY_PORT`, `FACTORY_HOST` | UI address. Default `127.0.0.1:7433`. |
 | `FACTORY_TOKEN` | UI and API token; wins over the stored one. `off` runs without a token, on loopback only. See [the UI token](#the-ui-token). |
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |
-| `FACTORY_STATE` | The ledger, the clone, scratch space, the [UI token](#the-ui-token), and the last good workflows (`workflows.json`, `last-good/`; see [the pipeline](pipeline.md#when-the-workflows-do-not-load)). Default `<workspace>/.jaiph/factory/state`. |
+| `FACTORY_STATE` | The ledger, the clone, scratch space, the [UI token](#the-ui-token), the run archive, and the last good workflows (`workflows.json`, `last-good/`; see [the pipeline](pipeline.md#when-the-workflows-do-not-load)). Default `<workspace>/.jaiph/factory/state`. |
 | `FACTORY_RUNS` | Runs directory. Default `<workspace>/.jaiph/runs`. |
 | `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image when `worker_image` is not set, the base image the default image is built from, and a memory limit. |
 | `FACTORY_SUPERVISED` | `1` when something starts the factory again after it exits with status 75. The launcher sets it for the process it runs; set it yourself under a supervisor of your own. |

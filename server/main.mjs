@@ -2,11 +2,11 @@
 // clone, opens the ledger, starts the workers, serves the UI, and ticks.
 // Nothing else in server/ imports this file.
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { COMMAND_DEF, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
+import { ARCHIVE_EVERY_MS, COMMAND_DEF, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
@@ -43,7 +43,7 @@ export async function start(env = process.env) {
 
   const store = new Store(join(config.stateDir, "ledger"));
   const workers = new Workers(config, log);
-  const runs = new RunsReader(config.runsDir);
+  const runs = new RunsReader(config.runsDir, { archiveDir: config.archiveDir, cacheDir: config.archiveCacheDir, log });
   const files = new Files(config);
   const skills = new Skills(config);
   // Shared with every check the workflows run, through the scratch mount.
@@ -55,6 +55,12 @@ export async function start(env = process.env) {
   // Docker mounts the related repositories' directories, so they must exist
   // first; their checkouts fill in afterwards.
   context.prepare();
+  // Docker mounts the run archive read-only; made here, as this user, so a
+  // failed first pass cannot leave Docker to create it as root.
+  mkdirSync(config.archiveDir, { recursive: true });
+  // jaiph serve reads the whole runs directory when it starts, so old runs
+  // move to the archive first (server/factory/archive.mjs).
+  await factory.archiveRuns();
   // A worker that cannot start does not stop the factory: the UI still
   // starts, the status says why no work runs, and the tick tries again.
   await workers.start();
@@ -67,6 +73,9 @@ export async function start(env = process.env) {
     throw new Error(`The ${workers.host.label} started but could not list its defs: ${error.message.split("\n")[0].replace(/[\s:.]*$/, "")}.`);
   })).map((def) => def.name);
   context.syncAll();
+  // The archive's cap, off the start path; then both again every day.
+  factory.shrinkArchive();
+  const archiveTimer = setInterval(() => factory.archiveRuns().then(() => factory.shrinkArchive()), ARCHIVE_EVERY_MS);
   // The list can change from the Resources page while the factory runs.
   const contextTimer = setInterval(() => context.syncAll(), 15 * 60 * 1000);
   factory.onContextChange = () => context.syncAll();
@@ -145,6 +154,7 @@ export async function start(env = process.env) {
   const stop = async () => {
     clearInterval(timer);
     clearInterval(contextTimer);
+    clearInterval(archiveTimer);
     clearInterval(childTimer);
     server.close();
     server.closeAllConnections?.();

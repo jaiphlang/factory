@@ -8,7 +8,7 @@
 //                                "flows" setting can name another directory
 //   .jaiph/factory/skills/       skills the audits use (versioned)
 //   .jaiph/factory/factory.json  behaviour (versioned)
-//   .jaiph/factory/state/        ledger, the factory's clone, scratch, related repositories (ignored)
+//   .jaiph/factory/state/        ledger, clone, scratch, related repositories, run archive (ignored)
 //   .jaiph/runs/                 Jaiph's run journal
 
 import { existsSync, readFileSync } from "node:fs";
@@ -17,9 +17,10 @@ import { fileURLToPath } from "node:url";
 
 import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
-import { resolveToken } from "./token.mjs";
+import { RETENTION_DEFAULTS, validateRetention } from "./retention.mjs";
+import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
 
-export { announceToken, createToken, readToken, tokenFile } from "./token.mjs";
+export { announceToken, createToken, readToken, tokenFile, validateRetention };
 // The check slots live in scratch (scratchDir below); re-exported here so the
 // package's index stays within the import cap.
 export { CheckSlots, checkCpus } from "./check-slots.mjs";
@@ -67,6 +68,7 @@ const DEFAULTS = {
     pause_grace_minutes: 5,
   },
   schedules: [],
+  ...RETENTION_DEFAULTS,
 };
 
 function readJson(path) {
@@ -78,9 +80,7 @@ function readJson(path) {
 }
 
 function oneOf(value, allowed, label) {
-  if (!allowed.includes(value)) {
-    throw new Error(`${label} must be one of ${allowed.join(", ")}; got "${value}"`);
-  }
+  if (!allowed.includes(value)) throw new Error(`${label} must be one of ${allowed.join(", ")}; got "${value}"`);
   return value;
 }
 
@@ -262,9 +262,7 @@ export function stateDirOf(env, workspace) {
 
 // Paths, secrets, and process settings. Known before the clone exists.
 export function loadConfig(env = process.env) {
-  if (!env.FACTORY_WORKSPACE) {
-    throw new Error("set FACTORY_WORKSPACE to the git repository the factory works on");
-  }
+  if (!env.FACTORY_WORKSPACE) throw new Error("set FACTORY_WORKSPACE to the git repository the factory works on");
   const workspace = resolve(env.FACTORY_WORKSPACE);
   const stateDir = stateDirOf(env, workspace);
   const cloneDir = join(stateDir, "clone");
@@ -290,6 +288,11 @@ export function loadConfig(env = process.env) {
     scratchDir: join(stateDir, "scratch"),
     handoffDir: join(stateDir, "handoff"),
     contextDir: join(stateDir, "context"),
+    // The run archive, and the cache compressed runs are unpacked into.
+    archiveDir: join(stateDir, "archive"),
+    archiveCacheDir: join(stateDir, "archive-open"),
+    // Set again from factory.json by applyBehaviour.
+    retention: validateRetention({}),
     context: [],
     runsDir: resolve(env.FACTORY_RUNS ?? join(workspace, ".jaiph", "runs")),
     // Set by applyFlowsSetting from factory.json's "flows".
@@ -362,9 +365,7 @@ export function loadBehaviour(config) {
   const inRepo = join(config.cloneDir, ".jaiph", "factory", "factory.json");
   const file = config.env.FACTORY_CONFIG
     ? resolve(config.env.FACTORY_CONFIG)
-    : existsSync(inRepo)
-      ? inRepo
-      : join(FACTORY_HOME, "factory.config.json");
+    : existsSync(inRepo) ? inRepo : join(FACTORY_HOME, "factory.config.json");
   config.configFile = file;
   // The Settings and Schedules pages write the repository's own file, never
   // FACTORY_CONFIG or the shipped defaults.
@@ -380,6 +381,7 @@ export function applyBehaviour(config, raw) {
   config.check = String(raw.check ?? "");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migratePolicy(raw.policy) });
+  config.retention = validateRetention(raw);
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
   config.legacyBuildFloor = raw.policy?.build_floor_percent !== undefined;
@@ -389,9 +391,7 @@ export function applyBehaviour(config, raw) {
   config.workerImageSetting = raw.worker_image === undefined || raw.worker_image === "" ? "" : validateWorkerImage(raw.worker_image);
   config.parent = validateParent(raw.parent);
   config.context = (raw.context ?? []).map((entry) => validateContext(entry, config.workspace));
-  if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) {
-    throw new Error("context names must be unique");
-  }
+  if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) throw new Error("context names must be unique");
   if (raw.project && !config.env.FACTORY_PROJECT) config.project = raw.project;
   const ids = config.schedules.map((schedule) => schedule.id);
   if (new Set(ids).size !== ids.length) throw new Error("schedule ids must be unique");

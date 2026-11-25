@@ -1,11 +1,15 @@
 // Routes for the run journal: the list, one run with its steps, step
 // output, artifacts, cancelling, the defs the factory exposes, and graphs.
+// A run id is looked up in the runs directory, then in the archive; an
+// archived run says so ("archived": true).
 
 import { HttpError } from "../core/errors.mjs";
 import { graphOf, resolveSource } from "../workspace/index.mjs";
 
 export async function runRoutes({ config, store, workers, runs, repo }, { method, head, id, sub, rest, url, send, download }) {
   if (head === "runs") {
+    // A run of a compressed archived day is unpacked before it is read.
+    if (id && id !== "by-id") await runs.ready(id);
     if (!id && method === "GET") {
       const limit = Math.min(200, Number(url.searchParams.get("limit")) || 50);
       const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);

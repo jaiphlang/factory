@@ -1,5 +1,6 @@
 // The worker image: what a valid reference is, and which source wins;
-// the schedules factory.json declares; and the limit on checks at once.
+// the schedules factory.json declares; the limit on checks at once; and
+// how long runs are kept.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { DEFAULT_WORKER_IMAGE, applyBehaviour, legacyNotes, loadConfig, resolveMaxAgents, resolveWorkerImage, savedWorkerImage, validateWorkerImage } from "./config.mjs";
+import { DEFAULT_WORKER_IMAGE, applyBehaviour, legacyNotes, loadConfig, resolveMaxAgents, resolveWorkerImage, savedWorkerImage, validateRetention, validateWorkerImage } from "./config.mjs";
 
 test("a worker image is one reference: name, registry, port, tag or digest", () => {
   for (const image of [
@@ -144,4 +145,22 @@ test("max_parallel_checks is two by default, and factory.json may only set a pos
   for (const bad of [0, -2, 1.5, "3", null]) {
     assert.throws(() => applyBehaviour(config(), { policy: { max_parallel_checks: bad } }), /policy\.max_parallel_checks must be a positive integer/);
   }
+});
+
+test("run retention: 14 days by default, no cap, never deleting unless asked", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "factory-retention-"));
+  const config = loadConfig({ FACTORY_WORKSPACE: workspace });
+  assert.deepEqual(config.retention, { days: 14, maxBytes: null, allowDelete: false });
+  assert.equal(config.archiveDir, join(workspace, ".jaiph", "factory", "state", "archive"));
+  assert.deepEqual(applyBehaviour(config, {}).retention, { days: 14, maxBytes: null, allowDelete: false });
+  assert.deepEqual(applyBehaviour(config, { run_retention_days: 30, run_archive_max_gb: 2 }).retention, { days: 30, maxBytes: 2 * 1024 ** 3, allowDelete: false }, "a cap alone deletes nothing");
+  assert.equal(validateRetention({ run_archive_max_gb: 1, run_archive_delete: true }).allowDelete, true);
+  for (const [raw, message] of [
+    [{ run_retention_days: 0 }, /run_retention_days must be a positive integer/],
+    [{ run_retention_days: "14" }, /run_retention_days/],
+    [{ run_archive_max_gb: 0 }, /run_archive_max_gb must be a positive number/],
+    [{ run_archive_max_gb: "3" }, /run_archive_max_gb/],
+    [{ run_archive_delete: "yes" }, /run_archive_delete must be true or false/],
+  ]) assert.throws(() => validateRetention(raw), message);
+  rmSync(workspace, { recursive: true, force: true });
 });

@@ -31,10 +31,10 @@ import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { DEFAULT_WORKER_IMAGE, migratePolicy, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
-import { COMMAND_DEF, TOPICS } from "./topics.mjs";
+import { ARCHIVE_EVERY_MS, COMMAND_DEF, TOPICS } from "./topics.mjs";
 
 export { SNAPSHOT_MS } from "./descendants.mjs";
-export { COMMAND_DEF };
+export { ARCHIVE_EVERY_MS, COMMAND_DEF };
 export { STAGES } from "./stages.mjs";
 
 // The Factory object holds the state every topic works on, the settings,

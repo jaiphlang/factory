@@ -158,6 +158,7 @@ export class Worker {
   // Starts `jaiph serve` on the workflows under `root` (or in `flows`, for a
   // local worker) and waits until it answers.
   async launch(root, flows) {
+    const launched = Date.now();
     this.token = randomBytes(24).toString("hex");
     this.url = "";
     const docker = this.role === "agent";
@@ -212,7 +213,7 @@ export class Worker {
       await new Promise((done) => setTimeout(done, 500));
     }
     this.startError = "";
-    this.log(`${this.label} listening on ${this.url}`);
+    this.log(`${this.label} listening on ${this.url}, ready ${((Date.now() - launched) / 1000).toFixed(1)} s after launch`);
   }
 
   async stop() {

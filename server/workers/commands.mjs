@@ -110,6 +110,9 @@ export async function dockerCommand(worker, root) {
     // Related repositories: read-only, like the clone. Mounted even when
     // none is listed, so one added while the factory runs is seen too.
     "-v", `${config.contextDir}:/context:ro`,
+    // The run archive: read-only, for audits that read old runs. The
+    // control plane is its only writer.
+    "-v", `${config.archiveDir}:/archive:ro`,
     // The factory's own files come from this installation; the image holds
     // only the toolchain, so a new grant or contract needs no rebuild.
     "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,

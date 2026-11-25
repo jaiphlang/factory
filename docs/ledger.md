@@ -57,7 +57,7 @@ All three are CSV with a header row and RFC 4180 quoting, so a multi-line note i
 |---|---|---|
 | `history.csv` | `at, issue, from, to, by, note` | an issue changes state |
 | `runs.csv` | `at, issue, run_id, def, status` | a run starts, and again when its status changes; the last row for a `run_id` wins |
-| `dispatch.csv` | `at, kind, def, run_id, issue, stage, schedule, connector, by, note` | the factory starts any run (`kind` is `run` for agent work, `system` for scripts) or is paused or resumed (`control`), or starts or stops a child factory (`child`); `connector` is filled only in rows older factories wrote; a run's `note` is its label, such as `merge (check only)`, shown on the issue's run |
+| `dispatch.csv` | `at, kind, def, run_id, issue, stage, schedule, connector, by, note` | the factory starts any run (`kind` is `run` for agent work, `system` for scripts) or is paused or resumed (`control`), starts or stops a child factory (`child`), or moves runs to the archive or deletes archived ones (`archive`); `connector` is filled only in rows older factories wrote; a run's `note` is its label, such as `merge (check only)`, shown on the issue's run |
 
 The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`.
 
@@ -70,9 +70,26 @@ The palette's issue search (`GET /api/search?q=`) reads `search-index.json`, not
 - **A query** is literal text. Id and title match as the palette matches commands (letters in order, case-insensitive), and those issues come first. Otherwise every word of the query must appear as a whole word: `tokeniz` does not find `tokenizer`. There is no stemming.
 - **The answer** is at most eight issues: id, title, and for an issue that matched outside its title, a line of text around the first matching word. Up to three of the eight are kept for those, so loose title matches on a large ledger do not hide them. Search opens only the files of the issues it returns with that line.
 
+## The run archive
+
+`jaiph serve` reads every run in the runs directory each time a worker starts, so old runs move out of it into `state/archive`. Patches stay in `ledger/patches`.
+
+```
+archive/runs/2026-01-01/10-00-00-factory.jh/   an archived run, laid out as in .jaiph/runs
+archive/runs/2025-11-30.tar.gz                 a day compressed under the cap: 2025-11-30/<run>/...
+archive/index.csv                              run_id, key, def, source, status, started_at, ended_at, archived_at
+```
+
+- **When.** At start, before any worker starts, then daily. A run moves once it is older than `run_retention_days` (by its last write), has finished (`run.json` says so, or the journal ends with `RUN_END`), is not in flight, is not a run of an open issue, and is not a schedule's last run ([configuration](configuration.md)). A move that moved something is one Activity entry, such as "archived 1,800 runs older than 14 days, 3.1 GB". Each worker logs how long it took from launch to ready.
+- **How.** Only run directories directly inside a date directory of the runs directory move; symlinks are never followed or moved. Within one filesystem a run is renamed. Across filesystems it is copied, the copy's file list and sizes are compared with the run's, and only then is the run removed; a copy that differs is dropped and the run stays. A missing runs directory, or a run that vanishes mid-move, is skipped.
+- **The cap.** Over `run_archive_max_gb` the oldest day directory is compressed into one `tar.gz` (a day compressed before is unpacked and packed again with its new runs), until the archive is under the cap. Only with `run_archive_delete`, and only once every day is compressed, does the oldest day go. Without a cap the archive is never walked.
+- **Reading.** The run view, the API and links look a run up in the runs directory, then in the archive (by key, or by run id through `index.csv`), and mark it `"archived"`. A run of a compressed day is unpacked on demand into `state/archive-open`, a cache cleared on every pass, so the same readers serve it. An id found nowhere is a plain not found.
+- **Who reads it.** The control plane is its only writer. Agents read it at `/archive` in the container, mounted read-only ([isolation](isolation.md)).
+- **What jaiph would need.** `jaiph serve` cannot limit what it reads at start: it walks every date directory, reads each run's `run.json` or journal, and checks each journal's integrity chain. `JAIPH_SERVE_RETAIN_RUNS` and `JAIPH_SERVE_RETAIN_AGE_SEC` only drop finished runs from memory afterwards. To make the archive unnecessary for start time, jaiph would need a bound applied while it scans: skip date directories older than a cutoff by their name (for example `JAIPH_SERVE_RETAIN_AGE_SEC`, or a new start-only setting), or scan newest first and stop after `JAIPH_SERVE_RETAIN_RUNS` finished runs, before opening any journal.
+
 ## What is not in the ledger
 
-- **Run output** is Jaiph's journal under `.jaiph/runs`, written by the workers.
+- **Run output** is Jaiph's journal under `.jaiph/runs`, written by the workers; older runs are in [the run archive](#the-run-archive).
 - **Workflows, skills and behaviour** are versioned files under `.jaiph/factory`.
 - **Derived data** is not stored: the next issue id, which audit finding or tracker issue an issue came from, and the activity feed are all computed from the files above. The search index is the one exception, a cache that is rebuilt when it is missing.
 

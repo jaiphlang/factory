@@ -1,8 +1,10 @@
 // The topic files of the factory. Each exports functions that take the
 // factory as their first argument; index.mjs attaches them as methods.
-// COMMAND_DEF passes through here so index.mjs stays under the import cap.
+// COMMAND_DEF and ARCHIVE_EVERY_MS pass through here so index.mjs stays
+// under the import cap.
 
 import * as actions from "./actions.mjs";
+import * as archive from "./archive.mjs";
 import * as assistant from "./assistant.mjs";
 import * as audits from "./audits.mjs";
 import * as clone from "./clone.mjs";
@@ -29,6 +31,7 @@ import * as verdicts from "./verdicts.mjs";
 import * as watchdog from "./watchdog.mjs";
 import * as workflows from "./workflows.mjs";
 
+export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, gates, idle, imports, intake, requests, schedules, settle, settings, slots, stages, submit, tickError, usage, verdicts, watchdog, workflows];
+export const TOPICS = [actions, archive, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, gates, idle, imports, intake, requests, schedules, settle, settings, slots, stages, submit, tickError, usage, verdicts, watchdog, workflows];

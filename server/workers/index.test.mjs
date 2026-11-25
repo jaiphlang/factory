@@ -25,6 +25,8 @@ const config = (workerImage) => ({
   handoffDir: "/state/handoff",
   scratchDir: "/state/scratch",
   runsDir: "/runs",
+  contextDir: "/state/context",
+  archiveDir: "/state/archive",
   flowsRel: ".jaiph/factory/flows",
   maxConcurrent: 2,
   usageCommand: "",
@@ -39,6 +41,10 @@ test("the agent container runs the resolved image and never pulls it", async () 
   assert.equal(env.FACTORY_TOKEN, undefined);
   assert.ok(args.includes("FACTORY_ENTRY=/repo/.jaiph/factory/flows/factory.jh"));
   assert.ok(!args.some((arg) => arg.includes("/last-good")));
+  // The run archive is readable by agents, never writable.
+  const mounts = args.filter((arg, index) => args[index - 1] === "-v");
+  assert.deepEqual(mounts.filter((mount) => mount.includes("/state/archive")), ["/state/archive:/archive:ro"]);
+  assert.equal(args[args.indexOf("--read-only")], "--read-only", "the rest of the container is read-only too");
 
   // The last good workflows: mounted read-only beside the clone, which stays the workspace.
   const fallback = (await new Worker(config("worker:1"), "agent").dockerCommand("/state/last-good/abc")).args;
@@ -245,4 +251,21 @@ test("with no last good commit a local worker serves the shipped workflows for t
   assert.deepEqual(workers.problems(), []);
   assert.equal(workers.up("agent"), true);
   assert.equal(JSON.parse(readFileSync(join(state, "workflows.json"), "utf8")).all, fixed);
+});
+
+test("each worker logs how long it took from launch to ready", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-ready-"));
+  // Stands in for jaiph serve: listens, says so, and answers /healthz.
+  const fake = join(dir, "fake-serve.mjs");
+  writeFileSync(fake, `import { createServer } from "node:http";
+const server = createServer((request, response) => response.end("{}"));
+server.listen(0, "127.0.0.1", () => process.stderr.write("listening on http://127.0.0.1:" + server.address().port + " now\\n"));
+process.on("SIGTERM", () => process.exit(0));
+`);
+  const lines = [];
+  const local = { ...config(""), isolation: "host", stateDir: dir, cloneDir: dir, flowsRel: "flows", jaiph: [process.execPath, fake], githubApi: "", chaosCommand: "" };
+  const worker = new Worker(local, "all", (line) => lines.push(line));
+  await worker.launch(dir);
+  await worker.stop();
+  assert.ok(lines.some((line) => /^worker listening on http:\/\/127\.0\.0\.1:\d+, ready \d+\.\d s after launch$/.test(line)), lines.join("\n"));
 });

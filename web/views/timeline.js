@@ -17,7 +17,7 @@ function runCard(run) {
   const href = run.key ? `#/run/${encodeURIComponent(run.key)}` : null;
   const steps = run.key ? stepsOf.get(run.key) : null;
   const facts = summary
-    ? [summary.ended_at ? span(summary.started_at, summary.ended_at) : "running", `${summary.steps} step(s)`, summary.prompts ? `${summary.prompts} prompt(s)` : "", summary.failed_steps ? `${summary.failed_steps} failed` : ""].filter(Boolean).join(" · ")
+    ? [summary.ended_at ? span(summary.started_at, summary.ended_at) : "running", summary.steps === null ? "" : `${summary.steps} step(s)`, summary.prompts ? `${summary.prompts} prompt(s)` : "", summary.failed_steps ? `${summary.failed_steps} failed` : "", summary.archived ? "archived" : ""].filter(Boolean).join(" · ")
     : "not on disk yet";
   return h("details", { class: "run-card", open: Boolean(ui.openRuns[run.run_id]), ontoggle: (event) => {
     const open = event.target.open;
