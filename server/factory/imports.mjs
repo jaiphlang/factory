@@ -88,15 +88,15 @@ export async function reportOutcomes(factory, issues) {
   for (const issue of issues) {
     const external = issue.external;
     if (!external || !REPORT_STATES.includes(issue.state) || external.reported === issue.state) continue;
-    external.reported = issue.state;
-    factory.store.saveIssue(issue);
     const schedule = external.schedule ? factory.config.schedules.find((item) => item.id === external.schedule) : null;
     const comment = schedule && isImportDef(schedule.def) ? IMPORTS[schedule.def].comment : "";
-    if (!comment || schedule.args.write_back !== "yes") continue;
-    if (!Object.hasOwn(factory.defParams, comment)) {
-      factory.store.say(issue, "factory", "could not report to the tracker", `factory.jh does not export ${comment}`);
-      continue;
-    }
+    const report = comment && schedule.args.write_back === "yes";
+    // Without the def the write-back is skipped with one plain note, and
+    // tried again once the workflows have it.
+    if (report && !factory.needsDef(comment)) continue;
+    external.reported = issue.state;
+    factory.store.saveIssue(issue);
+    if (!report) continue;
     await factory.dispatch(comment, { project: external.project, number: external.id, message: factory.reportMessage(issue) }, { report_for: issue.id, by: "factory" });
   }
 }
