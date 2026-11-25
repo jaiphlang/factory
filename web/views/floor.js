@@ -4,7 +4,7 @@
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
 import { NO_FALLBACK, ago, chip, noFallback, phaseOf } from "../lib/format.js";
-import { paint, ui } from "../lib/state.js";
+import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { healthPanel } from "./health.js";
 import { issueItem, legend, line } from "./parts.js";
@@ -74,10 +74,31 @@ export function oneBanner(items) {
   return [head, h("details", { class: "more-notices" }, h("summary", {}, `${items.length} more notice(s)`), items)];
 }
 
+const ACTIVITY_PAGE = 10;
+
+// Newest first. Load more sits under the list and is on the first view
+// whenever more events exist than the page shows.
+function activityFeed(events) {
+  if (!events.length) return emptyState("No activity yet.");
+  const limit = ui.activityLimit ?? ACTIVITY_PAGE;
+  return [
+    h("ul", { class: "feed activity" }, events.slice(0, limit).map((event) =>
+      h("li", { class: event.issue ? "" : "plain" },
+        event.issue ? h("a", { class: "id", href: `#/issue/${event.issue}` }, event.issue) : null,
+        h("span", { class: "feed-what" },
+          event.issue && event.title ? h("span", { class: "feed-title" }, event.title) : null,
+          h("span", { class: event.issue ? "feed-meta muted" : "feed-text" },
+            event.issue ? `${event.text} · ${event.by} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)]))))),
+    events.length > limit
+      ? h("button", { class: "link gap-top", onclick: () => { ui.activityLimit = limit + ACTIVITY_PAGE; hooks.refresh(true); } }, "Load more")
+      : null,
+  ];
+}
+
 export async function floorView() {
   const [status, activity, { issues }] = await Promise.all([api("/status"), api("/activity"), api("/issues")]);
   ui.status = status;
-  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after, issue.waiting, issue.wait_kind])], () => {
+  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit], () => {
     const other = [["attention", "need attention"]]
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
@@ -88,16 +109,7 @@ export async function floorView() {
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
             status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
-          h("section", { class: "panel" }, h("h2", {}, "Activity"),
-            activity.events.length
-              ? h("ul", { class: "feed activity" }, activity.events.slice(0, 10).map((event) =>
-                  h("li", { class: event.issue ? "" : "plain" },
-                    event.issue ? h("a", { class: "id", href: `#/issue/${event.issue}` }, event.issue) : null,
-                    h("span", { class: "feed-what" },
-                      event.issue && event.title ? h("span", { class: "feed-title" }, event.title) : null,
-                      h("span", { class: event.issue ? "feed-meta muted" : "feed-text" },
-                        event.issue ? `${event.text} · ${event.by} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)])))))
-              : emptyState("No activity yet."))),
+          h("section", { class: "panel" }, h("h2", {}, "Activity"), activityFeed(activity.events))),
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Running now (${status.in_flight.length})`),
             status.in_flight.length

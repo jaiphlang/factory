@@ -1268,7 +1268,7 @@ textarea.short {
 .feed.activity > li {
   grid-template-columns: 62px minmax(0, 1fr);
   align-items: start;
-  padding: var(--space-12) var(--space-8);
+  padding: var(--space-4) var(--space-8);
 }
 
 .feed.activity > li.plain .feed-what {

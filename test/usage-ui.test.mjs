@@ -116,7 +116,7 @@ globalThis.fetch = async (url) => {
 
 const { usagePanel, floorView } = await import("../web/views/floor.js");
 const { settingsView } = await import("../web/views/settings.js");
-const { forgetSignature, view } = await import("../web/lib/state.js");
+const { forgetSignature, hooks, ui, view } = await import("../web/lib/state.js");
 const { h } = await import("../web/lib/dom.js");
 
 const textOf = (nodes) => h("div", {}, nodes).textContent;
@@ -183,6 +183,47 @@ test("Floor activity shows an issue event on two lines and a plain event on one"
   assert.match(title.nextElementSibling.textContent, /^retry · human · /);
   assert.equal(plain.querySelector("a"), null);
   assert.match(plain.textContent, /^paused · human · /);
+});
+
+const activityEvents = (n) => Array.from({ length: n }, (_, i) => ({
+  issue: `I-${String(i + 1).padStart(4, "0")}`, title: `Event ${i + 1}`, text: "updated", by: "factory", at: new Date().toISOString(),
+}));
+const activityFeed = () => view.querySelectorAll("ul").find((ul) => ul.className.split(/\s+/).includes("activity"));
+const loadMore = () => view.querySelectorAll("button").find((button) => button.textContent === "Load more");
+
+test("Floor Activity shows at most 10 events and no Load more when that is all", async () => {
+  events = activityEvents(10);
+  delete ui.activityLimit;
+  forgetSignature();
+  await floorView();
+  events = [];
+  assert.equal(activityFeed().querySelectorAll("li").length, 10);
+  assert.equal(loadMore(), undefined);
+});
+
+test("Floor Activity shows a link-style Load more when more than 10 events exist, and each click reveals 10 more", async () => {
+  events = activityEvents(21);
+  delete ui.activityLimit;
+  let pending;
+  const previous = hooks.refresh;
+  hooks.refresh = () => { pending = floorView(); };
+  forgetSignature();
+  await floorView();
+  assert.equal(activityFeed().querySelectorAll("li").length, 10);
+  const link = loadMore();
+  assert.ok(link);
+  assert.ok(link.className.split(/\s+/).includes("link"));
+  link.dispatchEvent({ type: "click" });
+  await pending;
+  assert.equal(activityFeed().querySelectorAll("li").length, 20);
+  assert.ok(loadMore());
+  loadMore().dispatchEvent({ type: "click" });
+  await pending;
+  assert.equal(activityFeed().querySelectorAll("li").length, 21);
+  assert.equal(loadMore(), undefined);
+  hooks.refresh = previous;
+  delete ui.activityLimit;
+  events = [];
 });
 
 test("Landed work shows a plural-aware chip and the landed issues", async () => {
