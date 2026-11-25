@@ -12,7 +12,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { SkillError } from "../core/errors.mjs";
-import { repoPath } from "../core/github.mjs";
+import { githubProject, repoPath } from "../core/github.mjs";
 
 export const STEPS = [
   { id: "triage", label: "Triage", detail: "reads the repository and plans" },
@@ -54,6 +54,28 @@ function frontmatter(text) {
     if (key in out) out[key] = line.slice(at + 1).trim().replace(/^["']|["']$/g, "");
   }
   return out;
+}
+
+// Whether `href` lies under `${base}/repos/<owner>/<repo>/`. Owner and repo
+// match case-insensitively, as GitHub does; the base and the rest exactly.
+function insideRepo(href, base, owner, repo) {
+  const prefix = `${base}/repos/`;
+  const own = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/`.toLowerCase();
+  return href.startsWith(prefix) && href.slice(prefix.length, prefix.length + own.length).toLowerCase() === own;
+}
+
+// GETs `url`, following a redirect only when `allowed(href)` says so, so the
+// token never goes where `allowed` refuses. `refuse` is the error to throw.
+async function guardedGet(url, headers, allowed, refuse) {
+  let href = url;
+  for (let hop = 0; hop < 4; hop += 1) {
+    const response = await fetch(href, { headers, redirect: "manual", signal: AbortSignal.timeout(20000) });
+    if (response.status < 300 || response.status > 399 || !response.headers.get("location")) return response;
+    const next = URL.canParse(response.headers.get("location"), href) ? new URL(response.headers.get("location"), href).href : "";
+    if (!allowed(next)) throw refuse();
+    href = next;
+  }
+  throw refuse();
 }
 
 export class Skills {
@@ -160,10 +182,23 @@ export class Skills {
     if (folder.split("/").some((part) => part === "." || part === "..")) throw new SkillError("invalid path");
     const base = (this.config.githubApi || "https://api.github.com").replace(/\/+$/, "");
     const headers = { accept: "application/vnd.github+json", "user-agent": "jaiph-factory", ...(token ? { authorization: `Bearer ${token}` } : {}) };
+    const typed = githubProject(source);
+    const outside = (what) => () => new SkillError(`GitHub gave a file address outside ${source}: ${what}`);
+    // The canonical owner/repo comes only from the repository's own record,
+    // so a different case or a renamed repository still works. A renamed
+    // repository's record may redirect to its id on the same base.
+    const byId = (href) => href.startsWith(`${base}/repositories/`) && /^[0-9]+$/.test(href.slice(base.length + 14));
+    const isRecord = (href) => href.length === base.length + repo.length && insideRepo(`${href}/`, base, typed.owner, typed.repo);
+    const record = await guardedGet(`${base}${repo}`, headers, (href) => isRecord(href) || byId(href), outside("(repository)"));
+    if (!record.ok) throw new SkillError(`GitHub answered ${record.status} for ${source}`);
+    const own = githubProject((await record.json()).full_name);
+    if (!own) throw new SkillError(`GitHub gave no owner/repo for ${source}`);
+    const inside = (href) => insideRepo(href, base, own.owner, own.repo);
+    const canonical = `${base}/repos/${encodeURIComponent(own.owner)}/${encodeURIComponent(own.repo)}`;
     const files = [];
     const walk = async (dir) => {
       // The token goes only to this repository's paths, each part encoded.
-      const response = await fetch(`${base}${repo}/contents/${dir.split("/").map(encodeURIComponent).join("/")}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`, { headers, signal: AbortSignal.timeout(20000) });
+      const response = await guardedGet(`${canonical}/contents/${dir.split("/").map(encodeURIComponent).join("/")}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`, headers, inside, outside(dir || "(root)"));
       if (!response.ok) throw new SkillError(`GitHub answered ${response.status} for ${source}/${dir || "(root)"}`);
       const listing = await response.json();
       if (!Array.isArray(listing)) throw new SkillError(`${dir || "the path"} is not a folder`);
@@ -173,8 +208,8 @@ export class Skills {
         else if (entry.type === "file") {
           if (entry.size > 256 * 1024) continue;
           // URL() resolves "..", so the check sees where the request goes.
-          if (!URL.canParse(entry.url) || !new URL(entry.url).href.startsWith(`${base}${repo}/`)) throw new SkillError(`GitHub gave a file address outside ${source}: ${entry.path}`);
-          const blob = await fetch(new URL(entry.url), { headers, signal: AbortSignal.timeout(20000) });
+          if (!URL.canParse(entry.url) || !inside(new URL(entry.url).href)) throw outside(entry.path)();
+          const blob = await guardedGet(new URL(entry.url).href, headers, inside, outside(entry.path));
           if (!blob.ok) throw new SkillError(`GitHub answered ${blob.status} for ${entry.path}`);
           const data = Buffer.from((await blob.json()).content ?? "", "base64");
           if (data.includes(0)) continue;

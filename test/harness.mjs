@@ -74,6 +74,8 @@ const githubServer = createServer((request, response) => {
       response.end(JSON.stringify({ html_url: `https://github.test/acme/widgets/issues/${comment[1]}#c` }));
     } else if (request.method === "GET" && request.url.startsWith("/repos/acme/widgets/issues?")) {
       response.end(JSON.stringify(github.issues));
+    } else if (request.method === "GET" && request.url === "/repos/acme/skills") {
+      response.end(JSON.stringify({ full_name: "acme/skills" }));
     } else if (request.method === "GET" && request.url === "/repos/acme/skills/contents/skills/changelog") {
       const origin = `http://${request.headers.host}`;
       response.end(JSON.stringify([

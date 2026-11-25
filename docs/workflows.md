@@ -60,7 +60,7 @@ The **Flows** page browses the whole `.jaiph` directory. Files open in an editor
 
 ## Skills
 
-A skill is a folder under `.jaiph/factory/skills` with a `SKILL.md` (a name, a one-line "when to use this", and instructions) plus any supporting files. On the **Skills** page you write one, or import a folder from a GitHub repository: it is fetched for you to read first and added only when you confirm. The repository is an `owner/repo` under the rules of [import schedules](schedules.md#import-schedules), and a path holding `.` or `..` is refused, so a token only reaches that repository's paths.
+A skill is a folder under `.jaiph/factory/skills` with a `SKILL.md` (a name, a one-line "when to use this", and instructions) plus any supporting files. On the **Skills** page you write one, or import a folder from a GitHub repository: it is fetched for you to read first and added only when you confirm. The repository is an `owner/repo` under the rules of [import schedules](schedules.md#import-schedules), and a path holding `.` or `..` is refused, so a token only reaches that repository's paths. Owner and repo match in any case, and a renamed repository is followed to the name GitHub's record of it gives; a file address or redirect to another owner or repository is refused before the token is sent.
 
 Each skill is assigned to steps (triage, build, review and merge, workflow edits, audits) in `.jaiph/factory/skills.json`. A step's prompts list the skills assigned to it, and the agent reads one when it applies. Every change on that page is a validated commit, like a workflow edit; agents working on issues cannot make one.
 

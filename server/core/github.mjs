@@ -1,5 +1,5 @@
 // What may go into the path of a GitHub API request that carries a token.
-// The GitHub import flow (flows/github_issues.jh, github_project) applies
+// The GitHub import flow (flows/github_issues.jh, github_path) applies
 // the same rules in Python; test/github-names.test.mjs runs both on the same
 // cases. The format is stated in docs/schedules.md#import-schedules.
 
