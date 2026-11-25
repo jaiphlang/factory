@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { chip, clock, runChip, span, took } from "../lib/format.js";
+import { chip, clock, live, runChip, span, took } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui } from "../lib/state.js";
 
@@ -35,7 +35,7 @@ export async function runsView() {
             h("td", { class: "mono" }, run.def, run.issue ? [" ", issueLink(run.issue, true)] : null),
             h("td", { class: "mono muted" }, run.source), h("td", {}, runChip(run.status)),
             h("td", {}, `${run.steps}${run.failed_steps ? ` (${run.failed_steps} failed)` : ""}${run.prompts ? ` · ${run.prompts} prompt(s)` : ""}`),
-            h("td", {}, run.ended_at ? span(run.started_at, run.ended_at) : "")))))
+            h("td", {}, run.ended_at ? span(run.started_at, run.ended_at) : live(run.started_at))))))
         : emptyState("No runs yet.")),
   ]);
 }
@@ -70,7 +70,7 @@ export async function runView(key) {
       return h("button", { class: "step", style: `--depth:${step.depth}`, "aria-pressed": String(ui.step === step.seq), onclick: () => { ui.step = step.seq; hooks.refresh(true); } },
         h("span", { class: `mark ${tone}` }, mark), h("span", { class: `kind ${step.kind}` }, step.kind),
         h("span", { class: "name" }, step.name, args ? h("span", { class: "args" }, ` (${args})`) : null),
-        h("span", { class: "took" }, took(step.elapsed_ms)));
+        h("span", { class: "took" }, typeof step.elapsed_ms === "number" ? took(step.elapsed_ms) : live(step.started_at)));
     };
     const body = () => {
       if (ui.runTab === "graph") {
@@ -112,7 +112,7 @@ export async function runView(key) {
           h("h1", {}, h("span", { class: "mono" }, run.def), h("span", { class: "muted" }, ` in ${run.source}`)),
           h("div", { class: "row meta" }, runChip(run.status), run.archived ? chip("archived") : null, run.issue ? issueLink(run.issue) : null,
             h("span", { class: "muted" }, `started ${clock(run.started_at)}`),
-            run.ended_at ? h("span", { class: "muted" }, `took ${span(run.started_at, run.ended_at)}`) : null,
+            run.ended_at ? h("span", { class: "muted" }, `took ${span(run.started_at, run.ended_at)}`) : h("span", { class: "muted" }, live(run.started_at)),
             h("span", { class: "mono muted" }, run.run_id))),
         run.cancellable ? h("button", { class: "danger", onclick: () => attempt(() => api(`/runs/${encodeURIComponent(key)}/cancel`, {}), "Cancel requested") }, "Cancel run") : null),
       h("div", { class: "tabs", role: "tablist" }, tab("steps", `Steps (${run.steps.length})`), tab("graph", "Graph"), tab("log", `Log (${run.timeline.length})`), tab("artifacts", `Artifacts (${run.artifacts.length})`)),

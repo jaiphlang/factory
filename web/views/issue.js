@@ -5,7 +5,7 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
-import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
+import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, scoreChips, scoresPanel } from "./parts.js";
@@ -276,13 +276,15 @@ function decision(issue) {
     case "rejected":
       return h("section", { class: "panel" }, h("div", { class: "row between" }, h("span", { class: "muted" }, "This issue was rejected."),
         h("button", { "data-cmd": "reopen", class: "small", onclick: () => act("reopen", {}, "Reopened") }, "Reopen")));
-    default:
+    default: {
+      const at = issue.runs?.findLast((run) => run.status === "running")?.started_at;
       return issue.cancellable
         ? h("section", { class: "panel" },
             h("div", { class: "row between" },
-              h("span", { class: "row" }, stateChip(issue.state), h("span", { class: "muted" }, "An agent is working on this.")),
+              h("span", { class: "row" }, stateChip(issue.state), h("span", { class: "muted" }, "An agent is working on this.", at ? [" started ", live(at, "ago")] : null)),
               h("button", { "data-cmd": "cancel", class: "danger small", onclick: () => act("cancel", {}, "Cancel requested") }, "Cancel run")))
         : null;
+    }
   }
 }
 

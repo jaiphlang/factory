@@ -3,7 +3,7 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { clock, prose, runChip, span, STATE, took } from "../lib/format.js";
+import { clock, live, prose, runChip, span, STATE, took } from "../lib/format.js";
 import { hooks, ui } from "../lib/state.js";
 
 // Steps of the runs a human opened, by run key.
@@ -16,8 +16,9 @@ function runCard(run) {
   const summary = run.summary;
   const href = run.key ? `#/run/${encodeURIComponent(run.key)}` : null;
   const steps = run.key ? stepsOf.get(run.key) : null;
+  const elapsed = !summary ? "" : summary.ended_at ? span(summary.started_at, summary.ended_at) : live(summary.started_at ?? run.started_at);
   const facts = summary
-    ? [summary.ended_at ? span(summary.started_at, summary.ended_at) : "running", summary.steps === null ? "" : `${summary.steps} step(s)`, summary.prompts ? `${summary.prompts} prompt(s)` : "", summary.failed_steps ? `${summary.failed_steps} failed` : "", summary.archived ? "archived" : ""].filter(Boolean).join(" · ")
+    ? [elapsed, summary.steps === null ? "" : `${summary.steps} step(s)`, summary.prompts ? `${summary.prompts} prompt(s)` : "", summary.failed_steps ? `${summary.failed_steps} failed` : "", summary.archived ? "archived" : ""].filter(Boolean).flatMap((part, i) => (i ? [" · ", part] : [part]))
     : "not on disk yet";
   return h("details", { class: "run-card", open: Boolean(ui.openRuns[run.run_id]), ontoggle: (event) => {
     const open = event.target.open;
@@ -42,7 +43,7 @@ function runCard(run) {
             const tone = step.status === null ? "run" : step.status === 0 ? "ok" : "bad";
             return h("div", { class: "step", style: `padding-left:${8 + step.depth * 14}px` },
               h("span", { class: `mark ${tone}` }, { ok: "✓", bad: "✗", run: "●" }[tone]), h("span", { class: `kind ${step.kind}` }, step.kind),
-              h("span", { class: "name" }, step.name), h("span", { class: "took" }, took(step.elapsed_ms)));
+              h("span", { class: "name" }, step.name), h("span", { class: "took" }, typeof step.elapsed_ms === "number" ? took(step.elapsed_ms) : live(step.started_at)));
           })
         : stepErrors.has(run.key)
           ? h("p", { class: "field-error", role: "alert" }, `Steps did not load: ${stepErrors.get(run.key)}. Close and reopen the run to retry.`)

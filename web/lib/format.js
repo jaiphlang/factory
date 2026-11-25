@@ -4,41 +4,7 @@ import { diagram, isMermaidFence } from "./diagram.js";
 import { emptyState, h } from "./dom.js";
 import { highlight } from "./highlight.js";
 
-export function ago(iso) {
-  if (!iso) return "";
-  const seconds = Math.round((Date.now() - Date.parse(iso)) / 1000);
-  if (seconds < 0) return until(iso);
-  if (seconds < 45) return "just now";
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.round(seconds / 3600)}h ago`;
-  return `${Math.round(seconds / 86400)}d ago`;
-}
-
-export function until(iso) {
-  const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000);
-  if (seconds < 60) return "in under a minute";
-  if (seconds < 3600) return `in ${Math.round(seconds / 60)}m`;
-  if (seconds < 86400) return `in ${Math.round(seconds / 3600)}h`;
-  return `in ${Math.round(seconds / 86400)}d`;
-}
-
-export function clock(iso) {
-  return iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-}
-
-// Run-level times come from journal timestamps, which have one-second
-// resolution, so a zero difference means "under a second", not "instant".
-export function span(startIso, endIso) {
-  const ms = Date.parse(endIso) - Date.parse(startIso);
-  return ms < 1000 ? "under 1s" : took(ms);
-}
-
-export function took(ms) {
-  if (ms === null || ms === undefined) return "";
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
-}
+export { ago, clock, live, span, took, until } from "./time.js";
 
 export const STATE = {
   queued: ["Queued", ""],

@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { NO_FALLBACK, ago, chip, noFallback, phaseOf } from "../lib/format.js";
+import { NO_FALLBACK, ago, chip, live, noFallback, phaseOf } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { calibrationPanel } from "./calibration.js";
@@ -139,9 +139,11 @@ function runningItem(entry) {
     : entry.title
       ? h("span", { class: "mono" }, entry.def)
       : h("div", { class: "title mono" }, entry.def);
+  const elapsed = live(entry.started_at, "ago");
+  const since = entry.note ?? (elapsed ? ["started ", elapsed] : null);
   const body = entry.title
-    ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, def, ` · ${entry.note ?? `started ${ago(entry.started_at)}`}`))
-    : h("span", {}, def, h("div", { class: "sub" }, entry.note ?? `started ${ago(entry.started_at)}`));
+    ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, def, since ? [" · ", since] : null))
+    : h("span", {}, def, h("div", { class: "sub" }, since));
   const children = [
     h("span", { class: "id" }, entry.issue ?? entry.schedule ?? "—"),
     body,

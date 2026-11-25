@@ -6,6 +6,10 @@ A release takes its notes from the heading `## [x.y.z]` for that version.
 
 ## [Unreleased]
 
+### Changed
+
+- Running steps and runs show live elapsed time, including Running now on the Floor and the issue working box.
+
 ## [0.1.0] - 2026-11-25
 
 First public release of Jaiph Factory.

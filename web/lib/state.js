@@ -1,5 +1,7 @@
 // State shared by the views, and the one function that puts a view on screen.
 
+import { syncLive } from "./time.js";
+
 export const view = document.getElementById("view");
 
 export const ui = {
@@ -76,4 +78,5 @@ export function paint(signatureSource, build) {
   lastSignature = signature;
   keepInputs(() => view.replaceChildren(...[build()].flat(Infinity).filter((node) => node !== null && node !== undefined && node !== false)));
   hooks.afterPaint();
+  syncLive();
 }
