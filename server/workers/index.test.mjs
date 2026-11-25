@@ -246,3 +246,10 @@ test("with no last good commit a local worker serves the shipped workflows for t
   assert.equal(workers.up("agent"), true);
   assert.equal(JSON.parse(readFileSync(join(state, "workflows.json"), "utf8")).all, fixed);
 });
+
+test("agents retry a failed prompt briefly, not for hours", async () => {
+  const { PROMPT_RETRY_DELAYS } = await import("./commands.mjs");
+  assert.equal(PROMPT_RETRY_DELAYS, "15000,60000");
+  const docker = await new Worker({ ...config("worker:1"), cloneDir: "/state/clone", flowsRel: "flows" }, "agent").dockerCommand();
+  assert.ok(docker.args.includes("JAIPH_PROMPT_RETRY_DELAYS=15000,60000"));
+});
