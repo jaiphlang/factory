@@ -51,3 +51,9 @@ flowchart TD
 - **A wrong plan goes back to triage.** A reviewer that recommends `replan` sends the issue to triage with its notes (triage reads them), in the same rounds; after them, or for a submitted patch, it waits for you, and Approve is still offered.
 - **Below a minimum waits for you.** Confidence below `min_confidence` or quality below `min_quality` adds one reason each to the list on the issue, in plain words: "quality 6 is below your minimum of 7: No test for the empty case." (the first line of the note).
 - **Scores never bypass a gate.** Risk, the line limit, sensitive paths, untrusted input, the check command and `auto_merge` are checked as before (`server/factory/gates.mjs`); high scores remove none of their reasons. The routing is in `server/factory/verdicts.mjs`.
+
+## Calibration
+
+Landed and rejected issues keep the confidence, quality and risk they closed with. Settings, under Merging without you, shows a table per score band for both scores, such as "issues scored 8: 2 of 14 needed changes". Each band counts three outcomes: a human requested changes, the merge check failed, or the issue was reverted later.
+
+Issues without scores (older files, or a missing 1-10) are listed apart, not mixed into a band. A gap of 4 or more (confidence minus quality) is flagged on the issue and in the table: the builder was sure and the reviewer was not. Tune `min_confidence`, `min_quality` and `rebuild_below_quality` from the table. It is computed from the issue files (`server/core/calibration.mjs`); nothing extra is stored.

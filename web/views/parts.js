@@ -3,7 +3,7 @@
 import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
-import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
+import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks, ui } from "../lib/state.js";
 
@@ -117,6 +117,7 @@ export function issueItem(issue, options) {
       riskChip(issue.risk),
       confidenceChip(issue.confidence, ui.status?.policy),
       qualityChip(issue.quality, ui.status?.policy),
+      scoreGapChip(issue.confidence, issue.quality),
       note ? chip(note) : null,
       stateChip(issue.state)));
 }
@@ -322,5 +323,5 @@ export function scoresPanel(issue) {
 }
 
 export function scoreChips(issue) {
-  return [confidenceChip(issue.confidence, ui.status?.policy), qualityChip(issue.quality, ui.status?.policy)];
+  return [confidenceChip(issue.confidence, ui.status?.policy), qualityChip(issue.quality, ui.status?.policy), scoreGapChip(issue.confidence, issue.quality)];
 }

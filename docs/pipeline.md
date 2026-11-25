@@ -161,7 +161,7 @@ Only when **all** of these hold. The control plane computes them from the patch 
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
 - it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a low risk score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,
 - the reviewing agent recommends merge,
-- the builder's confidence is at least `policy.min_confidence` and the reviewer's quality at least `policy.min_quality` (default 7 each), when the workflows score them; a score that is missing from an answer is not scored and waits for you ([Scores](scores.md)),
+- the builder's confidence is at least `policy.min_confidence` and the reviewer's quality at least `policy.min_quality` (default 7 each), when the workflows score them; a missing score waits for you. Settings has a table per score band so you can set the thresholds from data ([Scores](scores.md#calibration)),
 - the check command passes on the patch replayed on the newest commit,
 - the patch changes at most `policy.auto_merge_max_lines` lines (default 200),
 - it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`. Paths match in any letter case and Unicode form (`.GITHUB/` counts as `.github/`), because the clone may live on a case-insensitive filesystem.

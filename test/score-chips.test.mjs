@@ -15,7 +15,7 @@ class Element extends Node_ {
 globalThis.Node = Node_;
 globalThis.document = { createElement: () => new Element(), createTextNode: (text) => new Text(text) };
 
-const { confidenceChip, qualityChip } = await import("../web/lib/format.js");
+const { confidenceChip, qualityChip, scoreGapChip } = await import("../web/lib/format.js");
 
 const policy = { min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
 
@@ -51,4 +51,18 @@ test("unscored issues render without error and are never green", () => {
   const chip = describe(confidenceChip({ score: null }, policy));
   assert.equal(chip.text, "Confidence not scored");
   assert.doesNotMatch(chip.cls, /green/);
+});
+
+test("a gap of 4 is flagged and 3 is not; missing scores never flag", () => {
+  const at = (c, q) => scoreGapChip(c == null ? c : { score: c }, q == null ? q : { score: q });
+  const four = describe(at(9, 5));
+  assert.equal(four.text, "Gap 4");
+  assert.match(four.cls, /yellow/);
+  assert.match(four.title, /Confidence 9 is 4 above quality 5/);
+  assert.equal(at(8, 5), null);
+  assert.equal(at(10, 6) && describe(at(10, 6)).text, "Gap 4");
+  assert.equal(at(5, 9), null);
+  assert.equal(at(null, 5), null);
+  assert.equal(at(9, null), null);
+  assert.equal(scoreGapChip({ score: null }, { score: 1 }), null);
 });

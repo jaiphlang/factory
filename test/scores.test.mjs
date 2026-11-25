@@ -89,6 +89,14 @@ test("high scores never bypass the sensitive paths or the line limit", async () 
   }
 });
 
+test("status includes a calibration table for closed scored issues", async () => {
+  const { calibration } = (await api("/api/status")).json;
+  assert.ok(Array.isArray(calibration.confidence));
+  assert.ok(Array.isArray(calibration.quality));
+  assert.equal(typeof calibration.unscored.issues, "number");
+  assert.ok(Array.isArray(calibration.flagged));
+});
+
 test("min_quality and rebuild_below_quality save together, whichever way they move", async () => {
   assert.equal((await setPolicy({ min_quality: 4, rebuild_below_quality: 3 })).status, 200, "lowering both at once");
   assert.deepEqual([(await api("/api/status")).json.policy.min_quality, (await api("/api/status")).json.policy.rebuild_below_quality], [4, 3]);

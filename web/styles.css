@@ -839,6 +839,38 @@ dl.facts dd {
   overflow-wrap: anywhere;
 }
 
+/* Score calibration on Settings: compact numeric columns. */
+table.calibrate {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  margin-top: var(--space-16);
+}
+
+table.calibrate caption {
+  caption-side: top;
+  text-align: left;
+  font-weight: 600;
+  margin-bottom: var(--space-8);
+}
+
+table.calibrate th,
+table.calibrate td {
+  padding: var(--space-4) var(--space-8);
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+table.calibrate th:first-child,
+table.calibrate td:first-child {
+  padding-left: 0;
+}
+
+table.calibrate .num {
+  text-align: right;
+}
+
 .tabs {
   display: flex;
   gap: 2px;

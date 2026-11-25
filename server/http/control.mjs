@@ -5,6 +5,7 @@
 
 import { join } from "node:path";
 
+import { calibrationOf } from "../core/calibration.mjs";
 import { HttpError } from "../core/errors.mjs";
 import { HUMAN_STATES } from "../ledger/index.mjs";
 import { health } from "./health.mjs";
@@ -79,6 +80,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     idle: factory.idleReason(),
     // Findings, the last watchdog and doctor interventions, and why nothing runs.
     health: health({ store, factory }),
+    // Landed and rejected issues by score band, for the Settings table.
+    calibration: calibrationOf(issues),
     // What the watchdog flags now, for diagnosis (server/factory/watchdog.mjs).
     symptoms: factory.symptoms(),
     last_error: factory.lastError,

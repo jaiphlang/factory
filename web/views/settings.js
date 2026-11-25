@@ -6,13 +6,13 @@ import { fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners, pauseControl, toggleTheme } from "./chrome.js";
-import { healthPanel, usagePanel } from "./floor.js";
+import { calibrationPanel, healthPanel, usagePanel } from "./floor.js";
 import { imageControl, saveSetting, select, slider } from "./parts.js";
 
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health], () => {
+  paint([status.policy, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -27,7 +27,7 @@ export async function settingsView() {
             h("form", { class: "row", onsubmit: (event) => { event.preventDefault(); save({ check: event.target.check.value }, event.target.check); } },
               h("input", { type: "text", name: "check", class: "mono grow", "data-keep": "check", value: status.check, placeholder: "npm ci && npm test", "aria-label": "Check command" }),
               h("button", { type: "submit" }, "Save"))),
-          mergePanel(policy, gate, save),
+          mergePanel(policy, gate, save, status.calibration),
           h("section", { class: "panel" }, h("h2", {}, "Agents and limits"),
               gate("Before starting agent work",
                 select(policy.usage_gate ? "on" : "off", [["on", "Check agent capacity"], ["off", "Do not check"]],
@@ -86,7 +86,7 @@ export function agentsField(agents, gate, save) {
 // The scores save together with one button: rebuilding below a quality is
 // only valid up to the minimum quality, so a pair of changes that is valid
 // together saves whichever order you set it in. Risk still saves on change.
-function mergePanel(policy, gate, save) {
+function mergePanel(policy, gate, save, calibration) {
   const score = (name, label) => slider(policy[name], null, { label, name, keep: `score:${name}:${policy[name]}` });
   const submit = (event) => {
     event.preventDefault();
@@ -111,7 +111,8 @@ function mergePanel(policy, gate, save) {
         "The reviewer's 1-10 score of the patch"),
       gate("Build again below quality", score("rebuild_below_quality", "Build again below quality"),
         "Counts toward the times a rejected patch goes back to build"),
-      h("div", { class: "row" }, h("button", { type: "submit" }, "Save"), h("a", { href: "#/help" }, "What do the scores mean?"))));
+      h("div", { class: "row" }, h("button", { type: "submit" }, "Save"), h("a", { href: "#/help" }, "What do the scores mean?"))),
+    calibrationPanel(calibration));
 }
 
 // The image agents run in under Docker. Saved in factory.json; this run keeps

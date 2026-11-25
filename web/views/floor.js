@@ -6,11 +6,12 @@ import { emptyState, h } from "../lib/dom.js";
 import { NO_FALLBACK, ago, chip, noFallback, phaseOf } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { calibrationPanel } from "./calibration.js";
 import { healthPanel } from "./health.js";
 import { issueItem, legend, line } from "./parts.js";
 
-// Settings shows the Health panel; the Floor is at its limit of groups.
-export { healthPanel };
+// Settings shows Health and the score table; the Floor is at its limit of groups.
+export { calibrationPanel, healthPanel };
 
 // Where landed work is, and how it gets to your checkout: the Ship button
 // runs the repository's ship flow, whose description is the button's subtitle.

@@ -322,6 +322,15 @@ export function qualityChip(quality, policy = {}) {
   return scoreChip("Quality", quality, (score) => (score >= min ? "green" : score < rebuild ? "bad" : "yellow"));
 }
 
+// Builder sure, reviewer unimpressed: confidence minus quality is 4 or more.
+export const SCORE_GAP = 4;
+export function scoreGapChip(confidence, quality) {
+  const c = confidence?.score;
+  const q = quality?.score;
+  if (!Number.isInteger(c) || !Number.isInteger(q) || c - q < SCORE_GAP) return null;
+  return h("span", { class: "chip yellow", title: `Confidence ${c} is ${c - q} above quality ${q}: builder sure, reviewer unimpressed` }, `Gap ${c - q}`);
+}
+
 // Priorities, first taken first; the server's order (server/core/priority.mjs).
 export const PRIORITIES = ["high", "medium", "low"];
 // A missing or unknown priority is medium.

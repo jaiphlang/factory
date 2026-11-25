@@ -239,6 +239,28 @@ test("Settings merges Gates and Scores into one panel of sliders", async () => {
   assert.ok(selects.some((node) => node.children.some((opt) => opt.value === "800")));
 });
 
+test("Settings shows a calibration table per score band and flags a gap of 4", async () => {
+  status.calibration = {
+    confidence: [{ score: 8, issues: 14, requested_changes: 2, merge_check_failed: 1, reverted: 0 }],
+    quality: [{ score: 7, issues: 10, requested_changes: 1, merge_check_failed: 0, reverted: 1 }],
+    unscored: { score: null, issues: 3, requested_changes: 0, merge_check_failed: 0, reverted: 0 },
+    flagged: [{ id: "I-0001", confidence: 9, quality: 5, risk: 2, gap: 4 }],
+  };
+  forgetSignature();
+  await settingsView();
+  const panel = mergePanel();
+  assert.match(panel.textContent, /issues scored 8: 2 of 14 needed changes/);
+  assert.match(panel.textContent, /issues scored 7: 1 of 10 needed changes/);
+  assert.match(panel.textContent, /issues without scores: 0 of 3 needed changes/);
+  assert.match(panel.textContent, /I-0001/);
+  assert.match(panel.textContent, /Confidence 4\+ above quality/);
+  const headings = view.all().filter((node) => node.tag === "h2").map((node) => node.textContent);
+  assert.ok(!headings.includes("Calibration"));
+  assert.ok(!headings.includes("Scores"));
+  const tables = panel.all().filter((node) => node.tag === "table");
+  assert.equal(tables.length, 2);
+});
+
 test("Settings range sliders take at least half the panel", () => {
   const css = styles();
   const rule = css.match(/\.panel input\[type=["']range["']\]\s*\{([^}]+)\}/);
