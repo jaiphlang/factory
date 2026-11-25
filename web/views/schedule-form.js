@@ -77,7 +77,9 @@ export function scheduleForm(schedule, choices) {
       await saved(schedule ? `/schedules/${schedule.id}` : "/schedules", body);
     } catch (error) {
       if (error instanceof Unauthorized) return hooks.login();
-      const field = [title, id, flow, command, cron.raw].find((node) => node.attrs.id === target(error.message));
+      // A refusal of an argument starts with the argument's name.
+      const arg = params.querySelectorAll("input").find((node) => error.message.startsWith(`${node.attrs["data-arg"]} `));
+      const field = arg ?? [title, id, flow, command, cron.raw].find((node) => node.attrs.id === target(error.message));
       if (field && !field.hidden) fieldError(field, error.message);
       else {
         failure.textContent = error.message;

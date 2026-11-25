@@ -38,6 +38,32 @@ def refused(project, trusted, write_back) {
   return "imported"
 }
 
+def commented(project, number) {
+  const message = "hello"
+  github.comment_issue(project, number, message) catch (problem) {
+    return "refused: ${problem}"
+  }
+  return "commented"
+}
+
+# The API path of `project`, or the refusal. An empty const passed from a
+# test arrives as its name, so the empty number is made here.
+def path_of(project) {
+  const none = ""
+  github.github_path(project, none) catch (problem) {
+    return "refused: ${problem}"
+  }
+  const path = github.github_path(project, none)
+  return path
+}
+
+def issue_path() {
+  const project = "a-b/c.d_e"
+  const number = "42"
+  const path = github.github_path(project, number)
+  return path
+}
+
 # The imported item with id `id`, as sorted JSON, or "none".
 def imported(trusted, id) {
   const saved = saved_answer()
@@ -68,9 +94,45 @@ test "with no trusted_authors every issue is untrusted" {
 test "bad arguments fail before anything is fetched" {
   const none = ""
   const project = refused("not-a-project", "none", "none")
-  expect_contain project "project must be owner/repo"
+  expect_equal project "refused: project must be a GitHub owner/repo, such as acme/widgets."
   const logins = refused("o/r", "a;b", "none")
   expect_contain logins "trusted_authors must be GitHub logins"
   const write_back = refused("o/r", "none", "true")
   expect_contain write_back "write_back must be"
+}
+
+# The same cases as test/github-names.test.mjs, which runs them through the
+# control plane's rules too. A refusal comes before any request: the flow
+# would otherwise say "GitHub answered" or "could not reach GitHub".
+test "a project that is not owner/repo is refused before any request, on import and on write-back" {
+  const sentence = "refused: project must be a GitHub owner/repo, such as acme/widgets."
+  const up = refused("../x", "none", "none")
+  expect_equal up sentence
+  const deep = refused("a/b/c", "none", "none")
+  expect_equal deep sentence
+  const dots = refused("a/..", "none", "none")
+  expect_equal dots sentence
+  const owner = refused("/widgets", "none", "none")
+  expect_equal owner sentence
+  const comment = commented("a/..", "7")
+  expect_equal comment sentence
+  const number = commented("acme/widgets", "7a")
+  expect_equal number "refused: number must be a GitHub issue number, digits only."
+  const climb = commented("acme/widgets", "7/../../x")
+  expect_equal climb "refused: number must be a GitHub issue number, digits only."
+}
+
+test "the request path is built from the encoded, checked parts" {
+  const plain = path_of("acme/widgets")
+  expect_equal plain "/repos/acme/widgets"
+  const marks = path_of("a-b/c.d_e")
+  expect_equal marks "/repos/a-b/c.d_e"
+  const issue = issue_path()
+  expect_equal issue "/repos/a-b/c.d_e/issues/42"
+  const dash = path_of("-acme/widgets")
+  expect_contain dash "refused: project must be"
+  const long_owner = path_of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/r")
+  expect_contain long_owner "refused: project must be"
+  const max_owner = path_of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/r")
+  expect_equal max_owner "/repos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/r"
 }

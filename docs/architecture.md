@@ -31,7 +31,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
 | 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal, graphs, `init`. | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
-| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, errors, text, masking secrets. | `core` only |
+| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, errors, text, masking secrets, GitHub names in API paths. | `core` only |
 
 The HTTP layer never imports the factory: `main.mjs` hands it the objects it needs. The factory never imports the ledger: it receives the store.
 

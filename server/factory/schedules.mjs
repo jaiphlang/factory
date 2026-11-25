@@ -8,7 +8,7 @@
 // imports.mjs.
 
 import { ActionError, HttpError } from "../core/errors.mjs";
-import { isImportDef } from "./imports.mjs";
+import { checkImportArgs, isImportDef } from "./imports.mjs";
 
 // The def that runs a command schedule. contract.json lists it as optional:
 // workflows from before command schedules keep loading without it.
@@ -48,6 +48,7 @@ export function checkAction(factory, schedule) {
   if (!schedulable(factory, def)) throw new ActionError(`"${def}" writes to the clone or holds a tracker token; a schedule cannot run it`);
   const unknown = Object.keys(args).filter((key) => !factory.defParams[def].includes(key));
   if (unknown.length) throw new ActionError(`"${def}" takes no ${unknown.join(", ")}; it takes ${factory.defParams[def].join(", ") || "nothing"}`);
+  checkImportArgs(def, args);
 }
 
 // Schedules the page offers to add. Each pre-fills the add form, disabled,

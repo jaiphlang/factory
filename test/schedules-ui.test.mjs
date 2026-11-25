@@ -142,6 +142,19 @@ test("a server refusal shows under the field it names, and keeps the form as typ
   ui.scheduleForm = null;
 });
 
+test("a refusal of a flow argument shows under that argument", async () => {
+  ui.scheduleForm = { id: "", preset: { ...github, args: { ...github.args, project: "../x" } } };
+  await schedulesView();
+  refuse = "project must be a GitHub owner/repo, such as acme/widgets.";
+  view.querySelector("form").fire("submit");
+  await flush();
+  refuse = null;
+  const project = view.querySelectorAll("input").find((node) => node.attrs["data-arg"] === "project");
+  assert.equal(text(project.nextElementSibling), "project must be a GitHub owner/repo, such as acme/widgets.");
+  assert.equal(project.value, "../x");
+  ui.scheduleForm = null;
+});
+
 test("editing fills the form from the schedule and sends the changes to its id", async () => {
   schedules = [audit, nightly];
   sent = [];

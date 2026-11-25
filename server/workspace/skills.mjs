@@ -12,6 +12,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { SkillError } from "../core/errors.mjs";
+import { repoPath } from "../core/github.mjs";
 
 export const STEPS = [
   { id: "triage", label: "Triage", detail: "reads the repository and plans" },
@@ -149,14 +150,20 @@ export class Skills {
   // Fetches a skill folder from a public or token-readable GitHub repository
   // for a human to read before it is added. Nothing is saved here.
   async fetchGithubSkill({ source, path = "", ref = "" }, token = "") {
-    if (!/^[\w.-]+\/[\w.-]+$/.test(String(source ?? ""))) throw new SkillError("the source is a GitHub repository: owner/repo");
+    let repo;
+    try {
+      repo = repoPath(source);
+    } catch {
+      throw new SkillError("the source is a GitHub repository: owner/repo");
+    }
     const folder = String(path).replace(/^\/+|\/+$/g, "").replace(/\/?SKILL\.md$/i, "");
-    if (folder.split("/").includes("..")) throw new SkillError("invalid path");
+    if (folder.split("/").some((part) => part === "." || part === "..")) throw new SkillError("invalid path");
     const base = (this.config.githubApi || "https://api.github.com").replace(/\/+$/, "");
     const headers = { accept: "application/vnd.github+json", "user-agent": "jaiph-factory", ...(token ? { authorization: `Bearer ${token}` } : {}) };
     const files = [];
     const walk = async (dir) => {
-      const response = await fetch(`${base}/repos/${source}/contents/${dir}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`, { headers, signal: AbortSignal.timeout(20000) });
+      // The token goes only to this repository's paths, each part encoded.
+      const response = await fetch(`${base}${repo}/contents/${dir.split("/").map(encodeURIComponent).join("/")}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`, { headers, signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new SkillError(`GitHub answered ${response.status} for ${source}/${dir || "(root)"}`);
       const listing = await response.json();
       if (!Array.isArray(listing)) throw new SkillError(`${dir || "the path"} is not a folder`);
@@ -165,7 +172,9 @@ export class Skills {
         if (entry.type === "dir") await walk(entry.path);
         else if (entry.type === "file") {
           if (entry.size > 256 * 1024) continue;
-          const blob = await fetch(entry.url, { headers, signal: AbortSignal.timeout(20000) });
+          // URL() resolves "..", so the check sees where the request goes.
+          if (!URL.canParse(entry.url) || !new URL(entry.url).href.startsWith(`${base}${repo}/`)) throw new SkillError(`GitHub gave a file address outside ${source}: ${entry.path}`);
+          const blob = await fetch(new URL(entry.url), { headers, signal: AbortSignal.timeout(20000) });
           if (!blob.ok) throw new SkillError(`GitHub answered ${blob.status} for ${entry.path}`);
           const data = Buffer.from((await blob.json()).content ?? "", "base64");
           if (data.includes(0)) continue;

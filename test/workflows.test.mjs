@@ -263,6 +263,12 @@ test("skills are added from the UI, assigned to steps, and offered to those step
   assert.equal(draft.name, "changelog");
   assert.deepEqual(draft.files.map((file) => file.path), ["SKILL.md", "template.md"]);
   assert.equal(existsSync(inClone(".jaiph/factory/skills/changelog")), false, "fetching adds nothing");
+  const requests = github.requests.length;
+  for (const source of ["../x", "acme/..", "acme/skills/x", "-acme/skills"]) {
+    assert.equal((await api("/api/skills/fetch", { source })).status, 400, source);
+  }
+  assert.equal((await api("/api/skills/fetch", { source: "acme/skills", path: "skills/./changelog" })).status, 400);
+  assert.equal(github.requests.length, requests, "the token goes only to the source's own paths");
   await change("/api/skills/install", { name: draft.name, files: draft.files, source: draft.source, stages: ["build", "merge"] });
   assert.ok(existsSync(inClone(".jaiph/factory/skills/changelog/template.md")));
 

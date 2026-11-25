@@ -75,11 +75,11 @@ const githubServer = createServer((request, response) => {
     } else if (request.method === "GET" && request.url === "/repos/acme/skills/contents/skills/changelog") {
       const origin = `http://${request.headers.host}`;
       response.end(JSON.stringify([
-        { type: "file", path: "skills/changelog/SKILL.md", size: 80, url: `${origin}/blob/skill` },
-        { type: "file", path: "skills/changelog/template.md", size: 20, url: `${origin}/blob/template` },
+        { type: "file", path: "skills/changelog/SKILL.md", size: 80, url: `${origin}/repos/acme/skills/blob/skill` },
+        { type: "file", path: "skills/changelog/template.md", size: 20, url: `${origin}/repos/acme/skills/blob/template` },
       ]));
-    } else if (request.method === "GET" && request.url.startsWith("/blob/")) {
-      const text = request.url === "/blob/skill"
+    } else if (request.method === "GET" && request.url.startsWith("/repos/acme/skills/blob/")) {
+      const text = request.url.endsWith("/blob/skill")
         ? "---\nname: Changelog\ndescription: Use when a change is user-visible.\n---\n\nAdd a line to CHANGELOG.md.\n"
         : "## Unreleased\n";
       response.end(JSON.stringify({ content: Buffer.from(text).toString("base64") }));

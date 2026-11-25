@@ -44,6 +44,7 @@ An import schedule brings tracker issues in for triage. It replaces the connecto
   "args": { "project": "owner/repo", "label": "factory", "trusted_authors": "you, a-colleague", "write_back": "no" } }
 ```
 
+- **Project:** `project` is a GitHub `owner/repo`. The owner is 1 to 39 letters, digits or `-`, not starting with `-`; the repo is 1 to 100 letters, digits, `.`, `_` or `-`, and not `.` or `..`. Anything else is refused with `project must be a GitHub owner/repo, such as acme/widgets.`: the API answers `400` and the form shows it under the field. A schedule saved before this check is left as it is, and its run fails with the same sentence before any request. The flow builds each request path from the checked owner and repo, URL-encoded, and a write-back's issue number must be digits only, so the token only reaches that repository's API paths.
 - **What is imported:** open issues of `project` carrying `label` (`""` imports every open issue), oldest first, 50 per run. Pull requests are skipped. Each issue is filed once, also when an older connector filed it.
 - **Trust:** an issue is text written by someone else. Every imported issue goes to triage, but one opened by a login outside `trusted_authors` (separated by commas) is marked untrusted, and its patch never merges without you. The control plane decides this from the schedule's `trusted_authors`, not from what the flow returns.
 - **Write-back:** with `write_back` `"yes"`, the factory comments on the issue when it lands, is rejected or is reverted, once each, through `comment_github_issue` on the host worker. Any other value leaves the tracker alone. Issues filed by an older connector are not commented on.
@@ -71,7 +72,7 @@ Each write is validated as a whole file and committed to `.jaiph/factory/factory
 | `POST /api/schedules/<id>/delete` | Removes it. |
 | `POST /api/schedules/<id>/run` | Starts it now. |
 
-A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, both or neither of `def` and `command`, a `def` the served workflows do not export, an argument the def does not take, or a def that runs on the host worker (`sync`, `land`, `save_files` and the others in `HOST_DEFS`) other than an import def. A flow schedule runs with `""` for any parameter it leaves out. These answer `409`; an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
+A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, both or neither of `def` and `command`, a `def` the served workflows do not export, an argument the def does not take, or a def that runs on the host worker (`sync`, `land`, `save_files` and the others in `HOST_DEFS`) other than an import def. A flow schedule runs with `""` for any parameter it leaves out. These answer `409`; an import schedule's invalid `project` answers `400` (see [import schedules](#import-schedules)); an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
 
 ## The Schedules page
 

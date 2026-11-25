@@ -65,6 +65,7 @@ test("the suggested GitHub import saves disabled, files issues once with untrust
   const first = await runImport();
   assert.deepEqual([first.status, first.summary], ["succeeded", "2 issue(s), 2 new"], "the pull request is skipped");
   const call = github.requests.find((request) => request.method === "GET" && request.url.includes("/issues?"));
+  assert.match(call.url, /^\/repos\/acme\/widgets\/issues\?/, "the path is built from the checked owner and repo");
   assert.match(call.url, /labels=factory/);
   assert.equal(call.auth, "Bearer test-token");
 
@@ -101,6 +102,35 @@ test("the suggested GitHub import saves disabled, files issues once with untrust
   assert.ok(dispatches.every((entry) => !["import_github_issues", "comment_github_issue"].includes(entry.def) || (entry.kind === "system" && app.workers.roleOf(entry.def) === "host")),
     "the import and its write-back run on the host worker and do not use the agent budget");
   await saved("/api/schedules/github-issues/delete", {});
+});
+
+test("an import's project must be a GitHub owner/repo: refused when saved, and an older one fails its run before any request", async () => {
+  const sentence = "project must be a GitHub owner/repo, such as acme/widgets.";
+  const schedule = (project) => ({ id: "gh", cron: "0 3 * * *", def: "import_github_issues", args: { project, label: "factory", write_back: "no" }, enabled: false });
+  for (const project of ["../x", "a/b/c", "a/..", "/widgets", "-acme/widgets", ""]) {
+    const refused = await api("/api/schedules", schedule(project));
+    assert.deepEqual([refused.status, refused.json.error], [400, sentence], project);
+  }
+  await saved("/api/schedules", schedule("a-b/c.d_e"));
+  assert.equal((await api("/api/schedules/gh", { args: { project: "a-b/c.d_e/x" } })).status, 400, "a change is checked too");
+  await saved("/api/schedules/gh/delete", {});
+
+  // Saved before the check: left as it is, and refused by the flow.
+  const file = ".jaiph/factory/factory.json";
+  const raw = JSON.parse(readFileSync(inClone(file), "utf8"));
+  raw.schedules.push(schedule("../x"));
+  assert.equal((await save([{ path: file, content: `${JSON.stringify(raw, null, 2)}\n` }])).status, "succeeded");
+  await waitFor("the schedule to load", async () => (await api("/api/schedules")).json.schedules.find((entry) => entry.id === "gh"));
+  const requests = github.requests.length;
+  assert.equal((await api("/api/schedules/gh/run", {})).status, 202);
+  const last = await waitFor("the import", async () => {
+    const entry = (await api("/api/schedules")).json.schedules.find((item) => item.id === "gh");
+    return !entry.running && entry.last ? entry.last : null;
+  });
+  assert.equal(last.status, "failed");
+  assert.match(last.summary, /project must be a GitHub owner\/repo, such as acme\/widgets\./);
+  assert.equal(github.requests.length, requests, "no request was sent");
+  await saved("/api/schedules/gh/delete", {});
 });
 
 test("scheduled audits file findings once, for triage, and a rejected one stays rejected", async () => {

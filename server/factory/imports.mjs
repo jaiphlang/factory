@@ -3,6 +3,8 @@
 // the host worker, which holds the tracker's token, and returns
 // { source, project, items: [{ id, url, title, body, labels, author }] }.
 
+import { HttpError } from "../core/errors.mjs";
+import { PROJECT_REFUSAL, githubProject } from "../core/github.mjs";
 import { clip } from "../core/text.mjs";
 
 // Each import def, the tracker it reads, and the def that comments back on
@@ -14,6 +16,14 @@ export const IMPORTS = {
 const REPORT_STATES = ["done", "rejected", "reverted"];
 
 export const isImportDef = (def) => Object.hasOwn(IMPORTS, def);
+
+// Refuses an import schedule's arguments that would send the tracker's
+// token anywhere but the project's own API paths. Checked when a schedule
+// is saved; one saved before is not rewritten, and its flow refuses it at
+// run time with the same sentence.
+export function checkImportArgs(def, args) {
+  if (IMPORTS[def]?.type === "github" && !githubProject(args?.project)) throw new HttpError(400, PROJECT_REFUSAL);
+}
 
 // The logins in a schedule's trusted_authors: separated by commas or spaces.
 const trustedAuthors = (args) => String(args?.trusted_authors ?? "").split(/[\s,]+/).filter(Boolean);
