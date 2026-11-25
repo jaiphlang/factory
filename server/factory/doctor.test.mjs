@@ -217,3 +217,89 @@ test("a run whose silence overlaps a pause is never handed to the doctor", async
   await pass(factory, T0 + 77 * MINUTE);
   assert.equal(factory.worker.calls.length, 1);
 });
+
+// The run's output as RunsReader.output gives it; `grow()` adds to it.
+function printing(factory, at = T0) {
+  const output = { bytes: 100, at };
+  factory.runs = { keyForRunId: () => "key", journal: () => null, output: () => ({ ...output }) };
+  return { grow: () => { output.bytes += 50; } };
+}
+
+test("a run that printed within the window is left running: none, no fix, nothing killed", async () => {
+  const factory = fakeFactory();
+  const run = printing(factory);
+  await pass(factory, stalled - 2 * MINUTE);
+  run.grow();
+  await pass(factory, stalled);
+  assert.equal(factory.worker.calls.length, 0, "no doctor");
+  assert.equal(factory.issue.interventions, 0, "no fix spent");
+  assert.deepEqual(factory.worker.cancelled, []);
+  assert.equal(factory.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the agent is producing output.");
+  await pass(factory, stalled + MINUTE);
+  assert.equal(factory.issue.thread.filter((item) => item.by === "doctor").length, 1, "said once per run");
+  assert.equal(factory.worker.calls.length, 0, "still within the window");
+
+  // Two minutes with nothing printed: as before, the doctor is called.
+  await pass(factory, stalled + 2 * MINUTE + 1);
+  assert.equal(factory.worker.calls.length, 1);
+  assert.equal(factory.issue.interventions, 1);
+});
+
+test("the window can be set, and a run with its fixes used up is not cancelled while it prints", async () => {
+  const factory = fakeFactory({ interventions: 2 });
+  const run = printing(factory);
+  await pass(factory, stalled - 5 * MINUTE);
+  run.grow();
+  await pass(factory, stalled);
+  assert.equal(factory.issue.state, "building");
+  assert.deepEqual(factory.worker.cancelled, []);
+  const later = stalled + 1.5 * MINUTE;
+  await pass(factory, later);
+  assert.equal(factory.issue.state, "building", "printed within the default two minutes");
+  await factory.consultDoctor(later, MINUTE);
+  assert.equal(factory.issue.state, "attention", "nothing printed in a one-minute window");
+  assert.deepEqual(factory.worker.cancelled, ["build-run-1"]);
+});
+
+test("a run that printed while the doctor worked is not cancelled; after a kill its stage starts again", async () => {
+  const cancel = fakeFactory();
+  const run = printing(cancel);
+  await pass(cancel, stalled);
+  assert.equal(cancel.worker.calls.length, 1);
+  run.grow();
+  await finish(cancel, { action: "cancel_run", diagnosis: "The agent loops.", details: "" });
+  assert.deepEqual(cancel.worker.cancelled, []);
+  assert.equal(cancel.issue.state, "building");
+  assert.equal(cancel.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the agent is producing output.");
+
+  // A killed process makes the run print: that does not spare it.
+  const kill = fakeFactory();
+  const killed = printing(kill);
+  await pass(kill, stalled);
+  killed.grow();
+  await finish(kill, { action: "killed", diagnosis: "npm hung.", details: "" });
+  assert.deepEqual(kill.worker.cancelled, ["build-run-1"]);
+  assert.equal(kill.issue.state, "ready");
+});
+
+test("I-0245's fix spent by the doctor on a printing build is given back once", () => {
+  const history = [];
+  const make = (title) => ({ id: "I-0245", title, state: "rejected", interventions: 1, history });
+  let issue = make("Health-check the factory after a restart and roll back on failure");
+  const factory = {
+    store: {
+      getIssue: (id) => (id === issue.id ? issue : null),
+      transition(target, to, by, note) { target.history.push({ from: target.state, to, by, note }); target.state = to; },
+    },
+  };
+  assert.equal(doctor.restoreWrongFix(factory), true);
+  assert.equal(issue.interventions, 0);
+  assert.equal(issue.state, "rejected");
+  assert.match(history[0].note, /printing, not hung, so its count of fixes went back to 0\.$/);
+  issue.interventions = 1;
+  assert.equal(doctor.restoreWrongFix(factory), false, "once");
+  assert.equal(issue.interventions, 1);
+  issue = { ...make("Another ledger's I-0245"), history: [] };
+  assert.equal(doctor.restoreWrongFix(factory), false, "another ledger's I-0245 is left alone");
+  assert.equal(issue.interventions, 1);
+});

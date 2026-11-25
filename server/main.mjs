@@ -74,6 +74,7 @@ export async function start(env = process.env) {
   }
   if (config.legacyConnectors) log("factory.json lists connectors, which this factory no longer reads: add an import schedule instead (docs/schedules.md)");
   recoverOrphans(store, factory);
+  factory.restoreWrongFix();
   // Settings older factories kept in the ledger move into factory.json once.
   if (factory.hasLegacySettings() && config.settingsWritable) {
     await factory.writeSettings(() => {}, "Move settings from the ledger into factory.json")

@@ -1,0 +1,41 @@
+// Whether a run is printing: the one place the watchdog and the doctor ask.
+// A run's output is what its prompt and script steps have written to their
+// captures (RunsReader.output). It counts as printed when its size changed
+// since the last look, or by the file times when there is no last look (a
+// run seen for the first time, or after a restart).
+//
+// The doctor checks it before anything that kills: a run that printed
+// anything in the window before (OUTPUT_WINDOW_MS, two minutes) is left
+// alone, whatever else looks wrong.
+
+export const OUTPUT_WINDOW_MS = 2 * 60000;
+
+// Each run's last look, { bytes, at }, by run id.
+const seenOf = (factory) => (factory.outputSeen ??= new Map());
+
+// When run `runId` last printed, in wall milliseconds, as of `now`; null
+// when its output cannot be read.
+export function lastOutput(factory, runId, now) {
+  const seen = seenOf(factory);
+  const key = factory.runs.keyForRunId(runId);
+  const output = key && factory.runs.output ? factory.runs.output(key) : null;
+  const last = seen.get(runId);
+  if (!output) return last?.at ?? null;
+  // A file time ahead of `now` (another clock) is taken as `now`.
+  let at = Math.max(last?.at ?? -Infinity, Math.min(output.at, now));
+  if (last && output.bytes !== last.bytes) at = Math.max(at, now);
+  seen.set(runId, { bytes: output.bytes, at });
+  return at;
+}
+
+// Whether run `runId` printed anything since `since`.
+export function printedSince(factory, runId, since, now) {
+  const at = lastOutput(factory, runId, now);
+  return at !== null && at >= since;
+}
+
+// Forgets the runs no longer in flight (`active`, a Set of run ids).
+export function forgetOutput(factory, active) {
+  const seen = seenOf(factory);
+  for (const runId of seen.keys()) if (!active.has(runId)) seen.delete(runId);
+}

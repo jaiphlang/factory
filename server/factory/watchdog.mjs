@@ -9,10 +9,12 @@
 // sentence in Activity and on the issue. A fix counts on the issue
 // (`interventions`); the third in a row goes to attention instead.
 //
-// Symptoms: a run with no new event for policy.stall_minutes, a run past its
-// stage's time limit, a worker that cannot be started, work waiting with
-// nothing running and no reason, and the same tick error repeating (which
-// tick-error.mjs turns into one issue). A stalled or overtime run of an
+// Symptoms: a run with no sign of life for policy.stall_minutes (while its
+// agent is at work, no output and no heartbeat reporting that much silence;
+// otherwise no new event in its journal), a run past its stage's time
+// limit, a worker that cannot be started, work waiting with nothing running
+// and no reason, and the same tick error repeating (which tick-error.mjs
+// turns into one issue). A stalled or overtime run of an
 // issue then goes to the doctor (doctor.mjs).
 //
 // After the machine slept (pause.mjs), no run or idle symptom is raised
@@ -22,6 +24,7 @@
 
 import { explainError } from "../core/explain.mjs";
 import { clip } from "../core/text.mjs";
+import { forgetOutput, lastOutput } from "./liveness.mjs";
 import { describePause, inGrace, notePause, pausedWithin, resumedAt } from "./pause.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 import { REPEAT_MS } from "./tick-error.mjs";
@@ -31,6 +34,8 @@ export const SYMPTOMS = ["stalled", "overtime", "worker_down", "queue_idle", "la
 export const STAGE_LIMIT_MINUTES = { triage: 30, build: 180, review: 60, merge: 60, land: 20 };
 // Fixes on one issue before the next problem goes to a human.
 export const MAX_INTERVENTIONS = 2;
+// policy.stall_minutes when a factory has none (config.mjs has the same).
+const DEFAULT_STALL_MINUTES = 60;
 // An issue in flight with no run, for this long, is an orphan. Longer than a
 // tick, so a start that is still being recorded is never taken for one.
 export const ORPHAN_GRACE_MS = 60_000;
@@ -56,7 +61,10 @@ export function journalActivity(events) {
   let last = null;
   let beats = [];
   let beatAt = null;
+  let prompts = 0;
   for (const event of events) {
+    if (event.type === "PROMPT_START") prompts += 1;
+    if (event.type === "PROMPT_END") prompts = Math.max(0, prompts - 1);
     const beat = event.type === "LOGWARN" ? HEARTBEAT.exec(String(event.message ?? "")) : null;
     if (beat) {
       beats.push(Number(beat[1]));
@@ -71,6 +79,9 @@ export function journalActivity(events) {
     silent_s: beats.at(-1) ?? 0,
     beat_at: beats.length ? Date.parse(beatAt) || null : null,
     growing: beats.length >= 2 && beats.at(-1) > beats.at(-2),
+    // Between PROMPT_START and PROMPT_END: an agent at work, which writes
+    // no event while it prints.
+    prompting: prompts > 0,
     tail: events.slice(-8).map((event) => clip(`${event.ts ?? ""} ${event.type ?? ""} ${event.message ?? event.name ?? ""}`.trim(), 300)),
   };
 }
@@ -166,13 +177,13 @@ async function revive(factory, state, symptoms, now) {
   }
 }
 
-// The journal of each run in flight: no new event for too long, or past
-// its stage's time limit. Silence counts from the end of the last grace
+// The journal and output of each run in flight: no sign of life for too
+// long, or past its stage's time limit. Silence counts from the end of the last grace
 // period at the earliest, and a pause does not count against the time
 // limit. A heartbeat's own count may include a pause, so one whose silence
 // began before stall checks resumed is no evidence.
 function runs(factory, state, symptoms, now) {
-  const limit = (factory.policy.stall_minutes ?? 10) * 60000;
+  const limit = (factory.policy.stall_minutes ?? DEFAULT_STALL_MINUTES) * 60000;
   const { pauses } = state;
   const checking = !inGrace(pauses, now);
   const resumed = resumedAt(pauses, now);
@@ -182,16 +193,29 @@ function runs(factory, state, symptoms, now) {
     const journal = key ? factory.runs.journal(key, cached.stamp) : null;
     if (journal?.events) state.journals.set(entry.run_id, { stamp: journal.stamp, activity: journalActivity(journal.events) });
     const activity = state.journals.get(entry.run_id)?.activity ?? null;
+    // Looked at every pass, so the doctor's window has a last look.
+    const printed = lastOutput(factory, entry.run_id, now);
     if (!checking) continue;
     const started = Date.parse(entry.started_at) || now;
-    const from = Math.max(activity?.last_at ?? started, resumed);
     const beats = activity?.silent_s && (activity.beat_at ?? now) - activity.silent_s * 1000 >= resumed;
-    const quiet = Math.max(now - from, beats && activity.growing ? activity.silent_s * 1000 : 0);
+    let from = Math.max(activity?.last_at ?? started, resumed);
+    let quiet = Math.max(now - from, beats && activity.growing ? activity.silent_s * 1000 : 0);
+    const prompting = Boolean(activity?.prompting);
+    if (prompting) {
+      // An agent at work writes no event while it prints: its output and
+      // jaiph's heartbeat tell. A heartbeat from before its last output is
+      // out of date.
+      const current = beats && !(printed !== null && activity.beat_at !== null && printed > activity.beat_at);
+      from = Math.max(from, printed ?? -Infinity);
+      quiet = Math.max(now - from, current ? activity.silent_s * 1000 : 0);
+    }
     const ran = now - started - pausedWithin(pauses, started, now);
     // quiet_since: where the silence it reports begins, for the doctor.
     const run = { run_id: entry.run_id, def: entry.def, issue: entry.issue ?? "", stage: entry.stage ?? "", tail: activity?.tail ?? [], quiet_since: new Date(now - quiet).toISOString() };
     const name = `${entry.def} run ${short(entry.run_id)}`;
-    if (quiet >= limit) {
+    if (quiet >= limit && prompting) {
+      symptoms.push({ type: "stalled", ...run, text: `The agent of ${name} has printed nothing for ${minutes(quiet)} minutes.` });
+    } else if (quiet >= limit) {
       const agent = beats ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
       symptoms.push({ type: "stalled", ...run, text: `No new event from ${name} for ${minutes(quiet)} minutes${agent}.` });
     }
@@ -202,13 +226,14 @@ function runs(factory, state, symptoms, now) {
   }
   const active = new Set(factory.store.state.active.map((entry) => entry.run_id));
   for (const runId of state.journals.keys()) if (!active.has(runId)) state.journals.delete(runId);
+  forgetOutput(factory, active);
 }
 
 // Work waits, nothing runs, and nothing the factory knows explains it: not
 // paused, no tick error, no reason from idleReason, no worker restarting.
 function idle(factory, state, seen, symptoms, now) {
   if (factory.paused || factory.lastError || factory.flowsChanged || factory.workers.restarting) return;
-  const limit = (factory.policy.stall_minutes ?? 10) * 60000;
+  const limit = (factory.policy.stall_minutes ?? DEFAULT_STALL_MINUTES) * 60000;
   const issues = factory.store.listIssues();
   const setUp = factory.setup().length === 0;
   const blocked = (issue) => issue.after && factory.store.getIssue(issue.after)?.state !== "done";

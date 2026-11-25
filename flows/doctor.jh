@@ -289,6 +289,10 @@ export def run(symptom, run_id, run_def, issue, tail) {
     - open_issue: a bug in the factory or its workflows causes it; describe
       the fix in details.
     - none: the run is busy, not hung; leave it.
+    A process that waits with no children is not hung by that alone: an
+    agent waits on its model most of the time. Pick killed only for a
+    process that cannot finish, such as one reading a terminal that never
+    answers.
     When processes_readable is false, nothing of the run can be seen or
     killed here: the script cancels the run unless you pick restart_worker
     or open_issue.

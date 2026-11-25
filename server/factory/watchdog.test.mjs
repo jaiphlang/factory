@@ -4,7 +4,7 @@
 // A machine that slept is told apart from a stall with a fake clock.
 
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -242,4 +242,79 @@ test("a pass outside the tick, with no monotonic reading, measures no pause", as
   await watch(factory, T0 + 60 * MINUTE);
   await watch(factory, T0 + 30000, 30000);
   assert.equal(lastPause(factory), null);
+});
+
+// Inside a prompt the journal is quiet while the agent works: its output
+// and jaiph's heartbeat tell. `prompting(runId)` is a journal whose agent
+// is at work since minute 0, and its capture, which `print(m)` grows at
+// minute m (with the file's time set to match).
+const promptStart = (minutes) => [
+  { type: "STEP_START", ts: at(minutes), kind: "prompt", name: "claude", out_file: "/elsewhere/000003-prompt__prompt.out" },
+  { type: "PROMPT_START", ts: at(minutes), backend: "claude" },
+];
+
+function prompting(runId, events = []) {
+  const runs = journal(runId, [step(0), ...promptStart(0), ...events]);
+  const capture = join(runs.dir, "2026-11-24", "10-00-00-factory.jh", "000003-prompt__prompt.out");
+  runs.print = (minutes) => {
+    appendFileSync(capture, `line at minute ${minutes}\n`);
+    utimesSync(capture, (T0 + minutes * MINUTE) / 1000, (T0 + minutes * MINUTE) / 1000);
+  };
+  return runs;
+}
+
+test("a run is at a prompt from PROMPT_START to PROMPT_END", () => {
+  assert.equal(journalActivity([step(0), ...promptStart(1), beat(4, 180)]).prompting, true);
+  assert.equal(journalActivity([step(0), ...promptStart(1), { type: "PROMPT_END", ts: at(5) }]).prompting, false);
+  assert.equal(journalActivity([step(0)]).prompting, false);
+});
+
+const building = (runId) => ({ run_id: runId, def: "build", issue: "I-0010", stage: "build", started_at: at(0) });
+
+test("a prompt that prints for 30 minutes with no journal event is never flagged", async () => {
+  // jaiph's heartbeat from a silent spell before the output came is out of date.
+  const runs = prompting("run-10", [beat(3, 180)]);
+  const factory = fakeFactory({ issues: [issue("I-0010", "building")], runs, active: [building("run-10")] });
+  const clock = clocked(factory);
+  for (let minute = 4; minute <= 30; minute += 1) {
+    runs.print(minute);
+    await clock.to(minute + 0.5);
+    assert.deepEqual(symptoms(factory), [], `not flagged at minute ${minute}`);
+  }
+  assert.equal(factory.store.activity.length, 0);
+});
+
+test("in a prompt, a heartbeat of 900 seconds is a stall at stall_minutes 10", async () => {
+  const runs = prompting("run-11");
+  const factory = fakeFactory({ issues: [issue("I-0010", "building")], runs, active: [building("run-11")] });
+  runs.add([beat(5, 900)]);
+  await watch(factory, T0 + 5.5 * MINUTE);
+  const [stalled] = symptoms(factory);
+  assert.equal(stalled?.type, "stalled");
+  assert.equal(stalled.text, "The agent of build run run-11 has printed nothing for 15 minutes.");
+});
+
+test("in a prompt, a growing heartbeat is flagged once it reaches stall_minutes", async () => {
+  const runs = prompting("run-12");
+  runs.print(0);
+  const factory = fakeFactory({ issues: [issue("I-0010", "building")], runs, active: [building("run-12")] });
+  runs.add([beat(3, 183), beat(6, 363), beat(9, 543)]);
+  await watch(factory, T0 + 9.5 * MINUTE);
+  assert.deepEqual(symptoms(factory), [], "under the limit, growing or not");
+  runs.add([beat(12, 723)]);
+  await watch(factory, T0 + 12.5 * MINUTE);
+  assert.equal(symptoms(factory)[0]?.text, "The agent of build run run-12 has printed nothing for 13 minutes.");
+});
+
+test("in a prompt with no heartbeat, output that stops growing is flagged after stall_minutes", async () => {
+  const runs = prompting("run-13");
+  const factory = fakeFactory({ issues: [issue("I-0010", "building")], runs, active: [building("run-13")] });
+  const clock = clocked(factory);
+  runs.print(1);
+  await clock.to(10.5);
+  assert.deepEqual(symptoms(factory), [], "printed nine and a half minutes ago");
+  await clock.to(11);
+  const [stalled] = symptoms(factory);
+  assert.equal(stalled?.text, "The agent of build run run-13 has printed nothing for 10 minutes.");
+  assert.equal(stalled.quiet_since, iso(1), "the silence began with the last output");
 });

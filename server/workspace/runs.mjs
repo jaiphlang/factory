@@ -10,6 +10,7 @@ import { join, sep } from "node:path";
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
 const HEARTBEAT_STALE_MS = 90_000;
 const OUTPUT_LIMIT = 400_000;
+const STEP_CAPTURE = /^\d{6}-.+\.(out|err)$/;
 
 function parseLines(text) {
   const events = [];
@@ -134,6 +135,28 @@ export class RunsReader {
     const stat = statSync(file);
     const now = `${stat.size}:${stat.mtimeMs}`;
     return { stamp: now, events: now === stamp ? null : parseLines(readFileSync(file, "utf8")) };
+  }
+
+  // What a run's steps have printed so far, for the watchdog and the
+  // doctor: { bytes, at }, the size of its prompt and script captures
+  // (.out and .err) and the newest file time among them. A def's own
+  // capture repeats its steps' output and its log lines, so it is left out.
+  output(key) {
+    const path = this.resolve(key);
+    if (!path) return null;
+    let bytes = 0;
+    let at = 0;
+    for (const name of readdirSync(path)) {
+      if (!STEP_CAPTURE.test(name) || name.includes("-def__")) continue;
+      try {
+        const stat = statSync(join(path, name));
+        bytes += stat.size;
+        at = Math.max(at, stat.mtimeMs);
+      } catch {
+        // Gone between the listing and the stat.
+      }
+    }
+    return { bytes, at };
   }
 
   detail(key) {

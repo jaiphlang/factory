@@ -21,7 +21,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "min_confidence": 7,
     "min_quality": 7,
     "rebuild_below_quality": 5,
-    "stall_minutes": 10,
+    "stall_minutes": 60,
     "pause_grace_minutes": 5
   },
   "schedules": [
@@ -53,7 +53,7 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `policy.max_parallel_builds` (positive integer, default 1) is how many builds run at once.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - `policy.min_confidence` (0-10, default 7) is the lowest builder confidence that may merge without a human; below it the patch waits for you, and when the builder's doubt is about the requirements the issue asks you first. `policy.min_quality` (0-10, default 7) is the same for the reviewer's quality. `policy.rebuild_below_quality` (0-10, default 5, at most `min_quality`) sends a patch the reviewer scores below it back to build, within `max_review_fixes`. 0 turns each off. Settings saves the three together, so a pair that is only valid together (lowering both quality values, say) saves in one change. What the scores are: [Scores](scores.md).
-- `policy.stall_minutes` (positive integer, default 10) is how long a run in flight may write no new event to its journal (jaiph's heartbeats do not count) before the [watchdog](watchdog.md) flags it as stalled and hands it to the [doctor](watchdog.md#the-doctor); work waiting with nothing running for as long is flagged too.
+- `policy.stall_minutes` (positive integer, default 60) is how long a run in flight may show no sign of life before the [watchdog](watchdog.md) flags it as stalled and hands it to the [doctor](watchdog.md#the-doctor): while its agent is at work, no output and no jaiph heartbeat reporting that much silence; otherwise, no new event in its journal (heartbeats do not count). [How liveness is judged](watchdog.md#how-liveness-is-judged) has the rules. Work waiting with nothing running for as long is flagged too. The default is high while the output-based check proves itself.
 - `policy.pause_grace_minutes` (zero or a positive integer, default 5) is how long the watchdog waits after the machine slept before it checks for stalls again; a run's silence then counts from the end of that wait. 0 checks again at once.
 - **On a laptop the factory pauses while the machine sleeps**, and so do its runs; they carry on after the wake, and the [watchdog](watchdog.md#when-the-machine-sleeps) does not take the sleep for a stall. To keep the work going, keep the machine awake while the factory runs, for example `caffeinate -i jaiph-factory start` on macOS.
 - Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` (`true` or `false`, default `true`) turns the capacity check on or off; nothing else is accepted. An older `usage_threshold` is ignored.

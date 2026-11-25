@@ -1,8 +1,9 @@
 // The watchdog: a run whose journal stops moving is flagged, the doctor's
 // kill ends it so its stage starts again, an orphaned issue in flight goes
 // back in line with a history note, and the third repeated failure goes to
-// attention instead. Time is a fake clock the test moves; only the doctor's
-// demo run waits for the real one.
+// attention instead; a build whose agent keeps printing is left alone.
+// Time is a fake clock the test moves; only the doctor's demo run, and the
+// demo agent's next line, wait for the real one.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
@@ -93,8 +94,9 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     await waitFor("its agent to be at work", async () => app.runs.journal(key, "")?.events?.some((event) => event.type === "PROMPT_START"));
     await sleep(500);
 
-    // As the watchdog would see it eleven minutes from now, with no new event.
-    const later = Date.now() + 11 * MINUTE;
+    // As the watchdog would see it a minute past stall_minutes from now,
+    // with no new event and nothing printed.
+    const later = Date.now() + (app.factory.policy.stall_minutes + 1) * MINUTE;
     await app.factory.watch(later);
     await app.factory.consultDoctor(later);
     assert.ok(app.store.state.active.some((item) => item.def === "doctor" && item.doctor_for === entry.run_id), "the doctor is called");
@@ -115,6 +117,44 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     await waitFor("its build to start again", async () => app.store.state.active.find((item) => item.issue === id && item.stage === "build" && item.run_id !== entry.run_id));
   } finally {
     // No hung demo build outlives the test, whatever it ended on.
+    await act(id, "cancel");
+    for (const item of app.store.state.active.filter((other) => other.issue === id)) {
+      await app.factory.workers.byRun(item).cancel(item.run_id).catch(() => {});
+    }
+    await waitForState(id, ["attention"], 20_000).catch(() => {});
+    await act(id, "reject");
+  }
+});
+
+test("a build whose agent prints for longer than stall_minutes is neither flagged nor handed to the doctor", async () => {
+  const { id } = await newIssue("DEMO_TRICKLE Prints slowly while it works");
+  // Only the test's fake clock reaches the watchdog and the doctor.
+  app.factory.watch = async () => {};
+  app.factory.consultDoctor = async () => {};
+  const { watch: watchdog, consultDoctor } = Object.getPrototypeOf(app.factory);
+  try {
+    await waitForState(id, ["building"]);
+    const entry = await waitFor("the build to be in flight", async () => app.store.state.active.find((item) => item.issue === id && item.stage === "build"));
+    const key = await waitFor("its journal", async () => app.runs.keyForRunId(entry.run_id));
+    await waitFor("its agent to be at work", async () => app.runs.journal(key, "")?.events?.some((event) => event.type === "PROMPT_START"));
+
+    // Two fake minutes pass between looks; the agent prints a line or more
+    // in each, and writes no journal event.
+    const start = Date.now();
+    let printed = app.runs.output(key).bytes;
+    for (let minute = 2; minute <= app.factory.policy.stall_minutes + 10; minute += 2) {
+      printed = await waitFor("the agent's next line", async () => app.runs.output(key).bytes > printed && app.runs.output(key).bytes);
+      await watchdog.call(app.factory, start + minute * MINUTE);
+      await consultDoctor.call(app.factory, start + minute * MINUTE);
+      assert.deepEqual(app.factory.symptoms().filter((symptom) => symptom.run_id === entry.run_id), [], `not flagged after ${minute} minutes`);
+    }
+    assert.ok(!app.runs.journal(key, "").events.some((event) => event.type === "PROMPT_END"), "the agent was at work all along");
+    assert.ok(!app.store.state.active.some((item) => item.def === "doctor"), "no doctor");
+    assert.equal(app.store.getIssue(id).state, "building");
+    assert.ok(app.store.state.active.some((item) => item.run_id === entry.run_id), "the build goes on");
+  } finally {
+    delete app.factory.watch;
+    delete app.factory.consultDoctor;
     await act(id, "cancel");
     for (const item of app.store.state.active.filter((other) => other.issue === id)) {
       await app.factory.workers.byRun(item).cancel(item.run_id).catch(() => {});

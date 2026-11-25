@@ -54,7 +54,7 @@ const DEFAULTS = {
     min_confidence: 7,
     min_quality: 7,
     rebuild_below_quality: 5,
-    stall_minutes: 10,
+    stall_minutes: 60,
     pause_grace_minutes: 5,
   },
   schedules: [],

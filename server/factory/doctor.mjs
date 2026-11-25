@@ -10,6 +10,11 @@
 //   restart_worker    the worker restarts; its runs go back in line
 //   none              the run is left alone
 //
+// Nothing that kills is done to a run that is printing (liveness.mjs): one
+// that printed in the two minutes before the doctor would be called is
+// left running, "the agent is producing output", and no fix is counted;
+// one that printed while the doctor worked is not cancelled.
+//
 // A doctor call counts as one of the issue's fixes (intervene in
 // watchdog.mjs): past two, the issue goes to attention with the doctor's
 // last finding instead, and its run is cancelled. Each outcome is one
@@ -20,6 +25,7 @@
 
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
+import { OUTPUT_WINDOW_MS, printedSince } from "./liveness.mjs";
 import { inGrace, pausedWithin } from "./pause.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 import { MAX_INTERVENTIONS, intervene } from "./watchdog.mjs";
@@ -27,6 +33,7 @@ import { MAX_INTERVENTIONS, intervene } from "./watchdog.mjs";
 export const DOCTOR_DEF = "doctor";
 export const DOCTOR_ACTIONS = ["killed", "cleaned", "cancel_run", "restart_worker", "open_issue", "none"];
 const SYMPTOMS = ["stalled", "overtime"];
+const PRINTING = "the agent is producing output";
 // A doctor run is stopped after this long: the run it treats waits for it.
 export const DOCTOR_LIMIT_MS = 10 * 60000;
 
@@ -60,6 +67,20 @@ export function overlapsPause(pauses, symptom, now) {
   return inGrace(pauses, now) || !Number.isFinite(from) || pausedWithin(pauses, from, now) > 0;
 }
 
+// Before the doctor is called, or a run whose fixes are used up is
+// cancelled: whether it printed since `since`. Then the doctor answers
+// none, said once per run, and nothing is done. A run that is quiet only
+// in its journal is busy, not hung.
+function producingOutput(factory, issue, entry, since, now) {
+  if (!printedSince(factory, entry.run_id, since, now)) return false;
+  factory.doctorSpared ??= new Set();
+  if (!factory.doctorSpared.has(entry.run_id)) {
+    factory.doctorSpared.add(entry.run_id);
+    say(factory, issue, `The doctor looked at ${runName(entry)} and left it running: ${PRINTING}.`);
+  }
+  return true;
+}
+
 // The doctor's newest sentence on an issue, or "".
 export function doctorFinding(_factory, issue) {
   const said = [
@@ -71,7 +92,8 @@ export function doctorFinding(_factory, issue) {
 
 // After the watchdog's pass: each stalled or overtime agent run of an
 // issue goes to the doctor once, unless the issue's fixes are used up.
-export async function consultDoctor(factory, now = Date.now()) {
+// `windowMs`: how far back output spares a run.
+export async function consultDoctor(factory, now = Date.now(), windowMs = OUTPUT_WINDOW_MS) {
   const active = factory.store.state.active;
   const pauses = factory.watchdogState?.pauses ?? [];
   for (const entry of active.filter((item) => item.doctor_for && !item.cancelled_by)) {
@@ -79,11 +101,13 @@ export async function consultDoctor(factory, now = Date.now()) {
     if (now - started - pausedWithin(pauses, started, now) >= DOCTOR_LIMIT_MS) await stopRun(factory, entry, "watchdog");
   }
   if (factory.paused) return;
+  for (const runId of factory.doctorSpared ?? []) if (!active.some((item) => item.run_id === runId)) factory.doctorSpared.delete(runId);
   for (const symptom of factory.symptoms()) {
     const entry = SYMPTOMS.includes(symptom.type) ? active.find((item) => item.run_id === symptom.run_id) : null;
     const issue = entry?.issue && entry.role === "agent" ? factory.store.getIssue(entry.issue) : null;
     if (!issue || entry.doctor_run || entry.cancelled_by || issue.state !== STAGES[entry.stage]?.during) continue;
     if (overlapsPause(pauses, symptom, now) || !factory.needsDef(DOCTOR_DEF)) continue;
+    if (producingOutput(factory, issue, entry, now - windowMs, now)) continue;
     const why = symptom.text.replace(/\.$/, "");
     if ((issue.interventions ?? 0) >= MAX_INTERVENTIONS) {
       const finding = factory.doctorFinding(issue);
@@ -138,6 +162,13 @@ export async function settleDoctor(factory, entry, run, status, text) {
   }
   const action = DOCTOR_ACTIONS.includes(result.action) ? result.action : "none";
   const finding = { action, diagnosis: String(result.diagnosis ?? "").trim() || "No diagnosis.", details: clip(String(result.details ?? "").trim(), 1500) };
+  // A run that printed while the doctor worked is not cancelled. (After a
+  // kill or a cleanup it prints anyway, so its stage starts again.)
+  const since = Date.parse(entry.started_at) || Date.now() - OUTPUT_WINDOW_MS;
+  if (["cancel_run", "open_issue"].includes(action) && printedSince(factory, target.run_id, since, Date.now())) {
+    say(factory, issue, `The doctor looked at ${runName(target)} and left it running: ${PRINTING}.`);
+    return;
+  }
   target.doctor = finding;
   factory.store.saveState();
   if (action === "open_issue") target.doctor.filed = fileIssue(factory, issue, target, finding).id;
@@ -169,4 +200,22 @@ export function afterDoctor(factory, issue, entry) {
   issue.error = clip(`The doctor cancelled ${name}${also}: ${diagnosis}\n\n${details}`, 6000);
   issue.failed_from = from;
   factory.store.transition(issue, "attention", "doctor", `The doctor cancelled ${name}${also}, so it waits for you: ${clause(diagnosis)}.`);
+}
+
+// Once, at the start (I-0248): the doctor spent a fix of I-0245 on a build
+// that was printing. Its count goes back to 0, with a note in its history.
+// The title is matched too, so another ledger's I-0245 is left alone.
+const WRONG_FIX = {
+  id: "I-0245",
+  title: "Health-check the factory after a restart",
+  note: "The doctor's fix on this issue was spent on a build that was printing, not hung, so its count of fixes went back to 0.",
+};
+
+export function restoreWrongFix(factory) {
+  const issue = factory.store.getIssue(WRONG_FIX.id);
+  if (!String(issue?.title ?? "").startsWith(WRONG_FIX.title) || !issue.interventions) return false;
+  if (issue.history.some((row) => row.note === WRONG_FIX.note)) return false;
+  issue.interventions = 0;
+  factory.store.transition(issue, issue.state, "factory", WRONG_FIX.note);
+  return true;
 }

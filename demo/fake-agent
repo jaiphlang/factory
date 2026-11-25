@@ -19,7 +19,9 @@ OTHER_DEMO.md instead of FACTORY_DEMO.md, DEMO_SENSITIVE makes it touch
 package.json, DEMO_RELATED makes it list the related repositories it was
 offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
 refuses), and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_HANG makes it
-hang for ten minutes or until its run is gone (for the watchdog's doctor to kill), DEMO_LARGE makes it
+hang for ten minutes or until its run is gone (for the watchdog's doctor to kill), DEMO_TRICKLE makes
+it print a line every tenth of a second for five minutes or until its run is gone (a busy agent the
+watchdog must leave alone), DEMO_LARGE makes it
 write a 2.2 MB file (a patch too large to show). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
 outside .jaiph, DEMO_FLOW_BREAK breaks the def contract and DEMO_FLOW_UNGRANTED
 makes a script use an env key the workers do not grant. A question to the
@@ -220,6 +222,14 @@ elif "check command failed" in prompt:
     append_work("check repaired")
     print("Repaired.\n" + confidence("Demo: repaired what the check command reported."))
 elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
+    if "DEMO_TRICKLE" in title():
+        import time
+        parent = os.getppid()
+        for step in range(3000):
+            if os.getppid() != parent:
+                sys.exit(1)
+            print(f"Working, step {step}.", flush=True)
+            time.sleep(0.1)
     if "DEMO_SLOW" in title() or "DEMO_HANG" in title():
         import time
         parent = os.getppid()

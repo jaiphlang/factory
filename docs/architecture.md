@@ -53,6 +53,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
 | `doctor.mjs` | The doctor: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
+| `liveness.mjs` | Whether a run is printing: when its step captures last grew, for the watchdog and before the doctor acts. |
 | `pause.mjs` | Machine sleep for the watchdog: a pause between two ticks, its grace period, and how much of a span it covers. |
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
