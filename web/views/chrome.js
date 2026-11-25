@@ -8,6 +8,7 @@ import { chip, until } from "../lib/format.js";
 import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
 import { commandButton, keyAttrs } from "./parts.js";
+import { healthBanner } from "./health.js";
 
 // Pages that belong under another entry in the navigation.
 const PARENT = { run: "runs", issue: "issues", skills: "resources" };
@@ -74,6 +75,8 @@ export function banners() {
       h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
   for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
+  const done = healthBanner(status);
+  if (done) out.push(done);
   for (const text of status.missing_defs ?? []) out.push(h("div", { class: "banner", role: "status" }, text));
   if (status.last_error) {
     out.push(h("div", { class: "banner bad" }, status.last_error,

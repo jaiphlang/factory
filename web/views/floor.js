@@ -6,7 +6,11 @@ import { emptyState, h } from "../lib/dom.js";
 import { ago, chip, phaseOf } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { healthPanel } from "./health.js";
 import { issueItem, legend, line } from "./parts.js";
+
+// Settings shows the Health panel; the Floor is at its limit of groups.
+export { healthPanel };
 
 // Where landed work is, and how it gets to your checkout. When the clone
 // has newer factory code, Pull and restart takes the pull button's place.

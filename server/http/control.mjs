@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { HttpError } from "../core/errors.mjs";
 import { HUMAN_STATES } from "../ledger/index.mjs";
+import { health } from "./health.mjs";
 import { issueCard } from "./issues.mjs";
 
 function status({ config, store, factory, workers, runs, repo, context }) {
@@ -67,6 +68,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     in_flight: inFlight(store.state.active, issues, runs),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
+    // Findings, the last watchdog and doctor interventions, and why nothing runs.
+    health: health({ store, factory }),
     // What the watchdog flags now, for diagnosis (server/factory/watchdog.mjs).
     symptoms: factory.symptoms(),
     // The last time the machine slept, as the watchdog measured it, or null.

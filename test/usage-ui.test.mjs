@@ -234,3 +234,21 @@ test("Landed work shows the code each half runs, and Pull and restart in place o
   delete status.code;
   Object.assign(status, original);
 });
+
+test("Settings shows Health: findings, interventions and the idle reason; a banner names the latest", async () => {
+  const at = new Date().toISOString();
+  status.health = {
+    findings: [{ type: "stalled", text: "build run 3f2a9c1e has had no output for 12 minutes.", since: at }],
+    interventions: [{ at, by: "doctor", issue: "I-0007", text: "The doctor killed a hung process of build run 3f2a9c1e." }],
+    idle: { code: "paused", text: "The factory is paused." },
+  };
+  forgetSignature();
+  await settingsView();
+  delete status.health;
+  const text = view.textContent;
+  assert.match(text, /Health/);
+  assert.match(text, /no output for 12 minutes/);
+  assert.match(text, /The factory is paused\./);
+  assert.equal(text.match(/killed a hung process/g).length, 2, "panel and banner");
+  assert.ok(view.querySelectorAll("a").some((a) => a.getAttribute("href") === "#/issue/I-0007"));
+});
