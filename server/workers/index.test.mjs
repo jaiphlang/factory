@@ -57,6 +57,7 @@ test("a missing worker image leaves the agent down with the reason, and the fact
   const started = [];
   t.mock.method(Worker.prototype, "start", async function () { started.push(this.role); });
   const workers = new Workers(config("jaiph-factory-test/missing:never-built"));
+  workers.runDocker = async () => ({ ok: true, stdout: "", stderr: "" });
   await workers.start();
   assert.deepEqual(started, ["host"], "the host worker starts; the agent container is never run");
   assert.match(workers.agent.error, /The worker image jaiph-factory-test\/missing:never-built is not on this machine: build or pull it/);

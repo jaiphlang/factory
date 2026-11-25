@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
+import { labelArgs } from "./containers.mjs";
 import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
 
 export const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
@@ -100,6 +101,8 @@ export async function dockerCommand(worker, root) {
     // A missing image fails the start; it is never pulled in its place.
     "run", "--rm", "--init", "--pull", "never",
     "--name", worker.container,
+    // Which factory and process own it, so a later start stops it (containers.mjs).
+    ...labelArgs(config),
     "--read-only",
     "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges",

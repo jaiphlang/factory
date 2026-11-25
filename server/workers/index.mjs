@@ -15,6 +15,7 @@
 // (fallback.mjs), and one that cannot start at all does not stop the factory.
 
 import { AGENT_SECRETS } from "./commands.mjs";
+import { runDocker, stopContainer, stopOrphans } from "./containers.mjs";
 import { cloneFlows, flowsTree } from "./fallback.mjs";
 import { Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
@@ -40,6 +41,8 @@ export class Workers {
     // Agent containers replaced while they had runs in flight. Each keeps
     // serving those runs (worker.runs) until they settle, then stops.
     this.retired = [];
+    // Runs one docker command; a stand-in in tests (containers.mjs).
+    this.runDocker = runDocker;
   }
 
   for(def) {
@@ -76,22 +79,27 @@ export class Workers {
       throw new Error(fresh.error || error.message);
     }
     this.agent = fresh;
-    if (running.length === 0) {
-      await old.stop();
-      return;
-    }
     old.runs = new Set(running);
     this.retired.push(old);
+    if (running.length === 0) await this.stopRetired(old, "replaced with no runs in flight");
   }
 
-  // Stops the replaced containers whose runs have all settled.
+  // Stops the replaced containers whose runs have all settled. One that
+  // Docker fails to stop stays retired and is tried again on the next call.
   async retire(active) {
     const ids = new Set(active.map((entry) => entry.run_id));
     for (const worker of [...this.retired]) {
       if ([...worker.runs].some((id) => ids.has(id))) continue;
-      this.retired.splice(this.retired.indexOf(worker), 1);
-      await worker.stop();
+      await this.stopRetired(worker, "its last run settled");
     }
+  }
+
+  // Ends the `docker run` process, then makes sure Docker stopped the
+  // container too: a client that exited can leave it up.
+  async stopRetired(worker, reason) {
+    await worker.stop();
+    if (worker.container && !(await stopContainer(this.runDocker, worker.container, reason, this.log))) return;
+    this.retired.splice(this.retired.indexOf(worker), 1);
   }
 
   // The workers new runs go to; retired ones only finish theirs.
@@ -131,8 +139,10 @@ export class Workers {
   }
 
   // A worker that cannot start stops neither the other one nor the factory:
-  // its error stays for the status, and revive() tries again.
+  // its error stays for the status, and revive() tries again. Agent
+  // containers an earlier process of this factory left up are stopped first.
   async start() {
+    if (this.docker) await stopOrphans(this.runDocker, this.config, this.log);
     await this.host.start().catch((error) => this.log(`${this.host.label} could not start: ${error.message}`));
     if (this.docker) await this.startAgent().catch((error) => this.log(`${this.agent.label} could not start: ${error.message}`));
   }

@@ -15,6 +15,8 @@ While the clone's workflows do not load, the container serves the last good ones
 
 A [command schedule](schedules.md#where-a-command-runs) runs where the agents run: in the container in Docker mode, as you in host mode. It works in a scratch clone and gets no credential.
 
+**Agent containers are stopped when no longer needed.** Each container is labelled with the factory's state directory and the process that started it. After a workflow change a fresh container takes new runs; the old one is stopped with `docker stop` once its last run settles, never while a run uses it. A stop that fails is logged and tried again on the next tick. At start, the factory stops every running `jaiph-factory-*` container that carries its own state directory and another process's label: one an earlier factory process left up. A container with no label, or with another state directory (a child factory has its own), is left alone. Each stop is logged with the container's name and why.
+
 In Docker mode the scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
 
 What Docker mode does not do:
