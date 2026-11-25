@@ -114,6 +114,8 @@ export async function dockerCommand(worker, root) {
     // only the toolchain, so a new grant or contract needs no rebuild.
     "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
     "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
+    // Beside the contract, where the check finds it (flows/build.jh run_check).
+    "-v", `${join(config.home, "server", "workspace", "check-slots.mjs")}:/opt/factory/server/workspace/check-slots.mjs:ro`,
     "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
     ...pass.flatMap((key) => ["-e", key]),
     "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,

@@ -43,12 +43,13 @@ test("plan_approval in an old config becomes a threshold, and the threshold is v
   assert.equal(migratePolicy({ plan_approval: "never", risk_threshold: 6 }).risk_threshold, 6);
   assert.equal("plan_approval" in migratePolicy({ plan_approval: "never" }), false);
   assert.equal("proposals" in migratePolicy({ proposals: "auto" }), false, "an older proposals setting is ignored");
-  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
+  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, max_parallel_checks: 2, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
   for (const bad of [-1, 11, 2.5, "3"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: bad }), /risk_threshold/);
   assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 0 }));
   for (const bad of [-1, 101, 12.5, "50", Number.NaN]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, build_floor_percent: bad }), /build_floor_percent/);
   for (const good of [0, 100]) assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 3, build_floor_percent: good }));
   for (const bad of [0, -5, 2.5, "10"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, stall_minutes: bad }), /stall_minutes/);
+  for (const bad of [0, -1, 1.5, "2", undefined]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, max_parallel_checks: bad }), /policy\.max_parallel_checks must be a positive integer/);
   for (const bad of [-1, 2.5, "5", undefined]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, pause_grace_minutes: bad }), /pause_grace_minutes/);
   assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 3, pause_grace_minutes: 0 }), "0 resumes stall checks at the wake");
 });
@@ -63,7 +64,7 @@ test("a workflow edit is rated 10, so only a threshold of 10 lets its plan throu
 });
 
 test("the score thresholds are whole numbers from 0 to 10, and rebuilding stays at or below the minimum quality", () => {
-  const policy = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_gate: true, sensitive_paths: [] };
+  const policy = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, max_parallel_checks: 2, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_gate: true, sensitive_paths: [] };
   for (const key of ["min_confidence", "min_quality", "rebuild_below_quality"]) {
     for (const bad of [-1, 11, 2.5, "7", undefined]) assert.throws(() => validatePolicy({ ...policy, [key]: bad }), new RegExp(key));
   }

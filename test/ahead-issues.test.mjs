@@ -25,3 +25,12 @@ test("in-flight entries carry the issue title; runs without an issue get none", 
   assert.equal(build.key, "k-a");
   assert.equal("title" in nightly, false);
 });
+
+test("an in-flight entry waiting for a check slot carries the note; the others none", () => {
+  const runs = { keyForRunId: (id) => `k-${id}` };
+  const active = [{ def: "build", issue: "I-0001", run_id: "a" }, { def: "review_merge", issue: "I-0002", run_id: "b" }];
+  const note = (entry) => (entry.run_id === "b" ? "waiting for a check slot: 2 of 2 in use by I-0003, I-0004" : "");
+  const [build, merge] = inFlight(active, [], runs, note);
+  assert.equal("note" in build, false);
+  assert.equal(merge.note, "waiting for a check slot: 2 of 2 in use by I-0003, I-0004");
+});

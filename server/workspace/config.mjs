@@ -20,6 +20,9 @@ import { validateContext } from "./context.mjs";
 import { resolveToken } from "./token.mjs";
 
 export { announceToken, createToken, readToken, tokenFile } from "./token.mjs";
+// The check slots live in scratch (scratchDir below); re-exported here so the
+// package's index stays within the import cap.
+export { CheckSlots, checkCpus } from "./check-slots.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -51,6 +54,8 @@ const DEFAULTS = {
     // idle. Off by default: pulling is a human's call (the Pull buttons).
     auto_update: false,
     max_parallel_builds: 1,
+    // Full checks at once, factory-wide (check-slots.mjs).
+    max_parallel_checks: 2,
     build_floor_percent: 50,
     max_runs_per_day: 80,
     max_review_fixes: 2,
@@ -86,7 +91,7 @@ export function validatePolicy(policy) {
     throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
   }
   oneOf(policy.auto_merge, AUTO_MERGE, "policy.auto_merge");
-  for (const key of ["max_parallel_builds", "max_runs_per_day", "auto_merge_max_lines", "stall_minutes"]) {
+  for (const key of ["max_parallel_builds", "max_parallel_checks", "max_runs_per_day", "auto_merge_max_lines", "stall_minutes"]) {
     if (!Number.isInteger(policy[key]) || policy[key] < 1) {
       throw new Error(`policy.${key} must be a positive integer`);
     }

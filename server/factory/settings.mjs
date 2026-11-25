@@ -13,7 +13,7 @@ import { ActionError } from "../core/errors.mjs";
 import { POLICY_KEYS, applyBehaviour, loadBehaviour, migratePolicy } from "../workspace/index.mjs";
 
 const FILE = ".jaiph/factory/factory.json";
-const NUMBERS = ["max_parallel_builds", "build_floor_percent", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "risk_threshold", "min_confidence", "min_quality", "rebuild_below_quality", "stall_minutes", "pause_grace_minutes"];
+const NUMBERS = ["max_parallel_builds", "max_parallel_checks", "build_floor_percent", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "risk_threshold", "min_confidence", "min_quality", "rebuild_below_quality", "stall_minutes", "pause_grace_minutes"];
 const CHOICES = ["auto_merge"];
 
 // Ledger values from older factories that the file does not have yet.

@@ -67,7 +67,7 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     budget: factory.budget(),
     counts,
     needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map(issueCard),
-    in_flight: inFlight(store.state.active, issues, runs),
+    in_flight: inFlight(store.state.active, issues, runs, (entry) => factory.checkWait(entry.run_id)),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
     // Findings, the last watchdog and doctor interventions, and why nothing runs.
@@ -81,11 +81,13 @@ function status({ config, store, factory, workers, runs, repo, context }) {
   };
 }
 
-// Running entries with their run key and, for issue runs, the issue title.
-export function inFlight(active, issues, runs) {
+// Running entries with their run key and, for issue runs, the issue title;
+// `note` says why one waits ("waiting for a check slot: …"), if it does.
+export function inFlight(active, issues, runs, noteOf = () => "") {
   return active.map((entry) => {
     const title = entry.issue ? issues.find((issue) => issue.id === entry.issue)?.title : undefined;
-    return { ...entry, ...(title ? { title } : {}), key: runs.keyForRunId(entry.run_id) };
+    const note = noteOf(entry);
+    return { ...entry, ...(title ? { title } : {}), ...(note ? { note } : {}), key: runs.keyForRunId(entry.run_id) };
   });
 }
 

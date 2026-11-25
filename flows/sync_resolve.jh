@@ -33,14 +33,14 @@ const resolver_rules = """
   - Do not add secrets, and do not read or print environment variables.
 """
 
-def verified(dir, check_cmd) {
+def verified(id, dir, check_cmd) {
   config {
     run.recover_limit = 3
   }
   if check_cmd == "" {
     fail "no check command is configured"
   }
-  build_flow.run_check(dir, check_cmd) recover (failure) {
+  build_flow.run_check(dir, check_cmd, id) recover (failure) {
     const tail = stdin failure -> common.tail_lines("150")
     logerr "Check failed after the merge; asking the resolver to repair."
     prompt """
@@ -113,7 +113,7 @@ export def run(id, upstream, check_cmd, feedback, model, effort) {
   git.merge_resolved(dir) catch (problem) {
     fail "the resolution is incomplete: ${problem}"
   }
-  const check = verified(dir, check_cmd)
+  const check = verified(id, dir, check_cmd)
   const stats = git.merge_patch(dir, base, out)
   git.drop_scratch("sync-${id}")
   log "Resolved ${id}: check ${check}"

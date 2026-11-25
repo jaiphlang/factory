@@ -15,6 +15,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "sensitive_paths": ["deploy/", "migrations/"],
     "usage_gate": true,
     "max_parallel_builds": 1,
+    "max_parallel_checks": 2,
     "build_floor_percent": 50,
     "max_runs_per_day": 40,
     "max_review_fixes": 2,
@@ -51,6 +52,7 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `policy.auto_merge_max_lines` (positive integer, default 200) is the largest patch, in changed lines, that may merge automatically.
 - `policy.sensitive_paths` (list of path prefixes, default none) names paths whose changes never merge automatically, such as `deploy/`.
 - `policy.max_parallel_builds` (positive integer, default 1) is how many builds run at once.
+- `policy.max_parallel_checks` (positive integer, default 2) is how many full checks (`check`) run at once across the factory: the build's final check and its repair reruns, the merge step's and a conflict resolution's. A check that finds every slot taken waits, and says so ([where the check command runs](pipeline.md#what-runs-at-once)); the tests an agent runs during its work are not limited. Each check gets `FACTORY_CHECK_CPUS`, the machine's CPUs divided by this limit (at least 1), for its own parallelism: two checks on 6 CPUs get 3 each.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - `policy.min_confidence` (0-10, default 7) is the lowest builder confidence that may merge without a human; below it the patch waits for you, and when the builder's doubt is about the requirements the issue asks you first. `policy.min_quality` (0-10, default 7) is the same for the reviewer's quality. `policy.rebuild_below_quality` (0-10, default 5, at most `min_quality`) sends a patch the reviewer scores below it back to build, within `max_review_fixes`. 0 turns each off. Settings saves the three together, so a pair that is only valid together (lowering both quality values, say) saves in one change. What the scores are: [Scores](scores.md).
 - `policy.stall_minutes` (positive integer, default 60) is how long a run in flight may show no sign of life before the [watchdog](watchdog.md) flags it as stalled and hands it to the [doctor](watchdog.md#the-doctor): while its agent is at work, no output and no jaiph heartbeat reporting that much silence; otherwise, no new event in its journal (heartbeats do not count). [How liveness is judged](watchdog.md#how-liveness-is-judged) has the rules. Work waiting with nothing running for as long is flagged too. The default is high while the output-based check proves itself.

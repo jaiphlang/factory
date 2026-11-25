@@ -29,7 +29,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 3 | `server/http/` | The API and the static file server. One file per group of routes. | `core`, `ledger`, `workspace` |
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
-| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal, graphs, `init`, the UI token. | `core` |
+| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`, also run by the workflows as a program, so it imports only Node). | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
 | 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths. | `core` only |
 
@@ -53,7 +53,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
 | `doctor.mjs` | The doctor: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
-| `liveness.mjs` | Whether a run is printing: when its step captures last grew, for the watchdog and before the doctor acts. |
+| `liveness.mjs` | Whether a run is printing: when its step captures last grew or it waited for a check slot, for the watchdog and before the doctor acts. |
 | `pause.mjs` | Machine sleep for the watchdog: a pause between two ticks, its grace period, and how much of a span it covers. |
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |

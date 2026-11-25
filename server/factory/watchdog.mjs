@@ -11,7 +11,8 @@
 //
 // Symptoms: a run with no sign of life for policy.stall_minutes (while its
 // agent is at work, no output and no heartbeat reporting that much silence;
-// otherwise no new event in its journal), a run past its stage's time
+// otherwise no new event in its journal; never while it waits for a check
+// slot, and from the end of that wait), a run past its stage's time
 // limit, a worker that cannot be started, work waiting with nothing running
 // and no reason, and the same tick error repeating (which tick-error.mjs
 // turns into one issue). A stalled or overtime run of an
@@ -24,10 +25,13 @@
 
 import { explainError } from "../core/explain.mjs";
 import { clip } from "../core/text.mjs";
-import { forgetOutput, lastOutput } from "./liveness.mjs";
+import { forgetOutput, lastOutput, lastWait } from "./liveness.mjs";
 import { describePause, inGrace, notePause, pausedWithin, resumedAt } from "./pause.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 import { REPEAT_MS } from "./tick-error.mjs";
+
+// The note of a run waiting for a check slot, for /api/status (liveness.mjs).
+export { checkWait } from "./liveness.mjs";
 
 export const SYMPTOMS = ["stalled", "overtime", "worker_down", "queue_idle", "lane_idle", "tick_error"];
 // How long a run may take, per stage, before it is flagged.
@@ -195,10 +199,13 @@ function runs(factory, state, symptoms, now) {
     const activity = state.journals.get(entry.run_id)?.activity ?? null;
     // Looked at every pass, so the doctor's window has a last look.
     const printed = lastOutput(factory, entry.run_id, now);
+    // Waiting for a check slot is not silence; it ends at the last look
+    // that saw the wait.
+    const waited = lastWait(factory, entry.run_id);
     if (!checking) continue;
     const started = Date.parse(entry.started_at) || now;
     const beats = activity?.silent_s && (activity.beat_at ?? now) - activity.silent_s * 1000 >= resumed;
-    let from = Math.max(activity?.last_at ?? started, resumed);
+    let from = Math.max(activity?.last_at ?? started, resumed, waited ?? -Infinity);
     let quiet = Math.max(now - from, beats && activity.growing ? activity.silent_s * 1000 : 0);
     const prompting = Boolean(activity?.prompting);
     if (prompting) {
@@ -209,6 +216,7 @@ function runs(factory, state, symptoms, now) {
       from = Math.max(from, printed ?? -Infinity);
       quiet = Math.max(now - from, current ? activity.silent_s * 1000 : 0);
     }
+    if (waited === now) quiet = 0;
     const ran = now - started - pausedWithin(pauses, started, now);
     // quiet_since: where the silence it reports begins, for the doctor.
     const run = { run_id: entry.run_id, def: entry.def, issue: entry.issue ?? "", stage: entry.stage ?? "", tail: activity?.tail ?? [], quiet_since: new Date(now - quiet).toISOString() };

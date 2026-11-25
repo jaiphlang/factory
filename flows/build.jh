@@ -55,16 +55,24 @@ export script patch_result = python3'''
   print(json.dumps(result))
 '''
 
-# Runs the project's check command inside a scratch clone.
-export script run_check = '''
+# Runs the project's check command ($2) inside scratch clone $1 for issue
+# $3. With the installation's check-slots.mjs (beside its contract.json),
+# the check first takes one of the factory's check slots, so at most
+# policy.max_parallel_checks full checks run at once; while none is free it
+# waits and says so. Without it, the check runs at once.
+export script run_check use FACTORY_SCRATCH FACTORY_CONTRACT = '''
   cd "$1"
+  slots="$(dirname "${FACTORY_CONTRACT:-/nonexistent/contract.json}")/server/workspace/check-slots.mjs"
+  if [ -n "${FACTORY_SCRATCH:-}" ] && [ -f "$slots" ] && command -v node >/dev/null 2>&1; then
+    exec node "$slots" "$FACTORY_SCRATCH/.check-slots" "${3:-}" "${JAIPH_ARTIFACTS_DIR:-}" "$2" 2>&1
+  fi
   bash -c "$2" 2>&1
 '''
 
 # Runs the check command and lets the builder repair failures, up to
 # run.recover_limit attempts. A repair that scores its confidence again
 # replaces the score kept in the file `scores`.
-def verify(dir, check_cmd, title, model, effort, scores) {
+def verify(id, dir, check_cmd, title, model, effort, scores) {
   config {
     agent.model = "${model}"
   }
@@ -73,7 +81,7 @@ def verify(dir, check_cmd, title, model, effort, scores) {
   if check_cmd == "" {
     fail "no check command is configured; the factory does not build without one"
   }
-  run_check(dir, check_cmd) recover (failure) {
+  run_check(dir, check_cmd, id) recover (failure) {
     const tail = stdin failure -> common.tail_lines("150")
     logerr "Check failed; asking the builder to repair."
     const repaired = prompt """
@@ -203,7 +211,7 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   if latest != "${base}" {
     log "Task ${id}: moved onto the clone's latest commit ${latest} before the check"
   }
-  const check = verify(dir, check_cmd, title, model, effort, scores)
+  const check = verify(id, dir, check_cmd, title, model, effort, scores)
   const stats = git.write_patch(dir, latest, title, id, out, "")
   git.drop_scratch("build-${id}")
   const confidence = common.json_file(scores, reported)

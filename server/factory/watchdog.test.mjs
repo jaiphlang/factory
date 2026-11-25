@@ -9,10 +9,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { RunsReader } from "../workspace/index.mjs";
+import { CheckSlots, RunsReader } from "../workspace/index.mjs";
+import { printedSince } from "./liveness.mjs";
 import { needsAttention } from "./settle.mjs";
 import { measurePause, pauseThreshold } from "./pause.mjs";
-import { ORPHAN_GRACE_MS, journalActivity, lastPause, symptoms, watch } from "./watchdog.mjs";
+import { ORPHAN_GRACE_MS, checkWait, journalActivity, lastPause, symptoms, watch } from "./watchdog.mjs";
 
 const T0 = Date.parse("2026-11-24T10:00:00Z");
 const at = (minutes) => new Date(T0 + minutes * 60000).toISOString().replace(/\.\d+Z$/, "Z");
@@ -317,4 +318,30 @@ test("in a prompt with no heartbeat, output that stops growing is flagged after 
   const [stalled] = symptoms(factory);
   assert.equal(stalled?.text, "The agent of build run run-13 has printed nothing for 10 minutes.");
   assert.equal(stalled.quiet_since, iso(1), "the silence began with the last output");
+});
+
+test("a run waiting for a check slot is not stalled; its silence counts from the end of the wait", async () => {
+  const runs = journal("run-9", [step(0), { type: "STEP_START", ts: at(1), name: "run_check" }]);
+  const slots = new CheckSlots(join(mkdtempSync(join(tmpdir(), "watchdog-slots-")), ".check-slots"));
+  slots.setLimit(1);
+  const holder = slots.entry("I-0001", "another-run");
+  const waiter = slots.entry("I-0009", runs.keyForRunId("run-9"));
+  assert.equal(slots.tryTake(holder).taken, true);
+  assert.equal(slots.tryTake(waiter).taken, false);
+  const factory = fakeFactory({ runs, active: [{ run_id: "run-9", def: "build", issue: "I-0009", stage: "build", started_at: at(0) }] });
+  factory.slots = slots;
+
+  await watch(factory, T0 + 30 * 60000);
+  assert.deepEqual(symptoms(factory), [], "30 minutes in line for a slot at stall_minutes 10");
+  assert.equal(checkWait(factory, "run-9", T0 + 30 * 60000), "waiting for a check slot: 1 of 1 in use by I-0001", "the note names the holder");
+  assert.equal(printedSince(factory, "run-9", T0 + 29 * 60000, T0 + 30 * 60000), true, "the doctor sees it alive too");
+
+  slots.release(holder);
+  assert.equal(slots.tryTake(waiter).taken, true);
+  await watch(factory, T0 + 39 * 60000);
+  assert.deepEqual(symptoms(factory), [], "the check itself started at the end of the wait");
+  assert.equal(checkWait(factory, "run-9", T0 + 39 * 60000), "");
+  await watch(factory, T0 + 41 * 60000);
+  assert.equal(symptoms(factory)[0]?.type, "stalled", "silent stall_minutes after the wait: flagged as usual");
+  slots.release(waiter);
 });

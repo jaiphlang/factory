@@ -113,11 +113,11 @@ def resolve_conflicts(id, title, plan, dir, patch, model, effort) {
 
 # Runs the check on the rebased tree. A failure here is an integration
 # problem, not something to patch over: it is reported, not repaired.
-def check_rebased(dir, check_cmd) {
+def check_rebased(id, dir, check_cmd) {
   if check_cmd == "" {
     fail "no check command is configured; the factory does not merge without one"
   }
-  build_flow.run_check(dir, check_cmd) catch (failure) {
+  build_flow.run_check(dir, check_cmd, id) catch (failure) {
     const tail = stdin failure -> common.tail_lines("60")
     logerr "Check failed on the rebased patch:"
     logerr tail
@@ -264,7 +264,7 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
     "clean" => "none"
     _ => resolve_conflicts(id, title, plan, dir, patch, model, effort)
   }
-  const check = check_rebased(dir, check_cmd)
+  const check = check_rebased(id, dir, check_cmd)
   const stats = git.write_patch(dir, base, title, id, out, ".jaiph/factory")
   common.assert_untouched(before, "The merge step")
 

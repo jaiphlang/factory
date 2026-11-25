@@ -1,5 +1,5 @@
 // The worker image: what a valid reference is, and which source wins;
-// and the schedules factory.json declares.
+// the schedules factory.json declares; and the limit on checks at once.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -107,4 +107,12 @@ test("a schedule's cron is checked field by field and its id is unique", () => {
   assert.throws(() => load([{ id: "x", cron: "0 24 * * *", command: "true" }]), /hour field out of range/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", command: "true" }, { id: "x", cron: "0 2 * * *", command: "true" }]), /schedule ids must be unique/);
   assert.throws(() => applyBehaviour(config(), { schedules: {} }), /schedules must be a list/);
+});
+
+test("max_parallel_checks is two by default, and factory.json may only set a positive integer", () => {
+  assert.equal(applyBehaviour(config(), {}).policy.max_parallel_checks, 2);
+  assert.equal(applyBehaviour(config(), { policy: { max_parallel_checks: 1 } }).policy.max_parallel_checks, 1);
+  for (const bad of [0, -2, 1.5, "3", null]) {
+    assert.throws(() => applyBehaviour(config(), { policy: { max_parallel_checks: bad } }), /policy\.max_parallel_checks must be a positive integer/);
+  }
 });

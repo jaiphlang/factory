@@ -41,7 +41,7 @@ export { STAGES } from "./stages.mjs";
 // and the tick. Each topic lives in its own file as functions that take the
 // factory as their first argument; they are attached as methods below.
 export class Factory {
-  constructor({ config, store, workers, runs, repo, log = () => {}, clock }) {
+  constructor({ config, store, workers, runs, repo, slots = null, log = () => {}, clock }) {
     this.config = config;
     // Wall time and a monotonic reading, in milliseconds; the watchdog
     // compares the two between ticks to notice the machine sleeping.
@@ -50,6 +50,9 @@ export class Factory {
     this.workers = workers;
     this.runs = runs;
     this.repo = repo;
+    // The check slots in scratch (CheckSlots), or null: the limit on full
+    // checks at once, and which runs wait for one (liveness.mjs).
+    this.slots = slots;
     this.log = log;
     this.ticking = false;
     this.lastMinute = "";
@@ -243,6 +246,7 @@ export class Factory {
     this.ticking = true;
     try {
       this.ingestDropFolder();
+      this.slots?.setLimit(this.policy.max_parallel_checks);
       await this.reviveWorkers();
       // A worker that is down holds only what it serves: its runs wait to
       // settle and its defs to start; idleReason says why.

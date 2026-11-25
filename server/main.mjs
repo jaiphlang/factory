@@ -11,7 +11,7 @@ import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, loadBehaviour, loadConfig, resolveWorkerImage, tokenFile,
+  CheckSlots, ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, loadBehaviour, loadConfig, resolveWorkerImage, tokenFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -42,7 +42,9 @@ export async function start(env = process.env) {
   const runs = new RunsReader(config.runsDir);
   const files = new Files(config);
   const skills = new Skills(config);
-  const factory = new Factory({ config, store, workers, runs, repo, log });
+  // Shared with every check the workflows run, through the scratch mount.
+  const slots = new CheckSlots(join(config.scratchDir, ".check-slots"));
+  const factory = new Factory({ config, store, workers, runs, repo, slots, log });
   const context = new ContextRepos(config, log);
   factory.noteRunningCode();
 
