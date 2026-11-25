@@ -95,7 +95,7 @@ export async function dockerCommand(worker, root) {
     "--read-only",
     "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges",
-    "--pids-limit", "1024",
+    "--pids-limit", "4096",
     ...(config.workerMemory ? ["--memory", config.workerMemory] : []),
     "--user", uid,
     "--tmpfs", "/tmp:exec,mode=1777,size=2g",
