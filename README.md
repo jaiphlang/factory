@@ -25,7 +25,7 @@ npm install -g git+ssh://git@github.com/<owner>/jaiph-factory.git   # or: npm li
 
 ```bash
 jaiph-factory demo
-# open http://127.0.0.1:7433
+# open the login link it prints: http://127.0.0.1:7433/#token=…
 ```
 
 `demo` creates a scratch repository and swaps the model for a small deterministic program ([demo/fake-agent](demo/fake-agent)), so every stage runs for free. Add an issue, run an audit from **Schedules**, edit a workflow on **Flows**. Put `DEMO_HIGH_RISK`, `DEMO_ASK`, or `DEMO_DECLINE` in an issue's details, or `DEMO_SENSITIVE` or `DEMO_REVIEW_REJECT` in its title, to see the other paths.
@@ -40,7 +40,7 @@ export CLAUDE_CODE_OAUTH_TOKEN=...       # required under Docker isolation; a st
 jaiph-factory start
 ```
 
-Agents run in a Docker container that sees the repository read-only when Docker is running, and on the host otherwise. The factory commits landed work to its own clone; you pull it when you want it.
+`init` stores a random UI token in `.jaiph/factory/state/token`, outside what git tracks; the first `start` prints a login link with it ([the UI token](docs/configuration.md#the-ui-token)). Agents run in a Docker container that sees the repository read-only when Docker is running, and on the host otherwise. The factory commits landed work to its own clone; you pull it when you want it.
 
 ## Documentation
 

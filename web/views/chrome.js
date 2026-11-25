@@ -1,9 +1,9 @@
 // The frame around every page: the top bar, the banners that say why the
-// factory is not moving, and the login form.
+// factory is not moving or is not guarded, and the login form.
 
 import { api, attempt, Unauthorized } from "../lib/api.js";
 import { applyBackground, savedBackground } from "../lib/background.js";
-import { h, toast } from "../lib/dom.js";
+import { fieldError, h, pageError } from "../lib/dom.js";
 import { chip, until } from "../lib/format.js";
 import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
@@ -82,7 +82,28 @@ export function banners() {
     out.push(h("div", { class: "banner bad" }, status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));
   }
+  const unguarded = tokenBanner(status.auth_mode);
+  if (unguarded) out.push(unguarded);
   return out;
+}
+
+// No token guards the UI and API: by FACTORY_TOKEN=off, or an install from
+// before init stored one, which gets Set a token.
+function tokenBanner(mode) {
+  if (mode === "off") return h("div", { class: "banner", role: "status" }, "No token guards this factory (FACTORY_TOKEN=off): any program on this machine can use it.");
+  if (mode !== "none") return null;
+  return h("div", { class: "banner", role: "status" }, "No token guards this factory: any program on this machine can use it. ",
+    h("button", { class: "small", onclick: setToken }, "Set a token"));
+}
+
+async function setToken() {
+  try {
+    const { file } = await api("/token", {});
+    showLogin(`Token set. Sign in again with the link in the factory's log, or the token in ${file}.`);
+  } catch (error) {
+    if (error instanceof Unauthorized) showLogin();
+    else pageError(error.message);
+  }
 }
 
 // What waits while a worker is down, by its role.
@@ -101,19 +122,41 @@ function workerBanner(problem, worker) {
     h("details", { class: "banner-details" }, h("summary", {}, "Details"), h("pre", {}, down ? worker.log.slice(-15).join("\n") : problem.error)));
 }
 
-export function showLogin() {
+// The login form. It is drawn once: the refresh loop calling again keeps
+// what is typed; a `note` replaces the text above the field.
+export function showLogin(note) {
+  const shown = view.querySelector("form.login");
+  if (shown) {
+    if (note) shown.querySelector("p").textContent = note;
+    return;
+  }
   forgetSignature();
   view.replaceChildren(h("form", { class: "panel login", onsubmit: async (event) => {
     event.preventDefault();
+    const field = event.target.token;
     try {
-      await api("/login", { token: event.target.token.value });
+      await api("/login", { token: field.value });
       hooks.refresh(true);
     } catch (error) {
-      toast(error instanceof Unauthorized ? "Wrong token" : error.message, true);
+      fieldError(field, error instanceof Unauthorized ? "That is not this factory's token" : error.message);
     }
   } },
     h("h2", {}, "Factory token"),
-    h("p", { class: "muted" }, "This factory requires the token it was started with (FACTORY_TOKEN)."),
+    h("p", { class: "muted" }, note ?? "Open the login link the factory printed at its first start, or paste FACTORY_TOKEN or the token file in its state directory."),
     h("input", { type: "password", name: "token", autocomplete: "current-password", required: true, "aria-label": "Factory token" }),
     h("div", { style: "margin-top:12px" }, h("button", { class: "primary", type: "submit" }, "Unlock"))));
+}
+
+// A login link (#token=…) signs in from the fragment, which the browser
+// never sends to a server. The token leaves the address bar before anything
+// else runs, so it is not kept in history or shown.
+export async function loginFromLink() {
+  const token = /^#token=([^&]*)/.exec(location.hash)?.[1];
+  if (token === undefined) return;
+  history.replaceState(null, "", `${location.pathname}${location.search}`);
+  try {
+    await api("/login", { token: decodeURIComponent(token) });
+  } catch (error) {
+    if (error instanceof Unauthorized) showLogin("The login link's token is not this factory's. Paste the current one.");
+  }
 }

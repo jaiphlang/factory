@@ -10,7 +10,9 @@ import { COMMAND_DEF, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
-import { ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, loadBehaviour, loadConfig, resolveWorkerImage } from "./workspace/index.mjs";
+import {
+  ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, loadBehaviour, loadConfig, resolveWorkerImage, tokenFile,
+} from "./workspace/index.mjs";
 
 function log(message) {
   console.error(`${new Date().toISOString()} factory: ${message}`);
@@ -97,10 +99,21 @@ export async function start(env = process.env) {
   };
   // Pull and restart, by the button or by itself (server/factory/drift.mjs).
   factory.onRestart = restart;
+  const address = () => `http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}`;
+  // Set a token, on a factory that has none and was not told to run without
+  // one (the route checks): stored like init's, required from the next
+  // request, and its login link printed here. Returns the file, never the token.
+  const setToken = () => {
+    config.token = createToken(config.stateDir, { replace: true });
+    config.tokenSource = "stored";
+    store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "token set; sign in again", by: "human" });
+    announceToken(config, address(), log);
+    return { file: tokenFile(config.stateDir) };
+  };
 
   const vendored = join(config.home, "web", "vendor", "mermaid.min.js");
   const handler = createHandler(
-    { config, store, factory, workers, runs, repo, files, skills, context, restart },
+    { config, store, factory, workers, runs, repo, files, skills, context, restart, setToken },
     { webDir: join(config.home, "web"), mermaid: existsSync(vendored) ? vendored : null },
   );
   const server = createServer(handler);
@@ -121,7 +134,7 @@ export async function start(env = process.env) {
   if (config.context.length) log(`related repositories (read-only): ${config.context.map((entry) => entry.name).join(", ")}`);
   log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}, ${config.schedules.length} schedule(s), risk threshold ${factory.policy.risk_threshold}, auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
-  log(`open http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}${config.token ? " (token required)" : ""}`);
+  announceToken(config, address(), log);
 
   const stop = async () => {
     clearInterval(timer);

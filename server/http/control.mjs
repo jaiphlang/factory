@@ -20,6 +20,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     paused: factory.paused,
     demo: config.demo,
     auth: Boolean(config.token),
+    // env, stored, off or none; with off or none the UI shows a banner.
+    auth_mode: config.tokenSource,
     isolation: config.isolation,
     // This run's image; the saved setting ("" for none) and the image the
     // next start uses. When next differs, a restart applies it.
@@ -159,6 +161,12 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
       return run ? send(202, { run_id: run.run_id }) : send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
     }
     return send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
+  }
+  // Set a token: only for a factory with none and no FACTORY_TOKEN=off.
+  // The answer names the file it is in; the token is only in the log.
+  if (head === "token" && method === "POST") {
+    if (ctx.config.tokenSource !== "none") throw new HttpError(409, "This factory already has a token, or runs without one because FACTORY_TOKEN=off.");
+    return send(200, ctx.setToken());
   }
   if (head === "selfcheck" && method === "POST") {
     const run = await factory.dispatch("selfcheck", {}, { by: "human" });

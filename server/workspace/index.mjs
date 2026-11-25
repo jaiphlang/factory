@@ -6,7 +6,9 @@
 export { ContextRepos, validateContext } from "./context.mjs";
 export {
   DEFAULT_WORKER_IMAGE, FACTORY_HOME, POLICY_KEYS, RESTART_EXIT, applyBehaviour, loadBehaviour, loadConfig, migratePolicy, resolveWorkerImage, savedWorkerImage,
-  validateChildren, validatePolicy, validateWorkerImage,
+  stateDirOf, validateChildren, validatePolicy, validateWorkerImage,
+  // The UI token, re-exported by config.mjs, which resolves it.
+  announceToken, createToken, readToken, tokenFile,
 } from "./config.mjs";
 export { Files, checkPath } from "./files.mjs";
 export { graphOf, resolveSource } from "./graph.mjs";

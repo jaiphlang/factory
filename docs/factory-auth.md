@@ -8,12 +8,12 @@ How the tree works today is owned by [the tree of factories](factories.md). The 
 
 These facts come from the code:
 
-- **One token does everything.** The API accepts `FACTORY_TOKEN` as a bearer header or as the cookie that `POST /api/login` sets (`authorized`, [server/http/index.mjs](../server/http/index.mjs#L104)). Any holder can do everything a human can: approve plans and patches, change settings and policy, approve workflow edits. A factory off loopback must set this token. On loopback it is optional, and without it the API accepts any request that passes the Host and Origin guards.
+- **One token does everything.** The API accepts the [UI token](configuration.md#the-ui-token) (`FACTORY_TOKEN`, or the one `init` stores in the state directory) as a bearer header or as the cookie that `POST /api/login` sets (`authorized`, [server/http/index.mjs](../server/http/index.mjs#L104)). Any holder can do everything a human can: approve plans and patches, change settings and policy, approve workflow edits. A factory off loopback must have this token. On loopback it can be turned off (`FACTORY_TOKEN=off`, or an install from before init stored one), and then the API accepts any request that passes the Host and Origin guards.
 - **The parent holds each child's admin token.** `request()` ([server/factory/remote.mjs](../server/factory/remote.mjs#L36)) sends the child's token from `token_env`, or from a token added on the Factories tab and kept in the ledger's `state.json`. The parent needs only a few calls: `POST /api/issues`, the issue, progress and run reads, `GET /api/factories`, `GET /api/children/...` and `POST /api/pause`. The token still grants the rest of the child's API.
 - **The child holds its parent's admin token.** A child that names its `parent` sends the parent's token only to draw the tree (`GET /api/factories`). With that token, a compromised child has full control of its parent.
 - **The child cannot tell its parent from a human.** A delegated issue arrives as `source: "api"`, the same as any API client ([server/factory/delegate.mjs](../server/factory/delegate.mjs#L103)). It is trusted input on the child and can merge without a human there. This is why the parent refuses to delegate an issue that includes untrusted text ([server/factory/delegate.mjs](../server/factory/delegate.mjs#L80)). Only the parent enforces that rule. The child has no way to check it.
 - **Secrets cross between operators.** To add a child, someone copies the child's admin token to the parent's operator. A token in `token_env` is removed from the worker's environment ([server/workers/index.mjs](../server/workers/index.mjs#L54)). `state.json` is not mounted into the agent container. In host mode, agents can read both.
-- **Revoking a link costs the humans their token.** The only way to cut off a parent is to change the child's `FACTORY_TOKEN`. That logs out every human and every other caller.
+- **Revoking a link costs the humans their token.** The only way to cut off a parent is to change the child's token (`FACTORY_TOKEN`, or its stored token file). That logs out every human and every other caller.
 - **No replay protection, TLS optional.** A bearer header that someone captures stays valid until the token changes. Nothing requires `https` for a non-loopback child. `redirect: "error"` keeps the token from following a redirect.
 
 ## Threat model
@@ -26,7 +26,7 @@ What we protect: each factory's ledger, clone, settings and gates, and the rule 
 - **The network.** On the path between factories, an attacker can read and change traffic unless TLS is in use. A plaintext bearer token can be stolen and replayed. A request or answer can be changed in transit.
 - **Untrusted issue text.** Authentication proves who sent a call. It does not prove that the text in it is safe. The rule in [the pipeline](pipeline.md#delegating-to-a-child-factory) stays: an issue with untrusted input is never delegated as trusted. This decision does not relax it. It lets a child mark everything from a parent as untrusted.
 
-Out of scope: humans logging in to the UI (they keep `FACTORY_TOKEN`), agents (they never get a peer's address or credential, see [isolation](isolation.md)), and the token between the control plane and `jaiph serve`.
+Out of scope: humans logging in to the UI (they keep the UI token), agents (they never get a peer's address or credential, see [isolation](isolation.md)), and the token between the control plane and `jaiph serve`.
 
 ## Option A: scoped bearer tokens per link
 
@@ -83,7 +83,7 @@ Adopt option B. Separate peer credentials from the human `FACTORY_TOKEN` and sco
 ## Existing links
 
 - **Links with a token.** They keep working, shown as `token (legacy)`, until phase 5. Pinning a key switches the link to signatures, and from then on the bearer is never sent on that link, so a downgrade is impossible. An older child that has no `GET /api/identity` stays on its token until it is upgraded.
-- **Links without a token** (loopback, no `FACTORY_TOKEN` on the peer). They keep working, shown as `unauthenticated`. After phase 5, such a link needs `"auth": "none"` in `factory.json`, which is accepted only for a loopback URL. A non-loopback link with no key is refused at load, and the error names the link.
+- **Links without a token** (loopback, a peer with `FACTORY_TOKEN=off` or no token). They keep working, shown as `unauthenticated`. After phase 5, such a link needs `"auth": "none"` in `factory.json`, which is accepted only for a loopback URL. A non-loopback link with no key is refused at load, and the error names the link.
 - **A token added on the Factories tab** stays in `state.json` until phase 5 removes it. Removing a link clears the token, as today.
 
 ## Follow-up issue drafts

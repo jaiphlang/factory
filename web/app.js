@@ -6,7 +6,7 @@ import { Unauthorized } from "./lib/api.js";
 import { h } from "./lib/dom.js";
 import { forgetSignature, hooks, painted, route, ui, view } from "./lib/state.js";
 import { CHORD_TIMEOUT_MS, matchKey, pendingScope } from "./lib/shortcuts.js";
-import { renderChrome, showLogin } from "./views/chrome.js";
+import { loginFromLink, renderChrome, showLogin } from "./views/chrome.js";
 import { buildCommands } from "./views/commands.js";
 import { VIEWS } from "./views/index.js";
 
@@ -68,4 +68,4 @@ window.addEventListener("hashchange", () => refresh(true));
 setInterval(() => {
   if (document.visibilityState === "visible") refresh();
 }, 2500);
-refresh(true);
+loginFromLink().finally(() => refresh(true));

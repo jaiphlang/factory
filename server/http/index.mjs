@@ -3,8 +3,10 @@
 // The API can queue work for a coding agent, so it is guarded even on
 // loopback: the Host header must be one we serve (blocks DNS rebinding), a
 // cross-origin Origin is refused, and writes must be JSON (a plain HTML form
-// cannot send that). With FACTORY_TOKEN set, every API call also needs the
-// token, as a bearer header or the cookie set by POST /api/login.
+// cannot send that). With a token (FACTORY_TOKEN, or the one init stored),
+// every API call also needs it, as a bearer header or the cookie set by
+// POST /api/login. Only FACTORY_TOKEN=off, or an install from before init
+// stored one, runs without.
 //
 // This file is the guard, the dispatcher and the static file server. The
 // routes themselves are one file per topic next to it.

@@ -17,6 +17,9 @@ import { fileURLToPath } from "node:url";
 
 import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
+import { resolveToken } from "./token.mjs";
+
+export { announceToken, createToken, readToken, tokenFile } from "./token.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -240,20 +243,27 @@ export function validateParent(parent) {
   return valid;
 }
 
+// The factory's state: the ledger, the clone, scratch space, the UI token.
+export function stateDirOf(env, workspace) {
+  return resolve(env.FACTORY_STATE ?? join(workspace, ".jaiph", "factory", "state"));
+}
+
 // Paths, secrets, and process settings. Known before the clone exists.
 export function loadConfig(env = process.env) {
   if (!env.FACTORY_WORKSPACE) {
     throw new Error("set FACTORY_WORKSPACE to the git repository the factory works on");
   }
   const workspace = resolve(env.FACTORY_WORKSPACE);
-  const factoryDir = join(workspace, ".jaiph", "factory");
-  const stateDir = resolve(env.FACTORY_STATE ?? join(factoryDir, "state"));
+  const stateDir = stateDirOf(env, workspace);
   const cloneDir = join(stateDir, "clone");
   const host = env.FACTORY_HOST ?? "127.0.0.1";
-  const token = env.FACTORY_TOKEN ?? "";
+  const { token, source: tokenSource } = resolveToken(env, stateDir);
   const loopback = ["127.0.0.1", "localhost", "::1"].includes(host);
+  if (!loopback && tokenSource === "off") {
+    throw new Error("FACTORY_TOKEN=off is allowed only on loopback; unset it, or bind FACTORY_HOST to 127.0.0.1");
+  }
   if (!loopback && !token) {
-    throw new Error("FACTORY_TOKEN is required when FACTORY_HOST is not loopback");
+    throw new Error("FACTORY_TOKEN is required when FACTORY_HOST is not loopback; set it, or run jaiph-factory init to store one");
   }
   const isolation = oneOf(env.FACTORY_ISOLATION ?? "host", ISOLATION, "FACTORY_ISOLATION");
 
@@ -284,6 +294,8 @@ export function loadConfig(env = process.env) {
     host,
     port: Number(env.FACTORY_PORT ?? 7433),
     token,
+    // Where the token came from: env, stored, off or none (token.mjs).
+    tokenSource,
     publicHosts: (env.FACTORY_PUBLIC_HOSTS ?? "").split(",").map((entry) => entry.trim()).filter(Boolean),
     jaiph: (env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean),
     usageCommand: env.FACTORY_USAGE_CMD ?? "",

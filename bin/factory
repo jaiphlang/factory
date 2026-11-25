@@ -63,7 +63,8 @@ init    Adopt the factory in a git repository (default: the one containing
         .jaiph/factory and writes factory.json. Nothing is committed: review,
         then commit. --check sets the command that must pass before a patch
         is merged; without it init guesses from the project. --force
-        overwrites files that already exist.
+        overwrites files that already exist. Stores a random UI token
+        in the state directory; FACTORY_TOKEN=off runs without one.
         On its first start the factory proposes one issue: an agent adapts
         the default workflows to the repository, for you to review.
 start   Run the factory on an initialised repository. The Claude credential
@@ -80,7 +81,9 @@ demo    Create a scratch repository and run the factory with a deterministic
   process.exit(COMMANDS.includes(command) ? 0 : 2);
 }
 
-const { DEFAULT_WORKER_IMAGE, RESTART_EXIT, initRepository, resolveWorkerImage, savedWorkerImage } = await import(join(home, "server", "workspace", "index.mjs"));
+const {
+  DEFAULT_WORKER_IMAGE, RESTART_EXIT, createToken, initRepository, readToken, resolveWorkerImage, savedWorkerImage, stateDirOf, tokenFile,
+} = await import(join(home, "server", "workspace", "index.mjs"));
 const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
 
 if (command === "init") {
@@ -93,9 +96,15 @@ if (command === "init") {
   }
 
   const result = initRepository(workspace, { check, force });
+  // The UI token lives in the state directory (ignored by git), owner-only.
+  // An existing one is kept: replacing it would sign everyone out.
+  const stateDir = stateDirOf(process.env, workspace);
+  const hadToken = Boolean(readToken(stateDir));
+  createToken(stateDir);
   console.log(`Jaiph Factory is set up in ${result.target}`);
   console.log(`  ${result.written.length} file(s) written${result.kept.length ? `, ${result.kept.length} already there and left alone (use --force to overwrite)` : ""}`);
   if (result.ignored.length) console.log(`  added to .gitignore: ${result.ignored.join(", ")}`);
+  console.log(hadToken ? `  UI token: kept the one in ${tokenFile(stateDir)}` : `  UI token: stored in ${tokenFile(stateDir)} (owner-only; the next start prints a login link once)`);
   if (result.check) {
     const guessed = result.detected.from && result.written.includes("factory.json");
     console.log(`  check command: ${result.check}${guessed ? `   (from ${result.detected.from})` : ""}`);
@@ -129,6 +138,7 @@ if (command === "demo") {
   git(repo, "init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(repo, "README.md"), "# Demo project\n\nA scratch repository for the Jaiph Factory demo.\n");
   initRepository(repo, { check: "test -s README.md" });
+  createToken(stateDirOf(process.env, repo));
   git(repo, "add", "-A");
   git(repo, "-c", "user.name=demo", "-c", "user.email=demo@example.invalid", "commit", "--quiet", "-m", "Initial commit with Jaiph Factory");
   process.env.FACTORY_WORKSPACE = repo;
