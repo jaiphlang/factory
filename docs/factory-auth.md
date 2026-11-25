@@ -1,6 +1,6 @@
 # Decision: authentication between factories
 
-**Summary.** This page records how a parent factory and its children should prove who they are to each other. Today each side calls the other with the other's `FACTORY_TOKEN`: the human admin token, sent as a bearer header, with no scope. Recommendation: give each factory an Ed25519 key pair, sign every call between factories, and pin each peer's public key with a role that limits what it may call. The human token stays for humans only. Migrate in the five phases at the end. Each phase is high risk. Status: proposed. Nothing in the factory changes until a maintainer reviews this page and files the follow-up issues.
+**Summary.** This page records how a parent factory and its children should prove who they are to each other. Today each side calls the other with the other's `FACTORY_TOKEN`: the human admin token, sent as a bearer header, with no scope. Recommendation: give each factory an Ed25519 key pair, sign every call between factories, and pin each peer's public key with a role that limits what it may call. The human token stays for humans only. Migrate in the five phases at the end. Each phase is high risk. Status: proposed, experimental. Nothing in the factory changes until a maintainer reviews this page and files the follow-up issues.
 
 How the tree works today is owned by [the tree of factories](factories.md). The token rules are in [Configuration](configuration.md), and delegation is in [the pipeline](pipeline.md#delegating-to-a-child-factory).
 

@@ -7,6 +7,8 @@
 | `--isolation docker` (default when Docker is running) | In a container, as your uid, read-only root filesystem, no capabilities, `no-new-privileges`. | Only a scratch directory, the run journal, and `/tmp`. The repository is mounted **read-only**. |
 | `--isolation host` (default without Docker) | As you, on this machine. | Anything you can. The patch rules below still apply, but there is no sandbox. |
 
+SSH workers are experimental and not offered. Isolation is `docker` or `host`.
+
 Related repositories (`context` in [configuration](configuration.md)) are mounted read-only at `/context/<name>` in Docker mode; `/context` is mounted even when none is listed, so one added on the Resources page is seen without a restart. The data of child factories is a copy in the read-only handoff directory, `/handoff/children` ([the factories below](factories.md#reading-the-factories-below)); agents never get a child's address or token. In host mode agents read them from the factory's checkouts and nothing stops a write, but a patch still only carries changes to this repository.
 
 The [run archive](ledger.md#the-run-archive) is mounted read-only at `/archive` in Docker mode, so audits can read old runs; the control plane is its only writer, and makes the directory at start, before any worker, so Docker never creates it as root. In host mode it is a directory under the state directory and nothing stops an agent writing to it, as with related repositories.

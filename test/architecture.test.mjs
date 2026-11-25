@@ -108,7 +108,7 @@ test("there are no import cycles", () => {
 test("each docs page is one topic, summary first, with links that resolve", () => {
   const pages = readdirSync(join(root, "docs")).filter((name) => name.endsWith(".md"));
   assert.ok(pages.includes("architecture.md"));
-  for (const name of [...pages.map((page) => `docs/${page}`), "README.md", "AGENT.md"]) {
+  for (const name of [...pages.map((page) => `docs/${page}`), "README.md", "AGENT.md", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md"]) {
     const text = readFileSync(join(root, name), "utf8");
     const lines = text.split("\n");
     assert.match(lines[0], /^# \S/, `${name} starts with a title`);
@@ -120,4 +120,9 @@ test("each docs page is one topic, summary first, with links that resolve", () =
       assert.ok(existsSync(resolve(root, dirname(name), target)), `${name} links to ${target}, which does not exist`);
     }
   }
+});
+
+test("CHANGELOG.md starts at 0.1.0 with a stable version heading", () => {
+  const text = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  assert.match(text, /^## \[0\.1\.0\] - \d{4}-\d{2}-\d{2}$/m);
 });

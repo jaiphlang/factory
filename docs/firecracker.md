@@ -1,6 +1,6 @@
 # Decision: Firecracker for the agent worker
 
-**Summary.** This page records whether to move the agent worker from a Docker container to a Firecracker microVM. Recommendation: stay on Docker for now. Run the KVM check below on the machines that host the factory. If KVM is missing, keep Docker and harden it (gVisor is the cheapest step up). If KVM is present, migrate in the five phases at the end. Status: proposed. Nothing in the factory changes until a maintainer files the follow-up issues.
+**Summary.** This page records whether to move the agent worker from a Docker container to a Firecracker microVM. Recommendation: stay on Docker for now. Run the KVM check below on the machines that host the factory. If KVM is missing, keep Docker and harden it (gVisor is the cheapest step up). If KVM is present, migrate in the five phases at the end. Status: proposed, experimental. Nothing in the factory changes until a maintainer files the follow-up issues.
 
 ## Threat model
 

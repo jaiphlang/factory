@@ -58,7 +58,7 @@ export async function settingsView() {
                 status.demo ? "deterministic demo agent" : status.agent ? (status.agent.ok ? chip(`answered ${ago(status.agent.at)}`, "ok") : chip("not reachable", "bad")) : "not tested yet", " ",
                 h("button", { class: "small", onclick: () => attempt(() => api("/agent-ping", {}), "Asked the agent to answer") }, "Test")),
               status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null),
-            h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION")),
+            h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION; SSH workers are experimental")),
           appearancePanel(gate),
           h("section", { class: "panel" }, h("h2", {}, "Where things are"),
             h("dl", { class: "facts" },

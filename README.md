@@ -1,24 +1,21 @@
 # Jaiph Factory
 
-A versatile orchestration layer on top of agentic development, focused on orchestration, communication between human and agents, and tracking progress. It runs on its own and stops where a human should decide; it orchestrates agents and does not replace them.
+Jaiph Factory is a control plane for agentic development. You give it a repository and a Claude login; it takes issues from the web UI, an HTTP call, a tracker, or a file dropped in a folder, runs scheduled audits, has an agent plan and build each issue and a second agent review it, and waits for you at the gates: approving a risky plan, and approving any patch that is not safe to merge without you. The product of every build is a **git patch**. Nothing an agent writes reaches the repository directly. All the work is written in [Jaiph](https://jaiph.org) workflows that live in your repository and are yours to change.
 
-You give it a repository and a Claude login. It then:
+![The Floor after `jaiph-factory demo`](docs/demo.jpg)
 
-- takes issues from the web UI, an HTTP call, a tracker (GitHub), or a file dropped in a folder,
-- runs scheduled audits (security, docs parity, dependencies, code health) and files what they find for triage,
-- has an agent plan and build each issue, and a second agent review and merge it,
-- and waits for you at the gates: approving a risky plan, and approving any patch that is not safe to merge without you.
+## Requirements
 
-The product of every build is a **git patch**. Nothing an agent writes reaches the repository directly. All the work is written in [Jaiph](https://jaiph.org) workflows that live in your repository and are yours to change.
-
-This is a private project that drives the open-source `jaiph` command.
+- Node 20 or later
+- [Jaiph](https://jaiph.org) 0.16 or later on the PATH (`curl -fsSL https://jaiph.org/install | bash`)
+- Docker, for isolation (without it, agents run on this machine with no sandbox)
+- A Claude login (`CLAUDE_CODE_OAUTH_TOKEN`, or a stored `claude` login with `--isolation host`). Only Claude is supported in this release.
 
 ## Install
 
-Node 20 or later, git, and `jaiph` 0.16 or later on the PATH. Docker is optional and recommended.
-
 ```bash
-npm install -g git+ssh://git@github.com/<owner>/jaiph-factory.git   # or: npm link, in a clone
+npm install -g github:jaiphlang/factory
+# or, in a clone of this repository: npm link
 ```
 
 ## Try it in one minute, with no key
@@ -28,7 +25,7 @@ jaiph-factory demo
 # open the login link it prints: http://127.0.0.1:7433/#token=…
 ```
 
-`demo` creates a scratch repository and swaps the model for a small deterministic program ([demo/fake-agent](demo/fake-agent)), so every stage runs for free. Add an issue, run an audit from **Schedules**, edit a workflow on **Flows**. Put `DEMO_HIGH_RISK`, `DEMO_ASK`, or `DEMO_DECLINE` in an issue's details, or `DEMO_SENSITIVE` or `DEMO_REVIEW_REJECT` in its title, to see the other paths.
+`demo` creates a scratch repository and swaps the model for a small deterministic program ([demo/fake-agent](demo/fake-agent)), so every stage runs for free. Add an issue, run an audit from **Schedules**, edit a workflow on **Flows**. Put `DEMO_HIGH_RISK`, `DEMO_ASK`, or `DEMO_DECLINE` in an issue's details, or `DEMO_SENSITIVE` or `DEMO_REVIEW_REJECT` in its title, to see the other paths. Stop the demo with Ctrl-C before you start the factory on a repository; both bind `127.0.0.1:7433` by default.
 
 ## Use it on a repository
 
@@ -40,7 +37,9 @@ export CLAUDE_CODE_OAUTH_TOKEN=...       # required under Docker isolation; a st
 jaiph-factory start
 ```
 
-`init` stores a random UI token in `.jaiph/factory/state/token`, outside what git tracks; the first `start` prints a login link with it ([the UI token](docs/configuration.md#the-ui-token)). Agents run in a Docker container that sees the repository read-only when Docker is running, and on the host otherwise. The factory commits landed work to its own clone; you pull it when you want it.
+`init` stores a random UI token in the state directory (outside the repository); the first `start` prints a login link with it. Running without a token is an explicit opt-out (`FACTORY_TOKEN=off`). See [the UI token](docs/configuration.md#the-ui-token) and [SECURITY.md](SECURITY.md). `init` guesses the check command from the project (`--check` to set it); without one the factory starts but builds nothing.
+
+Agents run in a Docker container that sees the repository read-only when Docker is running, and on the host otherwise. The factory commits landed work to its own clone; you pull it when you want it.
 
 ## Documentation
 
@@ -50,31 +49,23 @@ jaiph-factory start
 | [Confidence and quality scores](docs/scores.md) | The builder's confidence and the reviewer's quality, their rubrics, and when they hold, rebuild or ask. |
 | [The watchdog](docs/watchdog.md) | Stuck runs and issues: the fixes that need no agent, the symptoms that need a diagnosis, `policy.stall_minutes`. |
 | [Workflows and skills](docs/workflows.md) | `init`, adapting the workflows to a repository, the convention a workflow set must keep, editing, skills. |
-| [The tree of factories](docs/factories.md) | The Factories tab: parent and child factories, their stages, start, stop and open. |
+| [The tree of factories](docs/factories.md) | Experimental. The Factories tab: parent and child factories, their stages, start, stop and open. |
 | [Ways in](docs/intake.md) | The UI, the API, the drop folder, audits, submitted patches. |
 | [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs, tracker imports, suggested schedules. |
-| [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. |
-| [Decision: authentication between factories](docs/factory-auth.md) | Signed requests with pinned keys in place of shared tokens between a parent and its children; threat model and the follow-up plan. |
-| [Decision: Firecracker](docs/firecracker.md) | Whether to move the agent worker to a microVM, the KVM prerequisite, and the follow-up plan. |
+| [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. SSH workers are experimental. |
+| [Decision: authentication between factories](docs/factory-auth.md) | Experimental. Signed requests with pinned keys in place of shared tokens between a parent and its children. |
+| [Decision: Firecracker](docs/firecracker.md) | Experimental. Whether to move the agent worker to a microVM. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |
-| [Decision: several repositories](docs/multi-repository.md) | Proposed, not built: how one factory could serve several repositories, and the follow-up issues. |
+| [Decision: several repositories](docs/multi-repository.md) | Experimental, not built: how one factory could serve several repositories. |
 | [Architecture](docs/architecture.md) | The code: packages, layers, contracts, tests. |
+| [SECURITY.md](SECURITY.md) | What the sandbox protects, the token default, how to report a vulnerability. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Running the tests and the check, the architecture caps, the AGENT.md rules. |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release. |
 | [AGENT.md](AGENT.md) | How coding agents should work in this repository. |
 
 The **Help** page in the UI is a searchable reference: shortcuts, pipeline stages, the version and non-secret config, and an FAQ that explains the gates with the running factory's settings filled in. Beside it, a read-only [assistant](docs/assistant.md) answers questions about the factory's issues and settings with the quick-tier agent; each question is one agent run against the daily budget.
 
-## Develop
-
-```bash
-npm test                # unit, end-to-end and architecture tests
-jaiph test flows        # prompt-mocked workflow tests
-npm run chaos           # several factories, a seeded fault plan, invariants (docs/chaos.md)
-npm run vendor          # only to change the vendored Mermaid version (docs/diagrams.md)
-```
-
-No dependencies and no build step: Node, plain ES modules, static files.
-
-Not covered by an automated test: Docker isolation (checked by hand with the demo agent) and a full build with a real model.
+Licensed under [Apache 2.0](LICENSE).

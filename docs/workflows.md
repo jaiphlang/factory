@@ -16,7 +16,7 @@ jaiph-factory start
 
 **The first start files one workflow edit: adapt the default workflows to this repository.** An agent reads your agent instructions, build and test setup, CI, docs layout, and any Jaiph workflows you already have under `.jaiph/`, then adjusts the factory's prompts and scripts to fit, reusing your existing workflows where they already do a step well. It may change only `.jaiph/`, it must keep the factory's convention (below), and its patch comes to you for review like any workflow edit. Reject it to keep the defaults.
 
-Claude is the default backend, and Cursor is also supported through the roster in `agents.jh` (see [Agents, tiers and effort](#agents-tiers-and-effort)); Cursor needs `CURSOR_API_KEY`, described in [configuration](configuration.md). The token is read from the environment and is never stored or shown in the UI.
+Claude is the supported backend in this release. Cursor and Codex in the roster are experimental (see [Agents, tiers and effort](#agents-tiers-and-effort)); Cursor needs `CURSOR_API_KEY`, described in [configuration](configuration.md). The token is read from the environment and is never stored or shown in the UI.
 
 ## The convention a workflow set must keep
 

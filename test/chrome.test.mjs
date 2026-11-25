@@ -346,6 +346,7 @@ test("Settings explains Docker isolation and edits the worker image", async () =
   assert.ok(buttonsNamed(imageForm(), "Save")[0], "the image has Save");
   assert.match(text, /--isolation/);
   assert.match(text, /FACTORY_ISOLATION/);
+  assert.match(text, /SSH workers are experimental/);
   // The precedence, and when a change applies, replace the old env-only hint.
   assert.match(text, /This setting, else FACTORY_WORKER_IMAGE, else jaiph-factory\/worker:latest; applies on restart/);
   assert.doesNotMatch(text, /JAIPH_RUNTIME/);
@@ -426,6 +427,7 @@ test("Settings explains host isolation and hides the worker image", async () => 
   const text = view.textContent;
   assert.match(text, /Agents run as you, with no sandbox/);
   assert.match(text, /--isolation/);
+  assert.match(text, /SSH workers are experimental/);
   assert.doesNotMatch(text, /example\/worker:9/);
   assert.doesNotMatch(text, /Worker image/);
   assert.equal(view.querySelector('[name="worker_image"]'), null);

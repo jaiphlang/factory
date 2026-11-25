@@ -1,0 +1,38 @@
+# Security
+
+This page is for someone deciding whether to run the factory, and how to report a hole. What each isolation mode does is owned by [Isolation](docs/isolation.md). The UI token is owned by [Configuration](docs/configuration.md#the-ui-token).
+
+## What the sandbox protects
+
+With `--isolation docker` (the default when Docker is running):
+
+- Agents run in a container as your uid, with a read-only root filesystem, no capabilities, and `no-new-privileges`.
+- The repository is mounted **read-only**. Agents write only a scratch directory, the run journal, and `/tmp`.
+- Scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
+
+With `--isolation host` (the default without Docker) there is no sandbox: agents run as you. The patch rules still apply.
+
+SSH workers are experimental and not offered. Isolation is `docker` or `host`.
+
+## What it does not protect
+
+- **The container has outbound network access.** Agents need the model API, and check commands usually need a package registry.
+- **The Claude credential is visible to the agents.** That is inherent.
+- **A prompt-injected agent can still write a bad patch.** The guardrails, the reviewing agent, and your review are the defence; none is a proof.
+- **The container shares the host kernel.**
+
+## The UI token
+
+`jaiph-factory init` (and `demo`) stores a random token in the state directory, never in `factory.json` or the repository. Every API call needs it. The bind stays loopback (`127.0.0.1`) unless `FACTORY_HOST` says otherwise.
+
+- `FACTORY_TOKEN` set to a value wins over the stored token.
+- `FACTORY_TOKEN=off` runs without a token, on loopback only, and logs a warning. The UI shows a banner.
+- An install from before init stored a token keeps working, with a warning and a banner to set one.
+
+A non-loopback bind requires a token.
+
+## Reporting a vulnerability
+
+Report privately through [GitHub Security Advisories](https://github.com/jaiphlang/factory/security/advisories/new). Do not open a public issue for a vulnerability.
+
+Include what you found, how to reproduce it, and the factory version (`/api/status`, or the Help page).
