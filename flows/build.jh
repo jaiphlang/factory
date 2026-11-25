@@ -8,6 +8,7 @@
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
+import "./lib/contract.jh" as contract
 
 const builder_role = """
   You are an engineer in an autonomous software factory. A human approved
@@ -129,6 +130,7 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   const effort_line = common.effort_note(effort)
   const rubric = common.confidence_rubric()
   const scores = "${out}/confidence.json"
+  const required = contract.contract_script("list")
   log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
 
   const answer = prompt """
@@ -141,6 +143,14 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
     ${skills}
 
     ${related}
+
+    <factory_contract>
+    The running factory calls these defs in the workflows' factory.jh, with
+    these parameters. Never remove one or change its parameters: the merge
+    step refuses that patch. Add a new optional def instead, or make the
+    change in two steps.
+    ${required}
+    </factory_contract>
 
     <task id="${id}">
     ${effort_line}

@@ -112,16 +112,18 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.equal((await api("/api/files/prompt", { instruction: " " })).status, 409);
 });
 
-test("a workflow edit that breaks the def contract is rolled back at landing", async () => {
+test("a workflow edit that breaks the def contract is flagged by the merge step and rolled back at landing", async () => {
   const edit = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_BREAK" })).json;
-  await waitForState(edit.id, ["review"]);
+  const held = await waitForState(edit.id, ["review"]);
+  assert.equal(held.review.recommendation, "reject");
+  assert.match(held.review.notes, /agent_ping: removed or no longer exported; the running factory still calls it/);
   const head = cloneGit("rev-parse", "HEAD");
   await act(edit.id, "approve");
   const failed = await waitFor("the rollback", async () => {
     const issue = (await api(`/api/issues/${edit.id}`)).json;
     return issue.state === "attention" ? issue : null;
   });
-  assert.match(failed.error, /def agent_ping is missing or no longer exported/);
+  assert.match(failed.error, /agent_ping: removed or no longer exported/);
   assert.equal(failed.failed_from, "approved");
   assert.equal(cloneGit("rev-parse", "HEAD"), head);
   assert.equal(cloneGit("status", "--porcelain", "--untracked-files=no"), "");
@@ -178,7 +180,7 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
   const factory = (await api(`/api/files?path=${encodeURIComponent(entry)}`)).json.content;
   const refused = await save([{ path: entry, content: factory.replace("export def triage(id, title, body, context, readings)", "export def triage(id, title, body, context, readings, extra)") }]);
   assert.equal(refused.status, "failed");
-  assert.match(refused.error, /def triage must take \(id, title, body, context, readings\)/);
+  assert.match(refused.error, /triage: parameters changed from \(id, title, body, context, readings\) to \(id, title, body, context, readings, extra\)/);
   assert.equal(cloneGit("rev-parse", "HEAD"), saved.commit, "an invalid edit leaves the clone as it was");
   assert.equal(cloneGit("status", "--porcelain", "--untracked-files=no"), "");
 

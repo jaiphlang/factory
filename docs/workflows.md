@@ -26,7 +26,7 @@ The engine is the product; the workflows are free to change. Any set of workflow
 - agent defs do their work in a scratch clone and leave `changes.patch`; they never write to the workspace;
 - only the host defs commit.
 
-The first rule is checked every time a workflow changes. The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
+The first rule is checked every time a workflow changes, and already in the merge step for a patch that changes the workflows ([the pipeline](pipeline.md#what-runs-at-once)). The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 
 **Retiring a def.** When the control plane stops calling a def, move it from `defs` to `retired` in contract.json, and keep the shipped `factory.jh` exporting it with the same parameters; its body may fail with one sentence. The factory that lands the change still runs the older contract and checks the new workflows against it, so dropping the def would refuse the landing. A test (`test/own-flows-contract.test.mjs`) keeps the retired defs exported. `import_issues` and `report_issue`, retired with the connectors, are the example.
 

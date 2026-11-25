@@ -7,9 +7,11 @@
 #
 # run is the merge step, one task at a time, so each patch is judged against
 # a base that already contains the ones before it. It replays the patch on
-# the factory clone's current commit and runs the check command on the
-# result. An agent is called only when the replay conflicts: one to finish
-# the replay, and a reviewer for the combined change.
+# the factory clone's current commit, runs the check command on the result
+# and, when the patch changes the workflows, checks them against the running
+# factory's contract as landing will (lib/contract.jh). An agent is called
+# only when the replay conflicts: one to finish the replay, and a reviewer
+# for the combined change.
 #
 # These defs recommend; they do not land anything. Whether that is enough to
 # merge without a human is decided by the control plane's guardrails, which
@@ -17,6 +19,7 @@
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
+import "./lib/contract.jh" as contract
 import "./build.jh" as build_flow
 
 const reviewer_role = """
@@ -43,6 +46,11 @@ const reviewer_role = """
   part of the agreement unless a later one replaces it. A patch that no
   longer meets one, an earlier one included, is a blocking finding:
   recommend "reject" and name the request in your notes.
+
+  A change to the name or parameters of a def the running factory calls
+  (listed under <factory_contract>) is a blocking finding: recommend
+  "reject" and name the def. The running factory refuses to land it. Adding
+  a new optional def, or making the change in two steps, is fine.
 """
 
 const resolver_role = """
@@ -126,10 +134,15 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
   const skills = common.skills_index("merge")
   const related = common.context_index()
   const style = common.writing_style()
+  const required = contract.contract_script("list")
   const verdict = prompt """
     <role>
     ${reviewer_role}
     </role>
+
+    <factory_contract>
+    ${required}
+    </factory_contract>
 
     ${skills}
 
@@ -237,7 +250,9 @@ export def review_alone(id, title, plan, patch, base, check, model, effort) {
 # the path of the patch file. `model` and `effort` come from triage; ""
 # keeps the defaults. `mode` is "rebase" when the change was already
 # reviewed (by the reviewing agent or a human): the reviewer then runs only
-# when conflicts had to be resolved. "review" always reviews.
+# when conflicts had to be resolved. "review" always reviews. In both modes
+# a patch that breaks the running factory's contract is rejected like a
+# failing check, naming the def, and goes back to build.
 export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("merge-${id}")
@@ -256,6 +271,17 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   if check == "failed" {
     git.drop_scratch("merge-${id}")
     return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "verdict_reason", "The check command fails once this patch is replayed on the current commit.", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.", "highlights", "[]")
+  }
+  const broken = contract.broken_in(dir, base, "")
+  if broken != "" {
+    logerr "${broken}"
+    git.drop_scratch("merge-${id}")
+    const reason = "The patch changes a def the running factory calls, so landing would refuse it."
+    const notes = """
+      ${broken}
+      Never remove a required def or change its parameters: add a new optional def instead, or make the change in two steps.
+    """
+    return build_flow.patch_result(stats, "check", "failed", "conflicts", conflicts, "recommendation", "reject", "verdict_reason", reason, "summary", reason, "notes", notes, "highlights", "[]")
   }
   if mode == "rebase" {
     if conflicts == "none" {

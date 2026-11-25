@@ -1,0 +1,117 @@
+#
+# Tests for the contract check shared by the merge step and landing, on a
+# scratch repository whose workflows live in flows/ and a scratch contract.
+#
+import "./lib/contract.jh" as contract
+
+# A temporary repository with a contract file beside it: land is required,
+# ask is optional. The base commit's factory.jh exports land; a second
+# commit applies change $1. Prints "repo|base|contract".
+script scratch_repo = python3'''
+  import json
+  import os
+  import subprocess
+  import sys
+  import tempfile
+
+  change = sys.argv[1]
+  root = tempfile.mkdtemp(prefix="factory-contract-")
+  repo = os.path.join(root, "repo")
+  contract = os.path.join(root, "contract.json")
+  with open(contract, "w", encoding="utf-8") as handle:
+      json.dump({"defs": {"land": ["id", "patch", "base_sha", "kind"]}, "optional": {"ask": ["question"]}}, handle)
+
+  def write(path, text):
+      os.makedirs(os.path.dirname(os.path.join(repo, path)), exist_ok=True)
+      with open(os.path.join(repo, path), "w", encoding="utf-8") as handle:
+          handle.write(text)
+
+  def git(*argv):
+      return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *argv],
+                            capture_output=True, text=True, check=True).stdout.strip()
+
+  def entry(*defs):
+      return "".join(f"export def {head} {{\n  return \"ok\"\n}}\n\n" for head in defs)
+
+  os.makedirs(repo)
+  git("init", "--quiet")
+  write(".jaiph/factory/factory.json", json.dumps({"flows": "flows"}))
+  write("flows/factory.jh", entry("land(id, patch, base_sha, kind)"))
+  git("add", "-A")
+  git("commit", "--quiet", "-m", "base")
+  base = git("rev-parse", "HEAD")
+  write(*{
+      "params": ("flows/factory.jh", entry("land(id, patch, base_sha, kind, author)")),
+      "removed": ("flows/factory.jh", entry("landing(id, patch, base_sha, kind)")),
+      "optional": ("flows/factory.jh", entry("land(id, patch, base_sha, kind)", "ask(question)", "brand_new(topic)")),
+      "optional_params": ("flows/factory.jh", entry("land(id, patch, base_sha, kind)", "ask(question, history)")),
+      "elsewhere": ("README.md", "not the workflows\n"),
+  }[change])
+  git("add", "-A")
+  git("commit", "--quiet", "-m", change)
+  print(f"{repo}|{base}|{contract}", end="")
+'''
+
+script part = 'printf "%s" "$1" | cut -d "|" -f "$2"'
+
+script drop_repo = '''
+  rm -rf "$(dirname "$1")"
+'''
+
+def broken(change, file) {
+  const made = scratch_repo(change)
+  const repo = part(made, "1")
+  const base = part(made, "2")
+  const contract_file = part(made, "3")
+  const chosen = match file {
+    "" => contract_file
+    _ => file
+  }
+  const out = contract.broken_in(repo, base, chosen)
+  drop_repo(repo)
+  return "result: ${out}"
+}
+
+test "a patch that changes a required def's parameters breaks the contract, naming the def" {
+  const out = broken("params", "")
+  expect_contain out "land: parameters changed from (id, patch, base_sha, kind) to (id, patch, base_sha, kind, author); the running factory still calls the old ones"
+}
+
+test "a patch that removes a required def breaks the contract, naming the def" {
+  const out = broken("removed", "")
+  expect_contain out "land: removed or no longer exported; the running factory still calls it"
+}
+
+test "a patch that adds an optional def and a new def keeps the contract" {
+  const out = broken("optional", "")
+  expect_equal out "result: "
+}
+
+test "an optional def keeps its parameters when it is there" {
+  const out = broken("optional_params", "")
+  expect_contain out "ask: parameters changed from (question) to (question, history)"
+}
+
+test "a patch that leaves the workflows alone is not checked" {
+  const out = broken("elsewhere", "/nonexistent/contract.json")
+  expect_equal out "result: "
+}
+
+test "a contract that cannot be read fails with a plain note" {
+  const out = broken("params", "/nonexistent/contract.json")
+  expect_contain out "the running factory's contract.json could not be read (/nonexistent/contract.json)"
+}
+
+def listing() {
+  const made = scratch_repo("elsewhere")
+  const repo = part(made, "1")
+  const contract_file = part(made, "3")
+  const out = contract.contract_script("list", contract_file)
+  drop_repo(repo)
+  return out
+}
+
+test "the prompt listing names the required defs with their parameters" {
+  const out = listing()
+  expect_equal out "- land(id, patch, base_sha, kind)"
+}
