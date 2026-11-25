@@ -299,7 +299,7 @@ test("a failing check is repaired by the agent before the merge step", async () 
   assert.deepEqual(checks.map((step) => step.status === 0), [false, true], "first check fails, the retry passes");
 });
 
-test("an approval survives a clean replay, and a changed patch comes back", async () => {
+test("an approval survives a replay that changed nothing, or only the lines around it", async () => {
   await setPolicy({ auto_merge: "off" });
   const first = await newIssue("Parallel one");
   const second = await newIssue("Parallel two DEMO_OTHER_FILE");
@@ -315,20 +315,18 @@ test("an approval survives a clean replay, and a changed patch comes back", asyn
   await act(second.id, "approve");
   const clean = await waitForState(second.id, ["done"]);
   assert.ok(clean.history.some((entry) => /base moved since review/.test(entry.note)));
-  assert.ok(clean.history.some((entry) => /your approval stands/.test(entry.note)));
+  assert.ok(clean.history.some((entry) => /unchanged; your approval stands/.test(entry.note)));
   assert.equal(clean.review.conflicts, "none");
 
-  // Touches the same lines as the first: an agent resolves the conflict,
-  // the content changes, and the human is asked again.
+  // Appends next to the first's line: an agent resolves the conflict, only
+  // the lines around the added one change, and the approval stands.
   await act(third.id, "approve");
-  const back = await waitFor("the third issue to return", async () => {
-    const issue = (await api(`/api/issues/${third.id}`)).json;
-    return issue.state === "review" && issue.patch.id !== thirdReview.patch.id ? issue : null;
-  });
-  assert.equal(back.review.conflicts, "resolved");
-  assert.match(back.merge.reasons.join(";"), /changed while it was replayed/);
-  await act(third.id, "approve");
-  await waitForState(third.id, ["done"]);
+  const landed = await waitForState(third.id, ["done"]);
+  assert.notEqual(landed.patch.id, thirdReview.patch.id);
+  assert.equal(landed.patch.change_id, thirdReview.patch.change_id);
+  assert.equal(landed.review.conflicts, "resolved");
+  assert.ok(landed.history.some((entry) => entry.note === "replayed on the new base; only surrounding code changed (files: FACTORY_DEMO.md); your approval stands"));
+  assert.equal(landed.history.filter((entry) => entry.to === "review").length, 1, "you were not asked again");
   const text = readFileSync(inClone("FACTORY_DEMO.md"), "utf8");
   assert.match(text, /built: Parallel one/);
   assert.match(text, /built: Parallel three/);

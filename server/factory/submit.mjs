@@ -113,6 +113,7 @@ export function submitPatch(factory, { text, name = "", source = "human", by = "
     paths: facts.paths.slice(0, 200),
     check: "",
     id: facts.id,
+    change_id: facts.change,
     run_id: "",
     oversize: bytes > PATCH_SHOW_LIMIT ? { bytes, limit: PATCH_SHOW_LIMIT, largest: patchFileSizes(submitted.text).slice(0, 3) } : null,
     file: String(name),

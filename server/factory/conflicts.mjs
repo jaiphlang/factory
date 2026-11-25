@@ -44,6 +44,7 @@ export function settleConflictBuild(factory, issue, result, run) {
   const conflicts = String(result.conflicts ?? "").split(/\s*\n\s*/).filter(Boolean);
   issue.feedback = "";
   issue.approved_patch_id = "";
+  issue.approved_change_id = "";
   issue.review = {
     recommendation: "unsure",
     summary: String(result.summary ?? "").trim() || "The agent resolved the conflicts.",

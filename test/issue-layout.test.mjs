@@ -108,10 +108,10 @@ const { issueView } = await import("../web/views/issue.js");
 const { view, forgetSignature } = await import("../web/lib/state.js");
 
 const tick = () => new Promise((done) => setTimeout(done, 5));
-const draw = async (state, type = "change") => {
+const draw = async (state, type = "change", extra = {}) => {
   issue = {
     id: "I-1", title: "Add a thing", state, risk: 5, plan: "### Approach\n\n- one", type, kind: "feature", tier: "deep", effort: "high",
-    source: "human", created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [], children: [] },
+    source: "human", created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [], children: [] }, ...extra,
   };
   forgetSignature();
   view.replaceChildren();
@@ -146,4 +146,10 @@ test("the decision panel is the first child of the left column", async () => {
   }
   const done = await draw("done");
   assert.equal(done.all().some((node) => has(done, "decision") || has(node, "decision")), false);
+});
+
+test("the history shows that a replay kept your approval when only surrounding code changed", async () => {
+  const note = "replayed on the new base; only surrounding code changed (files: src/a.js); your approval stands";
+  const grid = await draw("approved", "change", { history: [{ at: "2026-01-02T00:00:00Z", from: "merging", to: "approved", by: "factory", note }] });
+  assert.match(history(grid)[0].textContent, /only surrounding code changed \(files: src\/a\.js\); your approval stands/);
 });

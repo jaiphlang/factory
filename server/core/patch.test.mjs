@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { forbiddenForChange, forbiddenForFlows, inspectPatch, patchFileSizes, sensitivePaths, workflowPaths } from "./patch.mjs";
+import { compareReplay, filesMoved, forbiddenForChange, forbiddenForFlows, inspectPatch, patchFileSizes, sensitivePaths, workflowPaths } from "./patch.mjs";
 
 test("a patch is read as data: paths, size, and an id that survives a rebase", () => {
   const patch = (line) => `From abc Mon Sep 17 00:00:00 2001\nSubject: [PATCH] x\n\n---\n a.js | 2 +-\n\ndiff --git a/src/a.js b/src/a.js\nindex 1..2 100644\n--- a/src/a.js\n+++ b/src/a.js\n@@ -${line},2 +${line},2 @@\n ctx\n-old\n+new\n-- \n2.39.0\n`;
@@ -174,4 +174,63 @@ test("quoted and spaced paths are read as git am reads them", () => {
   // lines below it pick one.
   assert.deepEqual(inspectPatch("diff --git a/x b/y b/x b/y\nold mode 100644\nnew mode 100755\n").paths, ["x", "x b/y", "x b/y b/x", "y", "y b/x b/y"]);
   assert.deepEqual(inspectPatch("diff --git a/x b/y b/x b/y\n--- a/x b/y\n+++ b/x b/y\n@@ -1 +1 @@\n-a\n+b\n").paths, ["x b/y"]);
+});
+
+// One file's diff from its hunks, each [header, body].
+const diff = (file, ...hunks) => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n${hunks.map(([header, body]) => `${header}\n${body}`).join("")}`;
+const approvedA = diff("src/a.js", ["@@ -10,7 +10,7 @@ function f() {", " one\n two\n three\n-old\n+new\n four\n five\n six\n"]);
+
+test("the change id leaves out the lines around a hunk, and nothing else", () => {
+  const facts = inspectPatch(approvedA);
+  // Another patch edited the lines next to the hunk; the line numbers moved.
+  const around = inspectPatch(diff("src/a.js", ["@@ -14,7 +14,7 @@ function g() {", " one\n TWO\n 3\n-old\n+new\n four\n 5\n six\n"]));
+  assert.notEqual(around.id, facts.id, "the patch id still sees the context");
+  assert.equal(around.change, facts.change);
+  assert.notEqual(inspectPatch(approvedA.replace("+new", "+newer")).change, facts.change, "an added line");
+  assert.notEqual(inspectPatch(approvedA.replace("-old", "-older")).change, facts.change, "a removed line");
+  assert.notEqual(inspectPatch(approvedA.replace("-old\n+new\n", "-old\n+new\n+more\n").replace("+10,7", "+10,8")).change, facts.change, "one more line");
+  assert.equal(inspectPatch(approvedA.replace("+new", "+new  ")).change, facts.change, "trailing whitespace is trimmed, as in the id");
+  assert.notEqual(inspectPatch(approvedA.replaceAll("src/a.js", "src/b.js")).change, facts.change, "the path");
+});
+
+test("a hunk that splits or merges on a replay keeps the change id", () => {
+  const merged = inspectPatch(diff("src/a.js", ["@@ -1,9 +1,9 @@", " a\n-b\n+B\n c\n d\n e\n f\n g\n-h\n+H\n i\n"]));
+  const split = inspectPatch(diff("src/a.js", ["@@ -1,3 +1,3 @@", " a\n-b\n+B\n c\n"], ["@@ -20,3 +20,3 @@", " g\n-h\n+H\n i\n"]));
+  assert.equal(split.change, merged.change);
+  assert.notEqual(split.id, merged.id);
+});
+
+test("order, renames, modes and binary bytes change the change id", () => {
+  const two = diff("src/a.js", ["@@ -1,3 +1,3 @@", " a\n-b\n+B\n c\n"], ["@@ -20,3 +20,3 @@", " g\n-h\n+H\n i\n"]);
+  const swapped = diff("src/a.js", ["@@ -1,3 +1,3 @@", " a\n-h\n+H\n c\n"], ["@@ -20,3 +20,3 @@", " g\n-b\n+B\n i\n"]);
+  assert.notEqual(inspectPatch(swapped).change, inspectPatch(two).change, "the same lines in another order");
+  const other = diff("src/b.js", ["@@ -1 +1 @@", "-x\n+y\n"]);
+  assert.notEqual(inspectPatch(other + approvedA).change, inspectPatch(approvedA + other).change, "the same files in another order");
+  // A pure move: the line leaves one place and arrives at another.
+  const down = diff("src/a.js", ["@@ -1,3 +1,2 @@", " a\n-x\n b\n"], ["@@ -20,2 +19,3 @@", " g\n+x\n i\n"]);
+  const up = diff("src/a.js", ["@@ -1,2 +1,3 @@", " a\n+x\n b\n"], ["@@ -20,3 +21,2 @@", " g\n-x\n i\n"]);
+  assert.notEqual(inspectPatch(down).change, inspectPatch(up).change, "a move down is not a move up");
+  assert.notEqual(inspectPatch(down).change, inspectPatch(diff("src/a.js", ["@@ -1,3 +1,3 @@", " a\n-x\n+x\n b\n"])).change, "a move is not an edit in place");
+  const rename = (to) => `diff --git a/src/a.js b/${to}\nsimilarity index 90%\nrename from src/a.js\nrename to ${to}\nindex 1..2 100644\n--- a/src/a.js\n+++ b/${to}\n@@ -1 +1 @@\n-x\n+y\n`;
+  assert.notEqual(inspectPatch(rename("src/b.js")).change, inspectPatch(rename("src/c.js")).change, "a rename to another path");
+  const mode = (to) => `diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode ${to}\n`;
+  assert.notEqual(inspectPatch(mode("100755")).change, inspectPatch(mode("120000")).change, "another mode");
+  assert.notEqual(inspectPatch(mode("100755") + approvedA).change, inspectPatch(approvedA).change, "a mode change added");
+  const binary = (data) => `diff --git a/img/a.png b/img/a.png\nindex 1..2 100644\nGIT binary patch\nliteral 12\n${data}\n\nliteral 0\nHcmV?d00001\n\n`;
+  assert.notEqual(inspectPatch(binary("TcmZ?wbhEHbRA2xC2LJ$o0RR91")).change, inspectPatch(binary("TcmZ?wbhEHbRA2xC2LJ$o0RR92")).change, "other bytes");
+  const eof = (marker) => diff("src/a.js", ["@@ -1 +1 @@", `-x\n+y\n${marker}`]);
+  assert.notEqual(inspectPatch(eof("\\ No newline at end of file\n")).change, inspectPatch(eof("")).change, "a newline at the end of an added line");
+});
+
+test("a replay compares with the approval as the same patch, only context, or changed", () => {
+  const facts = inspectPatch(approvedA);
+  const around = inspectPatch(approvedA.replace(" two\n", " TWO\n"));
+  assert.equal(compareReplay({ id: facts.id, change: facts.change }, facts), "same");
+  assert.equal(compareReplay({ id: facts.id, change: facts.change }, around), "context");
+  assert.equal(compareReplay({ id: facts.id, change: "" }, around), "changed", "an approval stored before change ids");
+  assert.equal(compareReplay({ id: facts.id }, facts), "same");
+  assert.equal(compareReplay({ id: facts.id, change: facts.change }, inspectPatch(approvedA.replace("+new", "+newer"))), "changed");
+  assert.equal(compareReplay({ id: "", change: facts.change }, around), "changed", "no approval");
+  const other = diff("src/b.js", ["@@ -1 +1 @@", "-x\n+y\n"]);
+  assert.deepEqual(filesMoved(inspectPatch(approvedA + other), inspectPatch(approvedA.replace(" two\n", " TWO\n") + other)), ["src/a.js"]);
 });

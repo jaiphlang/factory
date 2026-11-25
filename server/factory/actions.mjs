@@ -100,6 +100,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         // Nothing lands here: the change is in the child's repository.
         // Drop any earlier approval so the tick does not land the old patch.
         issue.approved_patch_id = "";
+        issue.approved_change_id = "";
         factory.store.transition(issue, "done", "human", `result on ${issue.delegated.child} approved`);
         break;
       }
@@ -109,6 +110,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // What you approve is this exact change. If it has to be replayed
       // on a newer base and comes out different, it returns to you.
       issue.approved_patch_id = issue.patch.id;
+      issue.approved_change_id = issue.patch.change_id ?? "";
       factory.store.transition(issue, "approved", "human", "patch approved");
       break;
     case "request_changes":
@@ -124,6 +126,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       issue.fresh = Boolean(fresh) || !issue.patch;
       issue.error = "";
       issue.approved_patch_id = "";
+      issue.approved_change_id = "";
       issue.review_fixes = 0;
       factory.store.say(issue, "human", "requested changes", note);
       factory.store.transition(issue, "ready", "human", "changes requested");
@@ -138,6 +141,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       issue.fresh = false;
       issue.error = "";
       issue.approved_patch_id = "";
+      issue.approved_change_id = "";
       issue.review_fixes = 0;
       factory.store.say(issue, "human", "sent to build", issue.feedback);
       factory.store.transition(issue, "ready", "human", "sent to build: an agent fixes the submitted patch");

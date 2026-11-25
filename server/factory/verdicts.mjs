@@ -59,6 +59,7 @@ export function sendBack(factory, issue) {
   issue.review_fixes = fixes + 1;
   issue.fresh = false;
   issue.approved_patch_id = "";
+  issue.approved_change_id = "";
   const round = `round ${issue.review_fixes} of ${limit}`;
   if (replan) {
     factory.store.say(issue, "agent", "replan", text);

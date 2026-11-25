@@ -208,6 +208,7 @@ export class Store {
       untrusted, // set when untrusted input was folded into or referenced by this issue: it never merges without a human
       upstream, // type "sync": your commit the clone could not take (see conflicts.mjs)
       approved_patch_id: "",
+      approved_change_id: "", // the approved patch's change id (core/patch.mjs): a replay that matches it keeps the approval
       commit: "",
       landed_at: null,
       reverted_by: "",

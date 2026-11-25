@@ -87,7 +87,7 @@ export const PATCH_MAX_BYTES = 64_000_000;
 
 // The size of each file's part of a patch, largest first: [{ path, bytes }].
 export function patchFileSizes(text) {
-  return parsePatch(text).files.sort((one, other) => other.bytes - one.bytes);
+  return parsePatch(text).files.map(({ path, bytes }) => ({ path, bytes })).sort((one, other) => other.bytes - one.bytes);
 }
 
 export function inspectPatch(text) {
@@ -99,10 +99,36 @@ export function inspectPatch(text) {
     lines: parsed.insertions + parsed.deletions,
     // Stable across a clean rebase: the same change has the same id.
     id: parsed.id,
+    // Stable also when only the unchanged lines around the hunks differ:
+    // each file's path, mode, rename and binary bytes, and its added and
+    // removed lines in order, with whether two runs of them touch. Context,
+    // line numbers and hunk boundaries are left out.
+    change: parsed.change,
+    // Each file's share of the id, to say which files a replay moved.
+    files: parsed.files.map(({ path, id }) => ({ path, id })),
     // Why the patch is not one git would write, or "". Such a patch is
     // refused: git am might apply text this reading did not count.
     malformed: parsed.malformed,
   };
+}
+
+// How a patch replayed on a newer base compares with the one approved, as
+// stored with the approval ({ id, change }): "same" when only line numbers
+// moved, "context" when only the unchanged lines around its hunks differ,
+// "changed" otherwise. An approval stored before change ids existed has
+// none, so for it any difference counts. The merge step and batch merging
+// share this one rule.
+export function compareReplay(approved, replayed) {
+  if (!approved.id) return "changed";
+  if (approved.id === replayed.id) return "same";
+  return approved.change && approved.change === replayed.change ? "context" : "changed";
+}
+
+// The files whose part of the replayed patch differs from the earlier
+// patch (both as inspectPatch reads them).
+export function filesMoved(earlier, replayed) {
+  const before = new Map(earlier.files.map((file) => [file.path, file.id]));
+  return replayed.files.filter((file) => before.get(file.path) !== file.id).map((file) => file.path);
 }
 
 const DIFF_HEADER = /^diff --git (?:"?a\/(.+?)"?) (?:"?b\/(.+?)"?)$/;
@@ -128,6 +154,7 @@ function parsePatch(text) {
   const paths = new Set();
   const files = [];
   const hash = createHash("sha256");
+  const change = createHash("sha256");
   let insertions = 0;
   let deletions = 0;
   // preamble: the mail before the first diff; header: a file's header;
@@ -150,6 +177,19 @@ function parsePatch(text) {
   const fail = (index, why) => {
     malformed = `line ${index + 1} ${why}: ${JSON.stringify(lines[index].slice(0, 80))}`;
   };
+  // A line goes into the id and its file's share of it; a `kept` one, the
+  // change itself rather than where it applies, into the change id too.
+  const put = (piece, kept = true) => {
+    hash.update(piece);
+    file?.hash.update(piece);
+    if (kept) change.update(piece);
+  };
+  // Where the file's added and removed lines stand: "none" yet, "in" a run
+  // of them, or "apart" from the last run by unchanged lines or a hunk
+  // boundary. Apart runs are marked in the change id, so a line moved
+  // elsewhere is not an edit in place, however the hunks fall. A "\ No
+  // newline" marker in a run is part of the change; after context, not.
+  let run = "none";
 
   for (let index = 0; index < lines.length && !malformed; index += 1) {
     const line = lines[index];
@@ -166,6 +206,7 @@ function parsePatch(text) {
       } else if (line.startsWith(" ") || line === "") {
         oldLeft -= 1;
         newLeft -= 1;
+        if (run === "in") run = "apart";
       } else if (!line.startsWith("\\")) {
         fail(index, "ends a hunk before its line counts");
         break;
@@ -174,7 +215,11 @@ function parsePatch(text) {
         fail(index, "goes past its hunk's line counts");
         break;
       }
-      hash.update(`${line.replace(/\s+$/, "")}\n`);
+      if (/^[+-]/.test(line)) {
+        if (run === "apart") change.update("~\n");
+        run = "in";
+      }
+      put(`${line.replace(/\s+$/, "")}\n`, run === "in");
       if (oldLeft === 0 && newLeft === 0) state = "after";
       continue;
     }
@@ -198,10 +243,11 @@ function parsePatch(text) {
         fail(index, "is a diff header git does not write");
         break;
       }
-      hash.update(`diff ${header[1]} ${header[2]}\n`);
       close(at);
-      file = { pairs, start: at, bytes: 0 };
+      file = { pairs, start: at, bytes: 0, hash: createHash("sha256") };
       files.push(file);
+      put(`diff ${header[1]} ${header[2]}\n`);
+      run = "none";
       state = "header";
       continue;
     }
@@ -229,12 +275,12 @@ function parsePatch(text) {
     // id; a delta against a changed old blob does too, which sends the
     // issue back to review. Binary lines are not counted as changed lines.
     if (line === "") {
-      if (state === "binary") hash.update("\n");
+      if (state === "binary") put("\n");
       else state = "gap";
       continue;
     }
     if (state === "binary" && BINARY.test(line)) {
-      hash.update(`${line}\n`);
+      put(`${line}\n`);
       continue;
     }
     if (line.startsWith("@@") && (state === "header" || state === "after")) {
@@ -247,16 +293,18 @@ function parsePatch(text) {
       newLeft = counts[2] === undefined ? 1 : Number(counts[2]);
       state = oldLeft === 0 && newLeft === 0 ? "after" : "hunk";
       // Line numbers move when a patch is replayed on a newer base; the
-      // change itself does not.
-      hash.update("@@\n");
+      // change itself does not. Where hunks start and end is not part of
+      // the change id: a hunk may split or merge on a replay.
+      put("@@\n", false);
+      if (run === "in") run = "apart";
       continue;
     }
     if (state === "after" && line.startsWith("\\")) {
-      hash.update(`${line.replace(/\s+$/, "")}\n`);
+      put(`${line.replace(/\s+$/, "")}\n`, run === "in");
       continue;
     }
     if (state === "header" && line === "GIT binary patch") {
-      hash.update(`${line}\n`);
+      put(`${line}\n`);
       state = "binary";
       continue;
     }
@@ -275,7 +323,7 @@ function parsePatch(text) {
           file.pairs = kept;
         }
       }
-      if (HASHED_HEADER.test(line)) hash.update(`${line}\n`);
+      if (HASHED_HEADER.test(line)) put(`${line}\n`);
       continue;
     }
     fail(index, "is not part of any file's change");
@@ -288,7 +336,15 @@ function parsePatch(text) {
     one.path = one.pairs[0][0];
   }
 
-  return { paths, files: files.map(({ path, bytes }) => ({ path, bytes })), insertions, deletions, id: hash.digest("hex").slice(0, 32), malformed };
+  return {
+    paths,
+    files: files.map(({ path, bytes, hash: share }) => ({ path, bytes, id: share.digest("hex").slice(0, 32) })),
+    insertions,
+    deletions,
+    id: hash.digest("hex").slice(0, 32),
+    change: change.digest("hex").slice(0, 32),
+    malformed,
+  };
 }
 
 // Paths the patch of an ordinary issue may not touch at all: the factory's own files.

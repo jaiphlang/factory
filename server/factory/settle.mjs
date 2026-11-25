@@ -7,7 +7,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, workflowPaths } from "../core/patch.mjs";
+import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, compareReplay, filesMoved, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, workflowPaths } from "../core/patch.mjs";
 import { clip, megabytes } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { isImportDef } from "./imports.mjs";
@@ -80,6 +80,7 @@ export function takePatch(factory, issue, run, result, stage) {
     paths: facts.paths.slice(0, 200),
     check: String(result.check ?? ""),
     id: facts.id,
+    change_id: facts.change,
     run_id: run.run_id,
     // Too large to show by default: the page says so and offers it anyway.
     oversize: found.size > PATCH_SHOW_LIMIT
@@ -129,6 +130,7 @@ export function settleBuild(factory, issue, result, run) {
   issue.review = null;
   issue.merge = null;
   issue.approved_patch_id = "";
+  issue.approved_change_id = "";
   factory.scoreBuild(issue, result);
   if (factory.refusesPaths(issue, facts, "build")) return;
   if (factory.askAfterBuild(issue)) return;
@@ -185,8 +187,18 @@ export function settleReview(factory, issue, result, run) {
   factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"${score}; waiting for the merge step`);
 }
 
+// The files a replay changed only around the hunks, for the history: those
+// whose part differs from the patch it replaced, at most five named.
+function contextFiles(earlierText, facts) {
+  const moved = earlierText === null ? [] : filesMoved(inspectPatch(earlierText), facts);
+  const files = moved.length ? moved : facts.paths;
+  return `${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}`;
+}
+
 export function settleMerge(factory, issue, result, run) {
-  const approved = issue.approved_patch_id;
+  const approved = { id: issue.approved_patch_id, change: issue.approved_change_id ?? "" };
+  // Read before takePatch replaces it: the history names the files moved.
+  const earlierText = approved.id ? factory.store.readPatch(issue.id) : null;
   const earlier = issue.review;
   const facts = factory.takePatch(issue, run, result, "merged");
   const conflicts = String(result.conflicts ?? "none");
@@ -201,21 +213,37 @@ export function settleMerge(factory, issue, result, run) {
   if (issue.type === "patch" && issue.patch.check !== "passed") {
     // No agent rewrites a submitted patch unless you send it to build.
     issue.approved_patch_id = "";
+    issue.approved_change_id = "";
     factory.needsAttention(issue, "reviewed",
       `The check command ${issue.patch.check || "did not run"} once the submitted patch was replayed on ${String(issue.patch.base_sha).slice(0, 12) || "the current commit"}. See the check output in the merge run's log. Send to build has an agent fix it, keeping the submitted patch; Retry runs the merge step again.`,
       "the check fails on the submitted patch");
     return;
   }
 
-  if (approved) {
+  if (approved.id) {
     // A human approved this change before the base moved. If replaying it
-    // changed nothing but line numbers, that approval still stands.
-    if (approved === facts.id && issue.patch.check === "passed") {
+    // changed nothing but line numbers, or only the unchanged lines around
+    // its hunks, that approval still stands once the check passes on the
+    // new tree. When the replay needed an agent, its reviewer must agree.
+    const replay = compareReplay(approved, facts);
+    const passed = issue.patch.check === "passed";
+    if (replay === "same" && passed) {
       factory.store.transition(issue, "approved", "factory", "replayed on the new base unchanged; your approval stands");
       return;
     }
+    const agreed = kept || issue.review.recommendation === "merge";
+    if (replay === "context" && passed && agreed) {
+      factory.store.transition(issue, "approved", "factory", `replayed on the new base; only surrounding code changed (files: ${contextFiles(earlierText, facts)}); your approval stands`);
+      return;
+    }
     issue.approved_patch_id = "";
-    issue.merge = { auto: false, reasons: [approved === facts.id ? "the check command fails on the new base" : "the patch changed while it was replayed on a newer base, so it needs your review again"] };
+    issue.approved_change_id = "";
+    issue.merge = {
+      auto: false,
+      reasons: [replay === "changed" ? "the patch changed while it was replayed on a newer base, so it needs your review again"
+        : !passed ? "the check command fails on the new base"
+          : `the agent reviewing the replay on the new base recommends "${issue.review.recommendation}"`],
+    };
     factory.store.transition(issue, "review", "factory", issue.merge.reasons[0]);
     return;
   }
@@ -225,6 +253,7 @@ export function settleMerge(factory, issue, result, run) {
   issue.merge = factory.mergeDecision(issue, facts);
   if (issue.merge.auto) {
     issue.approved_patch_id = facts.id;
+    issue.approved_change_id = facts.change;
     const scores = [issue.confidence && `confidence ${issue.confidence.score}`, issue.quality && `quality ${issue.quality.score}`].filter(Boolean);
     const met = scores.length ? `, ${scores.join(" and ")} meet${scores.length === 1 ? "s" : ""} your minimum` : "";
     factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold${met}, agent recommends merging, guardrails pass: merging without review`);
