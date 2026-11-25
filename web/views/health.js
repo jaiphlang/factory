@@ -14,15 +14,26 @@ export function healthBanner(status) {
     `${last.text} (${last.by}, ${ago(last.at)})`);
 }
 
+// "paused for 52 minutes (machine asleep); stall checks resumed at 20:05",
+// or "resume at" while the grace period runs; "" when no pause is known.
+export function pauseLine(pause) {
+  if (!pause) return "";
+  const at = new Date(pause.grace_end);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const length = pause.minutes === 1 ? "1 minute" : `${pause.minutes} minutes`;
+  return `paused for ${length} (machine asleep); stall checks ${at > Date.now() ? "resume" : "resumed"} at ${time}`;
+}
+
 export function healthPanel(status) {
   if (!status.health) return null;
-  const { findings, interventions, idle } = status.health;
+  const { findings, interventions, idle, pause } = status.health;
   return h("section", { class: "panel" }, h("h2", {}, "Health"),
     findings.length
       ? h("ul", { class: "feed activity" }, findings.map((finding) =>
           h("li", { class: "plain" }, h("span", { class: "feed-what" },
             h("span", { class: "feed-text" }, finding.text, h("span", { class: "muted" }, ` · since ${ago(finding.since)}`))))))
       : emptyState("The watchdog sees nothing wrong."),
+    pause ? h("p", { class: "muted gap-top" }, pauseLine(pause)) : null,
     idle ? h("p", { class: "muted gap-top" }, idle.text) : null,
     interventions.length
       ? h("ul", { class: "feed activity gap-top" }, interventions.map((entry) =>

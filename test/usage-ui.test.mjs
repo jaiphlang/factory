@@ -251,4 +251,21 @@ test("Settings shows Health: findings, interventions and the idle reason; a bann
   assert.match(text, /The factory is paused\./);
   assert.equal(text.match(/killed a hung process/g).length, 2, "panel and banner");
   assert.ok(view.querySelectorAll("a").some((a) => a.getAttribute("href") === "#/issue/I-0007"));
+  assert.doesNotMatch(text, /machine asleep/);
+});
+
+test("Settings Health says when the machine slept and when stall checks resume", async () => {
+  const health = { findings: [], interventions: [], idle: null };
+  const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const during = Date.now() + 3 * 60000;
+  status.health = { ...health, pause: { start: new Date(during - 60 * 60000).toISOString(), minutes: 52, grace_end: new Date(during).toISOString() } };
+  forgetSignature();
+  await settingsView();
+  assert.match(view.textContent, new RegExp(`paused for 52 minutes \\(machine asleep\\); stall checks resume at ${time(during)}`));
+  const after = Date.now() - 3 * 60000;
+  status.health = { ...health, pause: { start: new Date(after - 60 * 60000).toISOString(), minutes: 52, grace_end: new Date(after).toISOString() } };
+  forgetSignature();
+  await settingsView();
+  delete status.health;
+  assert.match(view.textContent, new RegExp(`paused for 52 minutes \\(machine asleep\\); stall checks resumed at ${time(after)}`));
 });
