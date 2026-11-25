@@ -229,7 +229,8 @@ export function needsDef(factory, def) {
 // waitingFor may send it to you instead.
 export function nextToMerge(factory, issues) {
   const waits = (issue) => issue.type === "patch" && (factory.waitingFor(issue) || issue.state !== "reviewed");
-  const ready = byPriority(issues).filter((issue) => issue.state === "reviewed" && !waits(issue));
+  // A patch that no longer replays is rebased off the lane first (freshen.mjs).
+  const ready = byPriority(issues).filter((issue) => issue.state === "reviewed" && !waits(issue) && !factory.waitsForRebase?.(issue));
   return ready.find((issue) => issue.approved_patch_id) ?? ready[0] ?? null;
 }
 

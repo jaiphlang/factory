@@ -14,7 +14,7 @@
 import { PRIORITIES, normalizePriority } from "../core/priority.mjs";
 
 // "schedule" is a due schedule that calls an agent.
-export const ROTATION = ["triage", "build", "review", "merge", "schedule"];
+export const ROTATION = ["triage", "build", "review", "rebase", "merge", "schedule"];
 
 // Whether `item` may start next to `running`. The merge lane takes one at a
 // time (`limits.lane`: the lane is busy with a sync, landing or merge);
@@ -22,6 +22,8 @@ export const ROTATION = ["triage", "build", "review", "merge", "schedule"];
 export function runnable(item, running, limits) {
   if (item.stage === "merge") return !limits.lane && !running.some((run) => run.stage === "merge");
   if (item.stage === "build") return running.filter((run) => run.stage === "build").length < (limits.builds ?? Infinity);
+  // Rebases refresh patches off the lane (freshen.mjs); a few at once.
+  if (item.stage === "rebase") return running.filter((run) => run.stage === "rebase").length < (limits.rebases ?? Infinity);
   return ROTATION.includes(item.stage);
 }
 

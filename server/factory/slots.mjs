@@ -5,6 +5,7 @@
 
 import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
+import { MAX_REBASES } from "./freshen.mjs";
 import { pickNext } from "./picker.mjs";
 import { STAGES, noteWaiting, serves } from "./stages.mjs";
 
@@ -32,6 +33,8 @@ export function waitingWork(factory, issues, { ready, merge }) {
       factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the merge step reviews this patch");
     } else if (issue.state === "built") {
       work.push({ stage: "review", priority: issue.priority, issue });
+    } else if (factory.needsRebase?.(issue)) {
+      work.push({ stage: "rebase", priority: issue.priority, issue });
     }
   }
   if (merge) work.push({ stage: "merge", priority: merge.priority, issue: merge });
@@ -52,6 +55,10 @@ function agentRuns(factory) {
 // the queue only once its run started: a busy worker ends the tick with it
 // still queued, and any other refusal is logged once and tried next tick.
 async function start(factory, item) {
+  if (item.stage === "rebase") {
+    await factory.startRebase(item.issue);
+    return Boolean(item.issue.rebasing);
+  }
   if (item.stage !== "schedule") {
     await factory.startStage(item.stage, item.issue);
     return item.issue.state === STAGES[item.stage].during;
@@ -78,7 +85,7 @@ async function start(factory, item) {
 export async function fillSlots(factory, issues, { ready = true, merge = null } = {}) {
   const work = waitingWork(factory, issues, { ready, merge });
   const running = agentRuns(factory);
-  const limits = { slots: factory.config.maxConcurrent, builds: factory.policy.max_parallel_builds, lane: factory.laneBusy() };
+  const limits = { slots: factory.config.maxConcurrent, builds: factory.policy.max_parallel_builds, rebases: MAX_REBASES, lane: factory.laneBusy() };
   const tried = new Set();
   while (!factory.budget().exhausted) {
     const next = pickNext(work.filter((item) => !tried.has(item)), running, factory.rotation ?? 0, limits);
