@@ -92,7 +92,8 @@ export class Scenario {
     this.samples.push({
       factory: factory.name,
       building: status.counts.building ?? 0,
-      reviewing: status.counts.reviewing ?? 0,
+      agents: status.in_flight.filter((entry) => entry.role === "agent").length,
+      maxAgents: status.agents?.max ?? Infinity,
       lane: status.in_flight.filter((entry) => entry.lane).length,
       maxParallel: status.policy.max_parallel_builds,
       used: status.budget.used,

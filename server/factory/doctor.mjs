@@ -19,9 +19,8 @@
 // watchdog.mjs): past two, the issue goes to attention with the doctor's
 // last finding instead, and its run is cancelled. Each outcome is one
 // sentence in Activity and on the issue, by "doctor". The doctor is an
-// agent run: it needs the def, the budget and a free slot. It is short
-// work, so it takes the slot long runs leave free (longRunCap in
-// stages.mjs); when the worker is full anyway, the next pass tries again.
+// agent run: it needs the def, the budget and a free agent slot; when the
+// worker is full, the next pass tries again.
 
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";

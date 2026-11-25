@@ -195,56 +195,6 @@ export function stageCall(factory, stage, issue) {
   return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: factory.changesWorkflows(issue) ? "flows" : issue.type }];
 }
 
-// How many agent slots builds get before other work when something is ready
-// to build: `percent` of the worker's slots, rounded up, at least one unless
-// percent is 0. A guarantee for builds, never a cap on them.
-function buildFloor(maxConcurrent, percent = 50) {
-  return percent > 0 ? Math.max(1, Math.ceil((maxConcurrent * percent) / 100)) : 0;
-}
-
-// Starts ready builds, higher priority first and oldest first within a
-// priority (`issues` comes oldest first), until `limit` are building. Runs
-// already going are never touched, and an issue waiting for another
-// (`after`) is skipped whatever its priority.
-async function startBuilds(factory, issues, ready, limit) {
-  if (!ready) return;
-  for (const issue of byPriority(issues)) {
-    if (factory.budget().exhausted) break;
-    if (issues.filter((other) => other.state === "building").length >= limit) break;
-    // Triage can order the issues it splits a request into.
-    if (issue.state !== "ready" || factory.waitingFor(issue)) continue;
-    await factory.startStage("build", issue);
-  }
-}
-
-// The tick's first start: builds up to the floor, so other work cannot take
-// every slot while something waits to be built.
-export async function startFloorBuilds(factory, issues, ready) {
-  const floor = buildFloor(factory.config.maxConcurrent, factory.policy.build_floor_percent);
-  await startBuilds(factory, issues, ready, Math.min(floor, factory.policy.max_parallel_builds));
-}
-
-// After schedules and the merge lane: triage for every queued issue and
-// reviews for built ones (max_parallel_builds at once), then more builds in
-// the slots left, up to max_parallel_builds. A worker at its limit throws
-// WorkerBusy, which ends the tick.
-export async function startWaiting(factory, issues, ready) {
-  let reviews = factory.policy.max_parallel_builds - issues.filter((issue) => issue.state === "reviewing").length;
-  for (const issue of byPriority(issues)) {
-    if (factory.budget().exhausted) return;
-    if (issue.state === "queued" && !(issue.type === "patch" && factory.refusesSubmitted(issue))) await factory.startStage("triage", issue);
-    else if (issue.state === "built" && !serves(factory, "review_patch")) {
-      // Workflows from before the separate review: the merge step reviews
-      // the patch itself (review_merge in "review" mode).
-      factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the merge step reviews this patch");
-    } else if (issue.state === "built" && reviews > 0) {
-      reviews -= 1;
-      await factory.startStage("review", issue);
-    }
-  }
-  await startBuilds(factory, issues, ready, factory.policy.max_parallel_builds);
-}
-
 // Whether the served workflows have `def`. The factory's own code can be
 // newer than the workflows in its clone (a sync waiting on a conflict, or a
 // repository that never took the new def). Defs not read yet count as served.
@@ -283,17 +233,9 @@ export function nextToMerge(factory, issues) {
   return ready.find((issue) => issue.approved_patch_id) ?? ready[0] ?? null;
 }
 
-// Builds, merges and reviews run long. They may fill every slot but one, so
-// triage, selfcheck, capacity, assistant and doctor runs always find a free one.
-const LONG_STAGES = ["build", "review", "merge"];
-
-export function longRunCap(maxConcurrent) {
-  return Math.max(1, maxConcurrent - 1);
-}
-
 // The one note a stage waiting for a slot keeps on its issue. It is rewritten
 // in place, so waiting adds no history line per tick.
-function noteWaiting(factory, issue, active, why = "") {
+export function noteWaiting(factory, issue, active, why = "") {
   const agents = active.filter((entry) => entry.role === "agent");
   const holders = [...new Set(agents.map((entry) => entry.issue).filter(Boolean))];
   const text = why || `waiting for a free agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
@@ -302,14 +244,21 @@ function noteWaiting(factory, issue, active, why = "") {
   factory.store.saveIssue(issue);
 }
 
+// A merge of a reviewed patch calls an agent only when the replay
+// conflicts. One that replays cleanly on the clone's head runs scripts and
+// the check alone; it still takes an agent slot, and its run says so.
+export const CHECK_ONLY = "merge (check only)";
+
+function mergeLabel(factory, stage, issue, args) {
+  if (stage !== "merge" || args.mode !== "rebase") return {};
+  const patch = factory.store.readPatch?.(issue.id);
+  return patch && factory.repo?.replaysCleanly?.(patch) ? { label: CHECK_ONLY } : {};
+}
+
 export async function startStage(factory, stage, issue) {
   const { during } = STAGES[stage];
   const from = issue.state;
   const active = factory.store.state?.active ?? [];
-  if (LONG_STAGES.includes(stage) && active.filter((entry) => LONG_STAGES.includes(entry.stage)).length >= longRunCap(factory.config.maxConcurrent)) {
-    noteWaiting(factory, issue, active);
-    return;
-  }
   const startNote = `starting ${stageLabel(stage)}`;
   const started = { at: new Date().toISOString(), from, to: during, by: "factory", note: startNote };
   // Claim first: a crash between the request and the state write must
@@ -328,10 +277,11 @@ export async function startStage(factory, stage, issue) {
       noteWaiting(factory, issue, active, `waiting for the workflows to have the ${def} def, which this version of the factory calls`);
       return;
     }
-    const run = await factory.dispatch(def, args, { issue: issue.id, stage, lane: stage === "merge" || stage === "land" });
+    const label = mergeLabel(factory, stage, issue, args);
+    const run = await factory.dispatch(def, args, { issue: issue.id, stage, lane: stage === "merge" || stage === "land", ...label });
     if (stage === "build") issue.attempts += 1;
     delete issue.waiting;
-    issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running" });
+    issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running", ...label });
     issue.history.push(started);
     factory.store.saveIssue(issue);
   } catch (error) {

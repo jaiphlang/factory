@@ -14,9 +14,9 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "auto_merge_max_lines": 200,
     "sensitive_paths": ["deploy/", "migrations/"],
     "usage_gate": true,
+    "max_agents": 4,
     "max_parallel_builds": 1,
     "max_parallel_checks": 2,
-    "build_floor_percent": 50,
     "max_runs_per_day": 40,
     "max_review_fixes": 2,
     "min_confidence": 7,
@@ -51,7 +51,8 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `policy.auto_merge` (`low` or `off`, default `low`) lets a patch at or below the risk threshold merge without a human; `off` always waits for you. See [the pipeline](pipeline.md#when-a-patch-merges-without-you).
 - `policy.auto_merge_max_lines` (positive integer, default 200) is the largest patch, in changed lines, that may merge automatically.
 - `policy.sensitive_paths` (list of path prefixes, default none) names paths whose changes never merge automatically, such as `deploy/`.
-- `policy.max_parallel_builds` (positive integer, default 1) is how many builds run at once.
+- `policy.max_agents` (positive integer, default 4) is how many agent runs go at once, shared by every stage: by priority, then stage in turn, then age ([What runs at once](pipeline.md#what-runs-at-once)). The worker takes it at start, so a change applies after a restart; `FACTORY_MAX_CONCURRENT` (below) overrides it, and Settings says so.
+- `policy.max_parallel_builds` (positive integer, default 1) is an optional cap on builds alone, within `max_agents`; reviews and merges are not counted. Settings warns when it is above `max_agents`, which it can never reach.
 - `policy.max_parallel_checks` (positive integer, default 2) is how many full checks (`check`) run at once across the factory: the build's final check and its repair reruns, the merge step's and a conflict resolution's. A check that finds every slot taken waits, and says so ([where the check command runs](pipeline.md#what-runs-at-once)); the tests an agent runs during its work are not limited. Each check gets `FACTORY_CHECK_CPUS`, the machine's CPUs divided by this limit (at least 1), for its own parallelism: two checks on 6 CPUs get 3 each.
 - `policy.max_review_fixes` (default 2) is how many times a patch the reviewing agent rejects goes back to build with its notes before a human decides; 0 turns it off.
 - `policy.min_confidence` (0-10, default 7) is the lowest builder confidence that may merge without a human; below it the patch waits for you, and when the builder's doubt is about the requirements the issue asks you first. `policy.min_quality` (0-10, default 7) is the same for the reviewer's quality. `policy.rebuild_below_quality` (0-10, default 5, at most `min_quality`) sends a patch the reviewer scores below it back to build, within `max_review_fixes`. 0 turns each off. Settings saves the three together, so a pair that is only valid together (lowering both quality values, say) saves in one change. What the scores are: [Scores](scores.md).
@@ -60,7 +61,7 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - **On a laptop the factory pauses while the machine sleeps**, and so do its runs; they carry on after the wake, and the [watchdog](watchdog.md#when-the-machine-sleeps) does not take the sleep for a stall. To keep the work going, keep the machine awake while the factory runs, for example `caffeinate -i jaiph-factory start` on macOS.
 - Which agents run which work, and up to what usage, is not configured here: it is in the workflows' `agents.jh` (see [workflows](workflows.md#agents-tiers-and-effort)). `policy.usage_gate` (`true` or `false`, default `true`) turns the capacity check on or off; nothing else is accepted. An older `usage_threshold` is ignored.
 - `policy.auto_update` (`true` or `false`, default `false`) lets the factory pull landed changes to its own code into your checkout and restart by itself once runs finish; new work waits meanwhile. Off, it only shows that the clone has newer code, and you pull and restart (Settings: Update the factory by itself).
-- `policy.build_floor_percent` (0-100, default 50) is the share of the worker's slots (`FACTORY_MAX_CONCURRENT`, below) that builds get before other agent work, whenever an issue is ready to build. It rounds up and is at least one slot when above 0; 0 gives builds no reservation. Builds start up to this floor first, then schedules, review & merge and triage, then more builds in the slots left, up to `policy.max_parallel_builds`. It only orders what starts next: running work is never stopped, and with nothing to build no slot is held back. Settings takes any whole number from 0 to 100.
+- An older `policy.build_floor_percent` is accepted and ignored, with one note in the log at start: no slot is kept for builds any more.
 - `policy.max_runs_per_day` (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40) caps agent runs in any 24 hours; the doctor's runs count. Settings takes any positive integer.
 - `base_branch` defaults to the branch your checkout is on when the factory first starts.
 - `schedules` each run a flow (`def` with `args`) or a shell `command` on a five-field `cron` in the server's local time zone. A command runs on the agent worker, in Docker isolation inside the container, never on the host worker. The keys, the API that adds, changes and removes them, and where a command runs are in [Schedules](schedules.md).
@@ -91,7 +92,7 @@ Environment:
 | `FACTORY_CONFIG` | Path of a `factory.json` to read in place of the repository's own. Settings and Schedules cannot write to it. |
 | `FACTORY_PROJECT` | Project name. Default: the basename of the workspace; wins over `project` in `factory.json`. |
 | `FACTORY_TICK_MS` | Scheduler tick in milliseconds. Default `5000`. |
-| `FACTORY_MAX_CONCURRENT` | Most workers running at once. Default `4`. Builds, reviews and merges together use at most one fewer (at least 1), so short agent work, the doctor's too, always has a slot ([Pipeline](pipeline.md#what-runs-at-once)). |
+| `FACTORY_MAX_CONCURRENT` | Agent runs at once, in place of `policy.max_agents`, for older setups. Unset by default. Settings shows when it overrides the saved value. |
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `agents.jh`. Handed to the agent workers; required under Docker isolation, where a stored login is not visible. |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |

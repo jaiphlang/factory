@@ -13,7 +13,7 @@
 //   integrated:   { <factory>: true } when the clone's head is in the origin
 //   independent:  [{ key, sha, reachable }], the commits pushed to the origin directly
 //   originSteps:  [{ from, to, forward }], each move of the origin's main
-//   samples:      [{ factory, building, reviewing, lane, maxParallel, used, limit }]
+//   samples:      [{ factory, building, agents, maxAgents, lane, maxParallel, used, limit }]
 // }
 
 import { ACTIVE_STATES, HUMAN_STATES } from "../server/ledger/index.mjs";
@@ -109,7 +109,7 @@ function limits(snapshot) {
   const problems = [];
   for (const sample of snapshot.samples) {
     if (sample.building > sample.maxParallel) problems.push(`${sample.factory} built ${sample.building} at once (limit ${sample.maxParallel})`);
-    if (sample.reviewing > sample.maxParallel) problems.push(`${sample.factory} reviewed ${sample.reviewing} at once (limit ${sample.maxParallel})`);
+    if (sample.agents > sample.maxAgents) problems.push(`${sample.factory} ran ${sample.agents} agent runs at once (limit ${sample.maxAgents})`);
     if (sample.lane > 1) problems.push(`${sample.factory} had ${sample.lane} runs writing to its clone at once`);
     if (sample.used > sample.limit) problems.push(`${sample.factory} used ${sample.used} agent runs (budget ${sample.limit})`);
   }

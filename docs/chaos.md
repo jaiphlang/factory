@@ -58,7 +58,7 @@ Checked after every round, and with the two end-only ones after the drain (`chao
 | no independent commit is lost | a commit pushed to the origin directly is no longer in its history, or its line is gone |
 | the origin's main only fast-forwards | main ever moved to a commit that does not contain the previous one |
 | every issue ends done, closed or waiting for a human (end) | an issue is in a state the factory still owns after the drain |
-| budget and concurrency limits hold | a status read shows more builds or reviews at once than `max_parallel_builds`, two runs writing to the clone at once, or more agent runs than the daily budget |
+| budget and concurrency limits hold | a status read shows more builds at once than `max_parallel_builds`, more agent runs at once than the agent slots (`max_agents`), two runs writing to the clone at once, or more agent runs than the daily budget |
 
 The drain stops faults and lets the factories finish, with the stand-in human still at work, until for three reads in a row nothing is in flight, no issue waits on the factory, and every clone without a sync problem is in the origin; or until `--drain-seconds` is up.
 

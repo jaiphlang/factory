@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { DEFAULT_WORKER_IMAGE, applyBehaviour, loadConfig, resolveWorkerImage, savedWorkerImage, validateWorkerImage } from "./config.mjs";
+import { DEFAULT_WORKER_IMAGE, applyBehaviour, legacyNotes, loadConfig, resolveMaxAgents, resolveWorkerImage, savedWorkerImage, validateWorkerImage } from "./config.mjs";
 
 test("a worker image is one reference: name, registry, port, tag or digest", () => {
   for (const image of [
@@ -50,6 +50,35 @@ test("factory.json's worker_image is read, validated, and absent or empty means 
     assert.equal(applyBehaviour(config, { worker_image: "" }).workerImageSetting, "");
     assert.throws(() => applyBehaviour(config, { worker_image: "bad image" }), /worker_image must be one image reference/);
     assert.equal(config.workerImage, "env/worker:1", "reading factory.json never changes the running image");
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test("max_agents sets the agent slots, 4 by default; FACTORY_MAX_CONCURRENT overrides it", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "factory-config-"));
+  try {
+    const config = loadConfig({ FACTORY_WORKSPACE: workspace });
+    assert.equal(applyBehaviour(config, {}).policy.max_agents, 4);
+    assert.deepEqual(resolveMaxAgents(config.policy, {}), { max: 4, fromEnv: false });
+    const policy = applyBehaviour(config, { policy: { max_agents: 6 } }).policy;
+    assert.deepEqual(resolveMaxAgents(policy, {}), { max: 6, fromEnv: false });
+    assert.deepEqual(resolveMaxAgents(policy, { FACTORY_MAX_CONCURRENT: "3" }), { max: 3, fromEnv: true });
+    assert.deepEqual(resolveMaxAgents(policy, { FACTORY_MAX_CONCURRENT: "" }), { max: 6, fromEnv: false }, "an empty variable counts as unset");
+    assert.throws(() => resolveMaxAgents(policy, { FACTORY_MAX_CONCURRENT: "many" }), /FACTORY_MAX_CONCURRENT must be a positive integer/);
+    assert.throws(() => applyBehaviour(config, { policy: { max_agents: 0 } }), /policy.max_agents must be a positive integer/);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test("an old build_floor_percent is accepted, ignored, and noted once at start", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "factory-config-"));
+  try {
+    const config = applyBehaviour(loadConfig({ FACTORY_WORKSPACE: workspace }), { policy: { build_floor_percent: 50 } });
+    assert.equal("build_floor_percent" in config.policy, false);
+    assert.deepEqual(legacyNotes(config), ["factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/pipeline.md)"]);
+    assert.deepEqual(legacyNotes(applyBehaviour(config, {})), [], "a file without it gets no note");
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }

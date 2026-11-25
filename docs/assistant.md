@@ -4,7 +4,7 @@
 
 ## Cost
 
-A question is one agent run of the `ask` def, so it costs what a short prompt to the quick-tier model costs. It counts like any other agent run against [`policy.max_runs_per_day`](configuration.md), and the panel shows how many runs the last 24 hours used. It also takes an agent slot on the worker (`FACTORY_MAX_CONCURRENT`).
+A question is one agent run of the `ask` def, so it costs what a short prompt to the quick-tier model costs. It counts like any other agent run against [`policy.max_runs_per_day`](configuration.md), and the panel shows how many runs the last 24 hours used. It also takes one of the [agent slots](pipeline.md#what-runs-at-once) (`policy.max_agents`).
 
 ## What it sees
 

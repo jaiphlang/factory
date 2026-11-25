@@ -11,7 +11,7 @@ import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  CheckSlots, ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, loadBehaviour, loadConfig, resolveWorkerImage, tokenFile,
+  CheckSlots, ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, tokenFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -36,6 +36,10 @@ export async function start(env = process.env) {
   loadBehaviour(config);
   // The worker image is fixed for this process; a saved change waits for a restart.
   config.workerImage = resolveWorkerImage(config.workerImageSetting, env);
+  // So are the agent slots: max_agents, or FACTORY_MAX_CONCURRENT over it.
+  const agents = resolveMaxAgents(config.policy, env);
+  config.maxConcurrent = agents.max;
+  config.maxAgentsFromEnv = agents.fromEnv;
 
   const store = new Store(join(config.stateDir, "ledger"));
   const workers = new Workers(config, log);
@@ -76,7 +80,7 @@ export async function start(env = process.env) {
       if (!defs.includes(COMMAND_DEF)) refuse(`schedule "${schedule.id}" runs a command, which needs the ${COMMAND_DEF} def; factory.jh does not export it`);
     } else if (!defs.includes(schedule.def)) refuse(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
   }
-  if (config.legacyConnectors) log("factory.json lists connectors, which this factory no longer reads: add an import schedule instead (docs/schedules.md)");
+  for (const note of legacyNotes(config)) log(note);
   recoverOrphans(store, factory);
   factory.restoreWrongFix();
   // Settings older factories kept in the ledger move into factory.json once.

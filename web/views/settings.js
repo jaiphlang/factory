@@ -12,7 +12,7 @@ import { imageControl, saveSetting, select, slider } from "./parts.js";
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health], () => {
+  paint([status.policy, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -46,13 +46,11 @@ export async function settingsView() {
                 select(policy.auto_update ? "on" : "off", [["off", "No: I pull and restart it"], ["on", "Yes: pull and restart when idle"]],
                   (value, field) => save({ policy: { auto_update: value === "on" } }, field)),
                 "When on, landed changes to the factory's own code are pulled into your checkout and the factory restarts once runs finish; new work waits meanwhile."),
+              agentsField(status.agents, gate, save),
               gate("Builds at the same time",
                 slider(Math.min(Math.max(policy.max_parallel_builds, 1), 10), (value, field) => save({ policy: { max_parallel_builds: value } }, field), { min: 1, max: 10, label: "Builds at the same time" }),
-                "Merging stays one at a time. More builds also need more agent slots (FACTORY_MAX_CONCURRENT, 4 by default)."),
-              gate("Agent slots kept for builds (%)",
-                h("input", { type: "number", min: "0", max: "100", step: "1", class: "mono", "data-keep": "build-floor", value: policy.build_floor_percent, "aria-label": "Agent slots kept for builds (%)",
-                  onchange: (event) => { if (event.target.value !== "") save({ policy: { build_floor_percent: Number(event.target.value) } }, event.target); } }),
-                "Builds start first up to this share; other agent work takes the rest"),
+                status.agents?.builds_warning ? null : "Merging stays one at a time"),
+              status.agents?.builds_warning ? h("p", { class: "field-warn", role: "status" }, status.agents?.builds_warning) : null,
               gate("Times a rejected patch goes back to build",
                 select(policy.max_review_fixes, [0, 1, 2, 3, 5].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { max_review_fixes: Number(value) } }, field))),
               gate("Agent runs per 24 hours",
@@ -85,6 +83,16 @@ export async function settingsView() {
               h("dt", {}, "Config"), h("dd", { class: "mono" }, status.config_file))))),
     ];
   });
+}
+
+// The agent slots: max_agents as saved, what is in effect, and why the two
+// differ (FACTORY_MAX_CONCURRENT, or a change waiting for a restart).
+export function agentsField(agents, gate, save) {
+  if (!agents) return null;
+  return gate("Agents at the same time",
+    h("input", { type: "number", min: "1", step: "1", class: "mono", "data-keep": `max-agents:${agents.saved}`, value: agents.saved, "aria-label": "Agents at the same time",
+      onchange: (event) => { if (event.target.value !== "") save({ policy: { max_agents: Number(event.target.value) } }, event.target); } }),
+    [agents.text, agents.note ? h("br") : null, agents.note]);
 }
 
 // The three score thresholds save together with one button: rebuilding

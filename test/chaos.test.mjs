@@ -82,7 +82,7 @@ function healthy() {
     integrated: { f1: true },
     independent: [{ key: "origin-r1", sha: "a".repeat(40), reachable: true }],
     originSteps: [{ from: "a".repeat(40), to: "b".repeat(40), forward: true }],
-    samples: [{ factory: "f1", building: 2, reviewing: 1, lane: 1, maxParallel: 2, used: 10, limit: 200 }],
+    samples: [{ factory: "f1", building: 2, agents: 4, maxAgents: 4, lane: 1, maxParallel: 2, used: 10, limit: 200 }],
   };
 }
 
@@ -142,9 +142,9 @@ test("each invariant catches the fault it is about", () => {
   assert.deepEqual(failing(stuck), [], "between rounds an issue may still be on its way");
 
   const over = healthy();
-  over.samples.push({ factory: "f1", building: 3, reviewing: 0, lane: 2, maxParallel: 2, used: 201, limit: 200 });
+  over.samples.push({ factory: "f1", building: 3, agents: 5, maxAgents: 4, lane: 2, maxParallel: 2, used: 201, limit: 200 });
   assert.deepEqual(failing(over), ["limits"]);
-  assert.equal(checkInvariants(over).find((result) => result.id === "limits").problems.length, 3);
+  assert.equal(checkInvariants(over).find((result) => result.id === "limits").problems.length, 4);
 });
 
 test("terminal states are the factory's closed states", () => {

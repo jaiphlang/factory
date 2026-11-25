@@ -36,6 +36,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     env: store.state.env,
     agent: store.state.agent ?? null,
     policy: factory.policy,
+    // The agent slots in effect, the saved max_agents, and notes for Settings.
+    agents: factory.agentSlots(),
     base_branch: factory.baseBranch,
     check: factory.check,
     // Child factories, without their tokens.

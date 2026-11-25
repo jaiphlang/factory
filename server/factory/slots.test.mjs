@@ -1,0 +1,153 @@
+// Filling the agent slots from the tick: what waits, what starts, and what a
+// due schedule does when it cannot start yet.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { ActionError } from "../core/errors.mjs";
+import { WorkerBusy } from "../workers/index.mjs";
+import { agentSlots, fillSlots, queueSchedules, waitingWork } from "./slots.mjs";
+import { STAGES } from "./stages.mjs";
+
+// Just enough of the factory: `workers` is the worker's own limit, which
+// refuses a start past it as the real worker does. Starts are recorded.
+function slotFactory(issues, { slots = 4, builds = 4, workers = Infinity, budget = Infinity, schedules = [], refuse = null } = {}) {
+  const started = [];
+  const logged = [];
+  const active = [];
+  const factory = {
+    config: { maxConcurrent: slots },
+    policy: { max_parallel_builds: builds, max_agents: slots },
+    store: {
+      state: { active },
+      saveIssue() {},
+      transition(issue, to) { issue.state = to; },
+    },
+    log: (line) => logged.push(line),
+    budget: () => ({ exhausted: started.length >= budget }),
+    laneBusy: () => active.some((entry) => entry.lane),
+    refusesSubmitted: () => false,
+    waitingFor: (issue) => (issue.after && issues.find((other) => other.id === issue.after)?.state !== "done" ? issue.after : null),
+    schedules: () => schedules.map((schedule) => ({ enabled: true, ...schedule, running: active.some((entry) => entry.schedule === schedule.id) })),
+    async startStage(stage, issue) {
+      if (active.length >= workers) throw new WorkerBusy("worker is at its concurrency limit");
+      started.push(`${stage} ${issue.id}`);
+      issue.state = STAGES[stage].during;
+      active.push({ role: "agent", stage, issue: issue.id, lane: stage === "merge" });
+    },
+    async runSchedule(schedule) {
+      if (refuse) throw refuse;
+      if (active.length >= workers) throw new WorkerBusy("worker is at its concurrency limit");
+      started.push(`schedule ${schedule.id}`);
+      active.push({ role: "agent", schedule: schedule.id });
+    },
+  };
+  return { factory, started, logged, active };
+}
+
+const fill = (factory, issues, merge = null) => fillSlots(factory, issues, { ready: true, merge }).catch((error) => {
+  if (!(error instanceof WorkerBusy)) throw error;
+});
+
+test("free slots go round the stages; nothing is kept for triage", async () => {
+  const issues = [
+    { id: "I-1", state: "ready" }, { id: "I-2", state: "ready" }, { id: "I-3", state: "ready" },
+    { id: "I-4", state: "built" }, { id: "I-5", state: "queued" },
+  ];
+  const { factory, started } = slotFactory(issues, { slots: 4 });
+  await fill(factory, issues);
+  assert.deepEqual(started, ["triage I-5", "build I-1", "review I-4", "build I-2"]);
+  assert.equal(factory.rotation, 2, "the next slot looks at review first");
+});
+
+test("with only builds waiting, builds take every slot", async () => {
+  const issues = Array.from({ length: 6 }, (_, i) => ({ id: `I-${i + 1}`, state: "ready" }));
+  const { factory, started } = slotFactory(issues, { slots: 4, builds: 10 });
+  await fill(factory, issues);
+  assert.equal(started.length, 4);
+  assert.ok(started.every((entry) => entry.startsWith("build")));
+});
+
+test("an issue waiting for another never counts as waiting for a slot", () => {
+  const issues = [{ id: "I-1", state: "ready" }, { id: "I-2", state: "ready", priority: "high", after: "I-1" }];
+  const { factory } = slotFactory(issues);
+  assert.deepEqual(waitingWork(factory, issues, { ready: true, merge: null }).map((item) => item.issue.id), ["I-1"]);
+  assert.deepEqual(waitingWork(factory, issues, { ready: false, merge: null }), [], "without a check command nothing builds");
+});
+
+test("the merge the lane offers takes a slot; workflows without review_patch send built patches to it", async () => {
+  const issues = [{ id: "I-1", state: "reviewed" }, { id: "I-2", state: "built" }];
+  const { factory, started } = slotFactory(issues);
+  await fill(factory, issues, issues[0]);
+  assert.deepEqual(started, ["review I-2", "merge I-1"]);
+
+  const old = [{ id: "I-3", state: "built" }];
+  const legacy = slotFactory(old);
+  legacy.factory.defParams = { review_merge: [] };
+  assert.deepEqual(waitingWork(legacy.factory, old, { ready: true, merge: null }), []);
+  assert.equal(old[0].state, "reviewed", "the merge step reviews it, as before the separate review");
+});
+
+test("with every slot taken, the issue next in line keeps the waiting note", async () => {
+  const issues = [{ id: "I-1", state: "queued" }, { id: "I-2", state: "ready" }];
+  const { factory, started, active } = slotFactory(issues, { slots: 1 });
+  active.push({ role: "agent", stage: "build", issue: "I-9" });
+  await fill(factory, issues);
+  assert.deepEqual(started, []);
+  assert.equal(issues[0].waiting, "waiting for a free agent slot: 1 of 1 in use by I-9");
+  assert.equal(issues[1].waiting, undefined);
+});
+
+test("a due schedule stays queued when the worker is busy, and leaves once it started", async () => {
+  const schedules = [{ id: "audit", def: "security_audit" }];
+  const { factory, started, active } = slotFactory([], { slots: 2, workers: 0, schedules });
+  queueSchedules(factory, factory.schedules());
+  await fill(factory, []);
+  assert.deepEqual(started, []);
+  assert.deepEqual([...factory.dueSchedules.keys()], ["audit"], "kept for the next tick, not until its cron matches again");
+
+  const free = slotFactory([], { slots: 2, schedules });
+  free.factory.dueSchedules = factory.dueSchedules;
+  await fill(free.factory, []);
+  assert.deepEqual(free.started, ["schedule audit"]);
+  assert.equal(free.factory.dueSchedules.size, 0);
+  assert.equal(active.length, 0);
+});
+
+test("a schedule refused for another reason is logged once and tried again next tick", async () => {
+  const schedules = [{ id: "audit", def: "security_audit" }];
+  const { factory, started, logged } = slotFactory([], { schedules, refuse: new ActionError("the agent worker is down") });
+  queueSchedules(factory, factory.schedules());
+  await fill(factory, []);
+  await fill(factory, []);
+  assert.deepEqual(started, []);
+  assert.deepEqual(logged, ["schedule audit: the agent worker is down"]);
+  assert.equal(factory.dueSchedules.size, 1);
+  factory.schedules = () => [];
+  await fill(factory, []);
+  assert.equal(factory.dueSchedules.size, 0, "a schedule removed or turned off leaves the queue");
+});
+
+test("the daily budget stops the starts", async () => {
+  const issues = [{ id: "I-1", state: "queued" }, { id: "I-2", state: "queued" }];
+  const { factory, started } = slotFactory(issues, { budget: 1 });
+  await fill(factory, issues);
+  assert.deepEqual(started, ["triage I-1"]);
+});
+
+test("Settings gets the split, the override and the max_parallel_builds warning", () => {
+  const { factory } = slotFactory([], { slots: 4, builds: 6 });
+  assert.deepEqual(agentSlots(factory), {
+    max: 4, saved: 4, note: "",
+    text: "4 agents, shared by priority, then stage in turn, then age",
+    builds_warning: "Above the 4 agents: at most 4 build at once",
+  });
+  factory.config = { maxConcurrent: 2, maxAgentsFromEnv: true };
+  factory.policy.max_parallel_builds = 1;
+  const env = agentSlots(factory);
+  assert.equal(env.note, "Set by FACTORY_MAX_CONCURRENT=2; the saved 4 is not used");
+  assert.equal(env.builds_warning, "");
+  factory.config = { maxConcurrent: 4, maxAgentsFromEnv: false };
+  factory.policy.max_agents = 6;
+  assert.equal(agentSlots(factory).note, "Changes to 6 after a restart");
+});

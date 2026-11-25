@@ -55,6 +55,8 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `doctor.mjs` | The doctor: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
 | `liveness.mjs` | Whether a run is printing: when its step captures last grew or it waited for a check slot, for the watchdog and before the doctor acts. |
 | `pause.mjs` | Machine sleep for the watchdog: a pause between two ticks, its grace period, and how much of a span it covers. |
+| `slots.mjs` | The agent slots: what waits for one, filling the free ones each tick, due schedules waiting in line, and what Settings shows about them. |
+| `picker.mjs` | The one rule a free slot follows (priority, then stage in turn, then age); pure, not a topic. |
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
 | `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call; starting one; a command's last run. |

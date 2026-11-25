@@ -17,7 +17,7 @@ Today a factory and a repository are the same thing. Every part below assumes on
 | Clone | One clone under `state/clone`, one base branch. Sync, land, revert and pull all use it. | [Pipeline](pipeline.md#where-the-work-lands) |
 | Ledger | One folder, one `history.csv`, `runs.csv` and `dispatch.csv`. | [Ledger](ledger.md) |
 | Issue ids | One sequence, `I-0001` upward (`nextId` in `server/ledger/index.mjs`). References match `I-\d{4,}`. | `server/factory/stages.mjs`, `web/lib/format.js` |
-| Budget and concurrency | `max_runs_per_day`, `max_parallel_builds`, `FACTORY_MAX_CONCURRENT`, one merge lane, one capacity gate. | [Pipeline](pipeline.md#what-runs-at-once) |
+| Budget and concurrency | `max_runs_per_day`, `max_agents`, `max_parallel_builds`, one merge lane, one capacity gate. | [Pipeline](pipeline.md#what-runs-at-once) |
 | Flows | One `jaiph serve` on one flows directory (`flows`, default `.jaiph/factory/flows`). One agent container mounts the clone at `/repo:ro`. | [Workflows](workflows.md), `server/workers/index.mjs` |
 | Patch gates | `.jaiph/` refusal, the `flowsRel` workflow-path rule and `sensitive_paths`, all relative to the one repository. | `server/core/patch.mjs`, `server/factory/settle.mjs` |
 | Schedules, skills | One list of each, next to the flows. | [Schedules](schedules.md), [Workflows](workflows.md#skills) |

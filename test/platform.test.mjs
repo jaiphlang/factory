@@ -152,14 +152,17 @@ test("settings an older factory kept in the ledger move into factory.json", asyn
   assert.equal((await setPolicy({ max_parallel_builds: 1 })).status, 200);
 });
 
-test("the build floor is saved to factory.json, and values outside 0-100 or not whole are refused", async () => {
-  assert.equal(app.factory.policy.build_floor_percent, 50, "absent from the file, it is 50");
-  assert.equal((await setPolicy({ build_floor_percent: 30 })).status, 200);
-  assert.equal(JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8")).policy.build_floor_percent, 30);
-  assert.equal(app.factory.policy.build_floor_percent, 30);
-  for (const bad of [-1, 101, 12.5, "half"]) assert.equal((await setPolicy({ build_floor_percent: bad })).status, 409, String(bad));
-  assert.equal(app.factory.policy.build_floor_percent, 30);
-  assert.equal((await setPolicy({ build_floor_percent: 50 })).status, 200);
+test("max_agents is saved to factory.json, sets the agent slots at start, and Settings says when a change waits for a restart", async () => {
+  assert.equal(app.factory.policy.max_agents, 4, "absent from the file, it is 4");
+  assert.equal(app.config.maxConcurrent, 4, "the worker started with max_agents slots");
+  let agents = (await api("/api/status")).json.agents;
+  assert.deepEqual(agents, { max: 4, saved: 4, text: "4 agents, shared by priority, then stage in turn, then age", note: "", builds_warning: "" });
+  assert.equal((await setPolicy({ max_agents: 6 })).status, 200);
+  assert.equal(JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8")).policy.max_agents, 6);
+  agents = (await api("/api/status")).json.agents;
+  assert.deepEqual([agents.max, agents.saved, agents.note], [4, 6, "Changes to 6 after a restart"]);
+  for (const bad of [0, -1, 2.5, "two"]) assert.equal((await setPolicy({ max_agents: bad })).status, 409, String(bad));
+  assert.equal((await setPolicy({ max_agents: 4 })).status, 200);
 });
 
 test("without a check command nothing is built", async () => {

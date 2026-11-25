@@ -129,13 +129,15 @@ export class Store {
       this.issues.get(row.issue)?.history.push({ at: row.at, from: row.from, to: row.to, by: row.by, note: row.note });
     }
     // A run has a row when it starts and another when its status changes;
-    // the last row wins.
+    // the last row wins. Its label is the note of its dispatch row.
+    const labels = new Map(this.dispatched.filter((row) => ["run", "system"].includes(row.kind) && row.note).map((row) => [row.run_id, row.note]));
     for (const row of this.runs.read()) {
       const issue = this.issues.get(row.issue);
       if (!issue) continue;
       const known = issue.runs.find((run) => run.run_id === row.run_id);
+      const label = labels.get(row.run_id);
       if (known) known.status = row.status;
-      else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status });
+      else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status, ...(label ? { label } : {}) });
     }
     for (const issue of this.issues.values()) this.markLogged(issue);
     // Older ledgers kept new issues in "proposed" until a human accepted them.

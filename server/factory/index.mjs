@@ -72,6 +72,11 @@ export class Factory {
     this.code = null;
     this.update = null;
     this.onRestart = null;
+    // The stage the next free agent slot looks at first (slots.mjs). In
+    // memory only: after a restart it starts again at triage.
+    this.rotation = 0;
+    // Due schedules that call an agent, waiting for a slot (slots.mjs).
+    this.dueSchedules = new Map();
   }
 
   // Reads which parameters each def takes. Called at start and after the
@@ -171,7 +176,8 @@ export class Factory {
     const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF;
     // (Host defs include the imports: polling a tracker is not agent work;
     // a command schedule runs on the agent worker but calls no agent.)
-    this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link });
+    // A run's label ("merge (check only)") is its note, so the issue's runs keep it.
+    this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link, note: link.label });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
     return run;
   }
@@ -203,8 +209,10 @@ export class Factory {
   }
 
   // One step in the lane that writes to the clone. Returns after starting
-  // at most one run.
-  async driveLane(issues, agentsAllowed) {
+  // at most one run. A merge needs an agent slot, so it is not started
+  // here: when the lane is free for one, this returns the reviewed issue it
+  // would take, for the slots to pick (slots.mjs).
+  async driveLane(issues) {
     if (this.laneBusy()) return;
     if (this.repo.needsSync()) {
       // A sync that failed is not repeated until your branch moves again.
@@ -237,8 +245,7 @@ export class Factory {
       await this.startStage("land", approved);
       return;
     }
-    const reviewed = this.nextToMerge(issues);
-    if (reviewed && agentsAllowed && !this.budget().exhausted) await this.startStage("merge", reviewed);
+    return this.nextToMerge(issues);
   }
 
   async tick(now = new Date(this.clock.wall())) {
@@ -278,30 +285,23 @@ export class Factory {
           this.log(`schedule ${schedule.id}: ${error.message}`);
         });
       }
-      const flows = due.filter((schedule) => !free(schedule));
+      this.queueSchedules(due.filter((schedule) => !free(schedule)));
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
       if (host) await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
       const ready = this.setup().length === 0;
-      const wantsAgent = agent && (flows.length > 0 || issues.some((issue) => ["queued", "ready", "built", "reviewed"].includes(issue.state)));
+      const wantsAgent = agent && (this.dueSchedules.size > 0 || issues.some((issue) => ["queued", "ready", "built", "reviewed"].includes(issue.state)));
       // The capacity check runs on the host worker; without it only an open gate lets work start.
       const gate = () => (host ? this.usageAllows(now.getTime()) : ["off", "open"].includes(this.usage(now.getTime()).state));
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await gate() : false;
       // Keep the reading fresh while agents work, even with nothing new to start.
       if (host && !wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
 
-      // Builds up to their floor first; then other agent work; then more
-      // builds in whatever slots are left (stages.mjs).
-      if (agentsAllowed) await this.startFloorBuilds(issues, ready);
-      if (agentsAllowed) {
-        for (const schedule of flows) {
-          if (this.budget().exhausted) break;
-          await this.runSchedule(schedule, "cron");
-        }
-      }
-      if (ready && host) await this.driveLane(issues, agentsAllowed);
-      if (agentsAllowed) await this.startWaiting(issues, ready);
+      // The lane first (sync, landing); then every free agent slot, by
+      // priority, then stage in turn, then age (slots.mjs).
+      const merge = ready && host ? await this.driveLane(issues) : null;
+      if (agentsAllowed) await this.fillSlots(issues, { ready, merge });
       this.clearTickError();
     } catch (error) {
       if (!(error instanceof WorkerBusy)) {

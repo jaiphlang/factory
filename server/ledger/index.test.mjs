@@ -57,3 +57,16 @@ test("an older ledger's proposed issues load as queued, a workflow edit as ready
   const rows = again.history.read().filter((row) => row.issue === finding.id);
   assert.deepEqual(rows.map((row) => row.to), ["proposed", "queued"]);
 });
+
+test("a run's label comes back from its dispatch note when the ledger is read again", () => {
+  const dir = ledger();
+  const store = new Store(dir);
+  const issue = store.createIssue({ title: "Merge it" });
+  const at = new Date().toISOString();
+  store.logDispatch({ at, kind: "run", def: "review_merge", run_id: "r1", issue: issue.id, stage: "merge", note: "merge (check only)" });
+  store.logDispatch({ at, kind: "run", def: "build", run_id: "r0", issue: issue.id, stage: "build" });
+  issue.runs.push({ run_id: "r0", def: "build", started_at: at, status: "succeeded" });
+  issue.runs.push({ run_id: "r1", def: "review_merge", started_at: at, status: "running", label: "merge (check only)" });
+  store.saveIssue(issue);
+  assert.deepEqual(new Store(dir).getIssue(issue.id).runs, issue.runs);
+});

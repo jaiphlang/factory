@@ -35,7 +35,7 @@ function runCard(run) {
       });
     }
   } },
-    h("summary", {}, h("strong", { class: "mono" }, run.def), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
+    h("summary", {}, h("strong", { class: "mono" }, run.def), run.label ? h("span", { class: "muted" }, run.label) : null, runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
     h("div", { class: "inner" },
       steps
         ? steps.map((step) => {

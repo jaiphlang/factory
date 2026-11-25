@@ -5,7 +5,7 @@
 
 export { ContextRepos, validateContext } from "./context.mjs";
 export {
-  DEFAULT_WORKER_IMAGE, FACTORY_HOME, POLICY_KEYS, RESTART_EXIT, applyBehaviour, loadBehaviour, loadConfig, migratePolicy, resolveWorkerImage, savedWorkerImage,
+  DEFAULT_WORKER_IMAGE, FACTORY_HOME, POLICY_KEYS, RESTART_EXIT, applyBehaviour, legacyNotes, loadBehaviour, loadConfig, migratePolicy, resolveMaxAgents, resolveWorkerImage, savedWorkerImage,
   stateDirOf, validateChildren, validatePolicy, validateWorkerImage,
   // The UI token, re-exported by config.mjs, which resolves it.
   announceToken, createToken, readToken, tokenFile,

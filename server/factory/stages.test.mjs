@@ -2,10 +2,15 @@
 // refusal must put it back with no history for that attempt.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
-import { STAGES, backlog, nextToMerge, referencedIssues, startFloorBuilds, startStage, startWaiting } from "./stages.mjs";
+import { Repo } from "../workspace/index.mjs";
+import { CHECK_ONLY, STAGES, backlog, nextToMerge, referencedIssues, startStage } from "./stages.mjs";
 
 function fakeFactory(dispatch, active = []) {
   const factory = {
@@ -77,89 +82,10 @@ test("a def the workflows lack: the issue waits with one note, no history and no
   assert.deepEqual([...factory.missingDefs], ["triage"]);
 });
 
-// Just enough of the factory for startWaiting: it records what it started.
-// `workers` stands for the worker's slots: a start past them is refused as
-// at the concurrency limit, as the real worker does.
-function queueFactory(issues, { slots = 1, budget = Infinity, workers = Infinity, maxConcurrent = 4, percent } = {}) {
-  const started = [];
-  const factory = {
-    config: { maxConcurrent },
-    policy: { max_parallel_builds: slots, ...(percent === undefined ? {} : { build_floor_percent: percent }) },
-    budget: () => ({ exhausted: started.length >= budget }),
-    waitingFor: (issue) => (issue.after && issues.find((other) => other.id === issue.after)?.state !== "done" ? issue.after : null),
-    async startStage(stage, issue) {
-      const running = issues.filter((other) => ["triaging", "building"].includes(other.state)).length;
-      if (running >= workers) throw new WorkerBusy("worker is at its concurrency limit");
-      started.push(`${stage} ${issue.id}`);
-      issue.state = STAGES[stage].during;
-    },
-  };
-  return { factory, started };
-}
-
-// The order one tick starts issues in: builds up to the floor, then the
-// rest; a busy worker ends the tick.
-async function tick(factory, issues) {
-  try {
-    await startFloorBuilds(factory, issues, true);
-    await startWaiting(factory, issues, true);
-  } catch (error) {
-    if (!(error instanceof WorkerBusy)) throw error;
-  }
-}
-
-const line = (state, count, from = 1) => Array.from({ length: count }, (_, index) => ({ id: `I-${state[0]}${from + index}`, state }));
-
-test("waiting issues start high, then medium, then low, oldest first within a priority", async () => {
-  const issues = [
-    { id: "I-1", state: "queued", priority: "low" },
-    { id: "I-2", state: "queued" },
-    { id: "I-3", state: "queued", priority: "high" },
-    { id: "I-4", state: "queued", priority: "medium" },
-    { id: "I-5", state: "queued", priority: "high" },
-  ];
-  const { factory, started } = queueFactory(issues, { budget: 3 });
-  await startWaiting(factory, issues, true);
-  assert.deepEqual(started, ["triage I-3", "triage I-5", "triage I-2"]);
-});
-
-test("the build slot goes to the highest priority, never to an issue still waiting for another", async () => {
-  const issues = [
-    { id: "I-1", state: "ready", priority: "low" },
-    { id: "I-2", state: "ready", priority: "medium" },
-    { id: "I-3", state: "ready", priority: "high", after: "I-1" },
-    { id: "I-4", state: "building", priority: "low" },
-  ];
-  const { factory, started } = queueFactory(issues, { slots: 2 });
-  await startWaiting(factory, issues, true);
-  assert.deepEqual(started, ["build I-2"], "one slot is taken by the running low-priority build, which keeps running");
-  assert.equal(issues[3].state, "building");
-
-  issues[3].state = "done";
-  issues[1].state = "done";
-  await startWaiting(factory, issues, true);
-  assert.deepEqual(started, ["build I-2", "build I-1"], "a high-priority issue waits for its dependency, which builds first");
-});
-
-test("built patches are reviewed in parallel, or go to the merge step when the workflows have no review_patch", async () => {
-  const issues = [
-    { id: "I-1", state: "built" },
-    { id: "I-2", state: "built" },
-    { id: "I-3", state: "built" },
-  ];
-  const { factory, started } = queueFactory(issues, { slots: 2 });
-  factory.defParams = { review_patch: [], review_merge: [] };
-  await startWaiting(factory, issues, true);
-  assert.deepEqual(started, ["review I-1", "review I-2"], "up to max_parallel_builds reviews at once");
-  assert.equal(issues[2].state, "built");
-
-  const old = [{ id: "I-4", state: "built", history: [] }];
-  const legacy = queueFactory(old);
-  legacy.factory.defParams = { review_merge: [] };
-  legacy.factory.store = { transition: (issue, to) => { issue.state = to; } };
-  await startWaiting(legacy.factory, old, true);
-  assert.deepEqual(legacy.started, []);
-  assert.equal(old[0].state, "reviewed", "the merge step reviews it, as before the separate review");
+// Enough of the factory for nextToMerge: an issue waits for its `after`
+// until that one is done.
+const mergeFactory = (issues) => ({
+  waitingFor: (issue) => (issue.after && issues.find((other) => other.id === issue.after)?.state !== "done" ? issue.after : null),
 });
 
 const CANARY = "CANARY-PRIVATE-TEXT";
@@ -196,86 +122,20 @@ test("triage of an untrusted issue gets no text of a referenced trusted issue", 
   assert.ok(referencedIssues({ store }, issue).includes(CANARY));
 });
 
-test("with every slot free, builds take the floor and the rest goes to triage", async () => {
-  const issues = [...line("ready", 4), ...line("queued", 4)];
-  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 50 });
-  await tick(factory, issues);
-  assert.deepEqual(started, ["build I-r1", "build I-r2", "triage I-q1", "triage I-q2"]);
-});
-
-test("a slot freed while builds are at the floor goes to waiting triage", async () => {
-  const issues = [...line("building", 2), ...line("triaging", 2), ...line("ready", 2, 3), ...line("queued", 1)];
-  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 50 });
-  issues[2].state = "plan_review";
-  await tick(factory, issues);
-  assert.deepEqual(started, ["triage I-q1"]);
-
-  issues[0].state = "built";
-  await tick(factory, issues);
-  assert.deepEqual(started, ["triage I-q1", "build I-r3"], "below the floor, the freed slot goes to a build");
-});
-
-test("with no other work waiting, builds fill every slot", async () => {
-  const issues = line("ready", 6);
-  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 25 });
-  await tick(factory, issues);
-  assert.deepEqual(started, ["build I-r1", "build I-r2", "build I-r3", "build I-r4"]);
-});
-
-test("with nothing to build, no slot is kept for builds", async () => {
-  const issues = line("queued", 5);
-  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4, percent: 100 });
-  await tick(factory, issues);
-  assert.deepEqual(started, ["triage I-q1", "triage I-q2", "triage I-q3", "triage I-q4"]);
-});
-
-test("a floor of 0 keeps no build slot; 100 keeps them all; a small share keeps at least one", async () => {
-  const run = async (percent, maxConcurrent = 4) => {
-    const issues = [...line("ready", 4), ...line("queued", 4)];
-    const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent, percent });
-    await tick(factory, issues);
-    return started.filter((entry) => entry.startsWith("build")).length;
-  };
-  assert.equal(await run(0), 0);
-  assert.equal(await run(100), 4);
-  assert.equal(await run(1), 1);
-  assert.equal(await run(30), 2, "the floor rounds up");
-  assert.equal(await run(100, 8), 4, "builds never pass max_parallel_builds");
-});
-
-test("without build_floor_percent the floor is half the slots", async () => {
-  const issues = [...line("ready", 4), ...line("queued", 4)];
-  const { factory, started } = queueFactory(issues, { slots: 4, workers: 4, maxConcurrent: 4 });
-  await tick(factory, issues);
-  assert.deepEqual(started, ["build I-r1", "build I-r2", "triage I-q1", "triage I-q2"]);
-});
-
 const running = (issue, stage) => ({ run_id: `r-${issue}`, issue, stage, role: "agent" });
 
-test("long stages stop one slot short; triage still starts", async () => {
-  const active = ["I-1", "I-2", "I-3"].map((id) => running(id, "build"));
-  let dispatched = 0;
-  const factory = fakeFactory(async () => ({ run_id: `r${(dispatched += 1)}` }), active);
-  const build = issueAt("ready");
-  await startStage(factory, "build", build);
-  assert.equal(dispatched, 0, "the fourth slot is kept for short work");
-  assert.equal(build.state, "ready");
-  const triage = { ...issueAt("queued"), id: "I-9" };
-  await startStage(factory, "triage", triage);
-  assert.equal(triage.state, "triaging");
-  assert.equal(dispatched, 1);
-});
-
 test("the waiting note names the occupying issues and is written once", async () => {
-  const active = ["I-1", "I-2", "I-3"].map((id) => running(id, "build"));
-  const factory = fakeFactory(async () => ({ run_id: "r" }), active);
+  const active = ["I-1", "I-2", "I-3", "I-4"].map((id) => running(id, "build"));
+  const factory = fakeFactory(async () => {
+    throw new WorkerBusy("worker is at its concurrency limit");
+  }, active);
+  const issue = issueAt("built");
+  await assert.rejects(() => startStage(factory, "review", issue), WorkerBusy);
   let saves = 0;
   factory.store.saveIssue = () => (saves += 1);
-  const issue = issueAt("built");
-  await startStage(factory, "review", issue);
-  await startStage(factory, "review", issue);
-  assert.equal(issue.waiting, "waiting for a free agent slot: 3 of 4 in use by I-1, I-2, I-3");
-  assert.equal(saves, 1);
+  await assert.rejects(() => startStage(factory, "review", issue), WorkerBusy);
+  assert.equal(issue.waiting, "waiting for a free agent slot: 4 of 4 in use by I-1, I-2, I-3, I-4");
+  assert.equal(saves, 2, "the claim and its undo; the note itself is not written again");
   assert.deepEqual(issue.history, [{ note: "created" }]);
 });
 
@@ -299,7 +159,7 @@ test("a submitted patch, which skips the build, waits for its dependency before 
     { id: "I-2", state: "reviewed", type: "patch", priority: "high", after: "I-1" },
     { id: "I-3", state: "reviewed", after: "I-1" },
   ];
-  const { factory } = queueFactory(issues);
+  const factory = mergeFactory(issues);
   assert.equal(nextToMerge(factory, issues).id, "I-3", "a built issue waited for its dependency before its build");
   issues[1].after = "";
   assert.equal(nextToMerge(factory, issues).id, "I-2");
@@ -311,7 +171,7 @@ test("an approved stale patch is replayed before unapproved ones, at every prior
     { id: "I-2", state: "reviewed", priority: "low", approved_patch_id: "p2" },
     { id: "I-3", state: "reviewed", priority: "normal" },
   ];
-  const { factory } = queueFactory(issues);
+  const factory = mergeFactory(issues);
   assert.equal(nextToMerge(factory, issues).id, "I-2", "approved low priority goes before unapproved high");
   issues[1].state = "approved";
   assert.equal(nextToMerge(factory, issues).id, "I-1", "without an approved replay: priority");
@@ -324,7 +184,7 @@ test("inside each merge group the order is priority, then age", () => {
     { id: "I-3", state: "reviewed", priority: "high", approved_patch_id: "c" },
     { id: "I-4", state: "reviewed", priority: "high" },
   ];
-  const { factory } = queueFactory(issues);
+  const factory = mergeFactory(issues);
   const order = [];
   while (issues.length) {
     const next = nextToMerge(factory, issues);
@@ -333,4 +193,50 @@ test("inside each merge group the order is priority, then age", () => {
     issues.splice(issues.indexOf(next), 1);
   }
   assert.deepEqual(order, ["I-2", "I-3", "I-1", "I-4"]);
+});
+
+// A clone whose head moved on since the patch was written; `head` is what
+// landed meanwhile in the file the patch changes on line 8.
+function movedClone(head) {
+  const dir = mkdtempSync(join(tmpdir(), "factory-merge-label-"));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" });
+  const file = (change) => writeFileSync(join(dir, "f.txt"), `${Array.from({ length: 20 }, (_, i) => change[i + 1] ?? String(i + 1)).join("\n")}\n`);
+  git("init", "--quiet");
+  file({});
+  git("add", "f.txt");
+  git("commit", "--quiet", "-m", "base");
+  file({ 8: "eight" });
+  git("commit", "--quiet", "-am", "the patch");
+  const patch = git("format-patch", "-1", "--stdout");
+  git("reset", "--quiet", "--hard", "HEAD~1");
+  file(head);
+  git("commit", "--quiet", "-am", "landed meanwhile");
+  return { repo: new Repo({ cloneDir: dir }), patch };
+}
+
+async function startMerge(head, mode) {
+  const { repo, patch } = movedClone(head);
+  const factory = fakeFactory(async () => ({ run_id: "r1" }));
+  const links = [];
+  factory.dispatch = async (_def, _args, link) => (links.push(link), { run_id: "r1" });
+  factory.stageCall = (_stage, issue) => ["review_merge", { id: issue.id, mode }];
+  factory.store.readPatch = () => patch;
+  factory.repo = repo;
+  const issue = issueAt("reviewed");
+  await startStage(factory, "merge", issue);
+  return { link: links[0], run: issue.runs[0] };
+}
+
+test("a merge whose replay needs no agent, three-way included, is labelled check only on its run", async () => {
+  const clean = await startMerge({ 5: "five" }, "rebase");
+  assert.equal(clean.link.label, CHECK_ONLY);
+  assert.equal(clean.run.label, "merge (check only)");
+  assert.equal(clean.link.lane, true, "it still takes the lane and an agent slot");
+
+  const conflict = await startMerge({ 8: "EIGHT" }, "rebase");
+  assert.equal(conflict.link.label, undefined, "a conflict calls an agent");
+  assert.equal(conflict.run.label, undefined);
+
+  const unreviewed = await startMerge({ 5: "five" }, "review");
+  assert.equal(unreviewed.run.label, undefined, "review mode always calls the reviewer");
 });

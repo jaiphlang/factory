@@ -53,10 +53,11 @@ const DEFAULTS = {
     // Pull landed factory code into the checkout and restart by itself when
     // idle. Off by default: pulling is a human's call (the Pull buttons).
     auto_update: false,
+    // Agent runs at once, shared by every stage (FACTORY_MAX_CONCURRENT over it).
+    max_agents: 4,
     max_parallel_builds: 1,
     // Full checks at once, factory-wide (check-slots.mjs).
     max_parallel_checks: 2,
-    build_floor_percent: 50,
     max_runs_per_day: 80,
     max_review_fixes: 2,
     min_confidence: 7,
@@ -91,7 +92,7 @@ export function validatePolicy(policy) {
     throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
   }
   oneOf(policy.auto_merge, AUTO_MERGE, "policy.auto_merge");
-  for (const key of ["max_parallel_builds", "max_parallel_checks", "max_runs_per_day", "auto_merge_max_lines", "stall_minutes"]) {
+  for (const key of ["max_agents", "max_parallel_builds", "max_parallel_checks", "max_runs_per_day", "auto_merge_max_lines", "stall_minutes"]) {
     if (!Number.isInteger(policy[key]) || policy[key] < 1) {
       throw new Error(`policy.${key} must be a positive integer`);
     }
@@ -109,9 +110,6 @@ export function validatePolicy(policy) {
   if (policy.rebuild_below_quality > policy.min_quality) {
     throw new Error(`policy.rebuild_below_quality (${policy.rebuild_below_quality}) must not be above policy.min_quality (${policy.min_quality}): a patch rebuilt for its quality would otherwise pass it`);
   }
-  if (!Number.isInteger(policy.build_floor_percent) || policy.build_floor_percent < 0 || policy.build_floor_percent > 100) {
-    throw new Error("policy.build_floor_percent must be a whole number from 0 to 100");
-  }
   if (typeof policy.usage_gate !== "boolean") throw new Error("policy.usage_gate must be true or false");
   if (policy.auto_update !== undefined && typeof policy.auto_update !== "boolean") throw new Error("policy.auto_update must be true or false");
   if (!Array.isArray(policy.sensitive_paths) || policy.sensitive_paths.some((entry) => typeof entry !== "string")) {
@@ -125,9 +123,9 @@ const LEGACY_APPROVAL = { always: 0, risky: 3, never: 10 };
 
 // usage_threshold moved into the workflows (agents.jh) and is ignored.
 // proposals chose which audit findings skipped acceptance; every new issue
-// now goes to triage, so it is ignored too.
+// now goes to triage, so it is ignored too, as is build_floor_percent (max_agents).
 export function migratePolicy(policy = {}) {
-  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, ...rest } = policy;
+  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, build_floor_percent: _floor, ...rest } = policy;
   if (rest.risk_threshold === undefined && legacy in LEGACY_APPROVAL) rest.risk_threshold = LEGACY_APPROVAL[legacy];
   return rest;
 }
@@ -219,6 +217,15 @@ export function validateWorkerImage(value) {
 
 export function resolveWorkerImage(saved, env = {}) {
   return saved || env.FACTORY_WORKER_IMAGE || DEFAULT_WORKER_IMAGE;
+}
+
+// Agent runs at once: FACTORY_MAX_CONCURRENT, else policy.max_agents; read at start.
+export function resolveMaxAgents(policy, env = {}) {
+  const value = env.FACTORY_MAX_CONCURRENT;
+  if (value === undefined || value === "") return { max: policy.max_agents, fromEnv: false };
+  const max = Number(value);
+  if (!Number.isInteger(max) || max < 1) throw new Error(`FACTORY_MAX_CONCURRENT must be a positive integer; got "${value}"`);
+  return { max, fromEnv: true };
 }
 
 // The saved "worker_image" the next start will read, for the launcher, which
@@ -313,7 +320,9 @@ export function loadConfig(env = process.env) {
     // A launcher starts the factory again when it exits with RESTART_EXIT.
     supervised: env.FACTORY_SUPERVISED === "1",
     tickMs: Number(env.FACTORY_TICK_MS ?? 5000),
+    // Until factory.json is read; main.mjs then resolves it with max_agents.
     maxConcurrent: Number(env.FACTORY_MAX_CONCURRENT ?? 4),
+    maxAgentsFromEnv: false,
     env,
   };
 }
@@ -337,6 +346,14 @@ export function applyFlowsSetting(config, value = DEFAULT_FLOWS) {
   config.flowsDir = join(config.cloneDir, rel);
   config.entry = join(config.cloneDir, rel, "factory.jh");
   return config;
+}
+
+// One start log line per setting factory.json has that is no longer read.
+export function legacyNotes(config) {
+  return [
+    config.legacyBuildFloor ? "factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/pipeline.md)" : "",
+    config.legacyConnectors ? "factory.json lists connectors, which this factory no longer reads: add an import schedule instead (docs/schedules.md)" : "",
+  ].filter(Boolean);
 }
 
 // Behaviour. Read after the clone exists: FACTORY_CONFIG if set, else the
@@ -365,6 +382,7 @@ export function applyBehaviour(config, raw) {
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migratePolicy(raw.policy) });
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
+  config.legacyBuildFloor = raw.policy?.build_floor_percent !== undefined;
   // Connectors were replaced by import schedules; an old list is not read.
   config.legacyConnectors = Array.isArray(raw.connectors) && raw.connectors.length > 0;
   config.children = validateChildren(raw.children ?? []);

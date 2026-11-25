@@ -1,0 +1,45 @@
+// Which waiting work gets the next free agent slot. Pure: it reads the work
+// that waits, the work that runs and the rotation pointer, and returns the
+// next start with the pointer after it. One rule, with one slot or many:
+//
+//   1. Only the highest priority that has runnable work in any stage.
+//   2. Within it, the next stage in the rotation that has runnable work at
+//      that priority, starting at the pointer.
+//   3. Within that stage, the oldest item (`waiting` comes oldest first).
+//
+// The pointer moves past the stage that started, so the next slot looks at
+// the stage after it first. It lives in memory: after a restart it is back
+// at triage, which only changes whose turn is first.
+
+import { PRIORITIES, normalizePriority } from "../core/priority.mjs";
+
+// "schedule" is a due schedule that calls an agent.
+export const ROTATION = ["triage", "build", "review", "merge", "schedule"];
+
+// Whether `item` may start next to `running`. The merge lane takes one at a
+// time (`limits.lane`: the lane is busy with a sync, landing or merge);
+// builds stop at `limits.builds` (max_parallel_builds).
+export function runnable(item, running, limits) {
+  if (item.stage === "merge") return !limits.lane && !running.some((run) => run.stage === "merge");
+  if (item.stage === "build") return running.filter((run) => run.stage === "build").length < (limits.builds ?? Infinity);
+  return ROTATION.includes(item.stage);
+}
+
+// waiting: [{ stage, priority, ... }]; running: [{ stage }], one per run
+// holding an agent slot; pointer: index in ROTATION of the stage to look at
+// first; limits: { slots, builds, lane }. Returns { item, pointer } or null
+// when no slot is free or nothing can run.
+export function pickNext(waiting, running, pointer, limits) {
+  if (running.length >= limits.slots) return null;
+  const open = waiting.filter((item) => runnable(item, running, limits));
+  if (open.length === 0) return null;
+  const rank = (item) => PRIORITIES.indexOf(normalizePriority(item.priority));
+  const top = Math.min(...open.map(rank));
+  const first = Number.isInteger(pointer) ? ((pointer % ROTATION.length) + ROTATION.length) % ROTATION.length : 0;
+  for (let step = 0; step < ROTATION.length; step += 1) {
+    const at = (first + step) % ROTATION.length;
+    const item = open.find((entry) => entry.stage === ROTATION[at] && rank(entry) === top);
+    if (item) return { item, pointer: (at + 1) % ROTATION.length };
+  }
+  return null;
+}

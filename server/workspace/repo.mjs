@@ -234,6 +234,24 @@ export class Repo {
     }
   }
 
+  // Whether `patch` replays on the clone's head without a conflict, as the
+  // merge step's `git am -3` does: a plain apply, else a three-way merge from
+  // the blobs the patch names. Works in a throwaway index, so the clone's
+  // files and index are never touched.
+  replaysCleanly(patch) {
+    const dir = mkdtempSync(join(tmpdir(), "factory-replay-"));
+    const options = { cwd: this.config.cloneDir, env: { ...process.env, GIT_INDEX_FILE: join(dir, "index") }, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 };
+    try {
+      execFileSync("git", ["read-tree", "HEAD"], options);
+      execFileSync("git", ["apply", "--cached", "--3way", "--whitespace=nowarn"], { ...options, input: patch });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   // ---- submitted patches -----------------------------------------------------
 
   // Whether `commit` is in the history of the clone's head.

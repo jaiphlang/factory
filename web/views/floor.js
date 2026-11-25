@@ -105,7 +105,7 @@ export async function floorView() {
                     entry.title
                       ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, h("span", { class: "mono" }, entry.def), ` · ${entry.note ?? `started ${ago(entry.started_at)}`}`))
                       : h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, entry.note ?? `started ${ago(entry.started_at)}`)),
-                    chip(entry.issue ? phaseOf(entry.def) : "running", "run", true))))
+                    chip(entry.issue ? entry.label ?? phaseOf(entry.def) : "running", "run", true))))
               : emptyState(status.idle ? status.idle.text : "Nothing is running.")),
           landed(status),
           usagePanel(status)))];

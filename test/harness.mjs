@@ -48,6 +48,8 @@ export const settings = {
   // worker image comes from factory.json or the default alone.
   FACTORY_SUPERVISED: "",
   FACTORY_WORKER_IMAGE: "",
+  // Its agent slots come from factory.json's max_agents alone.
+  FACTORY_MAX_CONCURRENT: "",
   // The tests use stand-in agents. Real keys in the environment (as when a
   // factory's builder runs this suite in its worker) must not change what
   // the capacity check sees.
