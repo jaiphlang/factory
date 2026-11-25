@@ -6,6 +6,7 @@
 // scripts or handlers and loads nothing, and the SVG is never parsed into the
 // page. See docs/diagrams.md.
 
+import { zoomable } from "./diagram-zoom.js";
 import { h } from "./dom.js";
 
 export const MERMAID_SRC = "/vendor/mermaid.min.js";
@@ -100,7 +101,7 @@ const KEEP = 64;
 function show(figure, source, result) {
   const failed = (message) => figure.replaceChildren(h("pre", {}, source), h("div", { class: "field-error" }, `Diagram not drawn: ${message}`));
   const image = result.svg ? svgImage(result.svg, () => failed("the picture did not load")) : null;
-  if (image) figure.replaceChildren(image, h("details", {}, h("summary", {}, "Source"), h("pre", {}, source)));
+  if (image) figure.replaceChildren(...zoomable(image), h("details", {}, h("summary", {}, "Source"), h("pre", {}, source)));
   else failed(result.error ?? "Mermaid returned no picture");
   return figure;
 }

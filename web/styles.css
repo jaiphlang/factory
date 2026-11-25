@@ -1467,15 +1467,46 @@ textarea.short {
 }
 
 /* Mermaid diagrams (lib/diagram.js): the picture at its own size, never
-   wider than the text, with its source one click away. */
+   wider than the text, with zoom/fit and its source one click away. */
 .prose .diagram {
   margin: 0 0 var(--space-8);
+}
+
+.diagram-tools {
+  display: flex;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
+}
+
+.diagram-tools button.small {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.diagram-viewport {
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.diagram-viewport.is-zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+
+.diagram-viewport.is-zoomed:active {
+  cursor: grabbing;
 }
 
 .diagram-image {
   display: block;
   max-width: 100%;
   height: auto;
+  transform-origin: 0 0;
+}
+
+.diagram-viewport.is-zoomed .diagram-image {
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .diagram summary {

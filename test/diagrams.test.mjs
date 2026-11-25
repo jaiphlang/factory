@@ -17,7 +17,7 @@ class Text extends FakeNode {
 }
 const created = [];
 class Element extends FakeNode {
-  constructor(tag) { super(); this.tag = tag; this.children = []; this.attrs = {}; this.className = ""; this.listeners = {}; created.push(this); }
+  constructor(tag) { super(); this.tag = tag; this.children = []; this.attrs = {}; this.className = ""; this.style = {}; this.listeners = {}; created.push(this); }
   get textContent() { return this.children.map((child) => child.textContent).join(""); }
   set innerHTML(_html) { throw new Error("nothing may be parsed as HTML"); }
   append(...nodes) { this.children.push(...nodes); }
@@ -129,7 +129,7 @@ test("script or HTML in a label is never run or parsed into the page", async () 
   await settle();
   await settle();
   const made = new Set(created.slice(start).map((node) => node.tag));
-  assert.deepEqual([...made].sort(), ["details", "div", "figure", "img", "pre", "summary"], "only the prose and the diagram's own elements are built");
+  assert.deepEqual([...made].sort(), ["button", "details", "div", "figure", "img", "pre", "summary"], "only the prose and the diagram's own elements are built");
   const images = root.all("img");
   assert.equal(images.length, 1);
   assert.equal(images[0].className, "diagram-image");
@@ -144,9 +144,59 @@ test("a diagram that does not parse shows its source as code with a short error"
   await settle();
   const [figure] = root.all("figure");
   assert.equal(figure.all("img").length, 0);
+  assert.equal(figure.all("button").length, 0, "the toolbar shows only when the diagram drew");
   assert.equal(figure.all("pre")[0].textContent, broken);
   assert.equal(figure.all("div")[0].textContent, "Diagram not drawn: Parse error on line 2");
   assert.deepEqual(root.all("li").map((li) => li.textContent), ["next"], "the rest of the text still renders");
+});
+
+const scaleOf = (node) => Number(/scale\(([\d.]+)\)/.exec(node.style?.transform ?? "")?.[1] ?? 1);
+const pan = (viewport, from, to) => {
+  viewport.listeners.pointerdown({ button: 0, clientX: from.x, clientY: from.y, preventDefault() {} });
+  viewport.listeners.pointermove({ clientX: to.x, clientY: to.y, preventDefault() {} });
+  viewport.listeners.pointerup?.({ preventDefault() {} });
+};
+
+test("a drawn diagram zooms, fits and pans, and ignores a drag at fit size", async () => {
+  const root = prose(`\`\`\`mermaid\n${FLOW}\n\`\`\``);
+  await settle();
+  await settle();
+  const [figure] = root.all("figure");
+  const buttons = figure.all("button");
+  assert.deepEqual(buttons.map((button) => [button.attrs["aria-label"], button.attrs.title, button.tag]), [
+    ["Zoom out", "Zoom out", "button"],
+    ["Zoom in", "Zoom in", "button"],
+    ["Fit", "Fit", "button"],
+  ]);
+  const [image] = figure.all("img");
+  const viewport = figure.children.find((node) => String(node.className).includes("diagram-viewport"));
+  assert.equal(scaleOf(image), 1);
+
+  buttons[1].listeners.click();
+  const zoomed = scaleOf(image);
+  assert.ok(zoomed > 1, "zoom in enlarges the image");
+  buttons[1].listeners.click();
+  const closer = scaleOf(image);
+  assert.ok(closer > zoomed, "a second zoom in enlarges further");
+  buttons[0].listeners.click();
+  assert.ok(scaleOf(image) < closer, "zoom out shrinks the image");
+
+  pan(viewport, { x: 10, y: 10 }, { x: 40, y: 25 });
+  assert.match(image.style.transform, /translate\(30px, 15px\)/);
+
+  buttons[2].listeners.click();
+  assert.equal(scaleOf(image), 1);
+  assert.equal(image.style.transform, "");
+  pan(viewport, { x: 10, y: 10 }, { x: 40, y: 25 });
+  assert.equal(image.style.transform, "", "a drag at fit size does not pan");
+
+  let prevented = false;
+  viewport.listeners.wheel({ ctrlKey: true, deltaY: -1, preventDefault() { prevented = true; } });
+  assert.ok(scaleOf(image) > 1);
+  assert.equal(prevented, true);
+  const afterWheel = image.style.transform;
+  viewport.listeners.wheel({ deltaY: -1, preventDefault() { throw new Error("plain wheel must still scroll the page"); } });
+  assert.equal(image.style.transform, afterWheel);
 });
 
 test("plans, questions and the conversation (where triage summaries go) are drawn with prose", () => {
