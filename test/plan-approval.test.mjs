@@ -680,3 +680,31 @@ test("Approve clears orphaned notes so they do not return later", async () => {
   await load();
   assert.equal(marks().length, 0);
 });
+
+test("the note widget is there in every open state and gone once the issue is closed", async () => {
+  const slot = (state) => {
+    issue.state = state;
+    return view.all().find((node) => node.className.split(/\s+/).includes("feed-compose"));
+  };
+  issue.related = { blocks: [], children: [] };
+  try {
+    let reference = null;
+    for (const state of ["queued", "triaging", "ready", "building", "built", "reviewing", "reviewed", "merging", "review", "approved", "landing", "plan_review"]) {
+      issue.state = state;
+      await load();
+      const compose = slot(state);
+      assert.ok(compose?.querySelector("#note-comment"), `${state} has the widget`);
+      const shape = `${compose.parent.className}|${compose.className}|${compose.parent.children.indexOf(compose)}`;
+      reference ??= shape;
+      assert.equal(shape, reference, `${state} keeps the same slot`);
+    }
+    for (const state of ["done", "rejected", "reverted", "split"]) {
+      issue.state = state;
+      await load();
+      assert.equal(slot(state), undefined, `${state} has no widget`);
+    }
+  } finally {
+    issue.related = { blocks: [] };
+    issue.state = "plan_review";
+  }
+});

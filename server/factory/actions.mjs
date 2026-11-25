@@ -79,6 +79,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
     switch (action) {
     case "comment": {
       requireNote("a comment");
+      if (CLOSED_STATES.includes(issue.state)) throw new ActionError(`${issue.id} is ${issue.state}; a comment would not reopen it`);
       // A delegated issue stays with the child. The note is recorded; the
       // poll keeps following the child, and this factory does not build it.
       if (issue.state === "delegated") {
@@ -87,7 +88,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       }
       // Any other open issue goes back to triage. Cancel an in-flight run
       // first so the tick does not start a second one, then record the note.
-      if (!CLOSED_STATES.includes(issue.state)) await cancelActiveRun(factory, issue);
+      await cancelActiveRun(factory, issue);
       refresh();
       const requeue = !CLOSED_STATES.includes(issue.state);
       // Sending it back ends a finished delegation, so a later question is ours.

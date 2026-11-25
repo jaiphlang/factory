@@ -324,6 +324,9 @@ function largePatch(issue, large) {
     h("button", { class: "small", onclick: () => { ui.showLargePatch = `${issue.id}:${issue.patch.id}`; hooks.refresh(true); } }, "Show anyway"));
 }
 
+// No note on a landed or closed issue: it would not reopen it.
+const CLOSED = ["done", "rejected", "reverted", "split"];
+
 export async function issueView(id) {
   const issue = await api(`/issues/${id}`);
   // A patch too large to show is loaded only after "Show anyway".
@@ -366,7 +369,7 @@ export async function issueView(id) {
             issue.body ? prose(issue.body) : emptyState("No details given."))),
           h("section", { class: "panel history" }, h("h2", {}, `History (${issue.runs.length} run${issue.runs.length === 1 ? "" : "s"})`),
           timeline(issue),
-          h("div", { class: "feed-compose" },
+          CLOSED.includes(issue.state) ? null : h("div", { class: "feed-compose" },
             imageField({
               id: "note-comment",
               "data-keep": `${issue.id}-comment`,
@@ -374,9 +377,7 @@ export async function issueView(id) {
               placeholder: issue.state === "delegated" ? "Add a note" : "Add a note for triage",
               hint: issue.state === "delegated"
                 ? "Stays delegated; the child keeps the work"
-                : ["done", "rejected", "reverted", "split"].includes(issue.state)
-                  ? undefined
-                  : "Moves the issue back to triage, which may send it on immediately to Approve scope or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
+                : "Moves the issue back to triage, which may send it on immediately to Approve scope or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
             }),
             h("div", { class: "after" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
     ];

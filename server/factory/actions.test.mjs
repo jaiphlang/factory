@@ -93,13 +93,26 @@ test("a note on an already queued issue stays queued", async () => {
   assert.equal(current.thread.length, 1);
 });
 
-test("a note on a closed issue stays put", async () => {
+test("a note on a closed issue is refused and recorded nowhere", async () => {
   for (const state of ["done", "rejected", "reverted", "split"]) {
     const current = issue(state);
-    await comment(current);
+    await assert.rejects(() => comment(current), ActionError);
     assert.equal(current.state, state);
     assert.equal(current.history.length, 0);
-    assert.equal(current.thread.at(-1).kind, "comment");
+    assert.equal(current.thread.length, 0);
+  }
+});
+
+test("a note in approved, building and review cancels any run and returns to triage", async () => {
+  for (const state of ["approved", "building", "review"]) {
+    const runs = [{ run_id: "run-1", def: "build", status: "running" }];
+    const current = issue(state, { runs, patch: { id: "old" } });
+    const active = state === "building" ? [{ issue: "I-1", run_id: "run-1", role: "agent" }] : [];
+    const app = await comment(current, "rethink", { active });
+    assert.equal(app.cancelled.length, active.length);
+    assert.equal(current.state, "queued");
+    assert.equal(current.thread.at(-1).text, "rethink");
+    assert.equal(current.patch.id, "old");
   }
 });
 
@@ -135,14 +148,6 @@ test("a note on a delegated result in review clears it, keeps the patch, and sen
   assert.equal(current.state, "queued");
   assert.equal(current.delegated, null);
   assert.equal(current.patch, patch);
-});
-
-test("a note on a finished delegated issue keeps the record", async () => {
-  const record = { child: "web", issue: "I-9", state: "done", error: "" };
-  const current = issue("done", { delegated: record });
-  await comment(current, "thanks");
-  assert.equal(current.state, "done");
-  assert.equal(current.delegated, record);
 });
 
 test("accept and dismiss are gone: a new issue never waits to be accepted", async () => {
