@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { mergeDecision, settleMerge } from "../server/factory/settle.mjs";
+import { mergeDecision } from "../server/factory/gates.mjs";
+import { settleMerge } from "../server/factory/settle.mjs";
+import { sendBack } from "../server/factory/verdicts.mjs";
 
 const flow = (name) => readFileSync(new URL(`../flows/${name}`, import.meta.url), "utf8");
 
@@ -26,12 +28,16 @@ const broken = {
 function settle(issue) {
   const moves = [];
   const factory = {
-    policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
+    policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, rebuild_below_quality: 5 },
     takePatch: (target, _run, result) => { target.patch = { check: result.check }; return { id: "p1", paths: ["flows/factory.jh"], lines: 2 }; },
     refusesPaths: () => false,
     store: { transition: (_issue, state, _by, note) => moves.push({ state, note }), say() {} },
   };
   factory.mergeDecision = (target, facts) => mergeDecision(factory, target, facts);
+  // settleMerge records the reviewer's quality score (I-0182; none here)
+  // and sends a rejected patch back through sendBack.
+  factory.scoreReview = () => {};
+  factory.sendBack = (target) => sendBack(factory, target);
   settleMerge(factory, issue, broken, { run_id: "r2" });
   return moves;
 }
