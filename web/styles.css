@@ -716,7 +716,7 @@ tr.link:hover td {
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr) auto;
   gap: var(--space-12);
-  align-items: center;
+  align-items: start;
   padding: var(--space-12) var(--space-8);
   color: var(--text);
   border-bottom: 1px solid var(--line);
@@ -736,7 +736,15 @@ tr.link:hover td {
 .landed-issues .id {
   font-family: var(--mono);
   font-size: 12px;
+  line-height: 20px;
   color: var(--muted);
+}
+
+/* Chips group sits on the first line of the row. */
+.item > .row,
+.item > .chip {
+  align-self: start;
+  margin-top: 1px;
 }
 
 .item .title {
@@ -1214,7 +1222,7 @@ textarea.short {
 
 .feed.activity > li {
   grid-template-columns: 62px minmax(0, 1fr);
-  align-items: baseline;
+  align-items: start;
   padding: var(--space-12) var(--space-8);
 }
 
