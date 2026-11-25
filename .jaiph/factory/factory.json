@@ -11,7 +11,7 @@
     "sensitive_paths": [],
     "usage_gate": true,
     "usage_threshold": 90,
-    "max_parallel_builds": 10,
+    "max_parallel_builds": 6,
     "max_runs_per_day": 512,
     "risk_threshold": 4,
     "max_review_fixes": 2,
