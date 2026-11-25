@@ -46,3 +46,12 @@ test("no two workflow files define a script of the same name", () => {
     }
   }
 });
+
+// Optional result fields are read only from defs the control plane calls.
+test("the optional result fields belong to defs in the contract", () => {
+  const { optional_results: results } = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
+  for (const [name, fields] of Object.entries(results)) {
+    assert.ok(name in contract, `optional_results names ${name}, which is not a def in the contract`);
+    assert.ok(fields.length > 0 && fields.every((field) => typeof field === "string"), name);
+  }
+});

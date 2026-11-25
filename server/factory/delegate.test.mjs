@@ -98,6 +98,17 @@ test("an untrusted issue is refused before anything is posted or claimed", async
   assert.equal(trusted.state, "delegated");
 });
 
+test("an issue holding the patch its build asked about is refused before anything is posted", async () => {
+  const issue = fresh("Guessed at the module");
+  issue.patch = { stage: "built", check: "passed", paths: ["a.js"] };
+  factory.store.transition(issue, "needs_info", "agent", "the builder guessed about the requirements");
+  const before = child.requests.length;
+  await assert.rejects(() => delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && /holds the patch its build made on a guess/.test(error.message));
+  assert.equal(child.requests.length, before);
+  assert.equal(factory.store.getIssue(issue.id).state, "needs_info");
+  assert.equal(factory.store.getIssue(issue.id).delegated, null);
+});
+
 test("polling follows the child, and its done moves the issue to review with the summary", async () => {
   const issue = fresh();
   await delegate(factory, issue.id, "web");

@@ -195,6 +195,8 @@ export class Store {
       attempts: 0,
       patch: null, // the current patch: stage, base, size, check, content id
       submitted: null, // type "patch": the file, base and author it was submitted with
+      confidence: null, // the builder's score for the patch, null when the workflows do not score (core/scores.mjs)
+      quality: null, // the reviewer's score for the patch, likewise
       review: null, // the agent's recommendation from the merge step
       merge: null, // why it was merged automatically or sent to a human
       external, // the tracker issue this was imported from

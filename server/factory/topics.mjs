@@ -12,6 +12,7 @@ import * as descendants from "./descendants.mjs";
 import * as doctor from "./doctor.mjs";
 import * as drift from "./drift.mjs";
 import * as factories from "./factories.mjs";
+import * as gates from "./gates.mjs";
 import * as idle from "./idle.mjs";
 import * as imports from "./imports.mjs";
 import * as intake from "./intake.mjs";
@@ -22,9 +23,10 @@ import * as stages from "./stages.mjs";
 import * as submit from "./submit.mjs";
 import * as tickError from "./tick-error.mjs";
 import * as usage from "./usage.mjs";
+import * as verdicts from "./verdicts.mjs";
 import * as watchdog from "./watchdog.mjs";
 import * as workflows from "./workflows.mjs";
 
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, idle, imports, intake, schedules, settle, settings, stages, submit, tickError, usage, watchdog, workflows];
+export const TOPICS = [actions, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, gates, idle, imports, intake, schedules, settle, settings, stages, submit, tickError, usage, verdicts, watchdog, workflows];

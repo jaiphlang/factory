@@ -36,6 +36,7 @@ export async function settingsView() {
               ["A patch merges without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
             gate("Largest patch merged without you (changed lines)",
               select(policy.auto_merge_max_lines, [50, 100, 200, 400, 800].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_merge_max_lines: Number(value) } }, field)))),
+          scoresPanel(policy, gate, save),
           h("section", { class: "panel" }, h("h2", {}, "Agents and limits"),
               gate("Before starting agent work",
                 select(policy.usage_gate ? "on" : "off", [["on", "Check agent capacity"], ["off", "Do not check"]],
@@ -79,6 +80,29 @@ export async function settingsView() {
               h("dt", {}, "Config"), h("dd", { class: "mono" }, status.config_file))))),
     ];
   });
+}
+
+// The three score thresholds save together with one button: rebuilding
+// below a quality is only valid up to the minimum quality, so a pair of
+// changes that is valid together saves whichever order you set it in.
+function scoresPanel(policy, gate, save) {
+  const pick = (name, label) => h("select", { name, "data-keep": `score:${name}:${policy[name]}`, "aria-label": label },
+    Array.from({ length: 11 }, (_, n) => h("option", { value: String(n), selected: n === policy[name] }, String(n))));
+  const submit = (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const value = (name) => Number(form[name].value);
+    save({ policy: { min_confidence: value("min_confidence"), min_quality: value("min_quality"), rebuild_below_quality: value("rebuild_below_quality") } }, form.rebuild_below_quality);
+  };
+  return h("section", { class: "panel" }, h("h2", {}, "Scores"),
+    h("form", { onsubmit: submit },
+      gate("Lowest confidence merged without you", pick("min_confidence", "Lowest confidence merged without you"),
+        "The builder's 1-10 score of its own patch"),
+      gate("Lowest quality merged without you", pick("min_quality", "Lowest quality merged without you"),
+        "The reviewer's 1-10 score of the patch"),
+      gate("Build again below quality", pick("rebuild_below_quality", "Build again below quality"),
+        "Counts toward the times a rejected patch goes back to build"),
+      h("div", { class: "row" }, h("button", { type: "submit" }, "Save"), h("a", { href: "#/help" }, "What do the scores mean?"))));
 }
 
 // The image agents run in under Docker. Saved in factory.json; this run keeps

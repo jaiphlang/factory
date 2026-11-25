@@ -35,7 +35,9 @@ const reviewer_role = """
   not met, behaviour changed without a test, an obvious bug, a security
   regression, a broken repository rule, unrelated changes, or leftover
   debugging code. Style preferences are not reasons to reject. Recommend
-  "unsure" when you cannot tell; a human will decide.
+  "replan" when the plan itself is wrong: built perfectly, it would still
+  not do what the request needs. Recommend "unsure" when you cannot tell; a
+  human will decide.
 """
 
 const resolver_role = """
@@ -53,6 +55,7 @@ const resolver_role = """
 def normalize(recommendation) {
   return match recommendation {
     /^merge$/ => "merge"
+    /^replan$/ => "replan"
     /reject|block|fail/ => "reject"
     _ => "unsure"
   }
@@ -144,9 +147,9 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
     ${facts}
 
     Respond with JSON fields:
-    - recommendation: "merge", "reject", or "unsure"
+    - recommendation: "merge", "reject", "replan", or "unsure"
     - verdict_reason: one to three sentences saying why you chose merge,
-      reject or unsure. This is the first thing a human reads.
+      reject, replan or unsure. This is the first thing a human reads.
     - summary: two to four sentences telling a human what this change does
       and how it was verified. Open with a one-sentence lead saying what
       the change does, then how it was verified.
@@ -160,10 +163,33 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
       changes, exactly as it appears in the patch) and note (one or two short
       lines on why it matters; the human sees only a short excerpt of the
       diff beside it). "[]" when no file stands out.
+    - quality: a whole number from 1 to 10 for the change as a whole,
+      judged on correctness, tests, fit with the codebase, docs and scope.
+      9-10: correct, tested where it matters, fits the codebase, docs
+      updated, nothing unrelated.
+      7-8: good, with small gaps a maintainer would accept as they are.
+      5-6: works, but a maintainer would ask for changes: a missing test,
+      a doc not updated, an awkward fit.
+      3-4: real problems: part of the goal missing, weak tests, or
+      unrelated changes.
+      1-2: wrong or harmful.
+      The score does not replace the recommendation: one blocking defect
+      means "reject", whatever the score.
+    - quality_note: one to three sentences saying why; the first line is
+      what a human reads in a list.
+    - confidence_agreement: "agree" or "disagree" with the builder's own
+      score in the builder_confidence block after the plan, or "" when
+      there is none. When your quality and its confidence are 3 or more
+      apart, say why in quality_note.
     </task>
   """
   returns "{ recommendation: string, verdict_reason: string, summary: string, notes: string, highlights: string }"
-  return common.to_json("recommendation", normalize(verdict.recommendation), "verdict_reason", verdict.verdict_reason, "summary", verdict.summary, "notes", verdict.notes, "highlights", verdict.highlights)
+  # The quality fields are not in the schema above, so a missing or
+  # malformed score never fails the review: it is read leniently, and one
+  # that cannot be read is "not scored".
+  const quality = common.score_of(verdict, "quality")
+  const fields = common.to_json("recommendation", normalize(verdict.recommendation), "verdict_reason", verdict.verdict_reason, "summary", verdict.summary, "notes", verdict.notes, "highlights", verdict.highlights)
+  return common.merge_json(fields, quality)
 }
 
 script field = python3'''
@@ -173,10 +199,20 @@ script field = python3'''
   print(json.loads(sys.argv[1]).get(sys.argv[2], ""), end="")
 '''
 
+# The reviewer's quality fields of a verdict from review, as a JSON object.
+script quality_of = python3'''
+  import json
+  import sys
+
+  verdict = json.loads(sys.argv[1])
+  keys = ("quality", "quality_note", "confidence_agreement")
+  print(json.dumps({key: verdict.get(key, "") for key in keys}))
+'''
+
 # Review the patch in the file `patch` on `base`, the commit it was built
 # on, outside the merge lane. `check` is the check command's result at the
 # end of the build. Returns {recommendation, verdict_reason, summary, notes,
-# highlights}.
+# highlights, quality, quality_note, confidence_agreement}.
 export def review_alone(id, title, plan, patch, base, check, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("review-${id}")
@@ -236,5 +272,6 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const notes = field(verdict, "notes")
   const highlights = field(verdict, "highlights")
   log "Task ${id}: check ${check}, conflicts ${conflicts}, agent recommends ${recommendation}"
-  return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "verdict_reason", verdict_reason, "summary", summary, "notes", notes, "highlights", highlights)
+  const result = build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "verdict_reason", verdict_reason, "summary", summary, "notes", notes, "highlights", highlights)
+  return common.merge_json(result, quality_of(verdict))
 }

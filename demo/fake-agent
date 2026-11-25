@@ -26,6 +26,13 @@ makes a script use an env key the workers do not grant. A question to the
 assistant containing DEMO_ASSISTANT_EMPTY gets an empty answer. The doctor
 kills every process of the run it is shown, else removes a stale
 index.lock, else leaves the run alone.
+
+Builds and reviews end with scores: confidence 9 and quality 9 unless the
+task title says otherwise. DEMO_CONFIDENCE_5 sets the builder's confidence
+(any 1-10), DEMO_GUESS makes the builder guess about the requirements
+(confidence 4) until triage has an answer, DEMO_BAD_SCORE makes its score
+malformed, DEMO_QUALITY_4 sets the reviewer's quality (any 1-10), and
+DEMO_REPLAN makes the reviewer say the plan is wrong.
 """
 import json
 import os
@@ -58,6 +65,33 @@ def append_work(note):
 def title():
     match = re.search(r"<title>(.*?)</title>", prompt, re.S) or re.search(r"Title:\s*(.+)", prompt)
     return match.group(1).strip() if match else "Untitled"
+
+
+def marked(name):
+    """The number after DEMO_<name>_ in the task title, or None."""
+    match = re.search(rf"DEMO_{name}_(\d+)", title())
+    return int(match.group(1)) if match else None
+
+
+def confidence(note="Demo: a one-line change the check command covers."):
+    """The builder's score line, as the confidence rubric asks for it."""
+    if "DEMO_BAD_SCORE" in title():
+        return '{"confidence": "very high", "confidence_note": '
+    if "DEMO_GUESS" in title() and "The requester answered" not in prompt:
+        score = {"confidence": 4, "confidence_reason": "requirements",
+                 "confidence_note": "The plan does not say where the line goes.",
+                 "assumptions": ["The line goes at the end of FACTORY_DEMO.md.", "Plain text, no Markdown."]}
+    else:
+        level = marked("CONFIDENCE")
+        score = {"confidence": level or 9, "confidence_reason": "implementation" if level else "none",
+                 "confidence_note": "Demo: the builder asked for a low score." if level else note, "assumptions": []}
+    return json.dumps(score)
+
+
+def quality():
+    level = marked("QUALITY")
+    note = "Demo: the reviewer asked for a low score." if level else "A one-line change with nothing extra."
+    return {"quality": level or 9, "quality_note": note, "confidence_agreement": "agree"}
 
 
 if "<assistant_question>" in prompt:  # the Help page's assistant
@@ -125,17 +159,26 @@ elif "- decision:" in prompt:  # triage
                 tasks = [task(f"{name} and {title()}", existing=target)]
                 summary = f"Belongs with {target}, so it was folded in."
         result = {"decision": "plan", "risk": risk, "question": "", "summary": summary, "tasks": json.dumps(tasks)}
+    if answered and result.get("tasks"):
+        # The builder's guesses were answered: the next plan says so.
+        planned = json.loads(result["tasks"])
+        for task in planned:
+            task["plan"] += "\n\nThe requester answered the builder's questions."
+        result["tasks"] = json.dumps(planned)
     print(json.dumps({"kind": "chore", "tier": "quick", "effort": "low", "priority": "", "title": title()[:70], "form": "", **result}))
 elif "- recommendation:" in prompt:  # review & merge step
     if "DEMO_REVIEW_REJECT" in prompt:
         print(json.dumps({"recommendation": "reject", "verdict_reason": "The demo asked for a rejected review.", "summary": "Appends a line to FACTORY_DEMO.md.",
-                          "notes": "The demo asked for a rejected review.", "highlights": "[]"}))
+                          "notes": "The demo asked for a rejected review.", "highlights": "[]", **quality()}))
+    elif "DEMO_REPLAN" in title():
+        print(json.dumps({"recommendation": "replan", "verdict_reason": "The demo asked for a new plan.", "summary": "Appends a line to FACTORY_DEMO.md.",
+                          "notes": "The plan records the task in the wrong file.", "highlights": "[]", **quality()}))
     else:
         print(json.dumps({"recommendation": "merge", "notes": "",
                           "verdict_reason": "A one-line change that the check command passed.",
                           "summary": "Appends one line to FACTORY_DEMO.md naming the task. "
                                      "The check command passed on the rebased tree.",
-                          "highlights": "[]"}))
+                          "highlights": "[]", **quality()}))
 elif "Replaying it on the current commit" in prompt or "<merge_conflict" in prompt:  # conflict resolution
     root = directory("Task directory")
     for folder, dirs, files in os.walk(root):
@@ -172,10 +215,10 @@ elif "<flow_edit" in prompt:  # edit the factory's workflows
             text = handle.read()
         with open(usage, "w", encoding="utf-8") as handle:
             handle.write(re.sub(r"^(script read_usage use [^=]*?)\s*=", r"\1 FACTORY_NOT_GRANTED =", text, count=1, flags=re.M))
-    print("Edited the workflows.")
+    print("Edited the workflows.\n" + confidence("Demo: one comment line in triage.jh."))
 elif "check command failed" in prompt:
     append_work("check repaired")
-    print("Repaired.")
+    print("Repaired.\n" + confidence("Demo: repaired what the check command reported."))
 elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
     if "DEMO_SLOW" in title() or "DEMO_HANG" in title():
         import time
@@ -198,7 +241,7 @@ elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
         write(os.path.join(directory("Task directory"), ".jaiph", "factory", "flows", "note.md"), "agents were here\n")
     if "DEMO_SENSITIVE" in prompt:
         write(os.path.join(directory("Task directory"), "package.json"), "{}\n")
-    print("Implemented the plan.")
+    print("Implemented the plan.\n" + confidence())
 elif "FULL AUDIT MODE" in prompt:  # security-audit skill
     out = directory("Output directory")
     write(os.path.join(out, "REPORT.md"), "# Security audit (demo)\n\nOne confirmed finding.\n")

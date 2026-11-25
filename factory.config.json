@@ -11,7 +11,10 @@
     "usage_threshold": 90,
     "max_parallel_builds": 1,
     "max_runs_per_day": 40,
-    "max_review_fixes": 2
+    "max_review_fixes": 2,
+    "min_confidence": 7,
+    "min_quality": 7,
+    "rebuild_below_quality": 5
   },
   "schedules": [
     {

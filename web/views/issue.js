@@ -215,6 +215,7 @@ function decision(issue) {
           chip(`Recommended: ${rec}`, recTone),
           review.verdict_reason ? h("p", { class: "verdict-reason" }, review.verdict_reason) : null,
           prose(review.summary), review.notes ? prose(review.notes) : null,
+          rec === "replan" ? h("p", { class: "muted" }, "The reviewer found the plan wrong, and the factory will not send this issue back again by itself. Approve keeps the patch as built; a note sends it back to triage.") : null,
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
         issue.merge?.reasons?.length ? h("div", { class: "why" },
           h("h3", {}, "Why it was not merged automatically"),
@@ -308,6 +309,8 @@ function delegateTo(issue) {
   if ((issue.external && !issue.external.trusted) || issue.untrusted) {
     return h("span", { class: "muted", title: "Text from an untrusted author is built here, where a human reviews the patch" }, "Cannot delegate: untrusted input");
   }
+  // The builder asked after building on a guess: the patch would be dropped.
+  if (issue.state === "needs_info" && issue.patch && !issue.delegated) return h("span", { class: "muted", title: "Answer to have it built again here, or reject it" }, "Cannot delegate: holds a patch");
   return h("select", { "aria-label": "Delegate to a child factory", onchange: (event) => {
     const child = event.target.value;
     event.target.value = "";

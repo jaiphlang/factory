@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mergeDecision } from "../server/factory/settle.mjs";
+import { mergeDecision } from "../server/factory/gates.mjs";
 import { referencedIssues, stageCall } from "../server/factory/stages.mjs";
 
 const issue = (id, fields = {}) => ({ id, title: `Title of ${id}`, state: "done", body: "", plan: "", feedback: "", thread: [], type: "change", commit: "", reverted_by: "", untrusted: "", external: null, ...fields });

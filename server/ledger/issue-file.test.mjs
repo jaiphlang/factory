@@ -9,6 +9,7 @@ const issue = {
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
   submitted: { file: "fix.patch", base_sha: "0123456789abcdef", author: "Sam Submitter", email: "sam@example.invalid" },
+  confidence: { score: 5, reason: "requirements", note: "Guessed the module.", assumptions: ["the parser"] }, quality: { score: null, note: "", agreement: "" },
   review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk 10 is above your threshold of 3"] },
   external: null, parent: "I-0003", children: [], after: "I-0006", delegated: { child: "web", issue: "I-0042", state: "building", error: "" }, untrusted: "", upstream: "",
   form: [{ id: "module", label: "Which module?", type: "radio", options: ["parser", "cli"], required: true, default: "" }], created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",

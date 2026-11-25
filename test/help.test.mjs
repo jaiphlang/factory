@@ -36,7 +36,7 @@ globalThis.location = { hash: "#/help" };
 const status = {
   version: "1.2.3", project: "demo", base_branch: "main", isolation: "docker", flows: ".jaiph/factory/flows",
   clone: { path: "/state/clone" }, ledger: "/state/ledger",
-  policy: { auto_merge: "low", risk_threshold: 3, auto_merge_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: 80, max_review_fixes: 2, usage_gate: true, sensitive_paths: [] },
+  policy: { auto_merge: "low", risk_threshold: 3, auto_merge_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: 80, max_review_fixes: 2, min_confidence: 7, min_quality: 6, rebuild_below_quality: 4, usage_gate: true, sensitive_paths: [] },
   usage: { last: { tiers: { quick: "claude:haiku", deep: null } } },
   // Present in the payload; the page must never show them.
   token: "s3cret-token", worker: { log: ["ANTHROPIC_API_KEY=sk-leak"] },
@@ -93,7 +93,7 @@ test("all four sections render, with Esc among the shortcuts and the assistant b
 test("the config summary shows version, project, tiers and limits and no secrets", async () => {
   await render();
   const text = view.textContent;
-  for (const shown of ["1.2.3", "demo", "quick: claude haiku", "deep: none", "up to risk 3, at most 200 lines"]) assert.ok(text.includes(shown), shown);
+  for (const shown of ["1.2.3", "demo", "quick: claude haiku", "deep: none", "up to risk 3, at most 200 lines", "confidence 7 and quality 6 or more merge without you; below quality 4, built again"]) assert.ok(text.includes(shown), shown);
   const config = helpSections(status, [], false, () => "").find((section) => section.id === "config");
   const dump = JSON.stringify(config);
   assert.doesNotMatch(dump, /s3cret|sk-leak|token/i);

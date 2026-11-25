@@ -86,6 +86,13 @@ export function proposeAdaptation(factory) {
 
 // An issue triage may give a new plan: one nobody has started building.
 export const FOLDABLE = ["queued", "needs_info", "plan_review", "ready"];
+
+// An issue the builder sent to needs_info with its question keeps the patch
+// it built on a guess, so it has started: folding it into another request,
+// delegating it, or closing it as unstarted would drop that patch unseen.
+// (A child factory's failure also lands in needs_info; its old patch, if
+// any, is not this kind of work, so it may be delegated again.)
+export const holdsPatch = (issue) => issue.state === "needs_info" && Boolean(issue.patch) && !issue.delegated;
 export const MAX_TASKS = 8;
 
 // Triage may leave these out (older workflows do): "" keeps the agent defaults.
@@ -182,11 +189,12 @@ export function settleTriage(factory, issue, result) {
   for (const task of tasks) {
     if (!task.existing) continue;
     const target = factory.store.getIssue(task.existing);
-    const fits = target && target.id !== issue.id && !["flows", "sync", "patch"].includes(target.type) && FOLDABLE.includes(target.state) && !taken.has(target.id);
+    const fits = target && target.id !== issue.id && !["flows", "sync", "patch"].includes(target.type) && FOLDABLE.includes(target.state) && !holdsPatch(target) && !taken.has(target.id);
     if (fits) {
       taken.add(target.id);
     } else {
-      task.note = `${task.existing} could not take it (${target ? target.state : "no such issue"}), so it is a new issue`;
+      const why = !target ? "no such issue" : holdsPatch(target) ? "it holds a patch waiting for an answer" : target.state;
+      task.note = `${task.existing} could not take it (${why}), so it is a new issue`;
       task.existing = "";
     }
   }

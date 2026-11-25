@@ -3,11 +3,12 @@
 // banner (explainError, with the raw text behind Details).
 
 import { explainError } from "../core/explain.mjs";
-import { CLOSED_STATES } from "./intake.mjs";
+import { CLOSED_STATES, holdsPatch } from "./intake.mjs";
 
 export const REPEAT_MS = 5 * 60 * 1000;
 const PREFIX = "tick-error:";
-// An issue nobody has started on is closed outright; one in progress is left.
+// An issue nobody has started on is closed outright; one in progress, or
+// one holding a patch while it waits for an answer, is left.
 const UNSTARTED = ["queued", "needs_info", "plan_review"];
 
 // The same failure, whatever the numbers in it (ports, pids, counts).
@@ -48,6 +49,6 @@ export function clearTickError(factory) {
   if (!key) return;
   const issue = openIssue(factory, PREFIX + key);
   if (!issue) return;
-  if (UNSTARTED.includes(issue.state)) factory.store.transition(issue, "rejected", "factory", "the error stopped");
+  if (UNSTARTED.includes(issue.state) && !holdsPatch(issue)) factory.store.transition(issue, "rejected", "factory", "the error stopped");
   else factory.store.say(issue, "factory", "comment", "The error stopped. Close this when the cause is fixed.");
 }

@@ -8,6 +8,7 @@
 import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { validateChildren } from "../workspace/index.mjs";
+import { holdsPatch } from "./intake.mjs";
 import { allChildren, failure, isSelf, request, tokenOf } from "./remote.mjs";
 
 // The states an issue can be delegated from: waiting for triage or an answer.
@@ -75,6 +76,7 @@ export async function delegate(factory, id, childId) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   if (!DELEGABLE.includes(issue.state)) throw new ActionError(`only an issue waiting for triage or an answer can be delegated; ${id} is ${issue.state}`);
+  if (holdsPatch(issue)) throw new ActionError(`${id} holds the patch its build made on a guess; answer the question to have it built again here, or reject it`);
   if (issue.type === "flows") throw new ActionError("a workflow edit changes this factory; it cannot be delegated");
   if (issue.type === "sync") throw new ActionError("a sync conflict is in this factory's clone; it cannot be delegated");
   if ((issue.external && !issue.external.trusted) || issue.untrusted) {

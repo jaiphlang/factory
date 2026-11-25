@@ -25,8 +25,8 @@
 | Def | Agent? | What it does |
 |---|---|---|
 | `triage` | yes, read-only | Reads the request against the backlog. Decides plan / ask / decline, cuts the work into tasks, rates risk, writes each plan. |
-| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the check command with up to three repair attempts, and leaves `changes.patch`. |
-| `review_patch` | yes, read-only | A reviewing agent reads the patch on the commit it was built on and recommends merge, reject, or unsure. Runs as soon as the patch is built, several at a time. |
+| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the check command with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). |
+| `review_patch` | yes, read-only | A reviewing agent reads the patch on the commit it was built on, scores its [quality](scores.md) and recommends merge, reject, replan, or unsure. Runs as soon as the patch is built, several at a time. |
 | `review_merge` | only on conflicts | Replays the patch on the newest commit and reruns the check. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time. |
 | `edit_flows` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
 | `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
@@ -46,9 +46,11 @@ new issue ───────▶ queued ─triage─▶ plan_review ─approve
                       ▲   ├─ask─▶ needs_info ─answer─┘   (risk within the threshold skips scope approval)
                       │   └─▶ split: the request went to other issues
 
+building ─builder guessed the requirements─▶ needs_info (its assumptions are the question)
 built ─agent review─▶ reviewed ─merge─▶ review ─approve─▶ approved ─land─▶ done ─undo─▶ reverted
-          └─ agent says reject ─▶ ready (to build, with notes)
-                              └─ risk within threshold, agent says merge, guardrails pass ─┘
+          ├─ agent says reject, or quality below the rebuild line ─▶ ready (to build, with notes)
+          └─ agent says replan ─▶ queued (to triage, with notes)
+                              └─ risk within threshold, agent says merge, scores and guardrails pass ─┘
 
 queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─approve─▶ done
                                      └─ child rejected or failed ─▶ needs_info
@@ -62,7 +64,7 @@ Triage works like a product owner who knows what everyone is doing. With the req
 
 - **One new task** (the usual case): the issue gets the plan.
 - **Several tasks**: each becomes its own issue, linked to the request. The request moves to **Split**.
-- **A task naming an existing issue**: that issue's plan is rewritten to cover both requests, and the request's text is appended to it. Only an issue in `queued`, `needs_info`, `plan_review` or `ready` can take it; anything else gets a new issue instead.
+- **A task naming an existing issue**: that issue's plan is rewritten to cover both requests, and the request's text is appended to it. Only an issue in `queued`, `needs_info`, `plan_review` or `ready` can take it, and not one whose build [asked about its guesses](scores.md#what-the-scores-decide) and holds the patch; anything else gets a new issue instead.
 - **`after`**: a task can wait for another one. It is not built until that issue is done; if that issue is rejected, the task goes to **Needs attention**.
 
 Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither merges without you.
@@ -106,9 +108,7 @@ Every issue has a priority: `high`, `medium` (the default) or `low`. You can pic
 - **Agent reviews** start as soon as a patch is built, up to `policy.max_parallel_builds` at a time, separately from builds.
 - **Merging and landing** share one lane, because both write to the clone: one patch at a time. The merge step replays the reviewed patch on the newest commit and runs the check; it calls an agent only when the replay conflicts, so the lane mostly runs scripts.
 
-**Where the check command runs.** The full check (`check` in factory.json) runs twice for every patch, both times by the workflow rather than by an agent: at the end of the build, where a failure goes back to the builder to repair, and in the merge step on the exact tree that lands, where a failure sends the patch back to build with the output (a [submitted patch](#submitted-patches) waits for you instead). Agents run only the tests that cover their change; the reviewing agent runs none.
-
-**Reserved capacity.** Builds, agent reviews and merges (the long defs) together use at most `max(1, FACTORY_MAX_CONCURRENT - 1)` slots; triage, selfcheck, capacity, assistant and [doctor](watchdog.md#the-doctor) runs may use all of them, so they never wait behind long work, and the doctor can start while hung runs hold every long slot. The scheduler enforces this; the worker's own limit is unchanged. If a long stage has no slot under that cap, or the worker is at its concurrency limit ([`FACTORY_MAX_CONCURRENT`](configuration.md)), the issue stays in its prior state (queued, ready, built, reviewed, or approved) and the next tick retries. The wait is one note on the issue ("waiting for a free agent slot: 4 of 4 in use by I-0162, I-0163"), rewritten in place and cleared when the stage starts; it adds no history line or Activity entry, and when nothing runs it is the reason the Floor gives. A start that fails for any other reason still records why. When the workflows change (a landed or synced commit, or a save in the UI that touches them), runs already going finish on the agent container that started them, and a fresh container that reads the new workflows takes every new run at once. The old container stops when its last run settles.
+**Where the check command runs.** The full check (`check` in factory.json) runs twice for every patch, both times by the workflow rather than by an agent: at the end of the build, where a failure goes back to the builder to repair, and in the merge step on the exact tree that lands, where a failure sends the patch back to build with the output (a [submitted patch](#submitted-patches) waits for you instead). Agents run only the tests that cover their change; the reviewing agent runs none. **Reserved capacity.** Builds, agent reviews and merges (the long defs) together use at most `max(1, FACTORY_MAX_CONCURRENT - 1)` slots; triage, selfcheck, capacity, assistant and [doctor](watchdog.md#the-doctor) runs may use all of them, so they never wait behind long work, and the doctor can start while hung runs hold every long slot. The scheduler enforces this; the worker's own limit is unchanged. If a long stage has no slot under that cap, or the worker is at its concurrency limit ([`FACTORY_MAX_CONCURRENT`](configuration.md)), the issue stays in its prior state (queued, ready, built, reviewed, or approved) and the next tick retries. The wait is one note on the issue ("waiting for a free agent slot: 4 of 4 in use by I-0162, I-0163"), rewritten in place and cleared when the stage starts; it adds no history line or Activity entry, and when nothing runs it is the reason the Floor gives. A start that fails for any other reason still records why. When the workflows change (a landed or synced commit, or a save in the UI that touches them), runs already going finish on the agent container that started them, and a fresh container that reads the new workflows takes every new run at once. The old container stops when its last run settles.
 
 ### When the workflows do not load
 
@@ -128,7 +128,7 @@ A failed run parks the issue in **Needs attention** with the error. You choose r
 
 ### Delegating to a child factory
 
-A factory can hand an issue that is waiting (queued or needs your answer) to a child factory, chosen with **Delegate to…** on the issue. Children are configured as described in [Configuration](configuration.md). The control plane files the issue on the child through the child's API, records the child's issue id, and moves the issue to **Delegated**. Nothing is triaged or built here while it is delegated; on each tick the factory reads the child issue's state, which the issue shows as "Delegated to web as I-0004".
+A factory can hand an issue that is waiting (queued or needs your answer, unless its build asked and it holds the patch) to a child factory, chosen with **Delegate to…** on the issue. Children are configured as described in [Configuration](configuration.md). The control plane files the issue on the child through the child's API, records the child's issue id, and moves the issue to **Delegated**. Nothing is triaged or built here while it is delegated; on each tick the factory reads the child issue's state, which the issue shows as "Delegated to web as I-0004".
 
 - **Untrusted issues:** an issue from an author outside `trusted_authors`, or one that includes such input, cannot be delegated: the child would treat the text as trusted and could merge it. Build it here, where a human reviews the patch.
 - **Child done:** the issue moves to **Review** with the child's summary. You check the result on the child, then approve (the issue is done) or reject it. Nothing is merged in this repository. A patch already on the issue is kept, and it is not the child's result: Approve does not merge it when its check passed, and does not refuse when the check did not pass.
@@ -148,7 +148,7 @@ A [submitted patch](intake.md#submitted-patches) is the work already, so no agen
 | Gate | Default | Can it be turned off? |
 |---|---|---|
 | Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first, or select a phrase, which opens a margin note to type in (click away or press Escape to keep it); those comments and your free text go back to triage as one change request. |
-| Answer a question | when triage asks | No. |
+| Answer a question | when triage asks, or the builder had to guess what you want | No. |
 | Approve a patch | every patch that fails a guardrail | You can require it for every patch. You cannot remove the guardrails. |
 | Approve a workflow edit | always | No. |
 | Decide on a failure | every failure | No. |
@@ -161,13 +161,14 @@ Only when **all** of these hold. The control plane computes them from the patch 
 - triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10),
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
 - the reviewing agent recommends merge,
+- the builder's confidence is at least `policy.min_confidence` and the reviewer's quality at least `policy.min_quality` (default 7 each), when the workflows score them; a score that is missing from an answer is not scored and waits for you ([Scores](scores.md)),
 - the check command passes on the patch replayed on the newest commit,
 - the patch changes at most `policy.auto_merge_max_lines` lines (default 200),
 - it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`. Paths match in any letter case and Unicode form (`.GITHUB/` counts as `.github/`), because the clone may live on a case-insensitive filesystem.
 
 Anything else waits for you, with the reasons shown on the issue. A patch over 2 MB (usually a vendored or generated file) also always waits: the issue page names its largest files and shows the diff only after **Show anyway**. One over 64 MB is refused. So is a patch that is not one git writes, such as text after the mail's `-- ` signature line, a second mail, a diff header without `a/` and `b/` prefixes, a `---`, `+++`, rename or copy line naming another path than its `diff --git` header, or a mail header that makes `git am` decode the body: `git am` could apply parts the gates never read. The issue goes to **Needs attention** with the line that broke the rule. Builds write the patch with no signature, notes, cover letter, attachment or extra headers, and with `a/` and `b/` prefixes, whatever the clone's git config says. Landing refuses a patch file that holds more than one mail. The review card leads with the agent's recommendation and a one-to-three-sentence reason for it (`verdict_reason`; reviews stored without one show none). A reject recommendation keeps Approve inactive until you check Ignore recommended rejection.
 
-**A rejected patch goes back to build first.** When the reviewing agent says reject (in its review, or in the merge step after resolving conflicts or when the check fails on the newest commit), the issue returns to `ready` with the reviewer's notes as feedback and a comment, and the rebuilt patch gets a full new review. This repeats up to `policy.max_review_fixes` times (default 2, 0 turns it off); after that the issue waits in Review for you. Workflow edits and submitted patches never loop, and a human request for changes, retry or reopen starts the count again.
+**A rejected patch goes back to build first.** When the reviewing agent says reject (in its review, or in the merge step after resolving conflicts or when the check fails on the newest commit), or scores quality below `policy.rebuild_below_quality`, the issue returns to `ready` with the reviewer's notes as feedback and a comment, and the rebuilt patch gets a full new review; a `replan` sends it to triage instead ([Scores](scores.md#what-the-scores-decide)). This repeats up to `policy.max_review_fixes` times (default 2, 0 turns it off); after that the issue waits in Review for you. Workflow edits and submitted patches never loop, and a human request for changes, retry or reopen starts the count again.
 
 **The reviewer marks the key changes.** The reviewing agent names up to five changed files that matter most, each with a note of one or two lines, and the issue's Patch panel shows them first under "Key changes" above "Other changes". A key file shows only an excerpt of its diff: the hunk with the most added or deleted lines, cut to 20 rows (`EXCERPT_ROWS` in `web/lib/format.js`), with a muted "Showing 20 of N diff lines" count and a "Show whole diff" button; a diff of 20 rows or fewer, other changes and media files show as usual, and "Changes only" returns a full-file view to the excerpt. The marks are display only and never affect whether a patch merges.
 

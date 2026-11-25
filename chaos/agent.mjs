@@ -80,7 +80,8 @@ function main() {
     const file = join(dir, target.file);
     const text = existsSync(file) ? readFileSync(file, "utf8") : "";
     if (!text.split("\n").includes(patchMarker(key))) appendFileSync(file, `${patchMarker(key)}\n`);
-    process.stdout.write("Implemented the plan.\n");
+    // Scored like the demo agent's builds, so patches merge as before scores.
+    process.stdout.write(`Implemented the plan.\n${JSON.stringify({ confidence: 9, confidence_reason: "none", confidence_note: "Chaos: one marker line.", assumptions: [] })}\n`);
     return;
   }
   const demo = spawnSync("python3", [join(run.home, "demo", "fake-agent")], { input: prompt, encoding: "utf8" });

@@ -1,20 +1,20 @@
 // Settling: what happens when a run finishes. Each stage's result is read,
-// checked, and turned into the issue's next state. This is where the gates
-// are: the rules about .jaiph, and the decision whether a patch may merge
-// without a human.
+// checked, and turned into the issue's next state. This is where the rules
+// about .jaiph are; whether a patch may merge without a human is decided in
+// gates.mjs, and where the scores and the reviewer send an issue back in
+// verdicts.mjs.
 
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, sensitivePaths, workflowPaths } from "../core/patch.mjs";
-import { normalizeRisk } from "../core/risk.mjs";
-import { clip } from "../core/text.mjs";
+import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, workflowPaths } from "../core/patch.mjs";
+import { clip, megabytes } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { isImportDef } from "./imports.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
-const DEFAULT_FLOWS = ".jaiph/factory/flows";
+export const DEFAULT_FLOWS = ".jaiph/factory/flows";
 
 const MAX_INTERRUPTIONS = 3;
 // What the worker reports for a run whose service process died with it.
@@ -89,10 +89,6 @@ export function takePatch(factory, issue, run, result, stage) {
   return facts;
 }
 
-function megabytes(bytes) {
-  return `${(bytes / 1_000_000).toFixed(1)} MB`;
-}
-
 // A patch that is not one git would write may change more than the paths
 // read from it, so it is refused. Returns true when it was.
 export function refusesMalformed(factory, issue, facts, stage) {
@@ -133,33 +129,11 @@ export function settleBuild(factory, issue, result, run) {
   issue.review = null;
   issue.merge = null;
   issue.approved_patch_id = "";
+  factory.scoreBuild(issue, result);
   if (factory.refusesPaths(issue, facts, "build")) return;
-  factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; check ${result.check}`);
-}
-
-// Decides whether a reviewed patch may land with no human. Every
-// condition here is computed by the control plane; none is agent output
-// except the recommendation itself, which can only say no.
-export function mergeDecision(factory, issue, facts) {
-  const policy = factory.policy;
-  const reasons = [];
-  if (issue.type === "flows") return { auto: false, reasons: ["workflow edits always need a human: these files define the factory's gates"] };
-  if (facts.malformed) return { auto: false, reasons: [`the patch is malformed: ${facts.malformed}`] };
-  if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
-  const risk = normalizeRisk(issue.risk);
-  if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);
-  if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the import schedule's trusted_authors`);
-  if (issue.untrusted) reasons.push(`it includes input from ${issue.untrusted}, which came from an author who is not trusted`);
-  if (issue.review.recommendation !== "merge") reasons.push(`the reviewing agent says "${issue.review.recommendation}"`);
-  if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
-  if (facts.lines > policy.auto_merge_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_merge_max_lines}`);
-  if (issue.patch.oversize) reasons.push(`the patch is ${megabytes(issue.patch.oversize.bytes)}, too large to review on the page (largest: ${issue.patch.oversize.largest[0]?.path ?? "?"})`);
-  const sensitive = sensitivePaths(facts.paths, policy.sensitive_paths);
-  if (sensitive.length) reasons.push(`it touches ${sensitive.slice(0, 5).join(", ")}${sensitive.length > 5 ? ", …" : ""}`);
-  // The served workflows define the factory's gates, wherever they live.
-  const workflows = workflowPaths(facts.paths, factory.config?.flowsRel ?? DEFAULT_FLOWS);
-  if (workflows.length) reasons.push(`it changes the factory's own workflows (${workflows.slice(0, 3).join(", ")}${workflows.length > 3 ? ", …" : ""}), which always need a human`);
-  return { auto: reasons.length === 0, reasons };
+  if (factory.askAfterBuild(issue)) return;
+  const score = issue.confidence ? `; confidence ${issue.confidence.score ?? "not scored"}` : "";
+  factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; check ${result.check}${score}`);
 }
 
 // The files the reviewing agent marked as key, for display only: at most 5,
@@ -201,30 +175,14 @@ function reviewFrom(result, paths, run) {
   };
 }
 
-// A reviewer that says no sends the patch back to its builder with the
-// notes, up to max_review_fixes rounds; the rebuilt patch is reviewed from
-// scratch. Returns true when it did. A submitted patch is never rebuilt
-// without you: it waits for you with the reviewer's notes.
-function sendBackToBuild(factory, issue) {
-  const fixes = issue.review_fixes ?? 0;
-  const limit = factory.policy.max_review_fixes;
-  if (issue.review.recommendation !== "reject" || ["flows", "patch"].includes(issue.type) || fixes >= limit) return false;
-  const notes = issue.review.notes.trim() || issue.review.summary;
-  issue.review_fixes = fixes + 1;
-  issue.feedback = notes;
-  issue.fresh = false;
-  issue.approved_patch_id = "";
-  factory.store.say(issue, "agent", "review rejected", notes);
-  factory.store.transition(issue, "ready", "agent", `reviewer rejected; sent back to build (round ${issue.review_fixes} of ${limit})`);
-  return true;
-}
-
 // The agent review, run on the commit the patch was built on, outside the
 // merge lane. The patch itself is unchanged; the merge step replays it.
 export function settleReview(factory, issue, result, run) {
   issue.review = reviewFrom(result, issue.patch?.paths ?? [], run);
-  if (sendBackToBuild(factory, issue)) return;
-  factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"; waiting for the merge step`);
+  factory.scoreReview(issue, result);
+  if (factory.sendBack(issue)) return;
+  const score = issue.quality ? `, quality ${issue.quality.score ?? "not scored"}` : "";
+  factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"${score}; waiting for the merge step`);
 }
 
 export function settleMerge(factory, issue, result, run) {
@@ -235,9 +193,9 @@ export function settleMerge(factory, issue, result, run) {
   // A clean replay that passes the check keeps the earlier review. When the
   // replay needed an agent, or the check fails, the merge step's verdict is
   // the one that counts.
-  issue.review = earlier && conflicts === "none" && issue.patch.check === "passed"
-    ? { ...earlier, conflicts, highlights: reviewHighlights(earlier.highlights, facts.paths) }
-    : reviewFrom(result, facts.paths, run);
+  const kept = earlier && conflicts === "none" && issue.patch.check === "passed";
+  issue.review = kept ? { ...earlier, conflicts, highlights: reviewHighlights(earlier.highlights, facts.paths) } : reviewFrom(result, facts.paths, run);
+  if (!kept) factory.scoreReview(issue, result);
   if (factory.refusesPaths(issue, facts, "merge")) return;
 
   if (issue.type === "patch" && issue.patch.check !== "passed") {
@@ -262,12 +220,14 @@ export function settleMerge(factory, issue, result, run) {
     return;
   }
 
-  if (sendBackToBuild(factory, issue)) return;
+  if (factory.sendBack(issue)) return;
 
   issue.merge = factory.mergeDecision(issue, facts);
   if (issue.merge.auto) {
     issue.approved_patch_id = facts.id;
-    factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold, agent recommends merging, guardrails pass: merging without review`);
+    const scores = [issue.confidence && `confidence ${issue.confidence.score}`, issue.quality && `quality ${issue.quality.score}`].filter(Boolean);
+    const met = scores.length ? `, ${scores.join(" and ")} meet${scores.length === 1 ? "s" : ""} your minimum` : "";
+    factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold${met}, agent recommends merging, guardrails pass: merging without review`);
   } else {
     factory.store.transition(issue, "review", "agent", `needs your review: ${issue.merge.reasons.join("; ")}`);
   }

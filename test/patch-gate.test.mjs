@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { inspectPatch } from "../server/core/patch.mjs";
-import { mergeDecision, refusesMalformed, refusesPaths } from "../server/factory/settle.mjs";
+import { mergeDecision } from "../server/factory/gates.mjs";
+import { refusesMalformed, refusesPaths } from "../server/factory/settle.mjs";
 
 // The body of a script def in flows/lib/git.jh, run as the flow runs it.
 function gitScript(name) {

@@ -31,7 +31,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
 | 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal, graphs, `init`. | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
-| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, errors, text, masking secrets, GitHub names in API paths. | `core` only |
+| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths. | `core` only |
 
 The HTTP layer never imports the factory: `main.mjs` hands it the objects it needs. The factory never imports the ledger: it receives the store.
 
@@ -44,7 +44,9 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | File | Topic |
 |---|---|
 | `stages.mjs` | The four stages and how each def is called; whether the workflows serve a def (`needsDef`). |
-| `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules; the auto-merge decision. |
+| `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules. |
+| `gates.mjs` | The auto-merge decision: every reason a reviewed patch waits for a human. |
+| `verdicts.mjs` | What the [scores](scores.md) and the reviewer decide: ask after a build, build again, back to triage. |
 | `actions.mjs` | What a human can do to an issue, and in which states. |
 | `assistant.mjs` | The Help page's assistant: its snapshot of issues and settings, its limits, starting the `ask` run and reading its answer. |
 | `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except landing. |
@@ -76,7 +78,7 @@ Keyboard: `lib/shortcuts.js` has the pure matching (single keys, two-key chords 
 
 Change these deliberately, with their tests.
 
-- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Its `optional` defs (`run_command`, for [command schedules](schedules.md); `ask`, for [the assistant](assistant.md); `doctor`, for [the watchdog](watchdog.md#the-doctor)) may be missing; when present they keep their parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`. A workflow edit that breaks the names or parameters is refused by `flows/host.jh`.
+- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Its `optional` defs (`run_command`, for [command schedules](schedules.md); `ask`, for [the assistant](assistant.md); `doctor`, for [the watchdog](watchdog.md#the-doctor)) may be missing; when present they keep their parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`, and the optional score fields (`optional_results`) in `server/core/scores.mjs`. A workflow edit that breaks the names or parameters is refused by `flows/host.jh`.
 - **Workflows to control plane.** A build, a merge and a workflow edit each leave `changes.patch` in the run's artifacts. The control plane reads the patch as data (`server/core/patch.mjs`); it does not trust what the def reports about it.
 - **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
 - **Ledger.** The file formats in [The ledger](ledger.md).

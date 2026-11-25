@@ -22,7 +22,7 @@ Claude is the default backend, and Cursor is also supported through the roster i
 
 The engine is the product; the workflows are free to change. Any set of workflows in `.jaiph/factory/flows` works as long as:
 
-- `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields (an `optional` def may be left out, but if it is there it keeps its parameters);
+- `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields (an `optional` def may be left out, but if it is there it keeps its parameters; the [score fields](scores.md) in `optional_results` may be left out too);
 - agent defs do their work in a scratch clone and leave `changes.patch`; they never write to the workspace;
 - only the host defs commit.
 

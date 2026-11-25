@@ -23,7 +23,15 @@ globalThis.Node = FakeNode;
 globalThis.document = { createElement: (tag) => new Element(tag), createTextNode: (text) => new Text(text) };
 
 const { diffView } = await import("../web/lib/format.js");
-const { mergeDecision, reviewHighlights, settleMerge } = await import("../server/factory/settle.mjs");
+const { mergeDecision } = await import("../server/factory/gates.mjs");
+const { reviewHighlights, settleMerge } = await import("../server/factory/settle.mjs");
+const { scoreReview, sendBack } = await import("../server/factory/verdicts.mjs");
+// The topics settleMerge calls as methods of the factory.
+const wire = (factory) => Object.assign(factory, {
+  mergeDecision: (issue, seen) => mergeDecision(factory, issue, seen),
+  scoreReview: (issue, result) => scoreReview(factory, issue, result),
+  sendBack: (issue) => sendBack(factory, issue),
+});
 
 const patch = (...paths) => paths.map((path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`).join("");
 const byClass = (name) => (node) => node.className === name;
@@ -83,7 +91,7 @@ test("settling a review stores the highlights and leaves the merge decision alon
       refusesPaths: () => false,
       store: { transition: (_issue, state) => moves.push(state) },
     };
-    factory.mergeDecision = (issue, seen) => mergeDecision(factory, issue, seen);
+    wire(factory);
     const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
     settleMerge(factory, issue, { recommendation: "merge", verdict_reason: "  Small and checked.  ", summary: "s", notes: "", check: "passed", highlights }, { run_id: "r1" });
     return { issue, moves };
@@ -106,7 +114,7 @@ test("a review result without verdict_reason stores an empty reason", () => {
     refusesPaths: () => false,
     store: { transition() {} },
   };
-  factory.mergeDecision = (issue, seen) => mergeDecision(factory, issue, seen);
+  wire(factory);
   const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
   settleMerge(factory, issue, { recommendation: "unsure", summary: "s", notes: "", check: "passed" }, { run_id: "r1" });
   assert.equal(issue.review.verdict_reason, "");

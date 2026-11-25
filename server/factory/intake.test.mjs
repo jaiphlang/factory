@@ -172,3 +172,23 @@ test("a reviewed patch whose dependency closed waits for you to retry, saying so
   assert.deepEqual([issue.state, issue.failed_from, issue.after, issue.after_closed], ["attention", "reviewed", "", "I-7"]);
   assert.match(issue.error, /to be merged after I-7, which is rejected\. Retry to merge it anyway/);
 });
+
+test("an issue holding the patch its build asked about cannot take another request", () => {
+  const { fake } = triageFactory();
+  const target = { id: "I-7", type: "change", state: "needs_info", patch: { stage: "built" }, delegated: null, title: "Guessed", body: "b", thread: [] };
+  fake.store.getIssue = (id) => (id === "I-7" ? target : null);
+  fake.store.saveIssue = () => {};
+  const issue = { id: "I-1", state: "triaging", priority: "medium", body: "", title: "t" };
+  settleTriage(fake, issue, planned({ tasks: JSON.stringify([{ title: "a", plan, existing: "I-7" }]) }));
+  assert.equal(target.state, "needs_info", "its plan is not rewritten, so its patch is not dropped");
+  assert.equal(issue.state, "plan_review", "the request becomes its own issue");
+  assert.deepEqual([issue.title, issue.plan], ["a", plan]);
+  // Waiting for an answer with no patch, it could take it.
+  const { fake: other } = triageFactory();
+  const open = { ...target, patch: null };
+  other.store.getIssue = (id) => (id === "I-7" ? open : null);
+  other.store.saveIssue = () => {};
+  other.splitIssue = (from, tasks) => splitIssue(other, from, tasks);
+  settleTriage(other, { id: "I-2", state: "triaging", priority: "medium", body: "", title: "t2" }, planned({ tasks: JSON.stringify([{ title: "a", plan, existing: "I-7" }]) }));
+  assert.equal(open.state, "plan_review");
+});

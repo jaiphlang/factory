@@ -5,8 +5,8 @@
 const STAGES = [
   ["Triage", "Reads each request against the backlog and rates its risk from 1 to 10. It can plan the request as one issue, split it into several, or fold it into an issue that has not been built yet."],
   ["Plan review", "A plan waits for you when its risk is above the threshold in Settings; a lower-risk plan goes on by itself. You can approve it, answer questions, or ask for changes."],
-  ["Build", "An agent works in a throwaway clone and leaves one git patch. The check command runs on it."],
-  ["Review", "The patch is replayed on the newest commit, conflicts are resolved, the check runs again, and a second agent recommends merge, reject, or unsure."],
+  ["Build", "An agent works in a throwaway clone and leaves one git patch, with its confidence in it. The check command runs on it."],
+  ["Review", "The patch is replayed on the newest commit, conflicts are resolved, the check runs again, and a second agent scores its quality and recommends merge, reject, replan, or unsure."],
   ["Land", "A script, with no agent, commits the reviewed patch to the factory's clone. A landed issue can be undone with a revert commit."],
 ];
 
@@ -24,6 +24,7 @@ function configFacts(status) {
     ["Parallel builds", String(policy.max_parallel_builds)],
     ["Agent runs per day", String(policy.max_runs_per_day)],
     ["Review fixes", String(policy.max_review_fixes)],
+    ["Scores", `confidence ${policy.min_confidence} and quality ${policy.min_quality} or more merge without you; below quality ${policy.rebuild_below_quality}, built again`],
   ];
   return facts.map(([title, value]) => ({ title, value }));
 }
@@ -58,12 +59,15 @@ function faqEntries(status) {
       `- Merging without you is on (currently: **${policy.auto_merge === "low" ? `on up to risk ${policy.risk_threshold}` : "off"}**).`,
       `- Triage rated the issue **${policy.risk_threshold}** or lower on the 1-10 risk scale (the threshold in Settings).`,
       "- The reviewing agent recommends **merge**.",
+      `- The builder's confidence is at least **${policy.min_confidence}** and the reviewer's quality at least **${policy.min_quality}**, when the workflows score them.`,
       "- The check command **passes** on the patch replayed on the newest commit.",
       `- The patch changes at most **${policy.auto_merge_max_lines}** lines.`,
       `- It touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, ${code(".env")} files, anything under ${code(".jaiph/")}${extra}.`,
       "- The issue did not come from a tracker author who is not on the import schedule's trusted list, directly, folded in by triage, or referenced by id.",
       "",
       "Anything else waits for you, with the reasons listed on the issue. The review card leads with the agent's recommendation; a reject recommendation keeps Approve inactive until you check **Ignore recommended rejection**. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
+      "",
+      `**Scores.** The builder rates its confidence in the patch from 1 to 10 (a guess about what you want caps it at 5), and the reviewer rates its quality: correctness, tests, fit, docs and scope. Each comes with a note. When the builder's doubt is about the requirements, the issue asks you first, with its guesses as the question. Below quality **${policy.rebuild_below_quality}** the patch goes back to build with the reviewer's notes. A score missing from an answer is *not scored* and waits for you. Scores only add reasons to wait; set them under Settings, Scores.`,
     ]),
     entry("Where the work lands", [
       `The factory never commits to the checkout you work in; a pull only fast-forwards it. It keeps its own clone and commits there on ${code(status.base_branch)}:`,

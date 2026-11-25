@@ -80,7 +80,8 @@ def triage_on(backend, model, id, title, body, context) {
 
 # Implement an approved plan in a scratch clone and run the check command
 # with repair attempts. Returns JSON {base_sha, files, insertions, deletions,
-# check}; the change is published as the artifact changes.patch. `feedback`
+# check, confidence, confidence_reason, confidence_note, assumptions}; the
+# change is published as the artifact changes.patch. `feedback`
 # is requested changes or ""; `prior_patch` is the path of the previous
 # attempt's patch or "". `tier` ("deep" or "quick") and `effort` are
 # triage's choice; "" means deep and the agent's default effort.
@@ -102,7 +103,8 @@ script tier_or_deep = 'if [ "$1" = quick ]; then printf quick; else printf deep;
 # Review & merge step: replay a patch on the current commit, resolve
 # conflicts, rerun the check, and recommend whether to merge. Returns JSON
 # {base_sha, files, insertions, deletions, check, conflicts, recommendation,
-# summary, notes} and publishes the rebased changes.patch. mode: "review",
+# summary, notes}, with quality, quality_note and confidence_agreement when
+# an agent reviewed, and publishes the rebased changes.patch. mode: "review",
 # or "rebase" when review_patch or a human already reviewed the content:
 # then an agent runs only when the replay conflicts.
 export def review_merge(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
@@ -121,7 +123,7 @@ def review_on(backend, model, id, title, plan, patch, check_cmd, mode, effort) {
 # Review a built patch on the commit it was built on, as soon as it is
 # built and outside the merge lane, so several reviews run at once. `check`
 # is the build's check result. Returns {recommendation, verdict_reason,
-# summary, notes, highlights}.
+# summary, notes, highlights, quality, quality_note, confidence_agreement}.
 export def review_patch(id, title, plan, patch, base_sha, check, tier, effort, readings) {
   const backend = agents.backend_for(tier_or_deep(tier), readings)
   const model = agents.model_for(tier_or_deep(tier), readings)

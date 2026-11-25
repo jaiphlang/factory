@@ -1,0 +1,53 @@
+# Confidence and quality scores
+
+**Summary.** Besides the risk triage sets, every patch gets two scores from 1 to 10, each with a short note: the builder's **confidence** and the reviewer's **quality**. The control plane uses them to decide who acts next: the patch merges by itself, waits for a human, goes back to build, or asks the requester. A score can only add a reason to wait; it never lets a patch past another gate. This page is the owner of the scores, their rubrics, and what they decide; the other gates are in [the pipeline](pipeline.md#when-a-patch-merges-without-you).
+
+## Confidence, set by the builder
+
+`build` and `edit_flows` end their answer with one JSON object; the result carries its fields as strings:
+
+| Field | Meaning |
+|---|---|
+| `confidence` | 1-10: is the builder sure it understood the request, and that the change works? |
+| `confidence_reason` | what the doubt is mostly about: `requirements` (what is wanted), `implementation` (whether it works), or `none` |
+| `confidence_note` | one to three sentences saying why; the first line is what a human reads in a list |
+| `assumptions` | a JSON array of what the builder had to guess about the requirements |
+
+The rubric in the prompt (`common.confidence_rubric` in `flows/lib/common.jh`): 9-10 the request is unambiguous and the change complete and proven by tests that cover it; 7-8 understood, works, with a small gap the builder can name; 5-6 works as far as it can tell, but part is unproven or guessed; 3-4 it had to guess what is wanted, or the change is only partly done; 1-2 it could not build what the plan asks. **Any open assumption about the requirements caps confidence at 5**, in the workflow and again in the control plane. When the check fails and the builder repairs it, a repair that scores again replaces the score; one that does not leaves the build's.
+
+The reviewing agent sees the builder's score after the plan (a `builder_confidence` block) and says whether it agrees.
+
+## Quality, set by the reviewer
+
+`review_patch`, and `review_merge` when an agent reviews, add `quality` (1-10), `quality_note`, and `confidence_agreement` (`agree` or `disagree` with the builder's confidence, `""` with none). The rubric covers correctness, tests, fit with the codebase, docs and scope: 9-10 correct, tested where it matters, fits, docs updated, nothing unrelated; 7-8 small gaps a maintainer would accept; 5-6 a maintainer would ask for changes; 3-4 real problems (part of the goal missing, weak tests, unrelated changes); 1-2 wrong or harmful. When the reviewer's quality and the builder's confidence are 3 or more apart, its note says why. **A single blocking defect still means `reject`, whatever the score.**
+
+## Scored, not scored, and workflows that do not score
+
+The fields are optional results in [contract.json](../contract.json) (`optional_results`), read in `server/core/scores.mjs`.
+
+- **The field is missing** from a result: the workflows do not score. The issue stores `null` and the other gates decide alone, as before scores existed.
+- **The field is there but holds no whole number from 1 to 10** (an answer with no score, a malformed one, `"high"`, `7.5`): **not scored**. It never counts as a pass: the patch waits for a human with a reason such as "the builder's confidence is not scored".
+- **Reading a score never fails a run.** The build's success depends only on the patch and the check: the score is read from the end of the agent's answer by a script that cannot fail (`common.score_of`), never through a required answer schema. The reviewer's quality fields sit outside the review's schema for the same reason.
+
+The issue keeps `confidence` (`score`, `reason`, `note`, `assumptions`) and `quality` (`score`, `note`, `agreement`) in its file in [the ledger](ledger.md). A new build replaces the confidence and clears the quality; a review that scores replaces the quality.
+
+## What the scores decide
+
+The thresholds are `policy.min_confidence` (default 7), `policy.min_quality` (default 7) and `policy.rebuild_below_quality` (default 5), on the Settings page under Scores ([Configuration](configuration.md)).
+
+```mermaid
+flowchart TD
+  B[Build: confidence] -->|reason requirements, confidence below min_confidence| N[needs_info: the assumptions are the question]
+  B --> R[Review: quality]
+  R -->|recommends replan| T[triage]
+  R -->|reject, or quality below rebuild_below_quality| B
+  R -->|below min_confidence or min_quality| H[waits for you]
+  R -->|every gate passes| M[merges by itself]
+```
+
+- **A guess about the requirements asks first.** When the build's `confidence_reason` is `requirements` and its confidence is below `min_confidence`, the issue goes to **needs_info** right after the build, before any review: a review would only be spent on a patch built on a guess. The question lists the builder's assumptions. Your answer sends the issue to triage, and the next build starts from its plan. Workflow edits are never asked about: they always wait for a human.
+- **While it waits for your answer, the issue holds its patch.** Triage does not fold another request into it, it cannot be delegated to a child factory, and a tick-error issue in that state is not closed as unstarted (`holdsPatch` in `server/factory/intake.mjs`). Answer it, add a note, or reject it.
+- **Low quality builds again.** Below `rebuild_below_quality` the patch goes back to build with the reviewer's note and notes, like a rejected patch, up to `policy.max_review_fixes` rounds shared with rejections; then it waits for you.
+- **A wrong plan goes back to triage.** A reviewer that recommends `replan` sends the issue to triage with its notes (triage reads them), in the same rounds; after them, or for a submitted patch, it waits for you, and Approve is still offered.
+- **Below a minimum waits for you.** Confidence below `min_confidence` or quality below `min_quality` adds one reason each to the list on the issue, in plain words: "quality 6 is below your minimum of 7: No test for the empty case." (the first line of the note).
+- **Scores never bypass a gate.** Risk, the line limit, sensitive paths, untrusted input, the check command and `auto_merge` are checked as before (`server/factory/gates.mjs`); high scores remove none of their reasons. The routing is in `server/factory/verdicts.mjs`.

@@ -51,8 +51,9 @@ export def run(id, instruction, feedback, prior_patch) {
   const contract = contract_text()
   const skills = common.skills_index("flows")
   const flows = common.repo_relative("${module.dir}")
+  const rubric = common.confidence_rubric()
 
-  prompt """
+  const answer = prompt """
     <role>
     ${editor_role}
     </role>
@@ -87,11 +88,17 @@ export def run(id, instruction, feedback, prior_patch) {
     outside .jaiph/ and ${flows}, make no change and say why in your answer.
 
     Edit the factory's workflows in the task directory as instructed.
+
+    ${rubric}
     </flow_edit>
   """
+  # Read leniently, as in a build: a score that cannot be read never fails
+  # the edit. A workflow edit always waits for a human anyway.
+  const confidence = common.score_of(answer, "confidence")
   common.assert_untouched(before, "A flow edit")
 
   const stats = git.write_patch(dir, base, "Edit factory flows (${id})", id, out, ".jaiph/factory")
   git.drop_scratch("flows-${id}")
-  return build_flow.patch_result(stats, "check", "validated at landing")
+  const result = build_flow.patch_result(stats, "check", "validated at landing")
+  return common.merge_json(result, confidence)
 }

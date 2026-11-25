@@ -48,6 +48,9 @@ const DEFAULTS = {
     build_floor_percent: 50,
     max_runs_per_day: 80,
     max_review_fixes: 2,
+    min_confidence: 7,
+    min_quality: 7,
+    rebuild_below_quality: 5,
     stall_minutes: 10,
     pause_grace_minutes: 5,
   },
@@ -86,6 +89,14 @@ export function validatePolicy(policy) {
     if (!Number.isInteger(policy[key]) || policy[key] < 0) {
       throw new Error(`policy.${key} must be zero or a positive integer`);
     }
+  }
+  for (const key of ["min_confidence", "min_quality", "rebuild_below_quality"]) {
+    if (!Number.isInteger(policy[key]) || policy[key] < 0 || policy[key] > 10) {
+      throw new Error(`policy.${key} must be a whole number from 0 to 10`);
+    }
+  }
+  if (policy.rebuild_below_quality > policy.min_quality) {
+    throw new Error(`policy.rebuild_below_quality (${policy.rebuild_below_quality}) must not be above policy.min_quality (${policy.min_quality}): a patch rebuilt for its quality would otherwise pass it`);
   }
   if (!Number.isInteger(policy.build_floor_percent) || policy.build_floor_percent < 0 || policy.build_floor_percent > 100) {
     throw new Error("policy.build_floor_percent must be a whole number from 0 to 100");

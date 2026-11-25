@@ -75,3 +75,16 @@ test("an issue already in progress is left open with a note when the error stops
   assert.equal(f.store.getIssue(issue.id).state, "building");
   assert.equal(f.store.getIssue(issue.id).thread.at(-1).kind, "comment");
 });
+
+test("an issue holding the patch its build asked about is not closed as unstarted", () => {
+  const f = factory();
+  recordTickError(f, RAW, 0);
+  recordTickError(f, RAW, REPEAT_MS + 1);
+  const [issue] = f.store.listIssues();
+  issue.patch = { stage: "built", check: "passed", paths: ["a.js"] };
+  f.store.transition(issue, "building", "factory");
+  f.store.transition(issue, "needs_info", "agent", "the builder guessed about the requirements");
+  clearTickError(f);
+  assert.equal(f.store.getIssue(issue.id).state, "needs_info", "its patch is not dropped by closing it");
+  assert.equal(f.store.getIssue(issue.id).thread.at(-1).kind, "comment");
+});

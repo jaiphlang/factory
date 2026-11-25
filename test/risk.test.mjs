@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { normalizeRisk } from "../server/core/risk.mjs";
-import { mergeDecision } from "../server/factory/settle.mjs";
+import { mergeDecision } from "../server/factory/gates.mjs";
 import { createFlowEdit, planGate, triageTasks } from "../server/factory/intake.mjs";
 import { migratePolicy, validatePolicy } from "../server/workspace/index.mjs";
 
@@ -43,7 +43,7 @@ test("plan_approval in an old config becomes a threshold, and the threshold is v
   assert.equal(migratePolicy({ plan_approval: "never", risk_threshold: 6 }).risk_threshold, 6);
   assert.equal("plan_approval" in migratePolicy({ plan_approval: "never" }), false);
   assert.equal("proposals" in migratePolicy({ proposals: "auto" }), false, "an older proposals setting is ignored");
-  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, stall_minutes: 10, pause_grace_minutes: 5, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
+  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
   for (const bad of [-1, 11, 2.5, "3"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: bad }), /risk_threshold/);
   assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 0 }));
   for (const bad of [-1, 101, 12.5, "50", Number.NaN]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, build_floor_percent: bad }), /build_floor_percent/);
@@ -60,4 +60,14 @@ test("a workflow edit is rated 10, so only a threshold of 10 lets its plan throu
   assert.equal(created[0].risk, 10);
   assert.equal(planGate(edit, created[0].risk), "plan_review");
   assert.equal(planGate(factory(10), created[0].risk), "ready");
+});
+
+test("the score thresholds are whole numbers from 0 to 10, and rebuilding stays at or below the minimum quality", () => {
+  const policy = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 1, max_parallel_builds: 1, build_floor_percent: 50, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_gate: true, sensitive_paths: [] };
+  for (const key of ["min_confidence", "min_quality", "rebuild_below_quality"]) {
+    for (const bad of [-1, 11, 2.5, "7", undefined]) assert.throws(() => validatePolicy({ ...policy, [key]: bad }), new RegExp(key));
+  }
+  assert.throws(() => validatePolicy({ ...policy, min_quality: 4 }), /rebuild_below_quality \(5\) must not be above policy\.min_quality \(4\)/);
+  assert.doesNotThrow(() => validatePolicy({ ...policy, min_quality: 4, rebuild_below_quality: 4 }), "both together are valid in either order");
+  assert.doesNotThrow(() => validatePolicy({ ...policy, min_confidence: 0, min_quality: 0, rebuild_below_quality: 0 }), "0 never holds a patch for a score");
 });

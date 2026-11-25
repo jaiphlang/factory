@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { forbiddenForChange, forbiddenForFlows, workflowPaths } from "../server/core/patch.mjs";
-import { changesWorkflows, mergeDecision } from "../server/factory/settle.mjs";
+import { mergeDecision } from "../server/factory/gates.mjs";
+import { changesWorkflows } from "../server/factory/settle.mjs";
 import { applyFlowsSetting } from "../server/workspace/config.mjs";
 
 test("the setting names a directory inside the repository", () => {

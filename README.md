@@ -47,6 +47,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | Page | What it owns |
 |---|---|
 | [The pipeline and its gates](docs/pipeline.md) | The stages, the issue states, when a patch merges without you, where the work lands. |
+| [Confidence and quality scores](docs/scores.md) | The builder's confidence and the reviewer's quality, their rubrics, and when they hold, rebuild or ask. |
 | [The watchdog](docs/watchdog.md) | Stuck runs and issues: the fixes that need no agent, the symptoms that need a diagnosis, `policy.stall_minutes`. |
 | [Workflows and skills](docs/workflows.md) | `init`, adapting the workflows to a repository, the convention a workflow set must keep, editing, skills. |
 | [The tree of factories](docs/factories.md) | The Factories tab: parent and child factories, their stages, start, stop and open. |

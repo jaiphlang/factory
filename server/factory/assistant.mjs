@@ -46,6 +46,7 @@ function settingsBlock(factory) {
     `Parallel builds: ${policy.max_parallel_builds}`,
     `Agent runs per day: ${policy.max_runs_per_day} (${budget.used} used in the last 24 hours)`,
     `Review fixes per issue: ${policy.max_review_fixes}`,
+    `Scores: a patch waits for you below confidence ${policy.min_confidence} or quality ${policy.min_quality}; below quality ${policy.rebuild_below_quality} it is built again first`,
     `Usage gate: ${usage.enabled ? `on, ${usage.state}` : "off"}${usage.last?.why ? ` (${clip(usage.last.why, 200)})` : ""}`,
     `Agents by tier: ${tiers || "not checked yet"}`,
     `Schedules: ${schedules.join("; ") || "none"}`,
