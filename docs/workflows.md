@@ -16,7 +16,7 @@ jaiph-factory start
 
 **The first start files one workflow edit: adapt the default workflows to this repository.** An agent reads your agent instructions, build and test setup, CI, docs layout, and any Jaiph workflows you already have under `.jaiph/`, then adjusts the factory's prompts and scripts to fit, reusing your existing workflows where they already do a step well. It may change only `.jaiph/`, it must keep the factory's convention (below), and its patch comes to you for review like any workflow edit. Reject it to keep the defaults.
 
-The factory supports Claude only for now. The token is read from the environment and is never stored or shown in the UI.
+Claude is the default backend, and Cursor is also supported through the roster in `agents.jh` (see [Agents, tiers and effort](#agents-tiers-and-effort)); Cursor needs `CURSOR_API_KEY`, described in [configuration](configuration.md). The token is read from the environment and is never stored or shown in the UI.
 
 ## The convention a workflow set must keep
 
@@ -37,8 +37,8 @@ A script or prompt that declares an environment key (`use KEY`) gets it only whe
 `agents.jh` is the one file that knows models and backends. Its `roster` lists, for each tier of work, the agents in order of preference as `backend:model`, and `|` means OR: the first agent with capacity takes the work. `claude_max_percent` is how much of Claude's session or week may be used before Claude counts as full.
 
 ```
-deep: claude:opus | cursor:sonnet-4-thinking
-quick: claude:sonnet | cursor:gpt-5
+deep: claude:opus | cursor:grok-4.7
+quick: claude:sonnet | cursor:grok-4.6
 ```
 
 - **Triage picks a tier** (`quick` or `deep`) and an effort (`low`, `medium` or `high`) for each task. The issue page shows both. Triage, workflow edits, the audits and the agent test use the deep tier (the test the quick one).
