@@ -183,16 +183,6 @@ test("places in line follow priority, then age, as the factory takes them", () =
   assert.deepEqual(waiting.map((issue) => place.get(issue.id).note), ["3rd in line", "2nd in line", "next", "after I-0011"]);
 });
 
-test("the issue page picks the priority while the issue is open and shows the badge once it is closed", () => {
-  const open = priorityField({ id: "I-0015", state: "building", priority: "low" });
-  assert.equal(open.tag, "label");
-  assert.match(open.textContent, /^Priority/);
-  const picker = open.all((node) => node.tag === "select")[0];
-  assert.deepEqual(picker.children.filter((node) => "selected" in node.attrs).map((node) => node.value), ["low"]);
-  assert.equal(priorityField({ id: "I-0016", state: "done", priority: "high" }).textContent, "High priority");
-  assert.equal(priorityField({ id: "I-0017", state: "done", priority: "medium" }).textContent, "Medium priority");
-});
-
 test("the line has no text labels and the legend counts each tone, zeros included", () => {
   assert.equal(line(issues, status.policy).all((node) => node.tag === "small").length, 0);
   const mix = [

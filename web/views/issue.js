@@ -8,7 +8,7 @@ import { emptyState, failureText, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, scoreChips, scoresPanel } from "./parts.js";
+import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, scoreChips, scoresPanel } from "./parts.js";
 import { stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
@@ -284,21 +284,6 @@ function decision(issue) {
               h("button", { "data-cmd": "cancel", class: "danger small", onclick: () => act("cancel", {}, "Cancel requested") }, "Cancel run")))
         : null;
   }
-}
-
-// Links to the issues triage connected this one to, and the child factory's issue.
-function related(issue) {
-  const { parent, after, blocks } = issue.related;
-  const child = issue.delegated?.issue ? issue.delegated : null;
-  const link = (other) => h("a", { href: `#/issue/${other.id}` }, other.id, " ", other.title);
-  const parts = [
-    parent ? h("span", {}, h("span", { class: "muted" }, "Split from "), link(parent)) : null,
-    after ? h("span", {}, h("span", { class: "muted" }, "Built after "), link(after), " ", stateChip(after.state)) : null,
-    blocks.length ? h("span", {}, h("span", { class: "muted" }, "Then "), blocks.map((other, index) => [index ? ", " : "", link(other)])) : null,
-    child ? h("span", {}, h("span", { class: "muted" }, "Delegated to "), child.child, " as ", h("span", { class: "mono" }, child.issue), " ", stateChip(child.state || "queued")) : null,
-    issue.untrusted ? h("span", {}, chip(`includes untrusted input from ${issue.untrusted}`, "you")) : null,
-  ].filter(Boolean);
-  return parts.length ? h("div", { class: "related" }, parts) : null;
 }
 
 // Hands a waiting issue to a child factory. Shown only when one is set up.

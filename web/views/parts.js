@@ -127,13 +127,54 @@ export function prioritySelect(value, attrs = {}) {
     h("option", { value: key, selected: key === (PRIORITIES.includes(value) ? value : "medium") }, key[0].toUpperCase() + key.slice(1))));
 }
 
-// The priority on the issue page: a picker while the issue is open, the
-// badge once it is closed.
+// The priority on the issue page: a tag with an arrow that opens a small menu
+// of the other priorities while the issue is open, the plain tag once closed.
 export function priorityField(issue) {
   if (["done", "rejected", "reverted", "split"].includes(issue.state)) return priorityChip(issue.priority);
-  return h("label", { class: "row priority" }, h("span", { class: "muted" }, "Priority"),
-    prioritySelect(issue.priority, { class: "small", onchange: (event) =>
-      attempt(() => api(`/issues/${issue.id}/action`, { action: "priority", priority: event.target.value }), "Priority saved") }));
+  const current = PRIORITIES.includes(issue.priority) ? issue.priority : "medium";
+  const trigger = h("button", { type: "button", class: "priority-trigger", "aria-haspopup": "menu", "aria-expanded": "false",
+    "aria-label": `Priority: ${current}. Change priority` }, priorityChip(current), h("span", { class: "caret", "aria-hidden": "true" }, "▾"));
+  const menu = h("div", { class: "priority-menu", role: "menu", hidden: true },
+    PRIORITIES.filter((key) => key !== current).map((key) =>
+      h("button", { type: "button", role: "menuitem", class: "small", onclick: () => {
+        close();
+        attempt(() => api(`/issues/${issue.id}/action`, { action: "priority", priority: key }), "Priority saved");
+      } }, `Change to ${key}`)));
+  const outside = (event) => { if (!wrap.contains(event.target)) close(); };
+  const escape = (event) => { if (event.key === "Escape") { close(); trigger.focus(); } };
+  function close() {
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    document.removeEventListener("click", outside);
+    document.removeEventListener("keydown", escape);
+  }
+  trigger.addEventListener("click", () => {
+    if (!menu.hidden) return close();
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    document.addEventListener("click", outside);
+    document.addEventListener("keydown", escape);
+    menu.querySelector("button")?.focus();
+  });
+  const wrap = h("span", { class: "priority-field" }, trigger, menu);
+  return wrap;
+}
+
+// Links to the issues triage connected this one to, and the child factory's
+// issue: one line each, shown only when it applies.
+export function related(issue) {
+  const { parent, after, blocks } = issue.related;
+  const child = issue.delegated?.issue ? issue.delegated : null;
+  const link = (other) => h("a", { href: `#/issue/${other.id}` }, other.id, " ", other.title);
+  const line = (label, ...content) => h("div", {}, h("span", { class: "muted" }, `${label} `), content);
+  const lines = [
+    parent ? line("Split from", link(parent)) : null,
+    after ? line("Depends on", link(after), " ", stateChip(after.state)) : null,
+    blocks.length ? line("Required by", blocks.map((other, index) => [index ? ", " : "", link(other)])) : null,
+    child ? line("Delegated to", child.child, " as ", h("span", { class: "mono" }, child.issue), " ", stateChip(child.state || "queued")) : null,
+    issue.untrusted ? h("div", {}, chip(`includes untrusted input from ${issue.untrusted}`, "you")) : null,
+  ].filter(Boolean);
+  return lines.length ? h("div", { class: "related" }, lines) : null;
 }
 
 export function select(value, options, onchange) {
