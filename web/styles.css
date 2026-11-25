@@ -627,6 +627,11 @@ input[type="number"] {
   max-width: 100%;
 }
 
+.panel input[type="range"] {
+  flex: 1 1 50%;
+  min-width: 50%;
+}
+
 textarea {
   min-height: 84px;
   resize: vertical;

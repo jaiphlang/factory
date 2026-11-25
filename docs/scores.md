@@ -33,7 +33,7 @@ The issue keeps `confidence` (`score`, `reason`, `note`, `assumptions`) and `qua
 
 ## What the scores decide
 
-The thresholds are `policy.min_confidence` (default 7), `policy.min_quality` (default 7) and `policy.rebuild_below_quality` (default 5), on the Settings page under Scores ([Configuration](configuration.md)).
+The thresholds are `policy.min_confidence` (default 7), `policy.min_quality` (default 7) and `policy.rebuild_below_quality` (default 5), on the Settings page under Merging without you ([Configuration](configuration.md)).
 
 ```mermaid
 flowchart TD

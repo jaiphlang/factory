@@ -2,6 +2,7 @@
 // Drawn on a small fake DOM (there is no browser in the test suite).
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 class FakeNode {}
@@ -84,6 +85,7 @@ const status = {
   policy: {
     max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200,
     usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80, sensitive_paths: [],
+    min_confidence: 7, min_quality: 7, rebuild_below_quality: 5,
   },
   budget: { used: 0, limit: 80, exhausted: false },
   usage: { enabled: true, state: "ok", last: { at: new Date().toISOString(), tiers: {}, why: "", readings: {} } },
@@ -204,8 +206,103 @@ test("Settings has no collapsible sections and groups limits under their own hea
   forgetSignature();
   await settingsView();
   assert.equal(view.all().filter((node) => node.tag === "details" || node.tag === "summary").length, 0);
-  for (const heading of ["Check command", "Gates", "Agents and limits", "Where agents run", "Where things are"]) assert.match(view.textContent, new RegExp(heading));
+  const headings = view.all().filter((node) => node.tag === "h2").map((node) => node.textContent);
+  for (const heading of ["Check command", "Merging without you", "Agents and limits", "Where agents run", "Where things are"]) {
+    assert.ok(headings.includes(heading), heading);
+  }
+  assert.ok(!headings.includes("Gates"));
+  assert.ok(!headings.includes("Scores"));
   assert.match(view.textContent, /Agent runs per 24 hours/);
+});
+
+const mergePanel = () => view.all().find((node) => node.tag === "section" && node.children[0]?.textContent === "Merging without you");
+const rangesIn = (node) => node.all().filter((el) => el.tag === "input" && el.attrs.type === "range");
+const closest = (node, tag) => { for (let n = node; n; n = n.parent) if (n.tag === tag) return n; return null; };
+const styles = () => readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+
+test("Settings merges Gates and Scores into one panel of sliders", async () => {
+  forgetSignature();
+  await settingsView();
+  const panel = mergePanel();
+  assert.ok(panel, "Merging without you is a panel");
+  const ranges = rangesIn(panel);
+  assert.equal(ranges.length, 4, "risk plus three scores");
+  assert.equal(ranges[0].getAttribute("aria-label"), "Risk threshold");
+  assert.equal(view.querySelector('[name="min_confidence"]').attrs.type, "range");
+  assert.equal(view.querySelector('[name="min_quality"]').attrs.type, "range");
+  assert.equal(view.querySelector('[name="rebuild_below_quality"]').attrs.type, "range");
+  assert.equal(view.querySelector('[name="min_confidence"]').attrs["data-keep"], "score:min_confidence:7");
+  assert.match(panel.textContent, /What are the guardrails\?/);
+  assert.match(panel.textContent, /What do the scores mean\?/);
+  const selects = panel.all().filter((node) => node.tag === "select");
+  assert.equal(selects.length, 2, "auto-merge and largest patch stay selects");
+  assert.ok(selects.some((node) => node.children.some((opt) => opt.value === "800")));
+});
+
+test("Settings range sliders take at least half the panel", () => {
+  const css = styles();
+  const rule = css.match(/\.panel input\[type=["']range["']\]\s*\{([^}]+)\}/);
+  assert.ok(rule, "panel range inputs have a width rule");
+  assert.match(rule[1], /min-width:\s*50%/);
+  assert.match(rule[1], /flex:\s*1 1 50%/);
+  assert.doesNotMatch(css, /:has\(>\s*input\[type=["']range["']\]\)[^{]*\{[^}]*flex-wrap:\s*nowrap/,
+    "nowrap is not needed to keep a 50% slider beside its value, and it blocks field-error wrap");
+});
+
+test("moving a score slider and Save sends all three scores; an invalid pair is refused", async () => {
+  forgetSignature();
+  writes.length = 0;
+  await settingsView();
+  const conf = view.querySelector('[name="min_confidence"]');
+  const quality = view.querySelector('[name="min_quality"]');
+  const rebuild = view.querySelector('[name="rebuild_below_quality"]');
+  conf.value = "6";
+  conf.dispatchEvent({ type: "input", target: conf });
+  assert.equal(conf.nextElementSibling.textContent, "6");
+  conf.dispatchEvent({ type: "change", target: conf });
+  await flush();
+  assert.equal(writes.length, 0, "score sliders do not save until Save");
+
+  const form = closest(conf, "form");
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await flush();
+  await flush();
+  assert.deepEqual(writes[0].body, { policy: { min_confidence: 6, min_quality: 7, rebuild_below_quality: 5 } });
+
+  writes.length = 0;
+  quality.value = "4";
+  rebuild.value = "8";
+  refuse = "policy.rebuild_below_quality (8) must not be above policy.min_quality (4): a patch rebuilt for its quality would otherwise pass it";
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await flush();
+  await flush();
+  assert.deepEqual(writes[0].body.policy, { min_confidence: 6, min_quality: 4, rebuild_below_quality: 8 });
+  assert.equal(rebuild.getAttribute("aria-invalid"), "true");
+  const error = rebuild.nextElementSibling;
+  assert.equal(error.className, "field-error");
+  assert.equal(error.attrs.role, "alert");
+  assert.match(error.textContent, /must not be above policy\.min_quality/);
+  assert.equal(rebuild.parent.className, "row");
+  assert.equal(error.parent, rebuild.parent, "error is in the slider row so wrap CSS applies");
+  assert.equal(error.nextElementSibling?.tag, "output", "live value stays in the row; wrap CSS puts the error under both");
+  const wrap = styles().match(/\.row \.field-error\s*\{([^}]+)\}/);
+  assert.ok(wrap, "row field errors wrap under the field");
+  assert.match(wrap[1], /flex-basis:\s*100%/);
+  assert.match(wrap[1], /order:\s*3/);
+  assert.doesNotMatch(styles(), /:has\(>\s*input\[type=["']range["']\]\)[^{]*\{[^}]*flex-wrap:\s*nowrap/,
+    "slider rows keep .row wrap so a field-error sits under the field, not beside the thumb");
+});
+
+test("the risk slider still saves on change", async () => {
+  forgetSignature();
+  writes.length = 0;
+  await settingsView();
+  const risk = rangesIn(mergePanel())[0];
+  risk.value = "8";
+  risk.dispatchEvent({ type: "change", target: risk });
+  await flush();
+  await flush();
+  assert.deepEqual(writes, [{ url: "/api/settings", body: { policy: { risk_threshold: 8 } } }]);
 });
 
 const imageInput = () => view.querySelector('[name="worker_image"]');

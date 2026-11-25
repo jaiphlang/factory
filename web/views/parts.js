@@ -182,14 +182,15 @@ export function select(value, options, onchange) {
     options.map(([key, label]) => h("option", { value: key, selected: key === String(value) }, label)));
 }
 
-// A slider (0-10 by default) that shows its value while it moves and saves
-// when released.
-export function slider(value, onchange, { min = 0, max = 10, label = "Risk threshold" } = {}) {
+// A slider (0-10 by default) that shows its value while it moves. Pass
+// onchange to save when released; omit it for a named form field (`name`, `keep`).
+export function slider(value, onchange, { min = 0, max = 10, label = "Risk threshold", name, keep } = {}) {
   const shown = h("output", { class: "mono" }, String(value));
   return h("div", { class: "row" },
-    h("input", { type: "range", min: String(min), max: String(max), step: "1", value: String(value), "aria-label": label,
+    h("input", { type: "range", name, min: String(min), max: String(max), step: "1", value: String(value), "aria-label": label,
+      "data-keep": keep,
       oninput: (event) => { shown.textContent = event.target.value; },
-      onchange: (event) => onchange(Number(event.target.value), event.target) }),
+      onchange: onchange ? (event) => onchange(Number(event.target.value), event.target) : undefined }),
     shown);
 }
 
