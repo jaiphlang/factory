@@ -1,6 +1,6 @@
 # Decision record: several repositories in one factory
 
-**Summary.** Status: **proposed**, waiting for a human decision (I-0144, 2026-11-23). This record asks how one factory should serve several repositories, and whether the request holds: factory config per factory, Jaiph flows per repository with a fallback to the factory root. Short answer: yes, with three changes. Flows are chosen as a whole set, not def by def. A repository's own flows run only when the factory config allows it for that repository. The defs that run on the host worker always come from the factory. Repositories that depend on each other share one factory. Independent ones with their own owners stay on [child factories](factories.md). Nothing is built until a human settles the open questions below.
+**Summary.** Status: **proposed**, waiting for a human decision (2026-11-23). This record asks how one factory should serve several repositories, and whether the request holds: factory config per factory, Jaiph flows per repository with a fallback to the factory root. Short answer: yes, with three changes. Flows are chosen as a whole set, not def by def. A repository's own flows run only when the factory config allows it for that repository. The defs that run on the host worker always come from the factory. Repositories that depend on each other share one factory. Independent ones with their own owners stay on [child factories](factories.md). Nothing is built until a human settles the open questions below.
 
 ## The request
 

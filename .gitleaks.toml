@@ -1,0 +1,26 @@
+# Secret scan config: gitleaks defaults plus one narrow allowlist for the
+# fake credentials the redaction tests use. A hit is allowed only when it is
+# in one of these two files AND matches one of these exact placeholders.
+title = "jaiph-factory secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake credentials in the redaction and assistant tests"
+condition = "AND"
+paths = [
+  '''server/core/redact\.test\.mjs''',
+  '''server/factory/assistant\.test\.mjs''',
+]
+regexes = [
+  '''ghp_0123456789abcdefABCDEF''',
+  '''sk-ant-api03-SECRETVALUE''',
+  '''AKIAABCDEFGHIJKLMNOP''',
+]
+
+[[allowlists]]
+description = "SHA-256 content hashes of shipped files (file name plus hash looks like a key)"
+condition = "AND"
+paths = ['''\.jaiph/factory/shipped\.json''']
+regexes = ['''^[0-9a-f]{64}$''']
