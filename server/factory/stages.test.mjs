@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
-import { STAGES, backlog, referencedIssues, startFloorBuilds, startStage, startWaiting } from "./stages.mjs";
+import { STAGES, backlog, nextToMerge, referencedIssues, startFloorBuilds, startStage, startWaiting } from "./stages.mjs";
 
 function fakeFactory(dispatch, active = []) {
   const factory = {
@@ -291,4 +291,16 @@ test("a refused start is a wait: the note is kept and cleared once it starts", a
   busy = false;
   await startStage(factory, "triage", issue);
   assert.equal(issue.waiting, undefined);
+});
+
+test("a submitted patch, which skips the build, waits for its dependency before the merge step", () => {
+  const issues = [
+    { id: "I-1", state: "ready" },
+    { id: "I-2", state: "reviewed", type: "patch", priority: "high", after: "I-1" },
+    { id: "I-3", state: "reviewed", after: "I-1" },
+  ];
+  const { factory } = queueFactory(issues);
+  assert.equal(nextToMerge(factory, issues).id, "I-3", "a built issue waited for its dependency before its build");
+  issues[1].after = "";
+  assert.equal(nextToMerge(factory, issues).id, "I-2");
 });

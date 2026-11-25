@@ -58,13 +58,14 @@ export function idleReason(factory) {
   if (factory.usage().state === "holding") return reason("capacity", "Agent capacity is full; work starts when it frees up.");
 
   // Only issues waiting on another remain: every startable one is blocked.
-  const blocked = agentWork.filter((issue) => issue.state === "ready" && issue.after && issue.after !== issue.id);
+  // A submitted patch skips the build and waits for its `after` before the merge.
+  const blocked = agentWork.filter((issue) => (issue.state === "ready" || (issue.state === "reviewed" && issue.type === "patch")) && issue.after && issue.after !== issue.id);
   if (blocked.length === agentWork.length) {
     const targets = [...new Set(blocked.map((issue) => issue.after))].filter((id) => {
       const target = factory.store.getIssue(id);
       return target && target.state !== "done" && !CLOSED_STATES.includes(target.state);
     });
-    if (targets.length > 0) return reason("after", `Waiting for ${list(targets)} to finish before the issues that depend on ${targets.length === 1 ? "it" : "them"} can build.`);
+    if (targets.length > 0) return reason("after", `Waiting for ${list(targets)} to finish before the issues that depend on ${targets.length === 1 ? "it" : "them"} can go on.`);
   }
   return null;
 }

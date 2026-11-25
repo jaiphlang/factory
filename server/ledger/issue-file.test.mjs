@@ -5,9 +5,10 @@ import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
   id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, tier: "deep", effort: "high",
-  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", limit_retries: 0, interruptions: 1, interventions: 1,
+  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, failed_from: "", after_closed: "", limit_retries: 0, interruptions: 1, interventions: 1,
   approved_patch_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
+  submitted: { file: "fix.patch", base_sha: "0123456789abcdef", author: "Sam Submitter", email: "sam@example.invalid" },
   review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk 10 is above your threshold of 3"] },
   external: null, parent: "I-0003", children: [], after: "I-0006", delegated: { child: "web", issue: "I-0042", state: "building", error: "" }, untrusted: "", upstream: "",
   form: [{ id: "module", label: "Which module?", type: "radio", options: ["parser", "cli"], required: true, default: "" }], created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",

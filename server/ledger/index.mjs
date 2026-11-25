@@ -194,6 +194,7 @@ export class Store {
       fresh: false,
       attempts: 0,
       patch: null, // the current patch: stage, base, size, check, content id
+      submitted: null, // type "patch": the file, base and author it was submitted with
       review: null, // the agent's recommendation from the merge step
       merge: null, // why it was merged automatically or sent to a human
       external, // the tracker issue this was imported from
@@ -212,6 +213,7 @@ export class Store {
       interventions: 0, // the watchdog's fixes since the last success (watchdog.mjs)
       error: "",
       failed_from: "",
+      after_closed: "", // in attention because `after` closed, not because a run failed
       runs: [],
       thread: [],
       history: [{ at: now, from: "", to: state, by, note: note || `created from ${source}` }],

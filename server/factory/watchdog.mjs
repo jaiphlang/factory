@@ -209,7 +209,8 @@ function idle(factory, state, seen, symptoms, now) {
   const issues = factory.store.listIssues();
   const setUp = factory.setup().length === 0;
   const blocked = (issue) => issue.after && factory.store.getIssue(issue.after)?.state !== "done";
-  const waiting = issues.filter((issue) => ["queued", "built", "reviewed"].includes(issue.state) || (issue.state === "ready" && setUp && !blocked(issue)));
+  // A submitted patch waits for its `after` in reviewed (nextToMerge).
+  const waiting = issues.filter((issue) => ["queued", "built"].includes(issue.state) || (issue.state === "reviewed" && !(issue.type === "patch" && blocked(issue))) || (issue.state === "ready" && setUp && !blocked(issue)));
   const ids = (list) => list.slice(0, 5).map((issue) => issue.id).join(", ");
   if (waiting.length && factory.store.state.active.length === 0 && !factory.idleReason() && held(state, seen, "queue_idle", now, limit)) {
     symptoms.push({ type: "queue_idle", issues: waiting.map((issue) => issue.id), text: `${ids(waiting)} ${waiting.length === 1 ? "waits" : "wait"}, and nothing has run for ${minutes(now - state.since.get("queue_idle"))} minutes with no reason the factory knows.` });

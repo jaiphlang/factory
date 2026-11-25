@@ -145,8 +145,11 @@ function applyPlan(factory, issue, task, by, note) {
   issue.priority = task.priority || was;
   issue.question = "";
   issue.form = null;
-  const to = factory.planGate(task.risk);
-  factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : "plan auto-approved"} (risk ${task.risk})`);
+  // A submitted patch is the work already: past the plan gate it skips the build.
+  const gate = factory.planGate(task.risk);
+  const to = gate === "ready" && issue.type === "patch" ? "built" : gate;
+  const passed = to === "built" ? "plan auto-approved, the submitted patch skips the build" : "plan auto-approved";
+  factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (risk ${task.risk})`);
 }
 
 export function settleTriage(factory, issue, result) {
@@ -179,7 +182,7 @@ export function settleTriage(factory, issue, result) {
   for (const task of tasks) {
     if (!task.existing) continue;
     const target = factory.store.getIssue(task.existing);
-    const fits = target && target.id !== issue.id && !["flows", "sync"].includes(target.type) && FOLDABLE.includes(target.state) && !taken.has(target.id);
+    const fits = target && target.id !== issue.id && !["flows", "sync", "patch"].includes(target.type) && FOLDABLE.includes(target.state) && !taken.has(target.id);
     if (fits) {
       taken.add(target.id);
     } else {
@@ -250,16 +253,21 @@ export function splitIssue(factory, issue, tasks) {
   factory.store.transition(issue, "split", "agent", `split into ${issue.children.join(", ")}`);
 }
 
-// The issue a ready issue still waits for, or null. A dependency that will
-// never be done sends the issue to a human.
+// The issue a ready issue (or a reviewed submitted patch, which skips the
+// build) still waits for, or null. A dependency that will never be done
+// sends the issue to a human.
 export function waitingFor(factory, issue) {
   if (!issue.after) return null;
   const target = factory.store.getIssue(issue.after);
   if (target?.state === "done") return null;
   if (!target || CLOSED_STATES.includes(target.state)) {
     const why = target ? `is ${target.state}` : "does not exist";
+    const verb = issue.state === "ready" ? "built" : "merged";
     issue.after = "";
-    factory.needsAttention(issue, "ready", `This issue was to be built after ${target?.id ?? "another issue"}, which ${why}. Retry to build it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
+    factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${why}. Retry to ${verb === "built" ? "build" : "merge"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
+    // No run failed: the page offers Retry, not a build.
+    issue.after_closed = target?.id ?? issue.id;
+    factory.store.saveIssue(issue);
     return null;
   }
   return target;

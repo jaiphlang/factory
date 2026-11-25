@@ -63,8 +63,9 @@ export function patchProblem(text) {
 }
 
 // Reads a submission into one mail on its base, or throws an ActionError
-// that says why it is refused.
-function readSubmission(factory, text, name) {
+// that says why it is refused. `trusted`: the mail's author may be the
+// commit's author.
+function readSubmission(factory, text, name, trusted) {
   if (!text.trim()) throw new ActionError("the patch is empty");
   if (Buffer.byteLength(text) > PATCH_MAX_BYTES) throw new ActionError(`the patch is over the ${PATCH_MAX_BYTES / 1_000_000} MB the factory accepts`);
   const { mails, base: named } = splitMails(text);
@@ -80,20 +81,23 @@ function readSubmission(factory, text, name) {
   const title = (first.subject || name.replace(/\.(patch|diff)$/i, "") || "Submitted patch").replace(/\s+/g, " ").trim().slice(0, 200);
   const later = infos.slice(1).map((info) => `${info.subject}${info.message ? `\n\n${info.message}` : ""}`.trim()).filter(Boolean);
   const body = [first.message, ...later].filter(Boolean).join("\n\n");
+  const credited = trusted && credits(first);
+  const message = [title, body, credited ? "" : trailer("Submitted-by", first)].filter(Boolean).join("\n\n");
+  const author = credited ? { author: first.author, email: first.email } : {};
   let squashed;
   try {
-    squashed = factory.repo.squashDiffs(base, mails, { author: first.author, email: first.email, date: first.date, message: `${title}${body ? `\n\n${body}` : ""}` });
+    squashed = factory.repo.squashDiffs(base, mails, { ...author, date: first.date, message });
   } catch (error) {
     throw new ActionError(error.message);
   }
-  return { title, body, base, ...squashed };
+  return { title, body, base, author: first.author, email: first.email, credited, ...squashed };
 }
 
 // Files a submitted patch as an issue of type "patch" waiting for triage,
 // with the patch stored as its patch, and gates it at once. Throws an
 // ActionError when the submission cannot be read as a patch.
 export function submitPatch(factory, { text, name = "", source = "human", by = "human", priority = "", note = "", external = null }) {
-  const submitted = readSubmission(factory, String(text ?? ""), String(name));
+  const submitted = readSubmission(factory, String(text ?? ""), String(name), !external || Boolean(external.trusted));
   const issue = factory.store.createIssue({
     title: submitted.title, body: submitted.body, source, by, priority, external, type: "patch", note: `patch submitted from ${source}${name ? ` (${name})` : ""}`,
   });
@@ -114,6 +118,10 @@ export function submitPatch(factory, { text, name = "", source = "human", by = "
     file: String(name),
     stat: submitted.stat.slice(0, 200),
   };
+  // Kept apart from the patch, which the merge step replaces: the page shows
+  // where it came from. author and email are as the mail claims them;
+  // credited: the commit names them as its author.
+  issue.submitted = { file: String(name), base_sha: submitted.base, author: submitted.author, email: submitted.email, credited: submitted.credited };
   factory.store.saveIssue(issue);
   if (note) factory.store.say(issue, "human", "comment", note);
   factory.refusesSubmitted(issue);
@@ -165,6 +173,51 @@ export function patchTriageInput(factory, issue) {
   return { body: clip(text, TRIAGE_PATCH_CHARS), section };
 }
 
-// The note a patch issue's build gets with its plan: the submitted patch is
-// the previous attempt, and the build keeps it.
-export const SUBMITTED_NOTE = "### Submitted patch\nThis issue is a patch submitted ready-made. It is the previous attempt in the task directory: keep it, and change only what the check command needs. Never rebuild it from this description.";
+// Who a submitted patch's commit names. The control plane writes it into
+// the stored mail, and landing (git am) keeps the mail's author; the
+// factory is always the committer. The mail's author is the commit's author
+// only when the source is trusted (the UI, the API with the token, the drop
+// folder) and git cannot misread the name or address. Otherwise the factory
+// is the author and the claimed name a "Submitted-by:" trailer.
+const credits = ({ author = "", email = "" }) => {
+  const name = oneLine(author);
+  return Boolean(name) && name.length <= 200 && !/[<>]/.test(name) && email.length <= 254 && /^[^\s<>@]+@[^\s<>@]+$/.test(email);
+};
+const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+
+// A trailer naming the submitter as the mail gives them, or "" for none.
+function trailer(key, { author = "", email = "" }) {
+  const who = [oneLine(author), oneLine(email) && `<${oneLine(email)}>`].filter(Boolean).join(" ").slice(0, 300);
+  return who ? `${key}: ${who}` : "";
+}
+
+// The mail a run produced for a patch issue, rewritten with the authorship
+// the factory gave the submission. The merge step's mail keeps the stored
+// mail's author, date and message. A build is an agent's work, so its mail
+// has the factory as author and the submitter as a trailer: "Co-authored-by:"
+// when the submission credited them, "Submitted-by:" when not. A mail git
+// would not write is returned as it is, for the gates to refuse.
+export function authoredPatch(factory, issue, text, stage, base) {
+  if (issue.type !== "patch" || !issue.submitted || inspectPatch(text).malformed) return text;
+  let meta;
+  if (stage === "built") {
+    const info = factory.repo.mailInfo(text);
+    const key = issue.submitted.credited ? "Co-authored-by" : "Submitted-by";
+    meta = { message: [info.subject, info.message, trailer(key, issue.submitted)].filter(Boolean).join("\n\n") };
+  } else {
+    const stored = factory.store.readPatch(issue.id);
+    if (!stored) return text;
+    const info = factory.repo.mailInfo(stored);
+    meta = { author: info.author, email: info.email, date: info.date, message: [info.subject, info.message].filter(Boolean).join("\n\n") };
+  }
+  try {
+    return factory.repo.squashDiffs(base, [text], meta).text;
+  } catch (error) {
+    throw new Error(`could not keep the submitted patch's authorship: ${error.message}`);
+  }
+}
+
+// The note a patch issue's build gets with its plan. A submitted patch is
+// built only when you send it to build (its check failed, or you asked for
+// changes): it is the previous attempt, and the build keeps it.
+export const SUBMITTED_NOTE = "### Submitted patch\nThis issue is a patch submitted ready-made. It is the previous attempt in the task directory: keep it, and change only what the check command or the requested changes need. Never rebuild it from this description.";

@@ -12,7 +12,7 @@ import { ActionError } from "../core/errors.mjs";
 import { inspectPatch } from "../core/patch.mjs";
 import { Repo } from "../workspace/index.mjs";
 import { stageCall } from "./stages.mjs";
-import { SUBMITTED_NOTE, TRIAGE_PATCH_CHARS, patchTriageInput, refusesSubmitted, splitMails, submitPatch } from "./submit.mjs";
+import { SUBMITTED_NOTE, TRIAGE_PATCH_CHARS, patchTriageInput, refusesSubmitted, authoredPatch, splitMails, submitPatch } from "./submit.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "factory-submit-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -84,6 +84,7 @@ test("a format-patch series becomes one issue: one mail on its base, with the fi
   assert.equal(issue.patch.base_sha, root, "the base-commit trailer names a commit in the clone's history");
   assert.deepEqual(issue.patch.stat, [["greet.txt", 2, 0]]);
   assert.equal(issue.patch.file, "greet.patch");
+  assert.deepEqual(issue.submitted, { file: "greet.patch", base_sha: root, author: "Ann Author", email: "ann@example.invalid", credited: true }, "kept apart from the patch the merge step replaces");
   // Out of order in the file: [PATCH n/m] puts them back.
   const { mails } = splitMails(series);
   const shuffled = factory.submitPatch({ text: `${mails[1]}\n${mails[0]}` });
@@ -155,4 +156,52 @@ test("a patch issue builds with the submitted patch as its previous attempt", ()
   assert.ok(args.plan.endsWith(SUBMITTED_NOTE));
   const change = stageCall(factory, "build", { ...issue, type: "change" })[1];
   assert.deepEqual([change.prior_patch, change.plan], ["", "### Goal\nAdd it."]);
+});
+
+// The author and message git am would commit from a mail.
+const committed = (factory, mail) => {
+  const info = factory.repo.mailInfo(mail);
+  return { author: `${info.author} <${info.email}>`, message: `${info.subject}\n\n${info.message}` };
+};
+
+test("a trusted source's author is the commit's author; anyone else's is a trailer", () => {
+  const factory = fakeFactory();
+  const trusted = factory.submitPatch({ text: series, name: "greet.patch" });
+  assert.deepEqual(committed(factory, factory.store.readPatch(trusted.id)).author, "Ann Author <ann@example.invalid>");
+  assert.doesNotMatch(factory.store.readPatch(trusted.id), /Submitted-by/);
+  // A connector's author who is not trusted is only claimed: the factory is
+  // the author.
+  const untrusted = factory.submitPatch({ text: series, external: { type: "github", id: "7", trusted: false } });
+  const commit = committed(factory, factory.store.readPatch(untrusted.id));
+  assert.equal(commit.author, "Jaiph Factory <no-reply@jaiph.org>");
+  assert.match(commit.message, /People asked for one\.[\s\S]*\n\nSubmitted-by: Ann Author <ann@example\.invalid>$/);
+  assert.equal(untrusted.submitted.credited, false);
+  // A plain diff names nobody.
+  const diff = factory.submitPatch({ text: "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n # demo\n+More.\n", name: "more.diff" });
+  assert.deepEqual(committed(factory, factory.store.readPatch(diff.id)), { author: "Jaiph Factory <no-reply@jaiph.org>", message: "more\n\n" });
+});
+
+test("the merge step's mail keeps the submission's authorship; a build's credits the submitter in a trailer", () => {
+  const factory = fakeFactory();
+  const head = git("rev-parse", "HEAD");
+  // What a run writes: the factory as author, the flows' message.
+  const runMail = (issue) => factory.repo.squashDiffs(head, [factory.store.readPatch(issue.id)], { message: `Add a greeting\n\nBuilt by jaiph-factory task ${issue.id}.` }).text;
+  const trusted = factory.submitPatch({ text: series });
+  const untrusted = factory.submitPatch({ text: series, external: { type: "github", id: "7", trusted: false } });
+
+  const merged = authoredPatch(factory, trusted, runMail(trusted), "merged", head);
+  assert.deepEqual(committed(factory, merged), committed(factory, factory.store.readPatch(trusted.id)));
+  assert.equal(inspectPatch(merged).id, trusted.patch.id, "the change is the same");
+  const kept = committed(factory, authoredPatch(factory, untrusted, runMail(untrusted), "merged", head));
+  assert.equal(kept.author, "Jaiph Factory <no-reply@jaiph.org>");
+  assert.match(kept.message, /Submitted-by: Ann Author <ann@example\.invalid>$/);
+
+  // After Send to build an agent changed the code: the factory is the author.
+  for (const [issue, trailer] of [[trusted, "Co-authored-by"], [untrusted, "Submitted-by"]]) {
+    const built = committed(factory, authoredPatch(factory, issue, runMail(issue), "built", head));
+    assert.equal(built.author, "Jaiph Factory <no-reply@jaiph.org>");
+    assert.match(built.message, new RegExp(`Built by jaiph-factory task ${issue.id}\\.\n\n${trailer}: Ann Author <ann@example\\.invalid>$`));
+  }
+  const change = { id: "I-0099", type: "change" };
+  assert.equal(authoredPatch(factory, change, "anything", "built", head), "anything", "other issues are left alone");
 });

@@ -24,6 +24,7 @@ const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit you
 export function needsAttention(factory, issue, from, message, note) {
   issue.error = clip(message, 6000);
   issue.failed_from = from;
+  issue.after_closed = "";
   factory.store.transition(issue, "attention", "factory", note);
 }
 
@@ -65,7 +66,8 @@ export function takePatch(factory, issue, run, result, stage) {
   if (found.size > PATCH_MAX_BYTES) {
     throw new Error(`the patch is ${megabytes(found.size)}, over the ${megabytes(PATCH_MAX_BYTES)} the factory accepts. Download it from the run's artifacts to see what made it so large.`);
   }
-  const text = factory.runs.readArtifact(key, "changes.patch", PATCH_MAX_BYTES);
+  // A submitted patch keeps the authorship the factory gave it (submit.mjs).
+  const text = factory.authoredPatch(issue, factory.runs.readArtifact(key, "changes.patch", PATCH_MAX_BYTES), stage, String(result.base_sha ?? ""));
   const facts = inspectPatch(text);
   if (facts.paths.length === 0 && !facts.malformed) throw new Error("the run produced a patch that changes no file");
   factory.store.savePatch(issue.id, text);
@@ -201,11 +203,12 @@ function reviewFrom(result, paths, run) {
 
 // A reviewer that says no sends the patch back to its builder with the
 // notes, up to max_review_fixes rounds; the rebuilt patch is reviewed from
-// scratch. Returns true when it did.
+// scratch. Returns true when it did. A submitted patch is never rebuilt
+// without you: it waits for you with the reviewer's notes.
 function sendBackToBuild(factory, issue) {
   const fixes = issue.review_fixes ?? 0;
   const limit = factory.policy.max_review_fixes;
-  if (issue.review.recommendation !== "reject" || issue.type === "flows" || fixes >= limit) return false;
+  if (issue.review.recommendation !== "reject" || ["flows", "patch"].includes(issue.type) || fixes >= limit) return false;
   const notes = issue.review.notes.trim() || issue.review.summary;
   issue.review_fixes = fixes + 1;
   issue.feedback = notes;
@@ -236,6 +239,15 @@ export function settleMerge(factory, issue, result, run) {
     ? { ...earlier, conflicts, highlights: reviewHighlights(earlier.highlights, facts.paths) }
     : reviewFrom(result, facts.paths, run);
   if (factory.refusesPaths(issue, facts, "merge")) return;
+
+  if (issue.type === "patch" && issue.patch.check !== "passed") {
+    // No agent rewrites a submitted patch unless you send it to build.
+    issue.approved_patch_id = "";
+    factory.needsAttention(issue, "reviewed",
+      `The check command ${issue.patch.check || "did not run"} once the submitted patch was replayed on ${String(issue.patch.base_sha).slice(0, 12) || "the current commit"}. See the check output in the merge run's log. Send to build has an agent fix it, keeping the submitted patch; Retry runs the merge step again.`,
+      "the check fails on the submitted patch");
+    return;
+  }
 
   if (approved) {
     // A human approved this change before the base moved. If replaying it

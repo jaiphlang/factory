@@ -183,3 +183,31 @@ test("the priority changes in any open state, a run in flight included, and nowh
   await assert.rejects(() => act(factory(issue("queued")), "I-1", "priority", { priority: "urgent" }), ActionError);
   await assert.rejects(() => act(factory(issue("done")), "I-1", "priority", { priority: "high" }), ActionError);
 });
+
+test("an approved plan sends a submitted patch past the build", async () => {
+  const current = issue("plan_review", { type: "patch", plan: "### Goal\nAdd it." });
+  await act(factory(current), current.id, "approve_plan", {});
+  assert.equal(current.state, "built");
+  assert.match(current.history.at(-1).note, /skips the build/);
+});
+
+test("Send to build takes a submitted patch the merge step failed, and nothing else", async () => {
+  const failed = () => issue("attention", { type: "patch", failed_from: "reviewed", error: "The check command failed once the submitted patch was replayed.", patch: { id: "p" } });
+  const current = failed();
+  await act(factory(current), current.id, "send_to_build", {});
+  assert.equal(current.state, "ready");
+  assert.match(current.feedback, /check command failed/, "without a note the failure is the builder's feedback");
+  assert.equal(current.error, "");
+  const noted = failed();
+  await act(factory(noted), noted.id, "send_to_build", { text: "Keep the old name." });
+  assert.equal(noted.feedback, "Keep the old name.");
+  for (const other of [issue("attention", { failed_from: "reviewed" }), issue("attention", { type: "patch", failed_from: "reviewed", after_closed: "I-7" }), issue("attention", { type: "patch", failed_from: "queued" }), issue("review", { type: "patch" })]) {
+    await assert.rejects(() => act(factory(other), other.id, "send_to_build", {}), ActionError);
+  }
+});
+
+test("a submitted patch refused before triage cannot be sent to a builder", async () => {
+  const current = issue("attention", { type: "patch", failed_from: "queued", patch: { id: "p" } });
+  await assert.rejects(() => act(factory(current), current.id, "request_changes", { text: "fix it" }), /refused before triage/);
+  assert.equal(current.state, "attention");
+});

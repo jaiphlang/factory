@@ -259,9 +259,12 @@ export function needsDef(factory, def) {
   return false;
 }
 
-// The reviewed issue the merge step takes next: by priority, then oldest.
+// The reviewed issue the merge step takes next: by priority, then oldest. A
+// submitted patch skips the build, so it waits for its `after` here;
+// waitingFor may send it to you instead.
 export function nextToMerge(factory, issues) {
-  return byPriority(issues).find((issue) => issue.state === "reviewed") ?? null;
+  const waits = (issue) => issue.type === "patch" && (factory.waitingFor(issue) || issue.state !== "reviewed");
+  return byPriority(issues).find((issue) => issue.state === "reviewed" && !waits(issue)) ?? null;
 }
 
 // Builds, merges and reviews run long. They may fill every slot but one, so

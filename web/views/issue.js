@@ -38,6 +38,12 @@ function nextToggle() {
     "Open next issue that needs me");
 }
 
+// Where a submitted patch came from: its file and the commit it was written on.
+function submittedChip(issue) {
+  const { file = "", base_sha: base = "" } = issue.submitted ?? {};
+  return chip(["Submitted patch", file, base ? `on ${base.slice(0, 10)}` : ""].filter(Boolean).join(" "));
+}
+
 // Meta chips under the title. Approval states drop the state chip (the
 // card already says what to do) and label the rest.
 function issueMeta(issue) {
@@ -45,7 +51,8 @@ function issueMeta(issue) {
   const agent = [issue.tier, issue.effort].filter(Boolean).join(" · ");
   const origin = issue.external?.url
     ? h("a", { href: issue.external.url, target: "_blank", rel: "noopener noreferrer" }, `${issue.external.type} #${issue.external.id}`)
-    : issue.source ? chip(approving ? `Created by: ${issue.source}` : issue.source) : null;
+    : issue.type === "patch" ? submittedChip(issue)
+      : issue.source ? chip(approving ? `Created by: ${issue.source}` : issue.source) : null;
   const workflow = issue.type === "flows" ? chip("workflow edit", "agent") : issue.type === "sync" ? chip("merge conflict", "you") : null;
   const severity = issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null;
   const opened = h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`);
@@ -221,11 +228,19 @@ function decision(issue) {
     }
     case "attention": {
       const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The merge", approved: "Landing" }[issue.failed_from] ?? "A run";
-      return h("section", { class: "panel decision" }, h("h2", {}, `${stage} did not finish`),
+      // A submitted patch refused before triage never goes to an agent; one
+      // the merge step could not replay or check can go to build, note optional.
+      // One whose dependency closed failed nothing: Retry merges it anyway.
+      const submitted = issue.type === "patch";
+      const buildable = issue.patch && !(submitted && (issue.failed_from === "queued" || issue.after_closed));
+      const toBuild = submitted && issue.failed_from === "reviewed";
+      const heading = issue.after_closed ? `${issue.after_closed} closed` : `${stage} did not finish`;
+      return h("section", { class: "panel decision" }, h("h2", {}, heading),
         ...failureText(issue.error),
-        issue.patch ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
+        buildable ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
         buttons(h("button", { "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
-          issue.patch ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
+          toBuild && buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("send_to_build", { text: read("changes") }, "Sent to build") }, "Send to build")
+            : buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject"),
           issue.failed_from === "ready" ? h("button", { onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry on clean base") : null));
     }
@@ -351,7 +366,7 @@ export async function issueView(id) {
               h("a", { class: "button small", href: `/api/issues/${issue.id}/patch`, download: `${issue.id}.patch` }, "Download .patch")),
             h("div", { class: "row" },
               chip(`${facts.files} file(s)`), chip(`+${facts.insertions}`, "ok"), chip(`−${facts.deletions}`, "bad"),
-              chip(`check ${facts.check}`, facts.check === "passed" ? "ok" : "you"),
+              chip(`check ${facts.check || "not run"}`, facts.check === "passed" ? "ok" : "you"),
               issue.review ? chip(`agent: ${issue.review.recommendation}`, issue.review.recommendation === "merge" ? "ok" : "you") : chip("not reviewed yet"),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`)),
             issue.review && issue.state !== "review" ? h("div", { class: "after" }, prose(issue.review.summary)) : null,

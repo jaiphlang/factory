@@ -9,6 +9,7 @@
 //                                  └─▶ split: the request became other issues
 //   ready ─build─▶ built ─agent review─▶ reviewed ─merge─▶ review ─approve─▶ approved ─land─▶ done
 //                                                    └─ risk within threshold, agent says merge, guardrails pass ─┘
+//   A submitted patch skips the build: triage (or plan approval) moves it to built.
 //
 // A waiting issue a human delegates to a child factory is built there, not
 // here: it waits in `delegated` until the child's issue ends, then comes to

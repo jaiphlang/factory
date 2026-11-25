@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { settleTriage, splitIssue, triageTasks } from "./intake.mjs";
+import { settleTriage, splitIssue, triageTasks, waitingFor } from "./intake.mjs";
 import { stageCall } from "./stages.mjs";
 
 const plan = "### Goal\nDo it.";
@@ -132,4 +132,43 @@ test("a submitted patch is planned as one issue: never split, never folded in", 
   const issue = { id: "I-1", type: "patch", state: "triaging", priority: "medium", body: "", title: "t" };
   settleTriage(fake, issue, planned({ tasks: JSON.stringify([{ title: "a", plan, existing: "I-7" }, { title: "b", plan }]) }));
   assert.deepEqual([issue.state, issue.title], ["plan_review", "a"]);
+});
+
+test("past the plan gate a submitted patch skips the build; above it, it waits for you", () => {
+  for (const [gate, state] of [["ready", "built"], ["plan_review", "plan_review"]]) {
+    const { fake } = triageFactory();
+    fake.planGate = () => gate;
+    const issue = { id: "I-1", type: "patch", state: "triaging" };
+    settleTriage(fake, issue, planned({}));
+    assert.equal(issue.state, state);
+  }
+  const { fake } = triageFactory();
+  fake.planGate = () => "ready";
+  const change = { id: "I-2", type: "change", state: "triaging" };
+  settleTriage(fake, change, planned({}));
+  assert.equal(change.state, "ready");
+});
+
+test("triage never folds a request into a submitted patch", () => {
+  const { fake } = triageFactory();
+  const target = { id: "I-7", type: "patch", state: "plan_review", title: "A patch", body: "diff" };
+  fake.store.getIssue = (id) => (id === "I-7" ? target : null);
+  let split = null;
+  fake.splitIssue = (issue, tasks) => { split = tasks; };
+  const issue = { id: "I-1", type: "change", state: "triaging" };
+  settleTriage(fake, issue, planned({ tasks: JSON.stringify([{ title: "a", plan, existing: "I-7" }]) }));
+  assert.equal(split, null);
+  assert.equal(issue.state, "plan_review", "it is planned as an issue of its own");
+  assert.equal(target.body, "diff");
+});
+
+test("a reviewed patch whose dependency closed waits for you to retry, saying so", () => {
+  const { fake } = triageFactory();
+  fake.store.getIssue = (id) => (id === "I-7" ? { id: "I-7", state: "rejected" } : null);
+  fake.store.saveIssue = () => {};
+  fake.needsAttention = (target, from, message) => Object.assign(target, { state: "attention", failed_from: from, error: message, after_closed: "" });
+  const issue = { id: "I-1", type: "patch", state: "reviewed", after: "I-7" };
+  assert.equal(waitingFor(fake, issue), null);
+  assert.deepEqual([issue.state, issue.failed_from, issue.after, issue.after_closed], ["attention", "reviewed", "", "I-7"]);
+  assert.match(issue.error, /to be merged after I-7, which is rejected\. Retry to merge it anyway/);
 });

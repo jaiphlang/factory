@@ -19,6 +19,9 @@ async function cancelActiveRun(factory, issue) {
 // the child's result, so a passing or failing check on it does not decide.
 const delegatedResult = (issue) => issue.delegated?.state === "done";
 
+// A submitted patch that failed a gate before triage never reaches an agent.
+const refusedSubmission = (issue) => issue.type === "patch" && issue.state === "attention" && issue.failed_from === "queued";
+
 export async function act(factory, id, action, { text = "", plan, fresh = false, priority = "" } = {}) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
@@ -78,7 +81,9 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         issue.plan = plan;
         factory.store.say(issue, "human", "edited plan", "The plan was edited before approval.");
       }
-      factory.store.transition(issue, "ready", "human", "plan approved");
+      // A submitted patch is the work already: it skips the build.
+      if (issue.type === "patch") factory.store.transition(issue, "built", "human", "plan approved; the submitted patch skips the build");
+      else factory.store.transition(issue, "ready", "human", "plan approved");
       break;
     case "revise_plan":
       expect("plan_review");
@@ -106,6 +111,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
     case "request_changes":
       expect("review", "attention");
       if (delegatedResult(issue)) throw new ActionError(`${issue.id} was built on ${issue.delegated.child}; ask for changes there, or approve or reject it here`);
+      if (refusedSubmission(issue)) throw new ActionError(`${issue.id} was refused before triage, so no agent may build it; submit a corrected patch, or reject it`);
       requireNote("the requested changes");
       issue.feedback = note;
       issue.fresh = Boolean(fresh) || !issue.patch;
@@ -114,6 +120,20 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       issue.review_fixes = 0;
       factory.store.say(issue, "human", "requested changes", note);
       factory.store.transition(issue, "ready", "human", "changes requested");
+      break;
+    case "send_to_build":
+      // A submitted patch the merge step could not replay or check: an agent
+      // fixes it as a build, keeping the patch. A note is optional.
+      expect("attention");
+      if (issue.type !== "patch" || issue.failed_from !== "reviewed") throw new ActionError(`"send_to_build" is for a submitted patch the merge step could not replay or check; ${issue.id} is not one`);
+      if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because its merge failed; retry to merge it anyway`);
+      issue.feedback = note || `The submitted patch failed the merge step. Fix it, keeping the submitted change:\n\n${issue.error}`;
+      issue.fresh = false;
+      issue.error = "";
+      issue.approved_patch_id = "";
+      issue.review_fixes = 0;
+      factory.store.say(issue, "human", "sent to build", issue.feedback);
+      factory.store.transition(issue, "ready", "human", "sent to build: an agent fixes the submitted patch");
       break;
     case "reject":
       expect("plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "reviewed", "delegated");
