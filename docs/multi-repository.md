@@ -1,6 +1,6 @@
 # Decision record: several repositories in one factory
 
-**Summary.** Status: **proposed**, waiting for a human decision (2026-11-23). This record asks how one factory should serve several repositories, and whether the request holds: factory config per factory, Jaiph flows per repository with a fallback to the factory root. Short answer: yes, with three changes. Flows are chosen as a whole set, not def by def. A repository's own flows run only when the factory config allows it for that repository. The defs that run on the host worker always come from the factory. Repositories that depend on each other share one factory. Independent ones with their own owners stay on [child factories](factories.md). Nothing is built until a human settles the open questions below.
+**Summary.** Status: **decided: parent and child factories** (record written in 2026-11-23; decision in [Decision](#decision)). This record asks how one factory should serve several repositories, and whether the request holds: factory config per factory, Jaiph flows per repository with a fallback to the factory root. Short answer: yes, with three changes. Flows are chosen as a whole set, not def by def. A repository's own flows run only when the factory config allows it for that repository. The defs that run on the host worker always come from the factory. Repositories that depend on each other share one factory. Independent ones with their own owners stay on [child factories](factories.md). The recommendation below was not taken: the decision is option (b), and option (a) is not built for now.
 
 ## The request
 
@@ -96,6 +96,23 @@ A flow is code the factory runs with its own trust. A repository's flows are wri
 - **Import schedules** name the repository their tracker items go to.
 - **Skills** follow the flow set that serves the repository.
 - **UI** (expert profile, [ui-density](../skills/ui-density/SKILL.md)). With one repository, nothing new shows. With more: a repository selector in the header (All, or one) that filters the lists, Floor and search. A repository badge on issue rows only while the selector is on All. A repository field on New issue, defaulting to the last one used. The Floor keeps one set of stations and shows the filtered counts. Settings gains a Repositories group.
+
+## Decision
+
+Repositories are served by **child factories, one per repository, coordinated by a parent** (option (b)). One factory for several repositories (option (a)) is not built for now. The record above stays as written, as the analysis behind the decision.
+
+Reasons:
+
+- (b) already works. Each child keeps its own clone, ledger, merge lane, budget, token and sandbox, so nothing about stored data, sandboxing or the patch gates has to change.
+- (a) touches all three high-risk areas at once: the issue file format, the worker sandbox and the patch gates, plus the trust rules for repository-supplied flows.
+- The gaps that make (b) awkward for dependent repositories (ordering across children, reading a sibling's code, one policy, one needs-action list) can be closed on top of it, without a second model of "repository".
+
+Revisit (a) if any of these holds:
+
+- Closing those gaps leaves cross-repository work still hard to follow or order.
+- Several repositories need to land together as one change.
+- The number of children makes running one factory per repository too costly.
+- One daily budget and one capacity gate across repositories is needed, and the parent cannot provide it.
 
 ## Migration and backward compatibility
 
