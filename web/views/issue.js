@@ -57,7 +57,7 @@ function issueMeta(issue) {
   const severity = issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null;
   if (approving) {
     return h("div", { class: "row meta" },
-      riskChip(issue.risk), scoreChips(issue), priorityField(issue),
+      riskChip(issue.risk), issue.suggested_risk ? chip(`Suggested risk ${issue.suggested_risk}`) : null, scoreChips(issue), priorityField(issue),
       issue.kind ? chip(`Type: ${issue.kind}`) : null,
       agent ? chip(`Agent: ${agent}`) : null,
       origin, workflow, severity, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
@@ -65,7 +65,7 @@ function issueMeta(issue) {
   return h("div", { class: "row meta" },
     stateChip(issue.state), workflow,
     issue.kind ? chip(issue.kind) : null,
-    riskChip(issue.risk), scoreChips(issue), priorityField(issue),
+    riskChip(issue.risk), issue.suggested_risk ? chip(`Suggested risk ${issue.suggested_risk}`) : null, scoreChips(issue), priorityField(issue),
     agent ? chip(agent) : null,
     severity, origin, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
 }

@@ -695,6 +695,17 @@ legend .muted {
   margin-top: 0;
 }
 
+.row.fields {
+  margin-top: var(--space-12);
+  align-items: flex-start;
+}
+
+.row.fields > .field {
+  flex: 1;
+  min-width: 8rem;
+  margin-top: 0;
+}
+
 /* ---- tables and lists ------------------------------------------------------------ */
 
 table {

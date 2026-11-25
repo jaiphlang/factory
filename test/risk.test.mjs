@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { normalizeRisk } from "../server/core/risk.mjs";
+import { isSuggestedRisk, normalizeRisk } from "../server/core/risk.mjs";
 import { mergeDecision } from "../server/factory/gates.mjs";
 import { createFlowEdit, planGate, triageTasks } from "../server/factory/intake.mjs";
 import { migratePolicy, validatePolicy } from "../server/workspace/index.mjs";
@@ -23,6 +23,11 @@ test("a risk at the threshold skips plan review; above it goes to review", () =>
   assert.equal(planGate(factory(3), 4), "plan_review");
   assert.equal(planGate(factory(0), 1), "plan_review");
   assert.equal(planGate(factory(10), 10), "ready");
+});
+
+test("a suggested risk is a whole number 1-10, never a string or a label", () => {
+  assert.equal(isSuggestedRisk(1) && isSuggestedRisk(10), true);
+  for (const bad of [0, 11, 4.5, "7", "high", null, undefined, "", true]) assert.equal(isSuggestedRisk(bad), false);
 });
 
 test("a patch merges without a human only up to the threshold", () => {
@@ -52,6 +57,15 @@ test("plan_approval in an old config becomes a threshold, and the threshold is v
   for (const bad of [0, -1, 1.5, "2", undefined]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, max_parallel_checks: bad }), /policy\.max_parallel_checks must be a positive integer/);
   for (const bad of [-1, 2.5, "5", undefined]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, pause_grace_minutes: bad }), /pause_grace_minutes/);
   assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 3, pause_grace_minutes: 0 }), "0 resumes stall checks at the wake");
+});
+
+test("a low suggested risk cannot change the risk used by the merge decision", () => {
+  const issue = (risk, suggested_risk) => ({ risk, suggested_risk, type: "change", review: { recommendation: "merge" }, patch: { check: "passed" } });
+  const facts = { lines: 5, paths: ["a.js"] };
+  const lowHint = mergeDecision(factory(3), issue(8, 1), facts);
+  assert.equal(lowHint.auto, false);
+  assert.match(lowHint.reasons[0], /risk 8 is above your threshold of 3/);
+  assert.equal(mergeDecision(factory(3), issue(2, 10), facts).auto, true);
 });
 
 test("a workflow edit is rated 10, so only a threshold of 10 lets its plan through", () => {

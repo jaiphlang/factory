@@ -75,6 +75,8 @@ export async function issuesView(arg = "") {
       attempt(async () => {
         const file = form.querySelector("#patch")?.files?.[0];
         const fields = { body: form.querySelector("#body").value, priority: form.querySelector("#priority").value };
+        const suggested = form.querySelector("#suggested-risk").value;
+        if (suggested) fields.suggested_risk = Number(suggested);
         const issue = await api("/issues", file ? { ...fields, patch: await file.text(), name: file.name } : fields);
         form.reset();
         if (file) {
@@ -98,7 +100,12 @@ export async function issuesView(arg = "") {
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall",
             hint: "Drop or paste images (PNG, JPEG, GIF, WebP) to attach them. Agents open them as files. Refer to other issues by id, like I-0042." })),
-        h("div", { class: "field" }, h("label", { for: "priority" }, "Priority"), prioritySelect("medium", { id: "priority", name: "priority" })),
+        h("div", { class: "row fields" },
+          h("div", { class: "field" }, h("label", { for: "priority" }, "Priority"), prioritySelect("medium", { id: "priority", name: "priority" })),
+          h("div", { class: "field" }, h("label", { for: "suggested-risk" }, "Suggested risk"),
+            h("select", { id: "suggested-risk", name: "suggested_risk" },
+              h("option", { value: "", selected: true }, "Not set"),
+              ...Array.from({ length: 10 }, (_, i) => h("option", { value: String(i + 1) }, String(i + 1)))))),
         h("div", { class: "row gap-top actions" },
           h("button", { ...keyAttrs("primary", "Send"), type: "submit", class: "send", "data-cmd": "send-issue", "data-primary": "" },
             icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")),

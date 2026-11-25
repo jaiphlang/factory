@@ -19,7 +19,7 @@ import { join } from "node:path";
 
 import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
 import { normalizePriority } from "../core/priority.mjs";
-import { normalizeRisk } from "../core/risk.mjs";
+import { isSuggestedRisk, normalizeRisk } from "../core/risk.mjs";
 import { csvLine, parseCsv } from "../core/csv.mjs";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 import { SearchIndex } from "./search.mjs";
@@ -120,7 +120,7 @@ export class Store {
       if (!name.endsWith(".md")) continue;
       const issue = parseIssue(readFileSync(join(issuesDir, name), "utf8"));
       // Files written before a field existed do not have it.
-      for (const field of ["parent", "after", "untrusted", "audited", "tier", "effort", "upstream"]) issue[field] ??= "";
+      for (const field of ["parent", "after", "untrusted", "audited", "tier", "effort", "upstream", "suggested_risk"]) issue[field] ??= "";
       issue.children ??= [];
       issue.delegated ??= null;
       this.issues.set(issue.id, issue);
@@ -169,7 +169,7 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", audited = "", upstream = "", note = "" }) {
+  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", untrusted = "", audited = "", upstream = "", note = "" }) {
     const id = this.nextId();
     const now = new Date().toISOString();
     const issue = {
@@ -185,6 +185,7 @@ export class Store {
       kind,
       priority: normalizePriority(priority), // "high", "medium" or "low": which waiting issue is taken first
       risk: risk === "" ? "" : normalizeRisk(risk),
+      suggested_risk: isSuggestedRisk(suggested_risk) ? suggested_risk : "", // requester's optional 1-10 hint; triage rates risk itself
       tier, // chosen by triage: "quick", "deep" or "" (deep); agents.jh maps it to agents
       effort, // chosen by triage: "low", "medium", "high" or ""
       summary,

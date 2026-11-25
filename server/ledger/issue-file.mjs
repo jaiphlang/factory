@@ -31,7 +31,7 @@ import { normalizePriority } from "../core/priority.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 
 const HEADER_FIELDS = [
-  "id", "type", "title", "state", "source", "kind", "priority", "risk", "tier", "effort", "severity", "fingerprint", "summary",
+  "id", "type", "title", "state", "source", "kind", "priority", "risk", "suggested_risk", "tier", "effort", "severity", "fingerprint", "summary",
   "attempts", "fresh", "review_fixes", "requests_from", "failed_from", "after_closed", "limit_retries", "interruptions", "interventions", "approved_patch_id", "approved_change_id", "commit", "landed_at", "reverted_by",
   "patch", "submitted", "confidence", "quality", "review", "merge", "external", "parent", "children", "after", "delegated", "untrusted", "audited", "upstream", "form", "created_at", "updated_at",
 ];

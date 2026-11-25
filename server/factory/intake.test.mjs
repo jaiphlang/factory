@@ -105,6 +105,14 @@ test("triage sets the priority it gives, and the plan shows the change", () => {
   assert.match(issue.plan, /\nPriority: high \(was medium\)\.$/);
 });
 
+test("triage does not copy the suggested risk into the issue's risk", () => {
+  const { fake } = triageFactory();
+  const issue = { id: "I-1", state: "triaging", priority: "medium", suggested_risk: 1, body: "", title: "t" };
+  settleTriage(fake, issue, planned({ risk: "8" }));
+  assert.equal(issue.risk, 8);
+  assert.equal(issue.suggested_risk, 1);
+});
+
 test("a priority chosen with the new issue is kept when triage gives none or an unknown one", () => {
   for (const priority of [undefined, "", "urgent"]) {
     const { fake } = triageFactory();

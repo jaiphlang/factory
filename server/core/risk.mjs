@@ -11,3 +11,8 @@ export function normalizeRisk(risk) {
   const number = /^\d+$/.test(text) ? Number(text) : NaN;
   return number >= 1 && number <= MAX_RISK ? number : MAX_RISK;
 }
+
+// The requester's optional hint: a whole number 1-10, never a label or a string.
+export function isSuggestedRisk(value) {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_RISK;
+}

@@ -9,6 +9,7 @@ import { Readable } from "node:stream";
 import { contentTypeOf } from "../core/attachments.mjs";
 import { ActionError, HttpError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
+import { isSuggestedRisk } from "../core/risk.mjs";
 import { ACTIVE_STATES } from "../ledger/index.mjs";
 
 // The short form of an issue used in lists. `reason` is { kind, text } from
@@ -105,6 +106,13 @@ function provisionalTitle(text) {
   return line.slice(0, 80).trim();
 }
 
+// Optional 1-10 from the form; omitted or null means unset. Anything else is refused.
+function readSuggestedRisk(body) {
+  if (!Object.hasOwn(body, "suggested_risk") || body.suggested_risk === null) return "";
+  if (!isSuggestedRisk(body.suggested_risk)) throw new HttpError(400, "suggested_risk must be an integer from 1 to 10");
+  return body.suggested_risk;
+}
+
 // Files a submitted patch; a patch that cannot be read is refused with why.
 function submitted(factory, fields) {
   try {
@@ -144,13 +152,14 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       const text = String(body.body ?? "");
       const priority = body.priority ?? "";
       if (priority !== "" && !isPriority(priority)) throw new HttpError(400, `priority must be one of ${PRIORITIES.join(", ")}`);
+      const suggested_risk = readSuggestedRisk(body);
       const source = body.source === "api" ? "api" : "human";
       // A ready-made patch: its own subject is the title, and the message,
       // when there is one, goes along as a note for triage.
-      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, note: text.trim() }));
+      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim() }));
       const title = String(body.title ?? "").trim() || provisionalTitle(text);
       if (!title) throw new HttpError(400, "a message is required");
-      const issue = store.createIssue({ title, body: text, source: body.source === "api" ? "api" : "human", priority });
+      const issue = store.createIssue({ title, body: text, source: body.source === "api" ? "api" : "human", priority, suggested_risk });
       return send(201, issue);
     }
     const issue = store.getIssue(id);

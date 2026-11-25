@@ -137,6 +137,17 @@ for (const state of [...STATES, "flows"]) {
   });
 }
 
+test("the issue page shows Suggested risk N only when the field is set", async () => {
+  await draw("queued");
+  assert.equal(view.all().some((node) => /^Suggested risk /.test(node.textContent)), false);
+  issue = { ...issue, suggested_risk: 4 };
+  forgetSignature();
+  view.replaceChildren();
+  await issueView("I-1");
+  await tick();
+  assert.ok(view.all().some((node) => node.textContent === "Suggested risk 4"));
+});
+
 test("the decision panel is the first child of the left column", async () => {
   for (const state of ["plan_review", "review", "needs_info", "attention"]) {
     const grid = await draw(state);

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
-  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, tier: "deep", effort: "high",
+  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, suggested_risk: 4, tier: "deep", effort: "high",
   severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, requests_from: 1, failed_from: "", after_closed: "", limit_retries: 0, interruptions: 1, interventions: 1,
   approved_patch_id: "", approved_change_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
@@ -66,4 +66,11 @@ test("an old issue file with a risk label loads as a number", () => {
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: "high" })).risk, 10);
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: "low" })).risk, 2);
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: 4 })).risk, 4);
+});
+
+test("a file written before suggested_risk existed still loads; a set one round-trips", () => {
+  const old = serializeIssue(issue).replace(/^suggested_risk: .*\n/m, "");
+  assert.equal(parseIssue(old).suggested_risk, undefined);
+  assert.equal(parseIssue(serializeIssue({ ...issue, suggested_risk: 7 })).suggested_risk, 7);
+  assert.match(serializeIssue(issue), /\nsuggested_risk: 4\n/);
 });

@@ -95,7 +95,7 @@ The page keeps the text box under the form, for a comment or an answer in your o
 
 ### Priority
 
-Every issue has a priority: `high`, `medium` (the default) or `low`. You can pick it on the New issue form (or send `priority` to `POST /api/issues`) and change it on the issue page while the issue is open. Lists show a badge colored like the risk chip: high is risk 10, medium 5, low 1. The issue page has the same two columns in every state: the decision (if any), the patch, the plan and the request on the left, History on the right and in view while you scroll. At 900px wide or less the columns stack, History last, scrolling with the page.
+Every issue has a priority: `high`, `medium` (the default) or `low`. You can pick it on the New issue form (or send `priority` to `POST /api/issues`) and change it on the issue page while the issue is open. Lists show a badge colored like the risk chip: high is risk 10, medium 5, low 1. The issue page has the same two columns in every state (decision, patch, plan and request on the left, History on the right); at 900px they stack, History last. Optional suggested risk (1-10) sits beside priority on the form (`suggested_risk` on `POST /api/issues`; omitted or `null` when unset); the issue page shows it only when set. Triage sees it as the requester's untrusted hint; its own `risk` is the only value used for the threshold, auto-merge and plan review, and the suggestion never lowers that rating.
 
 - **Triage** sees the current priority in its context and keeps it unless it returns another (`priority` in its result, or per task; `""` keeps it). A change is added to the plan as a last line, `Priority: high (was medium).`, so you see it at plan review. The issues a split creates take the request's priority unless their task names one.
 - **Order.** When the factory picks what to triage, build, review or merge next, it takes high before medium before low, then stage in turn, then oldest ([What runs at once](#what-runs-at-once)). An issue waiting for another (`after`) is still not built until that one is done, whatever its priority. Priority never stops, pauses or cancels a run in flight; it only orders what waits. Landing ignores it.
@@ -157,7 +157,7 @@ A [submitted patch](intake.md#submitted-patches) is the work already, so no agen
 Only when **all** of these hold. The control plane computes them from the patch text; none is an agent's claim except the recommendation, which can only say no.
 
 - automatic merging is on (`policy.auto_merge: "low"`),
-- triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10),
+- triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10; a suggested risk is a hint only),
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
 - it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a low risk score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,
 - the reviewing agent recommends merge,

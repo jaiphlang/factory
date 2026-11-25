@@ -62,7 +62,7 @@ globalThis.fetch = async (url) => {
 };
 
 const { issuesView } = await import("../web/views/issues.js");
-const { view, ui } = await import("../web/lib/state.js");
+const { view, ui, forgetSignature } = await import("../web/lib/state.js");
 
 test("the New issue form is a message box with a green Send button", async () => {
   ui.newIssue = true;
@@ -149,6 +149,42 @@ for (const another of [true, false]) {
   });
 }
 
+test("the form has a labelled Suggested risk picker next to Priority, unset by default, and sends the chosen value", async () => {
+  let sent = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === "POST") sent = JSON.parse(options.body);
+    return options?.method === "POST" ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0102" }) } : real(url, options);
+  };
+  ui.newIssue = true;
+  ui.createAnother = true;
+  forgetSignature();
+  await issuesView();
+  const form = view.querySelector("form");
+  const picker = form.querySelector("#suggested-risk");
+  assert.equal(picker.tag, "select");
+  assert.ok(form.querySelectorAll("label").some((node) => node.attrs.for === "suggested-risk" && node.textContent === "Suggested risk"));
+  const row = form.all().find((node) => node.className.split(/\s+/).includes("fields"));
+  assert.ok(row.querySelector("#priority"));
+  assert.ok(row.querySelector("#suggested-risk"));
+  const options = picker.children.map((node) => [node.value, node.textContent, "selected" in node.attrs]);
+  assert.equal(options[0][0], "");
+  assert.equal(options[0][1], "Not set");
+  assert.equal(options[0][2], true);
+  assert.deepEqual(options.slice(1).map((entry) => [entry[0], entry[1], entry[2]]), Array.from({ length: 10 }, (_, i) => [String(i + 1), String(i + 1), false]));
+  form.querySelector("#body").value = "hello";
+  form.reset = () => {};
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal("suggested_risk" in sent, false);
+  picker.value = "7";
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = real;
+  assert.equal(sent.suggested_risk, 7);
+  picker.value = "";
+});
+
 test("the form has a labelled Priority picker, medium by default, and sends what is picked", async () => {
   let sent = null;
   const real = globalThis.fetch;
@@ -158,6 +194,7 @@ test("the form has a labelled Priority picker, medium by default, and sends what
   };
   ui.newIssue = true;
   ui.createAnother = true;
+  forgetSignature();
   await issuesView();
   const form = view.querySelector("form");
   const picker = form.querySelector("#priority");

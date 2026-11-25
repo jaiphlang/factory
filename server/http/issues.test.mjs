@@ -45,6 +45,29 @@ test("a new issue takes the priority chosen in the form, medium when none, and r
   assert.equal(issueCard({ id: "I-1", priority: "low" }).priority, "low");
 });
 
+test("a new issue takes suggested_risk 1-10 or null, stores it, and refuses anything else", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-suggested-risk-"));
+  try {
+    const store = new Store(dir);
+    const call = (body) => issueRoutes({ store }, { method: "POST", head: "issues", body, send: (code, value) => ({ code, value }) });
+    const made = await call({ body: "Fix it", suggested_risk: 7 });
+    assert.equal(made.code, 201);
+    assert.equal(made.value.suggested_risk, 7);
+    assert.equal(store.getIssue(made.value.id).suggested_risk, 7);
+    const again = new Store(dir);
+    assert.equal(again.getIssue(made.value.id).suggested_risk, 7);
+    assert.equal((await call({ body: "Fix it", suggested_risk: 1 })).value.suggested_risk, 1);
+    assert.equal((await call({ body: "Fix it", suggested_risk: 10 })).value.suggested_risk, 10);
+    assert.equal((await call({ body: "Fix it", suggested_risk: null })).value.suggested_risk, "");
+    assert.equal((await call({ body: "Fix it" })).value.suggested_risk, "");
+    for (const bad of [0, 11, 4.5, "7", "high", true, []]) {
+      await assert.rejects(() => call({ body: "Fix it", suggested_risk: bad }), /suggested_risk must be an integer from 1 to 10/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a new issue from the UI or the API starts waiting for triage", async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
   try {
