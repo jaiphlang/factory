@@ -1,4 +1,5 @@
-// The issue page has one two-column layout in every state: History on the right, the decision inside the left column.
+// The issue page has one two-column layout in every state: History on the right,
+// the decision inside the left column, and every left-column panel the same width.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -97,7 +98,9 @@ globalThis.location = { hash: "#/issue/I-1" };
 globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 let issue;
-globalThis.fetch = async (url) => {
+const posts = [];
+globalThis.fetch = async (url, init = {}) => {
+  if (init.method === "POST") posts.push({ url, ...JSON.parse(init.body) });
   const body = url === "/api/issues/I-1" ? issue
     : url === "/api/status" ? { needs_you: [], setup: [], usage: { state: "ok" }, budget: {}, clone: {}, paused: false, policy: {} }
     : {};
@@ -111,8 +114,10 @@ const tick = () => new Promise((done) => setTimeout(done, 5));
 const draw = async (state, type = "change", extra = {}) => {
   issue = {
     id: "I-1", title: "Add a thing", state, risk: 5, plan: "### Approach\n\n- one", type, kind: "feature", tier: "deep", effort: "high",
-    source: "human", created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [], children: [] }, ...extra,
+    source: "human", created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [], children: [] },
+    ...extra,
   };
+  posts.length = 0;
   forgetSignature();
   view.replaceChildren();
   await issueView("I-1");
@@ -163,4 +168,38 @@ test("the history shows that a replay kept your approval when only surrounding c
   const note = "replayed on the new base; only surrounding code changed (files: src/a.js); your approval stands";
   const grid = await draw("approved", "change", { history: [{ at: "2026-01-02T00:00:00Z", from: "merging", to: "approved", by: "factory", note }] });
   assert.match(history(grid)[0].textContent, /only surrounding code changed \(files: src\/a\.js\); your approval stands/);
+});
+
+test("the decision panel is a direct child of the left stack, with no nested cols-2", async () => {
+  for (const state of STATES) {
+    const grid = await draw(state, "change", { cancellable: true, commit: "deadbeef1234" });
+    const stack = grid.children[0];
+    assert.ok(has(stack, "stack"), `${state} left column is the stack`);
+    const panel = stack.children[0];
+    assert.ok(panel && has(panel, "panel"), `${state} decision is a panel`);
+    assert.equal(panel.parent, stack, `${state} decision is a direct child of the stack`);
+    for (let at = panel.parent; at && at !== stack; at = at.parent) {
+      assert.equal(has(at, "cols-2"), false, `${state} has no nested cols-2 between panel and stack`);
+    }
+    assert.equal(stack.all().some((node) => has(node, "cols-2")), false, `${state} stack has no nested cols-2`);
+  }
+});
+
+test("Cancel run sits inside the working-state panel", async () => {
+  const grid = await draw("building", "change", { cancellable: true });
+  const panel = grid.children[0].children[0];
+  const cancel = panel.querySelector('[data-cmd="cancel"]');
+  assert.ok(cancel, "Cancel run is inside the working-state panel");
+  assert.equal(cancel.textContent, "Cancel run");
+  assert.ok(has(cancel, "danger") && has(cancel, "small"));
+  cancel.click();
+  await tick();
+  assert.ok(posts.some((body) => body.action === "cancel"));
+  assert.equal(document.getElementById("toast").textContent, "Cancel requested");
+});
+
+test("a non-cancellable working issue shows no box", async () => {
+  const grid = await draw("building");
+  assert.equal(view.querySelector('[data-cmd="cancel"]'), null);
+  assert.equal(grid.children[0].textContent.includes("An agent is working on this."), false);
 });
