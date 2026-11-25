@@ -67,8 +67,9 @@ init    Adopt the factory in a git repository (default: the one containing
         On its first start the factory proposes one issue: an agent adapts
         the default workflows to the repository, for you to review.
 start   Run the factory on an initialised repository. The Claude credential
-        comes from the environment (CLAUDE_CODE_OAUTH_TOKEN) or from a stored
-        \`claude\` login.
+        comes from the environment (CLAUDE_CODE_OAUTH_TOKEN), which Docker
+        isolation requires; a stored \`claude\` login works only with
+        --isolation host.
 demo    Create a scratch repository and run the factory with a deterministic
         stand-in agent. No key, no cost.
 

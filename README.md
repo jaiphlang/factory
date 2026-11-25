@@ -36,7 +36,7 @@ jaiph-factory demo
 cd /path/to/repo
 jaiph-factory init                 # copies the default workflows into .jaiph/factory
 git add .jaiph/factory .gitignore && git commit -m "Add Jaiph Factory"
-export CLAUDE_CODE_OAUTH_TOKEN=...       # or rely on a stored `claude` login
+export CLAUDE_CODE_OAUTH_TOKEN=...       # required under Docker isolation; a stored `claude` login works only with --isolation host
 jaiph-factory start
 ```
 

@@ -72,7 +72,7 @@ Environment:
 |---|---|
 | `FACTORY_WORKSPACE` | Repository to work on (or `--workspace`). |
 | `FACTORY_ISOLATION` | `host` or `docker` (or `--isolation`). |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential. Without it the stored `claude` login is used (host mode only). |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential. Required under Docker isolation; a stored `claude` login works only with `--isolation host`. |
 | `FACTORY_PORT`, `FACTORY_HOST` | UI address. Default `127.0.0.1:7433`. |
 | `FACTORY_TOKEN` | UI and API token. Required off loopback. |
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |
