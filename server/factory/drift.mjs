@@ -58,6 +58,7 @@ export function codeDrift(factory) {
 // would. Checked again before the restart itself.
 export function autoBlocker(factory) {
   const { workspace, supervised } = factory.config;
+  if (!factory.policy?.auto_update) return "automatic updates are off in Settings";
   if (!supervised) return "it was not started by jaiph-factory start or a supervisor that restarts it (FACTORY_SUPERVISED)";
   if (factory.paused) return "the factory is paused";
   const branch = factory.repo.tryGit(workspace, "symbolic-ref", "--quiet", "--short", "HEAD");

@@ -44,6 +44,9 @@ const DEFAULTS = {
     auto_merge_max_lines: 200,
     sensitive_paths: [],
     usage_gate: true,
+    // Pull landed factory code into the checkout and restart by itself when
+    // idle. Off by default: pulling is a human's call (the Pull buttons).
+    auto_update: false,
     max_parallel_builds: 1,
     build_floor_percent: 50,
     max_runs_per_day: 80,
@@ -102,6 +105,7 @@ export function validatePolicy(policy) {
     throw new Error("policy.build_floor_percent must be a whole number from 0 to 100");
   }
   if (typeof policy.usage_gate !== "boolean") throw new Error("policy.usage_gate must be true or false");
+  if (policy.auto_update !== undefined && typeof policy.auto_update !== "boolean") throw new Error("policy.auto_update must be true or false");
   if (!Array.isArray(policy.sensitive_paths) || policy.sensitive_paths.some((entry) => typeof entry !== "string")) {
     throw new Error("policy.sensitive_paths must be a list of path prefixes");
   }

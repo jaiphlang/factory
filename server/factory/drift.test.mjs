@@ -37,6 +37,7 @@ function setup({ supervised = true } = {}) {
     repo,
     baseBranch: "main",
     paused: false,
+    policy: { auto_update: true },
     store: { state: { active: [], pull: null }, saveState() {} },
     workers: { problems: () => [] },
     restarts: 0,
@@ -150,6 +151,7 @@ test("the button with a conflict open: the pull waits for the resolution without
     config: { workspace: "/work", supervised: true },
     baseBranch: "main",
     paused: false,
+    policy: { auto_update: true },
     store: { state: { active: [], pull: null }, saveState() {} },
     repo: { ahead: () => 1, needsSync: () => Boolean(conflict), head: () => "c2" },
     restarts: 0,
@@ -192,4 +194,13 @@ test("the button with a conflict open: the pull waits for the resolution without
 test("the button needs a launcher that restarts the factory", () => {
   const { factory } = setup({ supervised: false });
   assert.throws(() => pullAndRestart(factory), /restart it yourself/);
+});
+
+test("with automatic updates off in Settings it never pulls or restarts by itself", async () => {
+  const { factory, cloneDir } = setup();
+  factory.policy = { auto_update: false };
+  commit(cloneDir, "server/main.mjs", "v2\n");
+  assert.match(autoBlocker(factory), /automatic updates are off in Settings/);
+  await driveUpdate(factory);
+  assert.ok(!factory.update);
 });
