@@ -7,6 +7,19 @@ import { chip, clock, runChip, span, took } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui } from "../lib/state.js";
 
+function issueLink(id, stopRow = false) {
+  const href = `#/issue/${id}`;
+  return h("a", {
+    href,
+    onclick: stopRow
+      ? (event) => {
+          event.stopPropagation?.();
+          location.hash = href;
+        }
+      : undefined,
+  }, id);
+}
+
 export async function runsView() {
   const [status, list] = await Promise.all([api("/status"), api("/runs?limit=100")]);
   ui.status = status;
@@ -19,7 +32,8 @@ export async function runsView() {
         h("tbody", {}, list.runs.map((run) =>
           h("tr", { class: "link", onclick: () => (location.hash = `#/run/${encodeURIComponent(run.key)}`) },
             h("td", {}, h("a", { href: `#/run/${encodeURIComponent(run.key)}` }, clock(run.started_at))),
-            h("td", { class: "mono" }, run.def), h("td", { class: "mono muted" }, run.source), h("td", {}, runChip(run.status)),
+            h("td", { class: "mono" }, run.def, run.issue ? [" ", issueLink(run.issue, true)] : null),
+            h("td", { class: "mono muted" }, run.source), h("td", {}, runChip(run.status)),
             h("td", {}, `${run.steps}${run.failed_steps ? ` (${run.failed_steps} failed)` : ""}${run.prompts ? ` · ${run.prompts} prompt(s)` : ""}`),
             h("td", {}, run.ended_at ? span(run.started_at, run.ended_at) : "")))))
         : emptyState("No runs yet.")),
@@ -96,7 +110,8 @@ export async function runView(key) {
         h("div", {},
           h("div", { class: "row crumbs" }, h("a", { href: "#/runs", class: "muted" }, "Runs"), h("span", { class: "muted" }, "/"), h("span", { class: "mono" }, key.replace("~", " / "))),
           h("h1", {}, h("span", { class: "mono" }, run.def), h("span", { class: "muted" }, ` in ${run.source}`)),
-          h("div", { class: "row meta" }, runChip(run.status), run.archived ? chip("archived") : null, h("span", { class: "muted" }, `started ${clock(run.started_at)}`),
+          h("div", { class: "row meta" }, runChip(run.status), run.archived ? chip("archived") : null, run.issue ? issueLink(run.issue) : null,
+            h("span", { class: "muted" }, `started ${clock(run.started_at)}`),
             run.ended_at ? h("span", { class: "muted" }, `took ${span(run.started_at, run.ended_at)}`) : null,
             h("span", { class: "mono muted" }, run.run_id))),
         run.cancellable ? h("button", { class: "danger", onclick: () => attempt(() => api(`/runs/${encodeURIComponent(key)}/cancel`, {}), "Cancel requested") }, "Cancel run") : null),

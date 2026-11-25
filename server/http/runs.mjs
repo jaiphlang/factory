@@ -6,6 +6,19 @@
 import { HttpError } from "../core/errors.mjs";
 import { graphOf, resolveSource } from "../workspace/index.mjs";
 
+// The issue a run belongs to, when it was started for one: the active
+// entry first, else the issue that lists the run. Omitted when none.
+export function issueOfRun(store, runId) {
+  const active = store.state.active.find((entry) => entry.run_id === runId);
+  if (active?.issue) return active.issue;
+  return store.listIssues().find((issue) => issue.runs?.some((run) => run.run_id === runId))?.id;
+}
+
+function withIssue(store, run) {
+  const issue = issueOfRun(store, run.run_id);
+  return issue ? { ...run, issue } : run;
+}
+
 export async function runRoutes({ config, store, workers, runs, repo }, { method, head, id, sub, rest, url, send, download }) {
   if (head === "runs") {
     // A run of a compressed archived day is unpacked before it is read.
@@ -13,7 +26,8 @@ export async function runRoutes({ config, store, workers, runs, repo }, { method
     if (!id && method === "GET") {
       const limit = Math.min(200, Number(url.searchParams.get("limit")) || 50);
       const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
-      return send(200, runs.list({ limit, offset }));
+      const list = runs.list({ limit, offset });
+      return send(200, { ...list, runs: list.runs.map((run) => withIssue(store, run)) });
     }
     if (id === "by-id" && sub && method === "GET") {
       const key = runs.keyForRunId(sub);
@@ -24,7 +38,7 @@ export async function runRoutes({ config, store, workers, runs, repo }, { method
       const detail = runs.detail(id);
       if (!detail) throw new HttpError(404, "no such run");
       const active = store.state.active.find((entry) => entry.run_id === detail.run_id);
-      return send(200, { ...detail, cancellable: Boolean(active), graphable: Boolean(resolveSource(config, detail.source)) });
+      return send(200, { ...withIssue(store, detail), cancellable: Boolean(active), graphable: Boolean(resolveSource(config, detail.source)) });
     }
     if (id && sub === "steps" && rest.length === 2 && method === "GET") {
       const output = runs.stepOutput(id, rest[0], rest[1]);

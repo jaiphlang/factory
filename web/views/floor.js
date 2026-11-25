@@ -113,17 +113,47 @@ export async function floorView() {
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Running now (${status.in_flight.length})`),
             status.in_flight.length
-              ? h("div", { class: "list" }, status.in_flight.map((entry) =>
-                  h("a", { class: "item", href: entry.key ? `#/run/${encodeURIComponent(entry.key)}` : "#/runs" },
-                    h("span", { class: "id" }, entry.issue ?? entry.schedule ?? "—"),
-                    entry.title
-                      ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, h("span", { class: "mono" }, entry.def), ` · ${entry.note ?? `started ${ago(entry.started_at)}`}`))
-                      : h("span", {}, h("div", { class: "title mono" }, entry.def), h("div", { class: "sub" }, entry.note ?? `started ${ago(entry.started_at)}`)),
-                    chip(entry.issue ? entry.label ?? phaseOf(entry.def) : "running", "run", true))))
+              ? h("div", { class: "list" }, status.in_flight.map(runningItem))
               : emptyState(status.idle ? status.idle.text : "Nothing is running.")),
           landed(status),
           usagePanel(status)))];
   });
+}
+
+// One in-flight row. An issue run opens the issue; the def name opens the
+// run (a nested link is invalid, so the row is not itself an anchor). A
+// schedule run still opens the run.
+function runningItem(entry) {
+  const runHref = entry.key ? `#/run/${encodeURIComponent(entry.key)}` : "#/runs";
+  const dest = entry.issue ? `#/issue/${entry.issue}` : runHref;
+  const def = entry.issue
+    ? h("a", {
+        class: entry.title ? "mono" : "title mono",
+        href: runHref,
+        onclick: (event) => {
+          event.stopPropagation?.();
+          location.hash = runHref;
+        },
+      }, entry.def)
+    : entry.title
+      ? h("span", { class: "mono" }, entry.def)
+      : h("div", { class: "title mono" }, entry.def);
+  const body = entry.title
+    ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, def, ` · ${entry.note ?? `started ${ago(entry.started_at)}`}`))
+    : h("span", {}, def, h("div", { class: "sub" }, entry.note ?? `started ${ago(entry.started_at)}`));
+  const children = [
+    h("span", { class: "id" }, entry.issue ?? entry.schedule ?? "—"),
+    body,
+    chip(entry.issue ? entry.label ?? phaseOf(entry.def) : "running", "run", true),
+  ];
+  const go = () => { location.hash = dest; };
+  if (!entry.issue) return h("a", { class: "item", href: dest, onclick: go }, ...children);
+  return h("div", {
+    class: "item",
+    tabindex: "0",
+    onclick: go,
+    onkeydown: (event) => { if (event.key === "Enter" && event.target === event.currentTarget) go(); },
+  }, ...children);
 }
 
 // The Usage panel Floor and Settings share: Agent runs, Capacity and Usage rows.

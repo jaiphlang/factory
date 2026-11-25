@@ -589,6 +589,7 @@ select.small {
 
 button:focus-visible,
 a:focus-visible,
+.item:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
@@ -756,6 +757,11 @@ tr.link:hover td {
   padding: var(--space-12) var(--space-8);
   color: var(--text);
   border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.item a {
+  color: inherit;
 }
 
 .item:last-child {
