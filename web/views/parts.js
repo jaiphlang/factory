@@ -138,11 +138,12 @@ export function select(value, options, onchange) {
     options.map(([key, label]) => h("option", { value: key, selected: key === String(value) }, label)));
 }
 
-// A 0-10 slider that shows its value while it moves and saves when released.
-export function slider(value, onchange) {
+// A slider (0-10 by default) that shows its value while it moves and saves
+// when released.
+export function slider(value, onchange, { min = 0, max = 10, label = "Risk threshold" } = {}) {
   const shown = h("output", { class: "mono" }, String(value));
   return h("div", { class: "row" },
-    h("input", { type: "range", min: "0", max: "10", step: "1", value: String(value), "aria-label": "Risk threshold",
+    h("input", { type: "range", min: String(min), max: String(max), step: "1", value: String(value), "aria-label": label,
       oninput: (event) => { shown.textContent = event.target.value; },
       onchange: (event) => onchange(Number(event.target.value), event.target) }),
     shown);
