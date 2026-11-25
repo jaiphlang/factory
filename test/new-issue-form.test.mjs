@@ -2,6 +2,7 @@
 // (there is no browser in the test suite) with the API stubbed.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 class FakeNode {}
@@ -126,7 +127,7 @@ for (const another of [true, false]) {
   test(`sending with Create another ${another ? "checked stays on the form" : "unchecked opens the issue"}`, async () => {
     const real = globalThis.fetch;
     globalThis.fetch = async (url, options) => (options?.method === "POST"
-      ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0099" }) }
+      ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0099", title: "The original request" }) }
       : real(url, options));
     ui.newIssue = true;
     ui.createAnother = another;
@@ -142,8 +143,11 @@ for (const another of [true, false]) {
     assert.ok(!view.all().some((node) => /Created/.test(node.textContent)));
     const toastNode = slots.toast;
     if (another) {
-      assert.equal(toastNode.textContent, "Created I-0099");
-      assert.equal(toastNode.querySelector("a").attrs.href, "#/issue/I-0099");
+      assert.equal(toastNode.textContent, "Created I-0099 The original request");
+      const link = toastNode.querySelector("a");
+      assert.equal(link.attrs.href, "#/issue/I-0099");
+      assert.equal(link.textContent, "I-0099");
+      assert.equal(toastNode.querySelectorAll("a").length, 1);
     } else assert.equal(toastNode.textContent, "Sent");
     assert.equal(location.hash, another ? "#/issues" : "#/issue/I-0099");
   });
@@ -183,6 +187,56 @@ test("the form has a labelled Suggested risk picker next to Priority, unset by d
   globalThis.fetch = real;
   assert.equal(sent.suggested_risk, 7);
   picker.value = "";
+});
+
+test("the Created toast shows a title with HTML as text, and a long title stays one line", async () => {
+  const title = `<img src=x onerror=alert(1)> & <b>hi</b> ${"word ".repeat(80).trim()}`;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => (options?.method === "POST"
+    ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0200", title }) }
+    : real(url, options));
+  ui.newIssue = true;
+  ui.createAnother = true;
+  location.hash = "#/issues";
+  await issuesView();
+  const form = view.querySelector("form");
+  form.querySelector("#body").value = title;
+  form.reset = () => { form.querySelector("#body").value = ""; };
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = real;
+  const toastNode = slots.toast;
+  const link = toastNode.querySelector("a");
+  assert.equal(link.attrs.href, "#/issue/I-0200");
+  assert.equal(link.textContent, "I-0200");
+  assert.equal(toastNode.querySelectorAll("a").length, 1);
+  assert.equal(toastNode.querySelector("img"), null);
+  assert.equal(toastNode.querySelector("b"), null);
+  const rest = toastNode.querySelector("span");
+  assert.equal(rest.className, "toast-title");
+  assert.equal(rest.textContent, title);
+  assert.ok(rest.children[0] instanceof Text);
+  assert.equal(toastNode.textContent, `Created I-0200 ${title}`);
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /#toast \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap/);
+});
+
+test("the Created toast uses the first line of the message when the API returns no title", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => (options?.method === "POST"
+    ? { ok: true, status: 200, text: async () => JSON.stringify({ id: "I-0098" }) }
+    : real(url, options));
+  ui.newIssue = true;
+  ui.createAnother = true;
+  await issuesView();
+  const form = view.querySelector("form");
+  form.querySelector("#body").value = "First line of the request\nmore";
+  form.reset = () => { form.querySelector("#body").value = ""; };
+  form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = real;
+  assert.equal(slots.toast.textContent, "Created I-0098 First line of the request");
+  assert.equal(slots.toast.querySelector("a").attrs.href, "#/issue/I-0098");
 });
 
 test("the form has a labelled Priority picker, medium by default, and sends what is picked", async () => {

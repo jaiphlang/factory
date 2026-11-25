@@ -85,7 +85,8 @@ export async function issuesView(arg = "") {
         }
         if (ui.createAnother) {
           ui.focusNewIssue = true;
-          toast("Created", false, { text: issue.id, href: `#/issue/${issue.id}` });
+          const title = issue.title || fields.body.split("\n").map((line) => line.replace(/^[#\s]+/, "").replace(/\s+/g, " ").trim()).find(Boolean);
+          toast("Created", false, { text: issue.id, href: `#/issue/${issue.id}`, after: title });
           return;
         }
         ui.newIssue = false;

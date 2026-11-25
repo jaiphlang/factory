@@ -1928,6 +1928,9 @@ a.tree-file:hover {
   transform: translate(-50%, 12px);
   transition: opacity 0.15s, transform 0.15s;
   pointer-events: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #toast.show {
@@ -1942,6 +1945,11 @@ a.tree-file:hover {
 #toast a {
   color: inherit;
   text-decoration: underline;
+}
+
+#toast .toast-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #toast.bad {
