@@ -76,7 +76,7 @@ test("a high-risk patch waits for plan approval, which sends it past the build",
   assert.equal(done.runs.some((run) => run.def === "build"), false);
 });
 
-test("a patch whose base moved is replayed, and a conflict calls the merge agent", async () => {
+test("a patch whose base moved is replayed, and a conflict is rebased off the lane", async () => {
   const edit = (line) => formatPatch((dir, git) => {
     writeFileSync(join(dir, "README.md"), `# e2e\n${line}\n`);
     git("commit", "--quiet", "-am", `Say ${line}`);
@@ -89,7 +89,8 @@ test("a patch whose base moved is replayed, and a conflict calls the merge agent
   const found = await issueTitled("Say second words");
   const done = await waitForState(found.id, ["done", "review"], 90000);
   assert.notEqual(done.submitted.base_sha, done.patch.base_sha, "it was replayed on a newer base");
-  assert.equal(done.review.conflicts, "resolved", "an agent resolved the replay");
+  assert.ok(done.rebased, "an agent rebased it off the merge lane");
+  assert.ok(done.runs.some((run) => run.label === "rebase (off the lane)"));
   assert.match(app.store.readPatch(found.id), /^From: Sam Submitter <sam@example\.invalid>$/m, "the replayed patch keeps its author");
   assert.equal(done.runs.some((run) => run.def === "build"), false);
 });

@@ -269,3 +269,10 @@ process.on("SIGTERM", () => process.exit(0));
   await worker.stop();
   assert.ok(lines.some((line) => /^worker listening on http:\/\/127\.0\.0\.1:\d+, ready \d+\.\d s after launch$/.test(line)), lines.join("\n"));
 });
+
+test("agents retry a failed prompt briefly, not for hours", async () => {
+  const { PROMPT_RETRY_DELAYS } = await import("./commands.mjs");
+  assert.equal(PROMPT_RETRY_DELAYS, "15000,60000");
+  const docker = await new Worker({ ...config("worker:1"), cloneDir: "/state/clone", flowsRel: "flows" }, "agent").dockerCommand();
+  assert.ok(docker.args.includes("JAIPH_PROMPT_RETRY_DELAYS=15000,60000"));
+});

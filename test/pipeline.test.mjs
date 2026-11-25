@@ -318,14 +318,16 @@ test("an approval survives a replay that changed nothing, or only the lines arou
   assert.ok(clean.history.some((entry) => /unchanged; your approval stands/.test(entry.note)));
   assert.equal(clean.review.conflicts, "none");
 
-  // Appends next to the first's line: an agent resolves the conflict, only
-  // the lines around the added one change, and the approval stands.
+  // Appends next to the first's line: an agent rebases it off the merge
+  // lane, only the lines around the added one change, and the approval
+  // stands; the lane's merge then replays it cleanly and runs the check.
   await act(third.id, "approve");
   const landed = await waitForState(third.id, ["done"]);
   assert.notEqual(landed.patch.id, thirdReview.patch.id);
   assert.equal(landed.patch.change_id, thirdReview.patch.change_id);
-  assert.equal(landed.review.conflicts, "resolved");
-  assert.ok(landed.history.some((entry) => entry.note === "replayed on the new base; only surrounding code changed (files: FACTORY_DEMO.md); your approval stands"));
+  assert.ok(landed.rebased, "an agent rebased it off the merge lane");
+  assert.ok(landed.runs.some((run) => run.label === "rebase (off the lane)"));
+  assert.ok(landed.thread.some((entry) => /only surrounding code changed, so your approval stands/.test(entry.text)));
   assert.equal(landed.history.filter((entry) => entry.to === "review").length, 1, "you were not asked again");
   const text = readFileSync(inClone("FACTORY_DEMO.md"), "utf8");
   assert.match(text, /built: Parallel one/);

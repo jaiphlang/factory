@@ -35,6 +35,13 @@ function workerEnv(config, extra = {}) {
   return env;
 }
 
+// jaiph retries a prompt whose backend failed on a schedule that ends at
+// 30 minutes and 2 hours, so an agent that hit its usage limit slept for
+// hours. Retry briefly for a network blip, then fail: the factory puts a
+// run stopped by a usage limit back in line, and the workflows pick an
+// agent with capacity.
+export const PROMPT_RETRY_DELAYS = "15000,60000";
+
 // `flows` overrides the workflows directory: the shipped workflows, which
 // a worker serves as its last resort (worker.mjs), live in this installation.
 export function localCommand(worker, root, flows = join(root, worker.config.flowsRel)) {
@@ -45,6 +52,7 @@ export function localCommand(worker, root, flows = join(root, worker.config.flow
     JAIPH_RUNS_DIR: config.runsDir,
     JAIPH_SERVE_MAX_CONCURRENT: String(config.maxConcurrent),
     JAIPH_SERVE_EXPOSE_DOCS: "false",
+    JAIPH_PROMPT_RETRY_DELAYS: PROMPT_RETRY_DELAYS,
   });
   // Agent credentials stay off the host worker: it only runs scripts.
   if (worker.role === "host") for (const key of AGENT_SECRETS) delete env[key];
@@ -122,6 +130,7 @@ export async function dockerCommand(worker, root) {
     "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
     ...pass.flatMap((key) => ["-e", key]),
     "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
+    "-e", `JAIPH_PROMPT_RETRY_DELAYS=${PROMPT_RETRY_DELAYS}`,
     "-e", `FACTORY_ENTRY=${lastGood ? "/last-good" : "/repo"}/${config.flowsRel}/factory.jh`,
     "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
     "-e", `FACTORY_DECLARED_ENV=${declaredEnv(join(root, config.flowsRel)).join(" ")}`,

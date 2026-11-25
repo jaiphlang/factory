@@ -298,6 +298,8 @@ export async function settle(factory, entry) {
     factory.store.saveState();
     return;
   }
+  // A rebase keeps its issue reviewed; it has no state of its own (freshen.mjs).
+  if (entry.stage === "rebase") return factory.settleRebaseRun(entry, run, status, text);
   if (entry.issue) {
     const issue = factory.store.getIssue(entry.issue);
     if (!issue || issue.state !== STAGES[entry.stage].during) return;
