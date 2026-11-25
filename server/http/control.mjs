@@ -55,7 +55,10 @@ function status({ config, store, factory, workers, runs, repo, context }) {
       sync_error: factory.syncProblem(),
       // The open conflict issue resolving it, when the problem is a conflict.
       sync_conflict: factory.syncProblem() ? factory.conflictIssue()?.id ?? "" : "",
+      // The last Ship and its outcome, or the one queued; ship: what the
+      // Ship button runs and says it does.
       pull: store.state.pull ?? null,
+      ship: factory.shipInfo(),
       busy: factory.laneBusy(),
     },
     // The commit each half runs and the clone's newer factory code, or null
@@ -107,7 +110,7 @@ function activity({ store }) {
   }
   for (const entry of store.dispatches().slice(-200)) {
     if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
-    else if (entry.kind === "child" || entry.kind === "archive") events.push({ at: entry.at, by: entry.by, text: entry.note });
+    else if (entry.kind === "child" || entry.kind === "archive" || entry.kind === "ship") events.push({ at: entry.at, by: entry.by, text: entry.note });
     else if (entry.kind === "watchdog") events.push({ at: entry.at, by: entry.by, text: entry.note, ...(entry.issue ? { issue: entry.issue, title: store.getIssue(entry.issue)?.title } : {}) });
     else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id });
   }
@@ -186,12 +189,9 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     return send(202, { run_id: run.run_id });
   }
   if (head === "clone" && method === "GET") return send(200, { commits: repo.recentCommits(12), branch: factory.baseBranch });
-  if (head === "clone" && id === "pull" && method === "POST") {
-    factory.pullIntoWorkspace();
-    return send(202, { queued: true });
-  }
-  if (head === "clone" && id === "update" && method === "POST") {
-    factory.pullAndRestart();
+  // The Ship button; "pull" is its name in pages loaded before it was renamed.
+  if (head === "clone" && (id === "ship" || id === "pull") && method === "POST") {
+    factory.queueShip({ by: "human" });
     return send(202, { queued: true });
   }
   if (head === "clone" && id === "sync" && method === "POST") {
@@ -220,8 +220,9 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     if (id && sub === "run" && method === "POST") {
       const schedule = factory.schedules().find((entry) => entry.id === id);
       if (!schedule) throw new HttpError(404, `unknown schedule: ${id}`);
+      // A Ship schedule is queued like the Ship button: no run yet.
       const run = await factory.runSchedule(schedule, "human");
-      return send(202, { run_id: run.run_id });
+      return send(202, run ? { run_id: run.run_id } : { queued: true });
     }
   }
 

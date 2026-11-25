@@ -51,9 +51,6 @@ const DEFAULTS = {
     auto_merge_max_lines: 200,
     sensitive_paths: [],
     usage_gate: true,
-    // Pull landed factory code into the checkout and restart by itself when
-    // idle. Off by default: pulling is a human's call (the Pull buttons).
-    auto_update: false,
     // Agent runs at once, shared by every stage (FACTORY_MAX_CONCURRENT over it).
     max_agents: 4,
     max_parallel_builds: 1,
@@ -111,7 +108,6 @@ export function validatePolicy(policy) {
     throw new Error(`policy.rebuild_below_quality (${policy.rebuild_below_quality}) must not be above policy.min_quality (${policy.min_quality}): a patch rebuilt for its quality would otherwise pass it`);
   }
   if (typeof policy.usage_gate !== "boolean") throw new Error("policy.usage_gate must be true or false");
-  if (policy.auto_update !== undefined && typeof policy.auto_update !== "boolean") throw new Error("policy.auto_update must be true or false");
   if (!Array.isArray(policy.sensitive_paths) || policy.sensitive_paths.some((entry) => typeof entry !== "string")) {
     throw new Error("policy.sensitive_paths must be a list of path prefixes");
   }
@@ -124,8 +120,9 @@ const LEGACY_APPROVAL = { always: 0, risky: 3, never: 10 };
 // usage_threshold moved into the workflows (agents.jh) and is ignored.
 // proposals chose which audit findings skipped acceptance; every new issue
 // now goes to triage, so it is ignored too, as is build_floor_percent (max_agents).
+// Nothing ships by itself any more: auto_update and max_drift_minutes are ignored.
 export function migratePolicy(policy = {}) {
-  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, build_floor_percent: _floor, ...rest } = policy;
+  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, build_floor_percent: _floor, auto_update: _auto, max_drift_minutes: _drift, ...rest } = policy;
   if (rest.risk_threshold === undefined && legacy in LEGACY_APPROVAL) rest.risk_threshold = LEGACY_APPROVAL[legacy];
   return rest;
 }

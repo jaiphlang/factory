@@ -23,6 +23,7 @@ import * as requests from "./requests.mjs";
 import * as schedules from "./schedules.mjs";
 import * as settle from "./settle.mjs";
 import * as settings from "./settings.mjs";
+import * as ship from "./ship.mjs";
 import * as slots from "./slots.mjs";
 import * as stages from "./stages.mjs";
 import * as submit from "./submit.mjs";
@@ -35,4 +36,4 @@ import * as workflows from "./workflows.mjs";
 export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, archive, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, freshen, gates, idle, imports, intake, requests, schedules, settle, settings, slots, stages, submit, tickError, usage, verdicts, watchdog, workflows];
+export const TOPICS = [actions, archive, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, factories, freshen, gates, idle, imports, intake, requests, schedules, settle, settings, ship, slots, stages, submit, tickError, usage, verdicts, watchdog, workflows];

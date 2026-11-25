@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { api, app, inClone, useFactory, waitFor } from "./harness.mjs";
+import { api, app, git, inClone, useFactory, waitFor } from "./harness.mjs";
 
 useFactory();
 
@@ -165,4 +165,31 @@ test("the chaos check is added through the API as a flow schedule, disabled, and
   const schedule = await one("chaos");
   assert.equal(schedule.enabled, false);
   assert.equal(app.workers.roleOf("chaos_check"), "agent", "the agent step runs where agents run; in a container the flow skips itself");
+});
+
+test("a Ship schedule is suggested disabled, takes no args, and runs the ship flow through the Ship queue", async () => {
+  const { flows, suggestions } = (await api("/api/schedules")).json;
+  assert.deepEqual(flows.find((flow) => flow.name === "ship")?.params, [], "the factory passes your checkout and branch");
+  assert.equal(app.workers.roleOf("ship"), "host");
+  const suggested = suggestions.find((entry) => entry.def === "ship");
+  assert.deepEqual(suggested, { id: "ship", title: "Ship every hour", cron: "0 * * * *", def: "ship", args: {}, enabled: false });
+  const response = await api("/api/schedules", { ...suggested, args: { target: "/etc" } });
+  assert.equal(response.status, 409);
+  assert.match(response.json.error, /"ship" takes no target; it takes nothing/);
+  await change("/api/schedules", suggested);
+  assert.equal((await one("ship")).enabled, false);
+
+  // The saves are commits in the clone your checkout does not have yet.
+  const started = await api("/api/schedules/ship/run", {});
+  assert.equal(started.status, 202);
+  assert.deepEqual(started.json, { queued: true }, "queued like the Ship button, so no run id yet");
+  const last = await waitFor("the Ship schedule to finish", async () => {
+    const schedule = await one("ship");
+    return !schedule.running && schedule.last ? schedule.last : null;
+  });
+  assert.equal(last.status, "succeeded", last.summary);
+  const head = git("rev-parse", "HEAD");
+  assert.equal(last.summary, `shipped to ${head.slice(0, 10)}`);
+  assert.equal(head, app.repo.head(), "your checkout is at the clone's commit");
+  assert.ok(app.store.dispatches().some((entry) => entry.def === "ship" && entry.schedule === "ship" && entry.run_id === last.run_id), "the ship def ran, for the schedule");
 });

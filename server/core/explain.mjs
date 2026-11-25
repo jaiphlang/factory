@@ -27,7 +27,7 @@ function workerSentence(raw) {
   if (/E_ENV_MISSING/.test(raw)) {
     const flow = /([\w./-]+\.jh)\b/.exec(raw)?.[1];
     const key = (raw.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? []).find((word) => word !== "E_ENV_MISSING");
-    return `The ${who} could not start: ${flow ?? "a flow"} needs ${key ?? "an environment key"}, which this installation does not grant. Remove the \`use\` from the flow, or pull and restart the factory so the grant is live.`;
+    return `The ${who} could not start: ${flow ?? "a flow"} needs ${key ?? "an environment key"}, which this installation does not grant. Remove the \`use\` from the flow, or ship and restart the factory so the grant is live.`;
   }
   if (/pull access denied|No such image|Unable to find image|image .* not (?:found|known)/i.test(raw)) return missingImage(raw);
   return `The ${who} stopped before it was ready. Check Details, fix the cause, then restart the factory.`;

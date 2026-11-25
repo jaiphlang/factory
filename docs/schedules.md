@@ -59,6 +59,7 @@ The Schedules page lists a few schedules under **Suggested**. **Add** opens the 
 
 - **Check GitHub issues every 15 minutes:** the import above, with `project` from your checkout's GitHub `origin`, label `factory`, nobody trusted and no write-back. Not shown when the checkout has no GitHub `origin`.
 - **Docs audit every weekday:** `docs_parity` over `docs_paths`, at 03:30.
+- **Ship every hour:** `ship` with no arguments, the same ship as the Ship button ([where the work lands](pipeline.md#where-the-work-lands)). On its clock it ships only when the clone is ahead of your checkout or still needs your commits.
 
 ## The API
 
@@ -70,9 +71,9 @@ Each write is validated as a whole file and committed to `.jaiph/factory/factory
 | `POST /api/schedules` | Adds one: `{id, title, cron, def, args}` or `{id, title, cron, command}`, and optionally `enabled`. |
 | `POST /api/schedules/<id>` | Changes the fields it names, `id` among them. Naming only `def` or only `command` switches the action and drops the other; `""` or `null` clears a field. A rename keeps the last run. |
 | `POST /api/schedules/<id>/delete` | Removes it. |
-| `POST /api/schedules/<id>/run` | Starts it now. |
+| `POST /api/schedules/<id>/run` | Starts it now. A Ship schedule answers `{queued: true}` and has no run id until the lane starts the flow. |
 
-A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, both or neither of `def` and `command`, a `def` the served workflows do not export, an argument the def does not take, or a def that runs on the host worker (`sync`, `land`, `save_files` and the others in `HOST_DEFS`) other than an import def. A flow schedule runs with `""` for any parameter it leaves out. These answer `409`; an import schedule's invalid `project` answers `400` (see [import schedules](#import-schedules)); an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
+A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, both or neither of `def` and `command`, a `def` the served workflows do not export, an argument the def does not take, or a def that runs on the host worker (`sync`, `land`, `save_files` and the others in `HOST_DEFS`) other than an import def or `ship`. A flow schedule runs with `""` for any parameter it leaves out. These answer `409`; an import schedule's invalid `project` answers `400` (see [import schedules](#import-schedules)); an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
 
 ## The Schedules page
 

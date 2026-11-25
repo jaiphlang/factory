@@ -112,8 +112,6 @@ export async function start(env = process.env) {
     log("restarting: stopping, then exiting for the launcher to start again");
     setTimeout(() => stop().finally(() => process.exit(RESTART_EXIT)), 200);
   };
-  // Pull and restart, by the button or by itself (server/factory/drift.mjs).
-  factory.onRestart = restart;
   const address = () => `http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}`;
   // Set a token, on a factory that has none and was not told to run without
   // one (the route checks): stored like init's, required from the next

@@ -11,7 +11,6 @@ import { isPriority, normalizePriority } from "../core/priority.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { auditOrigin } from "./audits.mjs";
-import { startRequests } from "./requests.mjs";
 
 // States after which nothing more happens to an issue.
 export const CLOSED_STATES = ["done", "reverted", "rejected", "split"];
@@ -154,8 +153,8 @@ function applyPlan(factory, issue, task, by, note) {
   issue.priority = task.priority || was;
   issue.question = "";
   issue.form = null;
-  // A new plan starts a fresh list of change requests.
-  startRequests(factory, issue);
+  // A new plan starts a fresh list of change requests (requests.mjs).
+  issue.requests_from = (issue.thread ?? []).length;
   // A submitted patch is the work already: past the plan gate it skips the build.
   const gate = factory.planGate(task.risk);
   const to = gate === "ready" && issue.type === "patch" ? "built" : gate;

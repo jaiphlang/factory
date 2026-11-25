@@ -1,0 +1,55 @@
+#
+# Ship: what the Ship button and a Ship schedule run, on the host worker,
+# with no prompts. The default only pulls: it fast-forwards your checkout to
+# the factory's clone exactly as pull_into does (it refuses when the checkout
+# is on another branch, has uncommitted changes or has commits the clone
+# lacks) and never merges or forces.
+#
+# Add your own steps to `after_pull`: restart a factory that runs from this
+# checkout, redeploy, push. They run only after a successful pull; a refused
+# pull stops the flow before them. The comment above `ship` in factory.jh is
+# the button's subtitle: change it when your steps change what Ship does.
+#
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+
+# Why a refused pull was refused: its message, trimmed, never empty.
+script ship_refusal = python3'''
+  import sys
+
+  print(sys.argv[1].strip() or "the pull failed and gave no reason", end="")
+'''
+
+# Why the pull was refused, or "" when it fast-forwarded the checkout.
+def refusal(target, branch) {
+  git.pull_into(target, branch) catch (problem) {
+    return ship_refusal(problem)
+  }
+  return ""
+}
+
+# Your steps after a successful pull. `target` is your checkout, now at
+# `head`; the workspace is the factory's clone. Return what they did, one
+# line per step, for the Ship result ("" for none). A step that fails fails
+# the run, and the Ship result shows its error.
+def after_pull(target, head) {
+  return ""
+}
+
+# Pulls, then runs your steps. Returns JSON {head, refused, steps}: head is
+# the commit your checkout is on now ("" when refused), refused is why the
+# pull was refused ("" when it was not), steps what after_pull did.
+export def run(target, branch) {
+  git.in_repo()
+  # A literal "" argument would be dropped, so the empty ones are names.
+  const none = ""
+  const refused = refusal(target, branch)
+  if refused != "" {
+    log "Ship stopped, the pull was refused: ${refused}"
+    return common.to_json("head", none, "refused", refused, "steps", none)
+  }
+  const head = git.head(target)
+  log "Pulled ${target} to ${head}"
+  const steps = after_pull(target, head)
+  return common.to_json("head", head, "refused", none, "steps", steps)
+}

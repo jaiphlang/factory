@@ -408,21 +408,37 @@ export def revert(commit) {
 }
 
 # Fast-forwards the user's checkout ($1) to the clone's branch $2. Refuses
-# unless the checkout is on that branch, clean, and strictly behind.
+# unless the checkout is on that branch, clean, and behind the clone; any
+# other failure says what git said.
 script pull_into_script = '''
   set -euo pipefail
   target="$1"; branch="$2"; clone="$PWD"
+  if [ ! -d "$target" ]; then
+    echo "your checkout $target is not a directory" >&2; exit 1
+  fi
   cd "$target"
+  if ! top="$(git rev-parse --show-toplevel 2>&1)"; then
+    echo "$target is not a git checkout: $top" >&2; exit 1
+  fi
   current="$(git symbolic-ref --quiet --short HEAD || true)"
   if [ "$current" != "$branch" ]; then
     echo "your checkout is on '${current:-a detached commit}', not '$branch'" >&2; exit 1
   fi
-  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  if ! changes="$(git status --porcelain --untracked-files=no 2>&1)"; then
+    echo "git status failed in your checkout: $changes" >&2; exit 1
+  fi
+  if [ -n "$changes" ]; then
     echo "your checkout has uncommitted changes" >&2; exit 1
   fi
-  git pull --quiet --ff-only "$clone" "$branch" >&2 || {
-    echo "your $branch has commits the factory's clone has not taken yet; pull again" >&2; exit 1;
-  }
+  if ! git -C "$clone" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
+    echo "the factory's clone has no branch '$branch'" >&2; exit 1
+  fi
+  if ! git -C "$clone" merge-base --is-ancestor "$(git rev-parse HEAD)" "refs/heads/$branch" 2>/dev/null; then
+    echo "your $branch has commits the factory's clone has not taken yet; pull again" >&2; exit 1
+  fi
+  if ! out="$(git pull --quiet --ff-only "$clone" "$branch" 2>&1)"; then
+    echo "git pull failed: ${out:-it gave no reason}" >&2; exit 1
+  fi
   git rev-parse HEAD
 '''
 

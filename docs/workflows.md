@@ -32,6 +32,10 @@ The first rule is checked every time a workflow changes, and already in the merg
 
 A script or prompt that declares an environment key (`use KEY`) gets it only when the factory grants it. The workers grant their own keys, and any other key the workflows declare is granted empty, so workflows newer than the factory's code still start; the flow sees an empty value until the factory's code grants the key properly. That covers workflows that arrive with your commits; a workflow change landed or saved through the factory is refused instead when it declares a key the workers do not grant ([the load check](pipeline.md#where-the-work-lands)).
 
+## Shipping
+
+**Ship** on the Floor, and a Ship schedule, call the optional `ship` def on the host worker ([where the work lands](pipeline.md#where-the-work-lands)). The shipped `flows/ship.jh` only fast-forwards your checkout, as `pull_into` does: it refuses when the checkout is on another branch, has uncommitted changes, or has commits the clone lacks, and it never merges or forces. A refused pull stops the flow. Steps you add in `after_pull` run only after the pull succeeds. The first line of the comment above `ship` in `factory.jh` is the button's subtitle. A `factory.jh` that does not export `ship` still ships: the factory runs `pull_into` instead.
+
 ## Agents, tiers and effort
 
 `agents.jh` is the one file that knows models and backends. Its `roster` lists, for each tier of work, the agents in order of preference as `backend:model`, and `|` means OR: the first agent with capacity takes the work. `claude_max_percent` is how much of Claude's session or week may be used before Claude counts as full.

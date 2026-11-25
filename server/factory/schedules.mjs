@@ -5,10 +5,12 @@
 // (writeSettings in settings.mjs); this file holds the checks that need the
 // served workflows, the suggested schedules, starting a schedule, and
 // recording how it went. An import schedule's results are filed in
-// imports.mjs.
+// imports.mjs. A Ship schedule queues the ship as the Ship button does
+// (ship.mjs).
 
 import { ActionError, HttpError } from "../core/errors.mjs";
 import { checkImportArgs, isImportDef } from "./imports.mjs";
+import { SHIP_DEF } from "./ship.mjs";
 
 // The def that runs a command schedule. contract.json lists it as optional:
 // workflows from before command schedules keep loading without it.
@@ -33,8 +35,12 @@ function notRunning(factory, id, what) {
 const has = (factory, def) => Object.hasOwn(factory.defParams, def);
 
 // A host def writes to the clone or holds a tracker token, so a schedule
-// cannot run one; an import def only holds the token and is the exception.
-const schedulable = (factory, def) => def !== COMMAND_DEF && (factory.workers.roleOf(def) !== "host" || isImportDef(def));
+// cannot run one. The exceptions: an import def only holds the token, and
+// ship is what the Ship button runs, queued the same way.
+const schedulable = (factory, def) => def !== COMMAND_DEF && (factory.workers.roleOf(def) !== "host" || isImportDef(def) || def === SHIP_DEF);
+// The parameters a schedule sets. Ship's come from the factory: your
+// checkout and its branch.
+const paramsOf = (factory, def) => (def === SHIP_DEF ? [] : factory.defParams[def]);
 
 // What a schedule from the API may call, against the served workflows.
 export function checkAction(factory, schedule) {
@@ -46,8 +52,8 @@ export function checkAction(factory, schedule) {
   if (!has(factory, def)) throw new ActionError(`unknown flow "${def}": factory.jh does not export it`);
   if (def === COMMAND_DEF) throw new ActionError(`set command instead of naming ${COMMAND_DEF}`);
   if (!schedulable(factory, def)) throw new ActionError(`"${def}" writes to the clone or holds a tracker token; a schedule cannot run it`);
-  const unknown = Object.keys(args).filter((key) => !factory.defParams[def].includes(key));
-  if (unknown.length) throw new ActionError(`"${def}" takes no ${unknown.join(", ")}; it takes ${factory.defParams[def].join(", ") || "nothing"}`);
+  const unknown = Object.keys(args ?? {}).filter((key) => !paramsOf(factory, def).includes(key));
+  if (unknown.length) throw new ActionError(`"${def}" takes no ${unknown.join(", ")}; it takes ${paramsOf(factory, def).join(", ") || "nothing"}`);
   checkImportArgs(def, args);
 }
 
@@ -66,6 +72,7 @@ function suggestions(factory) {
       id: "docs-audit", title: "Docs audit every weekday", cron: "30 3 * * 1-5",
       def: "docs_parity", args: { docs_paths: factory.config.docs_paths },
     },
+    { id: "ship", title: "Ship every hour", cron: "0 * * * *", def: SHIP_DEF, args: {} },
   ].filter((entry) => entry && has(factory, entry.def) && !factory.config.schedules.some((schedule) => schedule.def === entry.def))
     .map((entry) => ({ ...entry, enabled: false }));
 }
@@ -75,7 +82,7 @@ function suggestions(factory) {
 export function scheduleChoices(factory) {
   const flows = Object.entries(factory.defParams)
     .filter(([def]) => schedulable(factory, def))
-    .map(([name, params]) => ({ name, params }));
+    .map(([name]) => ({ name, params: paramsOf(factory, name) }));
   return { flows, commands: has(factory, COMMAND_DEF), suggestions: suggestions(factory) };
 }
 
@@ -155,9 +162,21 @@ export async function runSchedule(factory, schedule, by) {
   if (factory.store.state.active.some((entry) => entry.schedule === schedule.id)) {
     throw new ActionError(`${schedule.id} is already running`);
   }
+  if (schedule.def === SHIP_DEF) return shipBySchedule(factory, schedule, by);
   if (schedule.command === undefined) return factory.dispatch(schedule.def, withEveryParam(factory, schedule), { schedule: schedule.id, by });
   if (!has(factory, COMMAND_DEF)) throw new ActionError(`${schedule.id} is a command schedule, and this factory.jh does not export ${COMMAND_DEF}`);
   return factory.dispatch(COMMAND_DEF, { command: schedule.command }, { schedule: schedule.id, by });
+}
+
+// Queues the ship, as the Ship button does; it returns no run, which starts
+// in the lane. On its clock it ships only when there is something to ship.
+function shipBySchedule(factory, schedule, by) {
+  if (by === "cron" && factory.repo.ahead() === 0 && !factory.repo.needsSync()) {
+    factory.log(`schedule ${schedule.id}: nothing new to ship`);
+    return null;
+  }
+  factory.queueShip({ by, schedule: schedule.id });
+  return null;
 }
 
 // A scheduled run that is not an audit (audits.mjs): its status and the

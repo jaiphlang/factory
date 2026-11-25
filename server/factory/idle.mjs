@@ -34,9 +34,6 @@ export function idleReason(factory) {
   // What a worker holds comes first, runs in flight included.
   const held = workerHold(factory);
   if (held) return reason(...held);
-  if (factory.draining()) {
-    return reason("updating", "The factory restarts onto the newer factory code in its clone once the runs in flight finish; nothing new starts until then.");
-  }
   if (factory.store.state.active.length > 0) return null;
 
   if (factory.paused) return reason("paused", "The factory is paused, so no work starts. Resume it to continue.");

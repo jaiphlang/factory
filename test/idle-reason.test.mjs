@@ -6,10 +6,9 @@ import { test } from "node:test";
 
 import { idleReason } from "../server/factory/idle.mjs";
 
-function fake({ issues = [], active = [], paused = false, restarting = false, sync = false, conflict = null, budget = false, usage = "open", draining = false, missing = [] } = {}) {
+function fake({ issues = [], active = [], paused = false, restarting = false, sync = false, conflict = null, budget = false, usage = "open", missing = [] } = {}) {
   return {
     paused,
-    draining: () => draining,
     missingDefs: new Set(missing),
     missingDefNote: (def) => `The workflows in the factory's clone have no ${def} def.`,
     store: { state: { active }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id) },
@@ -84,12 +83,6 @@ test("a failed agent refresh says when it is tried again", () => {
   assert.equal(reason.code, "agent_refresh");
   assert.equal(reason.text, "The agent worker could not start on the changed workflows, so agent work waits; trying again in 2m.");
   assert.equal(idleReason({ ...fake({ issues: [issue("I-1", "queued")] }), ...retrying, flowsChanged: false }), null, "done once the refresh starts");
-});
-
-test("an automatic restart waiting for runs in flight says so, runs or not", () => {
-  const reason = idleReason(fake({ issues: [issue("I-1", "ready")], active: [{ def: "build" }], draining: true }));
-  assert.equal(reason.code, "updating");
-  assert.match(reason.text, /restarts onto the newer factory code/);
 });
 
 test("a missing capacity or sync def holds work and names the def", () => {

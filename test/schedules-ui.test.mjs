@@ -265,3 +265,23 @@ test("without suggestions the Suggested list is not drawn", async () => {
   assert.doesNotMatch(text(view), /Suggested/);
   choices.suggestions = kept;
 });
+
+test("Run now on a Ship schedule queues the ship: no run id comes back, and the page says it is queued", async () => {
+  const ship = { id: "ship", title: "Ship every hour", cron: "0 * * * *", def: "ship", args: {}, enabled: false, next_run_at: null, last: null, running: false };
+  schedules = [ship];
+  sent = [];
+  ui.scheduleForm = null;
+  await schedulesView();
+  assert.match(text(view), /ship\(\)/);
+  view.querySelectorAll("button").find((node) => text(node) === "Run now").fire("click");
+  await flush();
+  assert.deepEqual(sent, [["/api/schedules/ship/run", {}]]);
+  assert.equal(text(slots.toast), "Ship queued");
+  assert.equal(text(slots["page-error"]), "", "no error for a run without a run id");
+
+  // Queued, then running: the server marks it running, so Run now goes away.
+  schedules = [{ ...ship, running: true, last: { at: new Date().toISOString(), run_id: "", status: "refused", summary: "ship refused: your checkout has uncommitted changes" } }];
+  await schedulesView();
+  assert.ok(!view.querySelectorAll("button").some((node) => text(node) === "Run now"));
+  assert.match(text(view), /refused.*ship refused: your checkout has uncommitted changes/);
+});

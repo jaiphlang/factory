@@ -1,6 +1,7 @@
 // Everything that writes to the factory's clone besides landing a patch:
-// syncing with your branch, saving files edited in the UI, reverting, and
-// fast-forwarding your checkout. Each is a host def run in the clone lane.
+// syncing with your branch, saving files edited in the UI, and reverting.
+// Each is a host def run in the clone lane. Shipping to your checkout is in
+// ship.mjs.
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -78,6 +79,11 @@ export function settleRevert(factory, entry, run, status, text) {
   factory.store.transition(issue, "reverted", "human", `reverted by ${issue.reverted_by.slice(0, 10)}`);
 }
 
+// The runs that write to the clone, and shipping, which must not see it
+// change halfway. A merge also holds the lane, but it works in a scratch
+// copy and only reads the clone.
+export const CLONE_WRITERS = ["sync", "land", "revert", "save_files", "pull_into", "ship"];
+
 // Hands edited files to the host def that validates and commits them.
 // Returns the run to poll.
 export async function saveFiles(factory, files, message, remove = []) {
@@ -105,53 +111,6 @@ export async function saveFiles(factory, files, message, remove = []) {
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
-}
-
-// Pulling is queued: the clone first takes your new commits (a fast-forward
-// fails while your branch has commits the clone has not merged), then your
-// checkout is fast-forwarded. The tick starts each step (`drivePull`) when
-// the lane is free, also while the factory is paused, because a human asked
-// for it. Only the tick starts lane runs: two at once would both write to
-// the clone.
-export function pullIntoWorkspace(factory) {
-  factory.store.state.pull = { at: new Date().toISOString(), ok: true, error: "", pending: true };
-  factory.store.saveState();
-}
-
-// The runs that write to the clone. A merge also holds the lane,
-// but it works in a scratch copy and only reads the clone, as a pull does.
-const CLONE_WRITERS = ["sync", "land", "revert", "save_files", "pull_into"];
-
-export async function drivePull(factory) {
-  const pull = factory.store.state.pull;
-  if (!pull?.pending) return;
-  const needsSync = factory.repo.needsSync();
-  // Taking your commits writes the clone, so it waits for the whole lane,
-  // review included; a plain pull waits only for writers.
-  if (needsSync ? factory.laneBusy() : factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def))) return;
-  if (needsSync) {
-    const problem = factory.syncProblem();
-    // A conflict an agent is resolving: the pull waits for the resolution
-    // to land and then goes on by itself.
-    const resolving = problem ? factory.conflictIssue() : null;
-    if (resolving) {
-      if (pull.waiting !== resolving.id) {
-        pull.waiting = resolving.id;
-        factory.store.saveState();
-      }
-    } else if (problem) {
-      factory.store.state.pull = { at: new Date().toISOString(), ok: false, error: `the factory's clone cannot take your new commits: ${problem}` };
-      factory.store.saveState();
-    } else if (factory.needsDef("sync")) {
-      await factory.dispatch("sync", { upstream: factory.config.workspace, branch: factory.baseBranch }, { by: "human", lane: true });
-    }
-    return;
-  }
-  // The pull stays queued until the workflows have the def; the status says why.
-  if (!factory.needsDef("pull_into")) return;
-  pull.pending = false;
-  factory.store.saveState();
-  await factory.dispatch("pull_into", { target: factory.config.workspace, branch: factory.baseBranch }, { by: "human", lane: true });
 }
 
 export async function retrySync(factory) {

@@ -1222,6 +1222,15 @@ dl.facts dd {
   margin: var(--space-8);
 }
 
+/* An inline ship result: two lines, then clip. */
+.ship-lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 textarea.tall {
   min-height: 256px;
 }
@@ -2361,7 +2370,11 @@ button .key-hint,
   overflow-wrap: anywhere;
 }
 
-/* Pull into my checkout: pull the button left by its border and padding so its label lines up with the ids above. */
-button.small.pull-landed {
+/* Ship: pull the button left by its border and padding so its label lines up with the ids above. */
+button.small.ship-landed {
   margin-left: calc(-1 * (var(--space-8) + 1px));
+}
+/* What the ship flow's own steps did, one line each. */
+.ship-steps {
+  white-space: pre-line;
 }

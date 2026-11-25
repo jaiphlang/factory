@@ -11,6 +11,7 @@ import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, compareReplay, filesMoved, forbidden
 import { clip, megabytes } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { isImportDef } from "./imports.mjs";
+import { isShipDef } from "./ship.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
@@ -293,11 +294,7 @@ export async function settle(factory, entry) {
   const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
 
   if (entry.def === "revert") return factory.settleRevert(entry, run, status, text);
-  if (entry.def === "pull_into") {
-    factory.store.state.pull = { at: new Date().toISOString(), ok: status === "succeeded", error: status === "succeeded" ? "" : clip(text, 1500) };
-    factory.store.saveState();
-    return;
-  }
+  if (isShipDef(entry.def)) return factory.settleShip(entry, run, status, text);
   // A rebase keeps its issue reviewed; it has no state of its own (freshen.mjs).
   if (entry.stage === "rebase") return factory.settleRebaseRun(entry, run, status, text);
   if (entry.issue) {

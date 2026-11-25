@@ -1,11 +1,11 @@
-// A queued pull only waits for runs that write to the clone. A review &
+// A queued ship only waits for runs that write to the clone. A review &
 // merge holds the lane for minutes but only reads the clone, so a plain
-// pull goes ahead; a pull that must first take your commits still waits.
+// ship goes ahead; one that must first take your commits still waits.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drivePull } from "../server/factory/clone.mjs";
+import { driveShip } from "../server/factory/ship.mjs";
 
 function fakeFactory({ active, needsSync }) {
   const factory = {
@@ -22,20 +22,23 @@ function fakeFactory({ active, needsSync }) {
   return factory;
 }
 
-test("a plain pull runs while a review holds the lane", async () => {
+test("a plain ship runs while a review holds the lane", async () => {
   const factory = fakeFactory({ active: [{ def: "review_merge", lane: true }], needsSync: false });
-  await drivePull(factory);
+  await driveShip(factory);
   assert.deepEqual(factory.dispatched, ["pull_into"]);
 });
 
-test("a pull waits while something writes the clone", async () => {
+test("a ship waits while something writes the clone or another ship runs", async () => {
   const factory = fakeFactory({ active: [{ def: "land", lane: true }], needsSync: false });
-  await drivePull(factory);
+  await driveShip(factory);
   assert.deepEqual(factory.dispatched, []);
+  const again = fakeFactory({ active: [{ def: "ship", lane: true }], needsSync: false });
+  await driveShip(again);
+  assert.deepEqual(again.dispatched, []);
 });
 
-test("a pull that needs your commits first waits for the review", async () => {
+test("a ship that needs your commits first waits for the review", async () => {
   const factory = fakeFactory({ active: [{ def: "review_merge", lane: true }], needsSync: true });
-  await drivePull(factory);
+  await driveShip(factory);
   assert.deepEqual(factory.dispatched, []);
 });

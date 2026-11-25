@@ -1,0 +1,53 @@
+// Shipping landed work end to end: nothing ships after a landing by itself.
+// The Ship button runs the repository's ship flow on the host worker and
+// the Floor's record is that run's outcome. The outcome lives on
+// clone.pull; clone.ship is only what the button says. What ship.jh itself
+// does is test/ship-flow.test.mjs. A Ship schedule is test/schedules.test.mjs.
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { api, app, cloneGit, git, newIssue, repo, sleep, useFactory, waitFor, waitForState } from "./harness.mjs";
+
+useFactory();
+
+const status = async () => (await api("/api/status")).json;
+const shipRuns = () => app.store.dispatches().filter((entry) => entry.def === "ship" || entry.def === "pull_into").map((entry) => entry.def);
+
+// The settled outcome. clone.ship is the button (no pending, no head);
+// waiting on it returns before the flow runs.
+const settled = () => waitFor("the ship to settle", async () => {
+  const pull = (await status()).clone.pull;
+  const busy = app.store.state.active.some((entry) => entry.def === "ship" || entry.def === "pull_into");
+  return pull && !pull.pending && !busy ? pull : null;
+});
+
+test("nothing ships after a landing; Ship runs the ship flow and shows what it did", async () => {
+  const opened = await status();
+  assert.equal(opened.clone.ship.def, "ship");
+  assert.equal(opened.clone.ship.description, "Pulls into your checkout.");
+  assert.equal(opened.clone.pull, null);
+
+  const { id } = await newIssue("Record a shipped line", "Add a line.");
+  await waitForState(id, ["done"]);
+  await sleep(400);
+  assert.deepEqual(shipRuns(), [], "a landing does not ship");
+  assert.equal((await status()).clone.pull, null);
+  assert.equal(existsSync(join(repo, "FACTORY_DEMO.md")), false);
+  assert.ok((await status()).clone.ahead >= 1);
+
+  assert.equal((await api("/api/clone/ship", {})).status, 202);
+  const pull = await settled();
+  assert.equal(pull.ok, true, pull.error);
+  const head = git("rev-parse", "HEAD");
+  assert.equal(pull.head, head);
+  assert.equal(head, cloneGit("rev-parse", "HEAD"));
+  assert.equal(String(pull.steps ?? "").trim(), "");
+  assert.equal((await status()).clone.ahead, 0);
+  const activity = (await api("/api/activity")).json;
+  assert.ok(activity.events.some((event) => event.text === `shipped to ${head.slice(0, 10)}`));
+  assert.deepEqual(shipRuns(), ["ship"]);
+  assert.match(readFileSync(join(repo, "FACTORY_DEMO.md"), "utf8"), /built: Record a shipped line/);
+});

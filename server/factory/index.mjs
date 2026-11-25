@@ -65,13 +65,12 @@ export class Factory {
     this.refresh = null;
     // Each def's parameters, as the workers serve them (see loadDefs).
     this.defParams = {};
+    // Each def's description, the comment above it in factory.jh (ship.mjs).
+    this.defDescriptions = {};
     // Defs this code called that the workflows lack (needsDef in stages.mjs).
     this.missingDefs = new Set();
-    // The commit of the code this process runs, and a pull and restart onto
-    // newer code under way (drift.mjs). onRestart: set by main.mjs.
+    // The commit of the code this process runs (drift.mjs).
     this.code = null;
-    this.update = null;
-    this.onRestart = null;
     // The stage the next free agent slot looks at first (slots.mjs). In
     // memory only: after a restart it starts again at triage.
     this.rotation = 0;
@@ -84,6 +83,7 @@ export class Factory {
   async loadDefs() {
     const defs = await this.workers.host.defs();
     this.defParams = Object.fromEntries(defs.map((def) => [def.name, def.params ?? []]));
+    this.defDescriptions = Object.fromEntries(defs.map((def) => [def.name, String(def.description ?? "")]));
     for (const def of this.missingDefs) if (def in this.defParams) this.missingDefs.delete(def);
     return defs;
   }
@@ -146,7 +146,9 @@ export class Factory {
         enabled,
         next_run_at: next ? next.toISOString() : null,
         last: saved.last ?? null,
-        running: this.store.state.active.some((entry) => entry.schedule === schedule.id),
+        // A Ship schedule's run waits in the ship queue first (ship.mjs).
+        running: this.store.state.active.some((entry) => entry.schedule === schedule.id)
+          || Boolean(this.store.state.pull?.pending && this.store.state.pull.schedule === schedule.id),
       };
     });
   }
@@ -262,10 +264,9 @@ export class Factory {
       await this.workers.retire(this.store.state.active);
       await this.applyFlowChanges(now.getTime());
       await this.watchWorkflows();
-      if (host) await this.drivePull();
-      // Never holds the tick: a pull it queued goes on in the lane below.
-      if (host) await this.driveUpdate(now.getTime());
-      if (this.paused || this.draining()) return;
+      // Only a human or a Ship schedule queues it: nothing ships after a landing.
+      if (host) await this.driveShip();
+      if (this.paused) return;
 
       const minute = now.toISOString().slice(0, 16);
       const newMinute = minute !== this.lastMinute;

@@ -70,13 +70,13 @@ function faqEntries(status) {
       `**Scores.** The builder rates its confidence in the patch from 1 to 10 (a guess about what you want caps it at 5), and the reviewer rates its quality: correctness, tests, fit, docs and scope. Each comes with a note. When the builder's doubt is about the requirements, the issue asks you first, with its guesses as the question. Below quality **${policy.rebuild_below_quality}** the patch goes back to build with the reviewer's notes. A score missing from an answer is *not scored* and waits for you. Scores only add reasons to wait; set them under Settings, Scores.`,
     ]),
     entry("Where the work lands", [
-      `The factory never commits to the checkout you work in; a pull only fast-forwards it. It keeps its own clone and commits there on ${code(status.base_branch)}:`,
+      `The factory never commits to the checkout you work in; shipping only fast-forwards it. It keeps its own clone and commits there on ${code(status.base_branch)}:`,
       "",
       "```",
       status.clone.path,
       "```",
       "",
-      `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Pull into my checkout** button on the Floor page (fast-forward only, and only when your checkout is clean). The clone takes your new commits by itself before each merge. When the clone has newer factory code, **Pull and restart** pulls and restarts the factory, and does so by itself when that is safe.`,
+      `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Ship** button on the Floor page. It runs your repository's ${code("ship")} flow: by default a fast-forward of your checkout, only when it is clean and on that branch, plus any steps you add, such as a restart or a deploy. A Ship schedule runs it too; nothing ships by itself after a landing. The clone takes your new commits by itself before each merge.`,
     ]),
     entry("Workflows and skills live in your repository", [
       `The factory runs the workflows in ${code(status.flows)}, which this repository owns (${code("jaiph-factory init")} copies the defaults to ${code(".jaiph/factory/flows")}; the ${code("flows")} setting in factory.json can name another directory). On its first start the factory files a workflow edit that adapts them to the repository.`,

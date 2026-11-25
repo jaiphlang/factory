@@ -120,7 +120,6 @@ export function updateSettings(factory, body) {
       for (const key of CHOICES) if (policy[key] !== undefined) raw.policy[key] = String(policy[key]);
       for (const key of NUMBERS) if (policy[key] !== undefined) raw.policy[key] = Number(policy[key]);
       if (policy.usage_gate !== undefined) raw.policy.usage_gate = Boolean(policy.usage_gate);
-      if (policy.auto_update !== undefined) raw.policy.auto_update = Boolean(policy.auto_update);
     }
     if (check !== undefined) raw.check = String(check).trim();
     if (image === null || image === "") delete raw.worker_image;

@@ -20,9 +20,10 @@
 #   list of findings. Each takes `readings` (from `capacity`, or "") and
 #   picks its agent in agents.jh; the *_on helpers below set it, because
 #   only this entry file may choose a backend.
-# - Host defs (sync, land, revert, pull_into, save_files, capacity) are scripts only
-#   and are the only code that writes to the clone. The import defs
-#   (import_github_issues, comment_github_issue) also run there, with the
+# - Host defs (sync, land, revert, pull_into, ship, save_files, capacity) are
+#   scripts only and are the only code that writes to the clone or your
+#   checkout; ship runs ship.jh for the Ship button and Ship schedules. The
+#   import defs (import_github_issues, comment_github_issue) also run there, with the
 #   tracker token; an import schedule calls the first, and the control plane
 #   the second when an imported issue ends.
 # - run_command runs a command schedule's shell command where the agents
@@ -52,6 +53,7 @@ import "./agents.jh" as agents
 import "./github_issues.jh" as github
 import "./assistant.jh" as assistant
 import "./doctor.jh" as doctor_flow
+import "./ship.jh" as ship_flow
 import "./lib/git.jh" as git
 
 config {
@@ -200,6 +202,14 @@ export def revert(id, commit) {
 # the checkout is clean and on `branch`. Returns JSON {head}.
 export def pull_into(target, branch) {
   return host.pull_into(target, branch)
+}
+
+# Pulls into your checkout.
+# Host def, optional in contract.json: the Ship button and Ship schedules
+# run it; the steps are in ship.jh. The first line above is the button's
+# subtitle. Returns JSON {head, refused, steps}.
+export def ship(target, branch) {
+  return ship_flow.run(target, branch)
 }
 
 # Host def. Commit files edited in the UI (under .jaiph/ only) after
@@ -471,5 +481,5 @@ def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, review_merge, edit_flows, land, sync, security_audit, docs_parity, dependency_audit, code_health, chaos_check, capacity, selfcheck, agent_ping, run_command, ask, doctor."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, review_merge, edit_flows, land, sync, ship, security_audit, docs_parity, dependency_audit, code_health, chaos_check, capacity, selfcheck, agent_ping, run_command, ask, doctor."
 }

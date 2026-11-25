@@ -162,8 +162,8 @@ if (args.length) fail(`unexpected argument: ${args[0]}`);
 if (process.env.FACTORY_SUPERVISED !== "1") {
   let child = null;
   let stopping = false;
-  // Pull and restart can bring a new version of this file. The child reads
-  // it afresh; this supervising part cannot, so after a change it starts a
+  // A ship and a restart can bring a new version of this file. The child
+  // reads it afresh; this supervising part cannot, so after a change it starts a
   // fresh launcher (with the settings resolved above, which live in the
   // environment) and only passes its exit on.
   const self = fileURLToPath(import.meta.url);

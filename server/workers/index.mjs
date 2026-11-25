@@ -8,7 +8,7 @@
 //     directory. Agents run here.
 //   - the host worker is a local process with no agent credentials. It runs
 //     the scripts-only defs that write to the clone (sync, land, revert,
-//     save_files, pull_into).
+//     save_files) or your checkout (pull_into, ship).
 //
 // worker.mjs is one process; commands.mjs builds its command line. A worker
 // that cannot load the clone's workflows serves the last good ones
@@ -21,12 +21,12 @@ import { Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
 export { Worker, WorkerBusy, imageExists };
 
-// Defs that write to the clone or hold a tracker token. They never run
-// where agents run.
+// Defs that write to the clone or your checkout, or hold a tracker token.
+// They never run where agents run.
 // capacity runs here too: a `claude setup-token` token can run agents but
 // cannot see the plan's usage, so the reading uses the stored `claude` and
 // `cursor-agent` logins on this machine.
-export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "save_files", "import_github_issues", "comment_github_issue", "import_issues", "report_issue", "capacity", "land_merge"];
+export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "ship", "save_files", "import_github_issues", "comment_github_issue", "import_issues", "report_issue", "capacity", "land_merge"];
 // How often a worker that could not start is tried again.
 export const REVIVE_MS = 60000;
 

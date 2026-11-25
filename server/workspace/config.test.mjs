@@ -85,6 +85,19 @@ test("an old build_floor_percent is accepted, ignored, and noted once at start",
   }
 });
 
+test("a factory.json that still sets auto_update or max_drift_minutes loads, and the keys are ignored", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "factory-config-"));
+  try {
+    for (const policy of [{ auto_update: true }, { auto_update: "yes" }, { max_drift_minutes: 120 }]) {
+      const config = applyBehaviour(loadConfig({ FACTORY_WORKSPACE: workspace }), { policy });
+      assert.equal("auto_update" in config.policy, false);
+      assert.equal("max_drift_minutes" in config.policy, false);
+    }
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
 test("the launcher reads the setting from the clone, else the repository, else FACTORY_CONFIG when set", () => {
   const workspace = mkdtempSync(join(tmpdir(), "factory-config-"));
   const write = (dir, value) => {
