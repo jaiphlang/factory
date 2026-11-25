@@ -176,7 +176,7 @@ code {
 
 .brand {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
   color: var(--navy);
   white-space: nowrap;
@@ -194,7 +194,12 @@ code {
   line-height: 1.1;
 }
 
+.brand-text strong {
+  line-height: 22px;
+}
+
 .brand small {
+  margin-top: 3px;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 12px;
