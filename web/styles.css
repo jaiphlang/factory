@@ -34,6 +34,7 @@
   --green: oklch(52% 0.15 150);
   --red: oklch(53% 0.2 27);
   --amber: oklch(58% 0.15 65);
+  --yellow: oklch(62% 0.15 90);
   --purple: oklch(52% 0.19 300);
   --tint: 12%;
 
@@ -77,6 +78,7 @@
   --green: oklch(72% 0.16 150);
   --red: oklch(70% 0.17 27);
   --amber: oklch(78% 0.14 75);
+  --yellow: oklch(84% 0.15 95);
   --purple: oklch(74% 0.14 300);
   --tint: 18%;
 }
@@ -452,6 +454,8 @@ body[data-chord="f"] .line .nav-key {
 .chip.run,
 .chip.ok,
 .chip.bad,
+.chip.green,
+.chip.yellow,
 .chip.agent {
   color: var(--hue);
   border-color: color-mix(in oklch, var(--hue) 35%, var(--line));
@@ -475,6 +479,8 @@ body[data-chord="f"] .line .nav-key {
 .run { --hue: var(--blue); }
 .ok { --hue: var(--green); }
 .bad { --hue: var(--red); }
+.green { --hue: var(--green); }
+.yellow { --hue: var(--yellow); }
 .agent { --hue: var(--purple); }
 
 .dot {

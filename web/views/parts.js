@@ -3,9 +3,9 @@
 import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
-import { chip, PRIORITIES, priorityChip, priorityRank, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
+import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
-import { hooks } from "../lib/state.js";
+import { hooks, ui } from "../lib/state.js";
 
 // Saves a setting into factory.json (a commit to the factory's clone); a
 // failure stays under the control that was changed, and what the person
@@ -114,6 +114,8 @@ export function issueItem(issue, options) {
       issue.severity ? chip(issue.severity, SEVERITY_TONE[issue.severity]) : null,
       priorityChip(issue.priority),
       riskChip(issue.risk),
+      confidenceChip(issue.confidence, ui.status?.policy),
+      qualityChip(issue.quality, ui.status?.policy),
       note ? chip(note) : null,
       stateChip(issue.state)));
 }
@@ -248,4 +250,24 @@ export function imageControl(gate) {
     file.value = "";
   });
   return gate("Background image", h("div", { class: "row" }, file, remove), "Replaces the gradient; kept in this browser only");
+}
+
+// The scores' full notes on the issue page: the builder's confidence with its
+// assumptions, and the reviewer's quality. A chip's hover shows the same note.
+function part(title, value) {
+  if (!value) return null;
+  const score = value.score != null && Number.isFinite(Number(value.score)) ? `${value.score}/10` : "not scored";
+  return h("div", {},
+    h("h3", {}, `${title}: ${score}`),
+    value.note ? prose(value.note) : null,
+    value.assumptions?.length ? h("ul", {}, value.assumptions.map((line) => h("li", {}, line))) : null);
+}
+
+export function scoresPanel(issue) {
+  const parts = [part("Confidence", issue.confidence), part("Quality", issue.quality)].filter(Boolean);
+  return parts.length ? h("section", { class: "panel" }, h("h2", {}, "Scores"), ...parts) : null;
+}
+
+export function scoreChips(issue) {
+  return [confidenceChip(issue.confidence, ui.status?.policy), qualityChip(issue.quality, ui.status?.policy)];
 }

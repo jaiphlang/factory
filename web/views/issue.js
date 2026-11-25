@@ -8,7 +8,7 @@ import { emptyState, failureText, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField } from "./parts.js";
+import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, scoreChips, scoresPanel } from "./parts.js";
 import { stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
@@ -55,20 +55,19 @@ function issueMeta(issue) {
       : issue.source ? chip(approving ? `Created by: ${issue.source}` : issue.source) : null;
   const workflow = issue.type === "flows" ? chip("workflow edit", "agent") : issue.type === "sync" ? chip("merge conflict", "you") : null;
   const severity = issue.severity ? chip(`${issue.severity} severity`, SEVERITY_TONE[issue.severity]) : null;
-  const opened = h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`);
   if (approving) {
     return h("div", { class: "row meta" },
-      riskChip(issue.risk), priorityField(issue),
+      riskChip(issue.risk), scoreChips(issue), priorityField(issue),
       issue.kind ? chip(`Type: ${issue.kind}`) : null,
       agent ? chip(`Agent: ${agent}`) : null,
-      origin, workflow, severity, opened);
+      origin, workflow, severity, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
   }
   return h("div", { class: "row meta" },
     stateChip(issue.state), workflow,
     issue.kind ? chip(issue.kind) : null,
-    riskChip(issue.risk), priorityField(issue),
+    riskChip(issue.risk), scoreChips(issue), priorityField(issue),
     agent ? chip(agent) : null,
-    severity, origin, opened);
+    severity, origin, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
 }
 
 function decision(issue) {
@@ -376,6 +375,7 @@ export async function issueView(id) {
             large && !shown ? largePatch(issue, large) : null,
             patch !== null ? diffView(patch, { key: `${issue.id}:${facts.id}`, load: (path) => api(`/issues/${issue.id}/file?path=${encodeURIComponent(path)}`),
               rawUrl: (path, side) => `/api/issues/${issue.id}/raw?path=${encodeURIComponent(path)}&side=${side}`, highlights: issue.review?.highlights }) : null) : null,
+          scoresPanel(issue),
           issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
           h("section", { class: "panel" }, h("h2", {}, issue.type === "flows" ? "Instruction" : "Request"),
             issue.body ? prose(issue.body) : emptyState("No details given."))),

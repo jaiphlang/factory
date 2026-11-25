@@ -294,6 +294,27 @@ export function riskChip(risk) {
   return riskScaleChip(risk, `Risk: ${risk}`);
 }
 
+// Confidence and quality as a traffic light tied to the policy, so the colour
+// says what the factory does: green merges on its own, yellow waits for a
+// human, red is far enough below that it goes back (quality) or is doubtful.
+// The score sits in the text; the note shows on hover. No score, no colour.
+function scoreChip(label, value, tone) {
+  const score = value?.score == null ? NaN : Number(value.score);
+  if (!value || !Number.isFinite(score)) return value ? h("span", { class: "chip", title: "Not scored: the answer had no score from 1 to 10" }, `${label} not scored`) : null;
+  return h("span", { class: `chip ${tone(score)}`, title: value.note || undefined }, `${label} ${score}`);
+}
+
+export function confidenceChip(confidence, policy = {}) {
+  const min = Number(policy.min_confidence);
+  return scoreChip("Confidence", confidence, (score) => (score >= min ? "green" : score < min - 2 ? "bad" : "yellow"));
+}
+
+export function qualityChip(quality, policy = {}) {
+  const min = Number(policy.min_quality);
+  const rebuild = Number(policy.rebuild_below_quality);
+  return scoreChip("Quality", quality, (score) => (score >= min ? "green" : score < rebuild ? "bad" : "yellow"));
+}
+
 // Priorities, first taken first; the server's order (server/core/priority.mjs).
 export const PRIORITIES = ["high", "medium", "low"];
 // A missing or unknown priority is medium.
