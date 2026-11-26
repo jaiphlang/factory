@@ -341,3 +341,17 @@ test("the Check step runs the full command whatever build_check is", async () =>
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a failing test file is named from node --test output, so it can be run again alone", async () => {
+  const { failedFiles } = await import("./affected-tests.mjs");
+  const output = [
+    "# Subtest: test/a.test.mjs",
+    "ok 1 - test/a.test.mjs",
+    "# Subtest: test/b.test.mjs",
+    "    not ok 1 - an inner test",
+    "not ok 2 - test/b.test.mjs",
+    "not ok 3 - /repo/server/c.test.mjs",
+  ].join("\n");
+  assert.deepEqual(failedFiles(output, ["test/a.test.mjs", "test/b.test.mjs", "server/c.test.mjs"]), ["test/b.test.mjs", "server/c.test.mjs"]);
+  assert.deepEqual(failedFiles("ok 1 - test/a.test.mjs", ["test/a.test.mjs"]), []);
+});

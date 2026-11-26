@@ -271,15 +271,58 @@ export function decide(root) {
   });
 }
 
-function runCommand(command, args, cwd) {
+// Runs a command with its output shown as it comes, and kept when `keep`.
+function runCommand(command, args, cwd, { keep = false } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, stdio: "inherit" });
+    const child = spawn(command, args, { cwd, stdio: ["ignore", keep ? "pipe" : "inherit", "inherit"] });
+    let output = "";
+    child.stdout?.on("data", (chunk) => {
+      process.stdout.write(chunk);
+      output += chunk;
+    });
     child.on("error", (error) => {
       process.stderr.write(`${command}: ${error.message}\n`);
-      resolve(127);
+      resolve({ code: 127, output });
     });
-    child.on("exit", (code) => resolve(code ?? 1));
+    child.on("exit", (code) => resolve({ code: code ?? 1, output }));
   });
+}
+
+// The test files node --test reports as failed: top-level "not ok" lines
+// name the file.
+export function failedFiles(output, files) {
+  const failed = new Set();
+  for (const line of String(output).split("\n")) {
+    const match = /^not ok \d+ - (.+)$/.exec(line);
+    if (!match) continue;
+    const name = match[1].trim();
+    const file = files.find((candidate) => name === candidate || name.endsWith(`/${candidate}`));
+    if (file) failed.add(file);
+  }
+  return [...failed];
+}
+
+// Several builds share one machine, and end-to-end tests time out under that
+// load. A file that failed is run again on its own; only a failure that
+// repeats alone fails the Build, so a timing flake does not send the patch
+// back for a repair it does not need. The full check still runs in Check.
+async function runTests(root, files) {
+  const first = await runCommand(process.execPath, ["--test", ...files], root, { keep: true });
+  if (first.code === 0) return 0;
+  const failed = failedFiles(first.output, files);
+  if (failed.length === 0) return first.code;
+  process.stdout.write(`\nrerunning alone, to tell a real failure from load: ${failed.join(", ")}\n`);
+  const still = [];
+  for (const file of failed) {
+    const again = await runCommand(process.execPath, ["--test", file], root);
+    if (again.code !== 0) still.push(file);
+  }
+  if (still.length) {
+    process.stdout.write(`still failing alone: ${still.join(", ")}\n`);
+    return 1;
+  }
+  process.stdout.write(`passed when run alone (failed only under load): ${failed.join(", ")}\n`);
+  return 0;
 }
 
 async function runAffected(root, decision) {
@@ -289,10 +332,10 @@ async function runAffected(root, decision) {
   }
   for (const line of reportLines(decision)) process.stdout.write(`${line}\n`);
   let code = 0;
-  if (decision.tests.length) code = await runCommand(process.execPath, ["--test", ...decision.tests.map((item) => item.file)], root);
+  if (decision.tests.length) code = await runTests(root, decision.tests.map((item) => item.file));
   if (code === 0 && decision.flows) {
     const [command, ...prefix] = (process.env.FACTORY_JAIPH || "jaiph").split(" ").filter(Boolean);
-    code = await runCommand(command, [...prefix, "test", "flows"], root);
+    code = (await runCommand(command, [...prefix, "test", "flows"], root)).code;
   }
   return code;
 }
