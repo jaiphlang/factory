@@ -168,8 +168,17 @@ test("the form has a labelled Suggested risk picker next to Priority, unset by d
   const picker = form.querySelector("#suggested-risk");
   assert.equal(picker.tag, "select");
   assert.ok(form.querySelectorAll("label").some((node) => node.attrs.for === "suggested-risk" && node.textContent === "Suggested risk"));
-  const row = form.all().find((node) => node.className.split(/\s+/).includes("fields"));
+  const row = form.all().find((node) => node.className.split(/\s+/).includes("field-pair"));
   assert.ok(row.querySelector("#priority"));
+  assert.equal(form.all().filter((node) => node.className.split(/\s+/).includes("fields")).length, 0);
+  const items = row.children.filter((node) => node.className === "pair-item");
+  assert.equal(items.length, 2);
+  const actions = form.all().find((node) => node.className.split(/\s+/).includes("form-actions"));
+  assert.ok(actions);
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.field-pair \{[^}]*gap: var\(--space-8\)/);
+  assert.match(css, /\.field-pair > \.pair-item \{[^}]*width: 12rem/);
+  assert.match(css, /\.row\.actions\.form-actions \{[^}]*margin-top: var\(--space-24\)/);
   assert.ok(row.querySelector("#suggested-risk"));
   const options = picker.children.map((node) => [node.value, node.textContent, "selected" in node.attrs]);
   assert.equal(options[0][0], "");

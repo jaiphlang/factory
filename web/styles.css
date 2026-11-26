@@ -736,15 +736,21 @@ legend .muted {
   margin-top: 0;
 }
 
-.row.fields {
-  margin-top: var(--space-12);
+.field-pair {
+  display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
+  gap: var(--space-8);
 }
 
-.row.fields > .field {
-  flex: 1;
-  min-width: 8rem;
-  margin-top: 0;
+.field-pair > .pair-item {
+  display: flex;
+  flex-direction: column;
+  width: 12rem;
+}
+
+.row.actions.form-actions {
+  margin-top: var(--space-24);
 }
 
 /* ---- tables and lists ------------------------------------------------------------ */
