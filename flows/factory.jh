@@ -27,7 +27,8 @@
 #   tracker token; an import schedule calls the first, and the control plane
 #   the second when an imported issue ends.
 # - run_command runs a command schedule's shell command where the agents
-#   run, without an agent.
+#   run, without an agent; check_batch replays and checks several reviewed
+#   patches there at once, also without an agent.
 #
 # Skills assigned to a step are listed in its prompts (see
 # common.skills_index).
@@ -43,6 +44,7 @@
 import "./triage.jh" as triage_flow
 import "./build.jh" as build_flow
 import "./merge.jh" as merge_flow
+import "./batch.jh" as batch_flow
 import "./flow_edit.jh" as flow_edit
 import "./sync_resolve.jh" as sync_resolve
 import "./audits.jh" as audits
@@ -130,6 +132,16 @@ def review_on(backend, model, id, title, plan, patch, check_cmd, mode, effort) {
     agent.backend = "${backend}"
   }
   return merge_flow.run(id, title, plan, patch, check_cmd, mode, model, effort)
+}
+
+# Merge step for several reviewed patches at once, scripts only: replay them
+# in order on the current commit in one scratch clone and run the check and
+# the contract check once on the combined tree. `ids` and `patches` list one
+# issue id and its patch file per line. Returns JSON {base_sha, applied,
+# conflicts, check, failure, output, check_seconds} and publishes each
+# replayed patch as <id>.patch. Optional in the contract.
+export def check_batch(ids, patches, check_cmd) {
+  return batch_flow.run(ids, patches, check_cmd)
 }
 
 # Review a built patch on the commit it was built on, as soon as it is

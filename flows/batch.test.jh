@@ -1,0 +1,93 @@
+#
+# Tests for the batch replay (batch.jh) on a scratch repository: patches
+# replay in order in one clone, each is written against the commit it
+# replayed on, and one that conflicts with an earlier one is left out.
+#
+import "./batch.jh" as batch
+
+# A temporary directory with a repository and three patches written on its
+# first commit: I-1 changes a.txt, I-2 adds c.txt, I-3 changes the same
+# line of a.txt as I-1 differently. Prints the directory.
+script scratch_batch = python3'''
+  import os
+  import subprocess
+  import tempfile
+
+  root = tempfile.mkdtemp(prefix="factory-batch-")
+  repo = os.path.join(root, "repo")
+  os.makedirs(os.path.join(root, "out"))
+
+  def git(*argv):
+      return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *argv],
+                            capture_output=True, text=True, check=True).stdout.strip()
+
+  def write(path, text):
+      with open(os.path.join(repo, path), "w", encoding="utf-8") as handle:
+          handle.write(text)
+
+  os.makedirs(repo)
+  git("init", "--quiet")
+  git("config", "user.name", "t")
+  git("config", "user.email", "t@example.invalid")
+  git("config", "commit.gpgsign", "false")
+  write("a.txt", "one\ntwo\nthree\n")
+  git("add", "-A")
+  git("commit", "--quiet", "-m", "base")
+  base = git("rev-parse", "HEAD")
+  for name, path, text in (("I-1", "a.txt", "one\nTWO\nthree\n"), ("I-2", "c.txt", "new\n"), ("I-3", "a.txt", "one\n2\nthree\n")):
+      git("checkout", "--quiet", "--detach", base)
+      write(path, text)
+      git("add", "-A")
+      git("commit", "--quiet", "-m", f"change {name}")
+      with open(os.path.join(root, f"{name}.mail"), "w", encoding="utf-8") as handle:
+          handle.write(git("format-patch", "--stdout", "-1", "HEAD") + "\n")
+  git("checkout", "--quiet", "--detach", base)
+  print(root, end="")
+'''
+
+script id_list = 'printf "I-1\nI-2\nI-3"'
+
+script mail_list = 'printf "%s/I-1.mail\n%s/I-2.mail\n%s/I-3.mail" "$1" "$1" "$1"'
+
+# One line about the replay in $2, checked against the repository in $1:
+# which ids applied and conflicted, and whether each written patch is
+# based on the commit before it.
+script summary = python3'''
+  import json
+  import os
+  import subprocess
+  import sys
+
+  root, result = sys.argv[1], json.loads(sys.argv[2])
+  repo = os.path.join(root, "repo")
+
+  def rev(name):
+      return subprocess.run(["git", "-C", repo, "rev-parse", name], capture_output=True, text=True, check=True).stdout.strip()
+
+  applied = result["applied"]
+  chain = applied[0]["base_sha"] == result["base_sha"] == rev("HEAD~2") and applied[1]["base_sha"] == rev("HEAD~1")
+  tree = applied[1]["base_tree"] == rev("HEAD~1^{tree}")
+  with open(os.path.join(root, "out", "I-2.patch"), encoding="utf-8") as handle:
+      second = handle.read()
+  mail = second.startswith("From ") and second.count("\nFrom ") == 0 and "+++ b/c.txt" in second
+  print(f"applied={','.join(entry['id'] for entry in applied)} conflicts={','.join(result['conflicts'])} "
+        f"chain={chain} tree={tree} mail={mail} left={os.path.exists(os.path.join(root, 'out', 'I-3.patch'))} "
+        f"files={applied[1]['files']} insertions={applied[1]['insertions']}", end="")
+'''
+
+script drop_batch = 'rm -rf "$1"'
+
+def replay() {
+  const root = scratch_batch()
+  const ids = id_list()
+  const mails = mail_list(root)
+  const result = batch.replay_all("${root}/repo", "${root}/out", ids, mails)
+  const out = summary(root, result)
+  drop_batch(root)
+  return out
+}
+
+test "a batch replays in order, writes each patch on the one before, and leaves out a conflict" {
+  const out = replay()
+  expect_equal out "applied=I-1,I-2 conflicts=I-3 chain=True tree=True mail=True left=False files=1 insertions=1"
+}

@@ -20,7 +20,9 @@ export function queueSchedules(factory, due) {
 
 // Everything that could take an agent slot now, oldest first. An issue
 // waiting for another (`after`) is not waiting for a slot and is left out.
-// `merge` is the one reviewed issue the lane would take next, or null.
+// `merge` is the one reviewed issue the lane would take next, or null; with
+// others that replay cleanly on the head it may be checked in a batch
+// (batchToMerge in batch.mjs), never with one waiting for or in a rebase.
 export function waitingWork(factory, issues, { ready, merge }) {
   const work = [];
   for (const issue of issues) {
@@ -40,7 +42,7 @@ export function waitingWork(factory, issues, { ready, merge }) {
       work.push({ stage: "rebase", priority: issue.priority, issue });
     }
   }
-  if (merge) work.push({ stage: "merge", priority: merge.priority, issue: merge });
+  if (merge) work.push({ stage: "merge", priority: merge.priority, issue: merge, batch: factory.batchToMerge?.(issues, merge) ?? null });
   for (const schedule of factory.dueSchedules?.values() ?? []) {
     const current = factory.schedules().find((entry) => entry.id === schedule.id);
     if (!current?.enabled) factory.dueSchedules.delete(schedule.id);
@@ -61,6 +63,19 @@ async function start(factory, item) {
   if (item.stage === "rebase") {
     await factory.startRebase(item.issue);
     return Boolean(item.issue.rebasing);
+  }
+  if (item.batch) {
+    // A batch that cannot start is not tried again on this head: the
+    // patch the lane would take merges alone (batchToMerge in batch.mjs).
+    try {
+      await factory.startBatch(item.batch);
+      return true;
+    } catch (error) {
+      if (error instanceof WorkerBusy) throw error;
+      factory.batchOff = factory.repo.head();
+      factory.log(`could not start a batch check: ${error.message}; each patch merges alone until the next landing`);
+      return false;
+    }
   }
   if (item.stage !== "schedule") {
     await factory.startStage(item.stage, item.issue);

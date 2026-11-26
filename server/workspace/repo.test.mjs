@@ -43,3 +43,12 @@ test("a patch that conflicts with the head does not replay cleanly", () => {
   assert.equal(git("status", "--porcelain"), "");
   assert.equal(repo.replaysCleanly("not a patch"), false);
 });
+
+test("treeOf names a commit's tree, the same for commits with the same files, and empty for an unknown one", () => {
+  const { repo, git } = replayRepo({ 5: "five" });
+  const head = git("rev-parse", "HEAD").trim();
+  git("commit", "--quiet", "--allow-empty", "-m", "same files, another commit");
+  assert.equal(repo.treeOf("HEAD"), repo.treeOf(head));
+  assert.equal(repo.treeOf(head), git("rev-parse", `${head}^{tree}`).trim());
+  assert.equal(repo.treeOf("0".repeat(40)), "");
+});

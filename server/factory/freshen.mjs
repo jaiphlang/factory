@@ -13,10 +13,12 @@
 //   lane runs it later on the exact tree that lands). Several can run at
 //   once, next to builds and reviews;
 // - the lane only takes patches that replay cleanly (nextToMerge), so a
-//   merge there is a replay and the check, and landing.
+//   merge there is a replay and the check, and landing; several such
+//   patches may share one replay and check (batch.mjs).
 //
 // A rebased patch is stored unchecked: it stays reviewed, and only the
-// lane's merge, which runs the check, can approve it again, so what lands
+// lane's merge, alone or in a batch, which runs the check, can approve it
+// again, so what lands
 // is still exactly what was checked. An approval survives a rebase under
 // the same rule as a replay in the lane (compareReplay): the same change,
 // or only its context, with the rebasing agent recommending merge.

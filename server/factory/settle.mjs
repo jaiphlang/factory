@@ -59,16 +59,17 @@ export function failIssue(factory, issue, stage, message) {
 }
 
 // Reads the patch a run produced and snapshots it into the ledger. The
-// runs directory is writable by later agent runs; the ledger is not.
-export function takePatch(factory, issue, run, result, stage) {
+// runs directory is writable by later agent runs; the ledger is not. A
+// batch check writes one patch per issue (`artifact`, <id>.patch).
+export function takePatch(factory, issue, run, result, stage, artifact = "changes.patch") {
   const key = factory.runs.keyForRunId(run.run_id);
-  const found = key ? factory.runs.artifactFile(key, "changes.patch") : null;
-  if (!found) throw new Error("the run finished without writing its changes.patch artifact");
+  const found = key ? factory.runs.artifactFile(key, artifact) : null;
+  if (!found) throw new Error(`the run finished without writing its ${artifact} artifact`);
   if (found.size > PATCH_MAX_BYTES) {
     throw new Error(`the patch is ${megabytes(found.size)}, over the ${megabytes(PATCH_MAX_BYTES)} the factory accepts. Download it from the run's artifacts to see what made it so large.`);
   }
   // A submitted patch keeps the authorship the factory gave it (submit.mjs).
-  const text = factory.authoredPatch(issue, factory.runs.readArtifact(key, "changes.patch", PATCH_MAX_BYTES), stage, String(result.base_sha ?? ""));
+  const text = factory.authoredPatch(issue, factory.runs.readArtifact(key, artifact, PATCH_MAX_BYTES), stage, String(result.base_sha ?? ""));
   const facts = inspectPatch(text);
   if (facts.paths.length === 0 && !facts.malformed) throw new Error("the run produced a patch that changes no file");
   factory.store.savePatch(issue.id, text);
@@ -196,12 +197,14 @@ function contextFiles(earlierText, facts) {
   return `${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}`;
 }
 
-export function settleMerge(factory, issue, result, run) {
+// `artifact` names the patch in the run's artifacts: a batch check writes
+// one per issue (batch.mjs), and each is settled here like a merge.
+export function settleMerge(factory, issue, result, run, artifact = "changes.patch") {
   const approved = { id: issue.approved_patch_id, change: issue.approved_change_id ?? "" };
   // Read before takePatch replaces it: the history names the files moved.
   const earlierText = approved.id ? factory.store.readPatch(issue.id) : null;
   const earlier = issue.review;
-  const facts = factory.takePatch(issue, run, result, "merged");
+  const facts = factory.takePatch(issue, run, result, "merged", artifact);
   const conflicts = String(result.conflicts ?? "none");
   // A clean replay that passes the check keeps the earlier review. When the
   // replay needed an agent, or the check fails, the merge step's verdict is
@@ -319,6 +322,8 @@ export async function settle(factory, entry) {
   if (isShipDef(entry.def)) return factory.settleShip(entry, run, status, text);
   // A rebase keeps its issue reviewed; it has no state of its own (freshen.mjs).
   if (entry.stage === "rebase") return factory.settleRebaseRun(entry, run, status, text);
+  // So does a batch check, for every issue in it (batch.mjs).
+  if (entry.batch) return factory.settleBatchRun(entry, run, status, text);
   if (entry.issue) {
     const issue = factory.store.getIssue(entry.issue);
     if (!issue || issue.state !== STAGES[entry.stage].during) return;

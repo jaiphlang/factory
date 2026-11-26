@@ -40,6 +40,7 @@ function capacityText(factory) {
 
 function laneText(factory) {
   const holder = (factory.store.state.active ?? []).find((entry) => entry.lane);
+  if (holder?.batch) return `waiting for the lane: a batch of ${holder.batch.length} is being checked`;
   if (!holder?.issue) return "waiting for the lane";
   const doing = holder.stage === "land" || holder.def === "land" ? "landing"
     : holder.stage === "merge" || holder.def === "review_merge" || holder.def === "check_patch" ? "checking"
@@ -58,6 +59,11 @@ function conflictWait(factory, issue) {
   return { kind: "blocked", text: conflictHoldText(factory, hold) };
 }
 
+// The ids checked with this issue by the batch run in flight, or null.
+function batchOf(factory, issue) {
+  return (factory.store.state?.active ?? []).find((entry) => entry.batch?.includes(issue.id))?.batch ?? null;
+}
+
 // { kind, text } for a waiting issue, or null when it is not waiting.
 export function waitReason(factory, issue) {
   if (String(issue.waiting ?? "").startsWith(WORKFLOWS_WAIT)) return { kind: "", text: issue.waiting };
@@ -71,6 +77,7 @@ export function waitReason(factory, issue) {
   if (target) return { kind: "blocked", text: `waiting for ${target.id} (${target.state})` };
   const capacity = capacityText(factory);
   if (capacity) return { kind: "capacity", text: capacity };
+  if (issue.state === "reviewed" && batchOf(factory, issue)) return { kind: "", text: `being checked in a batch of ${batchOf(factory, issue).length}` };
   if (issue.state === "reviewed" && factory.laneBusy?.()) return { kind: "lane", text: laneText(factory) };
   const agents = (factory.store.state.active ?? []).filter((entry) => entry.role === "agent");
   const max = factory.config?.maxConcurrent;

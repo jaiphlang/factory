@@ -18,8 +18,9 @@
 // The product of a build is a git patch. Agent reviews run as soon as a
 // patch is built, several at a time, on the commit it was built on. The
 // merge step (replay on the newest commit and check; an agent only when the
-// replay conflicts) and the landing run one issue at a time, so every patch
-// is checked against a base that already contains the ones before it.
+// replay conflicts) and the landing run one at a time, so every patch is
+// checked against a base that already contains the ones before it. Several
+// waiting patches may share one replay and check (batch.mjs).
 //
 // A failed run parks the issue in `attention` with the stage it came from, so
 // a human decides what happens next. The factory never retries on its own,
@@ -31,7 +32,7 @@ import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { DEFAULT_WORKER_IMAGE, migratePolicy, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
-import { ARCHIVE_EVERY_MS, COMMAND_DEF, TOPICS } from "./topics.mjs";
+import { ARCHIVE_EVERY_MS, BATCH_DEF, COMMAND_DEF, TOPICS } from "./topics.mjs";
 
 export { SNAPSHOT_MS } from "./descendants.mjs";
 export { ARCHIVE_EVERY_MS, COMMAND_DEF };
@@ -178,9 +179,10 @@ export class Factory {
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.
-    const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF;
+    const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF || def === BATCH_DEF;
     // (Host defs include the imports: polling a tracker is not agent work;
-    // a command schedule runs on the agent worker but calls no agent.)
+    // a command schedule and a batch check run on the agent worker but call
+    // no agent.)
     // A run's label ("check-only") is its note, so the issue's runs keep it.
     this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link, note: link.label });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
@@ -216,7 +218,7 @@ export class Factory {
   // One step in the lane that writes to the clone. Returns after starting
   // at most one run. A merge needs an agent slot, so it is not started
   // here: when the lane is free for one, this returns the reviewed issue it
-  // would take, for the slots to pick (slots.mjs).
+  // would take, for the slots to pick (slots.mjs), alone or in a batch.
   async driveLane(issues) {
     if (this.laneBusy()) return;
     if (this.repo.needsSync()) {
@@ -239,16 +241,17 @@ export class Factory {
       return;
     }
     this.closeStaleConflict();
-    const head = this.repo.head();
-    const approved = issues.find((issue) => issue.state === "approved");
-    if (approved) {
-      if (approved.patch.base_sha !== head) {
-        // The clone moved since this patch was merged against it. Replay
-        // it; the approval survives only if the change is the same.
-        this.store.transition(approved, "reviewed", "factory", "the base moved since review; replaying the patch");
-        return;
-      }
-      await this.startStage("land", approved);
+    // An approved patch on the head lands; batch members land in order
+    // (nextToLand in batch.mjs).
+    const next = this.nextToLand(issues);
+    if (next?.stale) {
+      // The clone moved since this patch was merged against it. Replay
+      // it; the approval survives only if the change is the same.
+      this.store.transition(next.stale, "reviewed", "factory", "the base moved since review; replaying the patch");
+      return;
+    }
+    if (next) {
+      await this.startStage("land", next.land);
       return;
     }
     return this.nextToMerge(issues);

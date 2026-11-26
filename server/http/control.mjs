@@ -148,7 +148,7 @@ export function activityEvents({ store }) {
   if (notice?.text) events.push({ at: notice.at, issue: notice.issue, title: notice.title ?? "", by: "factory", text: notice.text });
   for (const entry of store.dispatches().slice(-200)) {
     if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
-    else if (entry.kind === "child" || entry.kind === "archive" || entry.kind === "ship") events.push({ at: entry.at, by: entry.by, text: entry.note });
+    else if (["child", "archive", "ship", "batch"].includes(entry.kind)) events.push({ at: entry.at, by: entry.by, text: entry.note });
     else if (entry.kind === "watchdog") events.push({ at: entry.at, by: entry.by, text: entry.note, ...(entry.issue ? { issue: entry.issue, title: store.getIssue(entry.issue)?.title } : {}) });
     else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id });
   }

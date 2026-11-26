@@ -126,6 +126,11 @@ export class Repo {
     return this.git(this.config.cloneDir, "rev-parse", "HEAD");
   }
 
+  // The tree of `commit` in the clone, or "" when it is not there.
+  treeOf(commit) {
+    return this.tryGit(this.config.cloneDir, "rev-parse", "--verify", "--quiet", `${commit}^{tree}`) ?? "";
+  }
+
   upstreamHead() {
     return this.tryGit(this.config.workspace, "rev-parse", "--verify", "--quiet", `refs/heads/${this.branch}`) ?? "";
   }

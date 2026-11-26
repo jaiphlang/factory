@@ -256,16 +256,22 @@ export function needsDef(factory, def) {
   return false;
 }
 
-// The reviewed issue the check takes next. A patch you approved that only
-// went stale (it still carries approved_patch_id) is replayed before any patch
-// never approved, at every priority; inside each group, by priority, then
-// oldest. A submitted patch skips the build, so it waits for its `after` here;
-// waitingFor may send it to you instead.
-export function nextToMerge(factory, issues) {
+// The reviewed issues the check may take, in the order it takes them. A
+// patch you approved that only went stale (it still carries approved_patch_id)
+// is replayed before any patch never approved, at every priority; inside each
+// group, by priority, then oldest. A submitted patch skips the build, so it
+// waits for its `after` here; waitingFor may send it to you instead.
+export function mergeable(factory, issues) {
   const waits = (issue) => issue.type === "patch" && (factory.waitingFor(issue) || issue.state !== "reviewed");
   // A patch that no longer replays is rebased off the lane first (freshen.mjs).
   const ready = byPriority(issues).filter((issue) => issue.state === "reviewed" && !waits(issue) && !factory.waitsForRebase?.(issue));
-  return ready.find((issue) => issue.approved_patch_id) ?? ready[0] ?? null;
+  return [...ready.filter((issue) => issue.approved_patch_id), ...ready.filter((issue) => !issue.approved_patch_id)];
+}
+
+// The reviewed issue the check takes next, alone or first in a batch
+// (batchToMerge in batch.mjs).
+export function nextToMerge(factory, issues) {
+  return mergeable(factory, issues)[0] ?? null;
 }
 
 // The one note a stage waiting for a slot keeps on its issue. It is rewritten

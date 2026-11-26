@@ -195,6 +195,14 @@ test("max_parallel_checks is two by default, and factory.json may only set a pos
   }
 });
 
+test("check_batch is five by default, 1 turns batching off, and factory.json may only set a positive integer", () => {
+  assert.equal(applyBehaviour(config(), {}).policy.check_batch, 5);
+  assert.equal(applyBehaviour(config(), { policy: { check_batch: 1 } }).policy.check_batch, 1);
+  for (const bad of [0, -1, 2.5, "5", null, true]) {
+    assert.throws(() => applyBehaviour(config(), { policy: { check_batch: bad } }), /policy\.check_batch must be a positive integer/);
+  }
+});
+
 test("run retention: 14 days by default, no cap, never deleting unless asked", () => {
   const workspace = mkdtempSync(join(tmpdir(), "factory-retention-"));
   const config = loadConfig({ FACTORY_WORKSPACE: workspace });

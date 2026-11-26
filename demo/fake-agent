@@ -15,7 +15,8 @@ DEMO_COMBINE folds it into the oldest open issue that is not built yet
 (DEMO_COMBINE:I-0007 names the issue).
 In the task title, DEMO_REVIEW_REJECT makes the reviewing agent
 recommend against merging, DEMO_OTHER_FILE makes the build write
-OTHER_DEMO.md instead of FACTORY_DEMO.md, DEMO_SENSITIVE makes it touch
+OTHER_DEMO.md instead of FACTORY_DEMO.md (DEMO_FILE_3 writes only DEMO_3.md,
+for patches that touch no file in common), DEMO_SENSITIVE makes it touch
 package.json, DEMO_RELATED makes it list the related repositories it was
 offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
 refuses), DEMO_FORGET_EARLIER makes it drop the work for earlier change
@@ -65,8 +66,14 @@ def write(path, text):
         handle.write(text)
 
 
+def own_file():
+    """DEMO_<n>.md when the task says DEMO_FILE_<n>, else None."""
+    own = re.search(r"DEMO_FILE_(\d+)", prompt)
+    return f"DEMO_{own.group(1)}.md" if own else None
+
+
 def append_work(note):
-    name = "OTHER_DEMO.md" if "DEMO_OTHER_FILE" in prompt else "FACTORY_DEMO.md"
+    name = own_file() or ("OTHER_DEMO.md" if "DEMO_OTHER_FILE" in prompt else "FACTORY_DEMO.md")
     target = os.path.join(directory("Task directory"), name)
     with open(target, "a", encoding="utf-8") as handle:
         handle.write(f"- {note}\n")
@@ -101,7 +108,7 @@ def keep_requests():
     block = section("<requested_changes>", "</requested_changes>")
     newest = re.split(r"^\s*\d+\. Requested ", block, flags=re.M)[-1]
     words = required(newest) if "DEMO_FORGET_EARLIER" in prompt else required(block)
-    target = os.path.join(directory("Task directory"), "FACTORY_DEMO.md")
+    target = os.path.join(directory("Task directory"), own_file() or "FACTORY_DEMO.md")
     lines = open(target, encoding="utf-8").readlines() if os.path.exists(target) else []
     kept = [line for line in lines if not line.startswith("- requested ") or line.split()[-1] in words]
     kept += [f"- requested {word}\n" for word in words if f"- requested {word}\n" not in kept]
