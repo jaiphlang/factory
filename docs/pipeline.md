@@ -1,6 +1,6 @@
 # The pipeline and its gates
 
-**Summary.** An issue moves along one line of stages, New → Triage → Plan → Build → Check → Review → Land → Ship, and ends in Done (landed) or Closed (rejected, reverted, split or folded). Check replays the patch on the newest code and runs the full check; Land commits it to the factory's clone. Each stage is one Jaiph def and one run, the product of a build is a git patch, and a human decides wherever a guardrail does not pass. This page is the owner of the stages, the states, their names, and the rules for merging without a human.
+**Summary.** An issue moves along one line of stages, New → Triage → Plan → Build → Check → Review → Land → Ship, and ends in Done (landed) or Closed (rejected, reverted, split or folded). Check replays the patch on the newest code and runs the full check; Land commits it to the factory's clone. Each stage is one Jaiph def and one run, the product of a build is a git patch, and a human decides wherever a guardrail does not pass. This page is the owner of the stages, the states, their names, and the rules for landing without a human.
 ```
                            you
                             │  approve plan · approve patch · undo
@@ -66,7 +66,7 @@ Triage works like a product owner who knows what everyone is doing. With the req
 - **A task naming an existing issue**: that issue's plan is rewritten to cover both requests, and the request's text is appended to it. Only an issue in `queued`, `needs_info`, `plan_review` or `ready` can take it, and not one whose build [asked about its guesses](scores.md#what-the-scores-decide) and holds the patch; anything else gets a new issue instead.
 - **`after`**: a task can wait for another one. It is not built until that issue is done; if that issue is rejected, a run in flight on a dependent is cancelled and put back in line, then the task goes to **Needs attention**.
 
-Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither merges without you. An audit finding is carried the same way.
+Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither lands without you. An audit finding is carried the same way.
 
 **Referencing issues.** A request, a plan, feedback or a note can name other issues by id, such as I-0042 ("I reverted I-0042, do it another way"). Triage and build get each referenced issue as read-only context: its title, its state, whether it landed or was reverted (with the commits), and its plan or request, clipped. At most five are included; the issue's own id and ids that do not exist are ignored. Referencing an issue with untrusted input marks this one as untrusted too, and referencing an audit finding marks this one as audited. On an issue's page, ids in the text link to those issues.
 
@@ -152,11 +152,11 @@ A [submitted patch](intake.md#submitted-patches) is the work already, so no agen
 | Approve a workflow edit | always | No. |
 | Decide on a failure | every failure | No. |
 
-### When a patch merges without you
+### When a patch lands without you
 
 Only when **all** of these hold. The control plane computes them from the patch text; none is an agent's claim except the recommendation, which can only say no.
 
-- automatic merging is on (`policy.auto_merge: "low"`),
+- landing without you is on (`policy.auto_merge: "low"`),
 - triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10; a suggested risk is a hint only),
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
 - it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a low risk score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,

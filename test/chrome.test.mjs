@@ -207,7 +207,7 @@ test("Settings has no collapsible sections and groups limits under their own hea
   await settingsView();
   assert.equal(view.all().filter((node) => node.tag === "details" || node.tag === "summary").length, 0);
   const headings = view.all().filter((node) => node.tag === "h2").map((node) => node.textContent);
-  for (const heading of ["Check command", "Merging without you", "Agents and limits", "Where agents run", "Where things are"]) {
+  for (const heading of ["Check command", "Landing without you", "Agents and limits", "Where agents run", "Where things are"]) {
     assert.ok(headings.includes(heading), heading);
   }
   assert.ok(!headings.includes("Gates"));
@@ -215,7 +215,7 @@ test("Settings has no collapsible sections and groups limits under their own hea
   assert.match(view.textContent, /Agent runs per 24 hours/);
 });
 
-const mergePanel = () => view.all().find((node) => node.tag === "section" && node.children[0]?.textContent === "Merging without you");
+const mergePanel = () => view.all().find((node) => node.tag === "section" && node.children[0]?.textContent === "Landing without you");
 const rangesIn = (node) => node.all().filter((el) => el.tag === "input" && el.attrs.type === "range");
 const closest = (node, tag) => { for (let n = node; n; n = n.parent) if (n.tag === tag) return n; return null; };
 const styles = () => readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
@@ -224,7 +224,7 @@ test("Settings merges Gates and Scores into one panel of sliders", async () => {
   forgetSignature();
   await settingsView();
   const panel = mergePanel();
-  assert.ok(panel, "Merging without you is a panel");
+  assert.ok(panel, "Landing without you is a panel");
   const ranges = rangesIn(panel);
   assert.equal(ranges.length, 4, "risk plus three scores");
   assert.equal(ranges[0].getAttribute("aria-label"), "Risk threshold");

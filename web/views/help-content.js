@@ -25,11 +25,11 @@ function configFacts(status) {
     ["Base branch", status.base_branch],
     ["Isolation", status.isolation],
     ["Agents by tier", tiers.length ? tiers.join(", ") : "not checked yet"],
-    ["Merging without you", policy.auto_merge === "low" ? `up to risk ${policy.risk_threshold}, at most ${policy.auto_merge_max_lines} lines` : "off"],
+    ["Landing without you", policy.auto_merge === "low" ? `up to risk ${policy.risk_threshold}, at most ${policy.auto_merge_max_lines} lines` : "off"],
     ["Parallel builds", String(policy.max_parallel_builds)],
     ["Agent runs per day", String(policy.max_runs_per_day)],
     ["Review fixes", String(policy.max_review_fixes)],
-    ["Scores", `confidence ${policy.min_confidence} and quality ${policy.min_quality} or more merge without you; below quality ${policy.rebuild_below_quality}, built again`],
+    ["Scores", `confidence ${policy.min_confidence} and quality ${policy.min_quality} or more land without you; below quality ${policy.rebuild_below_quality}, built again`],
   ];
   return facts.map(([title, value]) => ({ title, value }));
 }
@@ -58,10 +58,10 @@ function faqEntries(status) {
       "",
       "Drop or paste images into a request, an answer or a note. Agents get them as read-only files. Where the browser supports speech recognition, the mic button dictates into the field.",
     ]),
-    entry("Merging without you", [
+    entry("Landing without you", [
       "Only when **all** of these hold. None is decided by an agent except the recommendation, which can only say no.",
       "",
-      `- Merging without you is on (currently: **${policy.auto_merge === "low" ? `on up to risk ${policy.risk_threshold}` : "off"}**).`,
+      `- Landing without you is on (currently: **${policy.auto_merge === "low" ? `on up to risk ${policy.risk_threshold}` : "off"}**).`,
       `- Triage rated the issue **${policy.risk_threshold}** or lower on the 1-10 risk scale (the threshold in Settings).`,
       "- The reviewing agent recommends **merge**.",
       `- The builder's confidence is at least **${policy.min_confidence}** and the reviewer's quality at least **${policy.min_quality}**, when the workflows score them.`,
@@ -72,7 +72,7 @@ function faqEntries(status) {
       "",
       "Anything else waits for you, with the reasons listed on the issue. The review card leads with the agent's recommendation; a reject recommendation keeps Approve inactive until you check **Ignore recommended rejection**. What you approve is the exact change: if the patch has to be replayed on newer code and its content changes, it comes back to you. A landed issue has an **Undo** button that adds a revert commit.",
       "",
-      `**Scores.** The builder rates its confidence in the patch from 1 to 10 (a guess about what you want caps it at 5), and the reviewer rates its quality: correctness, tests, fit, docs and scope. Each comes with a note. When the builder's doubt is about the requirements, the issue asks you first, with its guesses as the question. Below quality **${policy.rebuild_below_quality}** the patch goes back to build with the reviewer's notes. A score missing from an answer is *not scored* and waits for you. Scores only add reasons to wait; set them under Settings, Merging without you, where a table per score band shows how they turned out.`,
+      `**Scores.** The builder rates its confidence in the patch from 1 to 10 (a guess about what you want caps it at 5), and the reviewer rates its quality: correctness, tests, fit, docs and scope. Each comes with a note. When the builder's doubt is about the requirements, the issue asks you first, with its guesses as the question. Below quality **${policy.rebuild_below_quality}** the patch goes back to build with the reviewer's notes. A score missing from an answer is *not scored* and waits for you. Scores only add reasons to wait; set them under Settings, Landing without you, where a table per score band shows how they turned out.`,
     ]),
     entry("Where the work lands", [
       `The factory never commits to the checkout you work in; shipping only fast-forwards it. It keeps its own clone and commits there on ${code(status.base_branch)}:`,

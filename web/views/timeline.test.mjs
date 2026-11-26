@@ -55,7 +55,7 @@ test("an old issue with no field-change entries still renders its state history"
 test("an Approved note that starts with risk still renders as Approved", () => {
   const node = timeline(issue([
     { at: "2026-01-01T00:00:00Z", from: "reviewed", to: "approved", by: "agent",
-      note: "risk 2 is within your threshold, agent recommends merging, guardrails pass: merging without review" },
+      note: "risk 2 is within your threshold, agent recommends landing, guardrails pass: landing without review" },
   ]));
   assert.match(node.textContent, /Approved/);
   assert.match(node.textContent, /risk 2 is within your threshold/);

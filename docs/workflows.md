@@ -56,7 +56,7 @@ To add an agent, change the order or move the threshold, edit `agents.jh`; nothi
 The **Flows** page browses the whole `.jaiph` directory. Files open in an editor with Jaiph syntax highlighting and compile errors as you type; each `.jh` file also has a graph of its defs. Runs and the ledger are linked to their own pages instead of shown as files.
 
 - **Agents doing issues cannot change workflows under `.jaiph/`.** An issue patch that touches `.jaiph/`, in any letter case (`.JAIPH/`, `.Jaiph/`), is refused.
-- **Workflows kept elsewhere** (`"flows": "flows"` in factory.json; this engine serves its own `flows/` that way) can change in an ordinary issue, together with the code that needs it. Such a patch never merges without you, and landing it checks the workflows like an edit below, rolling back when they break.
+- **Workflows kept elsewhere** (`"flows": "flows"` in factory.json; this engine serves its own `flows/` that way) can change in an ordinary issue, together with the code that needs it. Such a patch never lands without you, and landing it checks the workflows like an edit below, rolling back when they break.
 - **You can, by hand or with a prompt.** "Edit with a prompt" starts an agent that may read the whole repository and change only `.jaiph/`. Its patch is refused if it touches anything else, and it always needs your approval.
 - **An edit goes live only if it is valid:** the files compile, `factory.jh` still has every def in [contract.json](../contract.json) with the same parameters, the flow tests pass, and `jaiph serve` loads them with the keys the workers grant ([the load check](pipeline.md#where-the-work-lands)). Otherwise the clone is left as it was and the running version stays.
 

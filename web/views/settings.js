@@ -1,4 +1,4 @@
-// Settings: the check command, merging without you, and where the factory runs.
+// Settings: the check command, landing without you, and where the factory runs.
 
 import { api, attempt } from "../lib/api.js";
 import { ANGLES, currentTheme, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
@@ -98,19 +98,19 @@ function mergePanel(policy, gate, save, calibration) {
     save({ policy: { min_confidence: value("min_confidence"), min_quality: value("min_quality"), rebuild_below_quality: value("rebuild_below_quality") } },
       form.querySelector('[name="rebuild_below_quality"]'));
   };
-  return h("section", { class: "panel" }, h("h2", {}, "Merging without you"),
-    gate("Merging without you",
+  return h("section", { class: "panel" }, h("h2", {}, "Landing without you"),
+    gate("Landing without you",
       select(policy.auto_merge, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]], (value, field) => save({ policy: { auto_merge: value } }, field)),
-      ["A patch merges without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
+      ["A patch lands without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
     gate("Highest risk accepted without you (1-10)",
       slider(policy.risk_threshold, (value, field) => save({ policy: { risk_threshold: value } }, field)),
       "Plans and patches above it wait for you. 0 reviews everything; 10 reviews nothing."),
-    gate("Largest patch merged without you (changed lines)",
+    gate("Largest patch landed without you (changed lines)",
       select(policy.auto_merge_max_lines, [50, 100, 200, 400, 800].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_merge_max_lines: Number(value) } }, field))),
     h("form", { onsubmit: submit },
-      gate("Lowest confidence merged without you", score("min_confidence", "Lowest confidence merged without you"),
+      gate("Lowest confidence landed without you", score("min_confidence", "Lowest confidence landed without you"),
         "The builder's 1-10 score of its own patch"),
-      gate("Lowest quality merged without you", score("min_quality", "Lowest quality merged without you"),
+      gate("Lowest quality landed without you", score("min_quality", "Lowest quality landed without you"),
         "The reviewer's 1-10 score of the patch"),
       gate("Build again below quality", score("rebuild_below_quality", "Build again below quality"),
         "Counts toward the times a rejected patch goes back to build"),

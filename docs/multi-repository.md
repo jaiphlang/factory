@@ -17,7 +17,7 @@ Today a factory and a repository are the same thing. Every part below assumes on
 | Clone | One clone under `state/clone`, one base branch. Sync, land, revert and pull all use it. | [Pipeline](pipeline.md#where-the-work-lands) |
 | Ledger | One folder, one `history.csv`, `runs.csv` and `dispatch.csv`. | [Ledger](ledger.md) |
 | Issue ids | One sequence, `I-0001` upward (`nextId` in `server/ledger/index.mjs`). References match `I-\d{4,}`. | `server/factory/stages.mjs`, `web/lib/format.js` |
-| Budget and concurrency | `max_runs_per_day`, `max_agents`, `max_parallel_builds`, one merge lane, one capacity gate. | [Pipeline](pipeline.md#what-runs-at-once) |
+| Budget and concurrency | `max_runs_per_day`, `max_agents`, `max_parallel_builds`, one landing at a time, one capacity gate. | [Pipeline](pipeline.md#what-runs-at-once) |
 | Flows | One `jaiph serve` on one flows directory (`flows`, default `.jaiph/factory/flows`). One agent container mounts the clone at `/repo:ro`. | [Workflows](workflows.md), `server/workers/index.mjs` |
 | Patch gates | `.jaiph/` refusal, the `flowsRel` workflow-path rule and `sensitive_paths`, all relative to the one repository. | `server/core/patch.mjs`, `server/factory/settle.mjs` |
 | Schedules, skills | One list of each, next to the flows. | [Schedules](schedules.md), [Workflows](workflows.md#skills) |
@@ -66,7 +66,7 @@ Proposed order: the repository's flows, then the factory root's flows, then the 
 
 A flow is code the factory runs with its own trust. A repository's flows are written by whoever can push to that repository, who may not be the person running the factory.
 
-- **A flow can weaken a gate.** The build def runs the check, and the check replays the patch. A repository flow could skip the check or report it as passed. **Answer:** repository flows are off by default. Each repository turns them on with `"flows": "repo"` in the factory's own config, which only the factory owner edits. The control plane decides what may merge from the patch text, never from a flow's claim ([pipeline](pipeline.md#when-a-patch-merges-without-you)), and that does not change.
+- **A flow can weaken a gate.** The build def runs the check, and the check replays the patch. A repository flow could skip the check or report it as passed. **Answer:** repository flows are off by default. Each repository turns them on with `"flows": "repo"` in the factory's own config, which only the factory owner edits. The control plane decides what may merge from the patch text, never from a flow's claim ([pipeline](pipeline.md#when-a-patch-lands-without-you)), and that does not change.
 - **A flow can reach credentials.** Agent defs see the Claude credential, as they do today. Host defs would also see tracker tokens and git push rights. **Answer:** host defs come only from the root (above). Agent defs run in that repository's own container (below).
 - **A flow change is a gate change.** Today a patch that touches `.jaiph/` or the `flows` directory is refused, or always needs a human. **Answer:** run both rules per repository, against that repository's own `flowsRel`. The root's rules stay as they are. A landed or synced change to a repository's flows is validated like a workflow edit (compile, contract, flow tests), restarts only that repository's worker, and rolls back when it fails.
 - **A synced commit can bring new flows.** Your own commits to a repository reach the factory through `sync`, with no review. **Answer:** when a sync changes a repository's flows, the factory holds that repository until a human approves the new flow set, as it does for a workflow edit. The root is your own repository and stays as it is.
@@ -80,7 +80,7 @@ A flow is code the factory runs with its own trust. A repository's flows are wri
 | Ordering | `after` waits for the other issue to be **done**, meaning landed in its repository's factory clone. The waiting build sees that commit only if its repository mounts the sibling's factory clone, not your checkout. | A human orders it by hand. |
 | Atomic landing | None. Each repository lands alone, and Undo on one does not undo the other. | None. |
 | Fairness and budget | One daily budget and one capacity gate, shared. Needs fair order between repositories (below). | Each child has its own budget and gate, and all of them draw on the same Claude plan with no shared view. |
-| Patch and sandbox isolation | One clone, one merge lane and one agent container **per repository**, each mounting only its own repository and its declared siblings. | Complete: separate processes, ledgers and containers. |
+| Patch and sandbox isolation | One clone, one landing queue and one agent container **per repository**, each mounting only its own repository and its declared siblings. | Complete: separate processes, ledgers and containers. |
 | Trust | One owner and one set of gates. | Each child has its own owner, token and gates. Untrusted issues cannot be delegated. |
 | UI | One place to see everything, with a repository filter. | The Factories tab, one UI per child. |
 
@@ -91,7 +91,7 @@ A flow is code the factory runs with its own trust. A repository's flows are wri
 - **Issue ids** stay one global sequence. References, links and `after` keep working, and no id format changes. A per-repository prefix (`API-0007`) would break every stored reference and the `I-\d{4,}` matchers.
 - **Issue repository.** Triage picks it. A human can change it while the issue is not built yet. A workflow edit names the repository whose flows it edits, or the root.
 - **Scheduling.** Within one priority, take repositories in turn, oldest first in each, so one busy repository cannot starve another. The daily budget and `max_parallel_builds` stay factory-wide. An optional per-repository cap on daily runs may be added later, if the open question below asks for it.
-- **Merge lane.** One per repository, because each writes only its own clone. Different repositories can land at the same time.
+- **Landing queue.** One per repository, because each writes only its own clone. Different repositories can land at the same time.
 - **Schedules** take an optional `repo`, defaulting to the default repository. An audit is about one repository.
 - **Import schedules** name the repository their tracker items go to.
 - **Skills** follow the flow set that serves the repository.
@@ -103,7 +103,7 @@ Repositories are served by **child factories, one per repository, coordinated by
 
 Reasons:
 
-- (b) already works. Each child keeps its own clone, ledger, merge lane, budget, token and sandbox, so nothing about stored data, sandboxing or the patch gates has to change.
+- (b) already works. Each child keeps its own clone, ledger, landing queue, budget, token and sandbox, so nothing about stored data, sandboxing or the patch gates has to change.
 - (a) touches all three high-risk areas at once: the issue file format, the worker sandbox and the patch gates, plus the trust rules for repository-supplied flows.
 - The gaps that make (b) awkward for dependent repositories (ordering across children, reading a sibling's code, one policy, one needs-action list) can be closed on top of it, without a second model of "repository".
 
@@ -130,7 +130,7 @@ A single-repository factory keeps working with no config edits:
 1. Are all the repositories yours, with one set of people pushing to them? If not, are repository flows needed at all, or are the root flows enough?
 2. Do you need a change across repositories to land as one, or are ordered landings with separate Undo enough?
 3. Should one repository be able to use up the whole daily budget, or do you want per-repository caps?
-4. How many repositories do you expect? Each one adds a clone, a merge lane and, under Docker isolation, a running container.
+4. How many repositories do you expect? Each one adds a clone, a landing queue and, under Docker isolation, a running container.
 5. Is the root your main repository (the plan here), or a separate repository that holds only the factory?
 6. Must a repository's agents read their siblings' newest factory-landed code, or is your pushed branch enough?
 
@@ -142,7 +142,7 @@ Open them in this order, and only after the questions are answered. Every **high
 |---|---|---|
 | 1 | Config: read `repositories` with per-repository keys and the fallback and merge rules above. Validate the file and keep today's file as one repository. No behaviour yet. | medium (5) |
 | 2 | Ledger: optional `repo` on issues, default repository when it is missing, `?repo=` on the list APIs. | **high** (stored format) |
-| 3 | Clones: one clone per repository for sync, land, revert, pull and conflict issues, and one merge lane per repository. | **high** (patch gates, landing) |
+| 3 | Clones: one clone per repository for sync, land, revert, pull and conflict issues, and one landing queue per repository. | **high** (patch gates, landing) |
 | 4 | Patch gates per repository: the `.jaiph/` and workflow-path rules against each repository's `flowsRel`, with additive `sensitive_paths`. | **high** (patch gates) |
 | 5 | Agent workers: one `jaiph serve` container per repository, each mounting its own clone and its declared siblings read-only. | **high** (sandboxing) |
 | 6 | Flow lookup: whole-set lookup with the contract check, `"flows": "repo"` opt-in, host defs only from the root, and a hold on synced flow changes. | **high** (flow gates, trust) |

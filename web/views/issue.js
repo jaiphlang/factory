@@ -261,7 +261,7 @@ function decision(issue) {
       return h("section", { class: "panel" },
         h("div", { class: "row between" },
           h("span", {}, chip("landed", "ok"), " Commit ", h("code", {}, String(issue.commit).slice(0, 12)), ` on ${issue.base_branch}, `,
-            issue.merge?.auto ? "merged without review." : "after your approval."),
+            issue.merge?.auto ? "landed without review." : "after your approval."),
           h("button", { "data-cmd": "undo", class: "danger small", title: "Adds a revert commit; history is kept", onclick: () => act("undo", {}, "Reverting") }, "Undo")));
     case "reverted":
       return h("section", { class: "panel" }, chip("reverted"), " Landed as ", h("code", {}, String(issue.commit).slice(0, 12)), ", then reverted by ", h("code", {}, String(issue.reverted_by).slice(0, 12)), ".");
@@ -320,7 +320,7 @@ const MB = (bytes) => (bytes >= 100_000 ? `${(bytes / 1_000_000).toFixed(1)} MB`
 // largest files, and offer it anyway.
 function largePatch(issue, large) {
   return h("div", { class: "field-error gap-top", role: "alert" },
-    `This patch is ${MB(large.bytes)}, more than the ${MB(large.limit)} the page shows by default, so it is not shown and it never merges without you. Largest: `,
+    `This patch is ${MB(large.bytes)}, more than the ${MB(large.limit)} the page shows by default, so it is not shown and it never lands without you. Largest: `,
     large.largest.map((file, index) => [index ? ", " : "", h("span", { class: "mono" }, file.path), ` (${MB(file.bytes)})`]),
     ". ",
     h("button", { class: "small", onclick: () => { ui.showLargePatch = `${issue.id}:${issue.patch.id}`; hooks.refresh(true); } }, "Show anyway"));

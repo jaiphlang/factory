@@ -1,6 +1,6 @@
 # Confidence and quality scores
 
-**Summary.** Besides the risk triage sets, every patch gets two scores from 1 to 10, each with a short note: the builder's **confidence** and the reviewer's **quality**. The control plane uses them to decide who acts next: the patch merges by itself, waits for a human, goes back to build, or asks the requester. A score can only add a reason to wait; it never lets a patch past another gate. This page is the owner of the scores, their rubrics, and what they decide; the other gates are in [the pipeline](pipeline.md#when-a-patch-merges-without-you).
+**Summary.** Besides the risk triage sets, every patch gets two scores from 1 to 10, each with a short note: the builder's **confidence** and the reviewer's **quality**. The control plane uses them to decide who acts next: the patch merges by itself, waits for a human, goes back to build, or asks the requester. A score can only add a reason to wait; it never lets a patch past another gate. This page is the owner of the scores, their rubrics, and what they decide; the other gates are in [the pipeline](pipeline.md#when-a-patch-lands-without-you).
 
 ## Confidence, set by the builder
 
@@ -33,7 +33,7 @@ The issue keeps `confidence` (`score`, `reason`, `note`, `assumptions`) and `qua
 
 ## What the scores decide
 
-The thresholds are `policy.min_confidence` (default 7), `policy.min_quality` (default 7) and `policy.rebuild_below_quality` (default 5), on the Settings page under Merging without you ([Configuration](configuration.md)).
+The thresholds are `policy.min_confidence` (default 7), `policy.min_quality` (default 7) and `policy.rebuild_below_quality` (default 5), on the Settings page under Landing without you ([Configuration](configuration.md)).
 
 ```mermaid
 flowchart TD
@@ -54,6 +54,6 @@ flowchart TD
 
 ## Calibration
 
-Landed and rejected issues keep the confidence, quality and risk they closed with. Settings, under Merging without you, shows a table per score band for both scores, such as "issues scored 8: 2 of 14 needed changes". Each band counts three outcomes: a human requested changes, the merge check failed, or the issue was reverted later.
+Landed and rejected issues keep the confidence, quality and risk they closed with. Settings, under Landing without you, shows a table per score band for both scores, such as "issues scored 8: 2 of 14 needed changes". Each band counts three outcomes: a human requested changes, the check failed, or the issue was reverted later.
 
 Issues without scores (older files, or a missing 1-10) are listed apart, not mixed into a band. A gap of 4 or more (confidence minus quality) is flagged on the issue and in the table: the builder was sure and the reviewer was not. Tune `min_confidence`, `min_quality` and `rebuild_below_quality` from the table. It is computed from the issue files (`server/core/calibration.mjs`); nothing extra is stored.

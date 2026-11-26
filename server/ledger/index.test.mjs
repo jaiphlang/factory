@@ -81,7 +81,7 @@ test("an auto-merge Approved note is still a state change after reload", () => {
   issue.history.push(
     { at: "2026-01-01T00:00:01Z", by: "triage", field: "risk", from: "", to: "2", note: "risk  → 2" },
     { at: "2026-01-01T00:00:02Z", from: "reviewed", to: "approved", by: "agent",
-      note: "risk 2 is within your threshold, agent recommends merging, guardrails pass: merging without review" },
+      note: "risk 2 is within your threshold, agent recommends landing, guardrails pass: landing without review" },
   );
   store.saveIssue(issue);
   const loaded = new Store(dir).getIssue(issue.id);
