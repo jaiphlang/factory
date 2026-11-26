@@ -126,8 +126,17 @@ export async function consultDoctor(factory, now = Date.now(), windowMs = OUTPUT
     intervene(factory, issue, entry.stage, why);
     factory.store.saveIssue(issue);
     entry.doctor_run = run.run_id;
+    // What the run had printed when the doctor was called: the baseline a
+    // kill is measured against, so the kill's own output never counts.
+    entry.doctor_output = outputOf(factory, entry.run_id);
     factory.store.saveState();
   }
+}
+
+// What run `runId` has printed so far, { bytes, at }, or null.
+function outputOf(factory, runId) {
+  const key = factory.runs.keyForRunId?.(runId);
+  return (key && factory.runs.output?.(key)) || null;
 }
 
 // One issue for a bug the doctor found in the factory or its workflows,
@@ -161,10 +170,17 @@ export async function settleDoctor(factory, entry, run, status, text) {
   }
   const action = DOCTOR_ACTIONS.includes(result.action) ? result.action : "none";
   const finding = { action, diagnosis: String(result.diagnosis ?? "").trim() || "No diagnosis.", details: clip(String(result.details ?? "").trim(), 1500) };
-  // A run that printed while the doctor worked is not cancelled. (After a
-  // kill or a cleanup it prints anyway, so its stage starts again.)
+  // A run that printed while the doctor worked is not cancelled. After a
+  // kill or a cleanup it prints anyway, so those are judged by the capture
+  // the treat step read just before acting (result.output_checked) against
+  // the size when the doctor was called; without either, they stand.
   const since = Date.parse(entry.started_at) || Date.now() - OUTPUT_WINDOW_MS;
-  if (["cancel_run", "open_issue"].includes(action) && printedSince(factory, target.run_id, since, Date.now())) {
+  const checked = result.output_checked?.bytes;
+  const base = target.doctor_output?.bytes;
+  const grew = ["killed", "cleaned"].includes(action)
+    ? Number.isFinite(checked) && Number.isFinite(base) && checked > base
+    : ["cancel_run", "open_issue"].includes(action) && printedSince(factory, target.run_id, since, Date.now());
+  if (grew) {
     say(factory, issue, `The doctor looked at ${runName(target)} and left it running: ${PRINTING}.`);
     return;
   }

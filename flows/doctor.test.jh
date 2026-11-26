@@ -30,3 +30,56 @@ test "the doctor turns an unknown action into none" {
   const out = doctor.run("No new event for 11 minutes.", "no-such-run", "triage", "I-0003", "")
   expect_contain out "\"action\": \"none\""
 }
+
+# A runs directory holding run $1 with a prompt capture of some bytes.
+script scratch_runs = python3'''
+  import os
+  import sys
+  import tempfile
+
+  root = tempfile.mkdtemp(prefix="factory-runs-")
+  path = os.path.join(root, "2026-11-24", "10-00-00-factory.jh")
+  os.makedirs(path)
+  with open(os.path.join(path, "run_summary.jsonl"), "w") as handle:
+      handle.write('{"type":"RUN_START","run_id":"%s"}\\n' % sys.argv[1])
+  with open(os.path.join(path, "000003-prompt__prompt.out"), "w") as handle:
+      handle.write("first line\\n")
+  print(root, end="")
+'''
+
+# The run prints more.
+script grow_capture = '''
+  echo "more output" >> "$1"/2026-11-24/10-00-00-factory.jh/000003-prompt__prompt.out
+'''
+
+script drop_runs = '''
+  rm -rf "$1"
+'''
+
+# Looks at a run's capture, lets it print when `grow` is "yes", then treats
+# it as the agent chose `action`.
+def treat_after(run_id, grow, action) {
+  const runs = scratch_runs(run_id)
+  const facts = doctor.clinic("inspect", run_id, "build", "I-0001", "", "", "", runs)
+  if grow == "yes" {
+    grow_capture(runs)
+  }
+  const choice = "{\"action\":\"${action}\",\"pids\":\"1\",\"remove_lock\":\"yes\",\"remove_clone\":\"yes\",\"details\":\"\"}"
+  const out = doctor.clinic("treat", run_id, "build", "I-0001", choice, "npm hangs.", facts, runs)
+  drop_runs(runs)
+  return out
+}
+
+test "a run that prints between inspect and treat is left alone" {
+  const killed = treat_after("run-0291-aaaa", "yes", "killed")
+  expect_contain killed "\"action\": \"none\""
+  expect_contain killed "The agent produced output while the doctor was checking"
+  const cleaned = treat_after("run-0291-aaaa", "yes", "cleaned")
+  expect_contain cleaned "The agent produced output while the doctor was checking"
+}
+
+test "a run that stays silent is treated as before" {
+  const out = treat_after("run-0291-bbbb", "no", "killed")
+  expect_contain out "killed nothing"
+  expect_not_contain out "produced output"
+}

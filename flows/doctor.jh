@@ -21,10 +21,13 @@ import "./lib/common.jh" as common
 
 # $1 is "inspect" or "treat"; $2 the run id, $3 its def, $4 its issue id;
 # for "treat", $5 the agent's choice as JSON {action, pids, remove_lock,
-# remove_clone, details} and $6 its diagnosis.
+# remove_clone, details}, $6 its diagnosis and $7 the facts "inspect" printed;
+# $8, optional, is the runs directory (default $JAIPH_RUNS_DIR).
 # inspect prints the facts as JSON; treat prints {diagnosis, action,
 # details}, where action is what was done: "killed" or "cleaned" only when
-# a process was killed or a file removed, else "none".
+# a process was killed or a file removed, else "none". Immediately before a
+# kill or a cleanup, "treat" looks at the run's capture again: when it grew
+# since "inspect" took its snapshot, the run is left alone ("none").
 script doctor_clinic use FACTORY_SCRATCH = python3'''
   import json
   import os
@@ -38,7 +41,9 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
   ACTIONS = ("killed", "cleaned", "cancel_run", "restart_worker", "open_issue", "none")
   PREFIX = {"build": "build", "edit_flows": "flows", "resolve_sync": "sync", "review_patch": "review", "review_merge": "merge"}
   BLIND = "The doctor cannot inspect processes on this host (no /proc, and ps listed none); cancelling the run instead"
+  GREW = "The agent produced output while the doctor was checking"
   mode, run_id, run_def, issue = sys.argv[1:5]
+  arg = lambda index: sys.argv[index] if len(sys.argv) > index else ""
 
   def clone_path():
       root = os.environ.get("FACTORY_SCRATCH", "")
@@ -53,6 +58,45 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
               return handle.read()
       except OSError:
           return b"" if binary else ""
+
+  # The size and newest time of the run's prompt and script captures, the
+  # files the watchdog reads (liveness.mjs); None when they cannot be found.
+  def capture():
+      runs = arg(8) or os.environ.get("JAIPH_RUNS_DIR", "")
+      if not runs or not re.fullmatch(r"[A-Za-z0-9-]{8,}", run_id):
+          return None
+      try:
+          days = sorted(os.listdir(runs), reverse=True)
+      except OSError:
+          return None
+      for day in days:
+          try:
+              names = os.listdir(os.path.join(runs, day))
+          except OSError:
+              continue
+          for name in sorted(names, reverse=True):
+              path = os.path.join(runs, day, name)
+              if run_id not in read(os.path.join(path, "run_summary.jsonl"))[:4096]:
+                  continue
+              size, newest = 0, 0.0
+              for file in os.listdir(path):
+                  if re.fullmatch(r"\d{6}-.+\.(out|err)", file) and "-def__" not in file:
+                      try:
+                          stat = os.stat(os.path.join(path, file))
+                      except OSError:
+                          continue
+                      size += stat.st_size
+                      newest = max(newest, stat.st_mtime)
+              return {"bytes": size, "mtime": newest}
+      return None
+
+  def grew():
+      try:
+          before = json.loads(arg(7)).get("output_snapshot")
+      except ValueError:
+          before = None
+      now = capture() if isinstance(before, dict) else None
+      return bool(now) and (now["bytes"] > before.get("bytes", 0) or now["mtime"] > before.get("mtime", 0))
 
   def from_proc():
       found = {}
@@ -181,6 +225,7 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
           "processes_readable": bool(table),
           "run_processes": [show(table[pid]) for pid in sorted(mine)][:40],
           "scratch_clone": scratch(table, clone),
+          "output_snapshot": capture(),
       }, indent=1))
       sys.exit(0)
 
@@ -194,8 +239,15 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
   details = str(answer.get("details", "")).strip()
   diagnosis = sys.argv[6]
   done = []
+  # What the run had printed just before anything is done, for the control
+  # plane, which compares it with its own baseline (not the kill's output).
+  checked = capture() if action in ("killed", "cleaned") else None
+  # A run that printed since the snapshot is not hung: nothing is touched.
+  if action in ("killed", "cleaned") and grew():
+      details = f"The agent chose {action}: {diagnosis} {details}".strip()
+      action, diagnosis = "none", GREW + "."
   # Blind, the doctor neither kills, cleans nor leaves the run: it stops it.
-  if not table and action in ("killed", "cleaned", "none"):
+  elif not table and action in ("killed", "cleaned", "none"):
       details = f"The agent chose {action}: {diagnosis} {details}".strip()
       action, diagnosis = "cancel_run", BLIND
   elif action == "killed":
@@ -238,8 +290,16 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
   if action in ("killed", "cleaned"):
       details = f"{what}. {details}".strip()
       action = action if done else "none"
-  print(json.dumps({"diagnosis": diagnosis, "action": action, "details": details[:1500]}))
+  reply = {"diagnosis": diagnosis, "action": action, "details": details[:1500]}
+  if checked:
+      reply["output_checked"] = checked
+  print(json.dumps(reply))
 '''
+
+# The script as the tests call it: `runs` is the runs directory, or "".
+export def clinic(mode, run_id, run_def, issue, order, diagnosis, facts, runs) {
+  return doctor_clinic(mode, run_id, run_def, issue, order, diagnosis, facts, runs)
+}
 
 const role = """
   You are the doctor of a software factory. A watchdog flagged one run as
@@ -307,7 +367,7 @@ export def run(symptom, run_id, run_def, issue, tail) {
   """
   returns "{ diagnosis: string, action: string, details: string, pids: string, remove_lock: string, remove_clone: string }"
   const order = common.to_json("action", answer.action, "pids", answer.pids, "remove_lock", answer.remove_lock, "remove_clone", answer.remove_clone, "details", answer.details)
-  const result = doctor_clinic("treat", run_id, run_def, issue, order, answer.diagnosis)
+  const result = doctor_clinic("treat", run_id, run_def, issue, order, answer.diagnosis, facts)
   common.assert_untouched(before, "The doctor")
   log "Doctor on ${run_def} run ${run_id}: the agent chose ${answer.action}"
   return result

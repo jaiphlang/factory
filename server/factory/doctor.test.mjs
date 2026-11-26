@@ -261,7 +261,7 @@ test("the window can be set, and a run with its fixes used up is not cancelled w
   assert.deepEqual(factory.worker.cancelled, ["build-run-1"]);
 });
 
-test("a run that printed while the doctor worked is not cancelled; after a kill its stage starts again", async () => {
+test("a run that printed while the doctor worked is not cancelled, whatever the doctor did; a still capture is", async () => {
   const cancel = fakeFactory();
   const run = printing(cancel);
   await pass(cancel, stalled);
@@ -272,14 +272,26 @@ test("a run that printed while the doctor worked is not cancelled; after a kill 
   assert.equal(cancel.issue.state, "building");
   assert.equal(cancel.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the agent is producing output.");
 
-  // A killed process makes the run print: that does not spare it.
-  const kill = fakeFactory();
-  const killed = printing(kill);
-  await pass(kill, stalled);
-  killed.grow();
-  await finish(kill, { action: "killed", diagnosis: "npm hung.", details: "" });
-  assert.deepEqual(kill.worker.cancelled, ["build-run-1"]);
-  assert.equal(kill.issue.state, "ready");
+  // A killed or cleaned result is treated as none when the capture grew.
+  for (const action of ["killed", "cleaned"]) {
+    const grown = fakeFactory();
+    const growing = printing(grown);
+    await pass(grown, stalled);
+    growing.grow();
+    await finish(grown, { action, diagnosis: "npm hung.", details: "", output_checked: { bytes: 150, at: T0 } });
+    assert.deepEqual(grown.worker.cancelled, [], action);
+    assert.equal(grown.issue.state, "building");
+    assert.equal(grown.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the agent is producing output.");
+
+    const still = fakeFactory();
+    const quiet = printing(still);
+    await pass(still, stalled);
+    // The kill's own output is not growth: it came after the reading.
+    quiet.grow();
+    await finish(still, { action, diagnosis: "npm hung.", details: "", output_checked: { bytes: 100, at: T0 } });
+    assert.deepEqual(still.worker.cancelled, ["build-run-1"], action);
+    assert.equal(still.issue.state, "ready");
+  }
 });
 
 test("I-0245's fix spent by the doctor on a printing build is given back once", () => {
