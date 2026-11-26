@@ -65,7 +65,8 @@ test("Needs you is the default filter", () => {
 
 test("the list is headed by the pipeline, then tabs in order", async () => {
   await issuesView("");
-  assert.equal(stations().length, 8, "New to Ship");
+  assert.equal(stations().length, 9, "New to Closed");
+  assert.deepEqual(stations().map((node) => node.all((child) => child.tag === "b")[0]?.textContent), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Done", "Closed"]);
   assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 4", "All 8"]);
   assert.deepEqual(tabs().map((tab) => tab.attrs["aria-selected"]), ["true", "false", "false", "false"]);
 });
@@ -87,15 +88,23 @@ test("the floor and Issues share the same line", () => {
   assert.equal(first.children[3].attrs.href, "#/issues/build");
 });
 
-test("Done and Closed are off the line; their lists count only the last 7 days", async () => {
-  assert.ok(!line(issues, status.policy).children.some((node) => /\b(done|closed)\b/.test(node.className)));
+test("Done and Closed are on the line; their lists count only the last 7 days", async () => {
+  const chart = line(issues, status.policy);
+  const cell = (key) => chart.children.find((node) => node.className.split(" ").includes(key));
+  assert.equal(cell("done").attrs.href, "#/issues/done");
+  assert.equal(cell("closed").attrs.href, "#/issues/closed");
+  assert.ok(!chart.children.some((node) => node.className.split(" ").includes("ship")));
   const at = (key) => issuesAt(STATIONS.find((station) => station.key === key), issues);
   assert.equal(at("done").length, 1);
+  assert.equal(cell("done").all((node) => node.className === "lamp")[0].textContent, "1");
   assert.equal(at("closed").length, 3);
+  assert.equal(cell("closed").all((node) => node.className === "lamp")[0].textContent, "3");
+  await issuesView("done");
+  assert.equal(tabs().at(-1).textContent, "Done 1");
   await issuesView("closed");
   assert.equal(tabs().at(-1).textContent, "Closed 3");
   await issuesView("ship");
-  assert.equal(tabs().length, 4, "Ship opens the Floor's Ready to ship, not a list");
+  assert.equal(tabs().length, 4, "Ship is not a list; #/ship opens Ready to ship");
 });
 
 test("every station with a page has a unique chord letter inside its label", () => {
@@ -104,6 +113,10 @@ test("every station with a page has a unique chord letter inside its label", () 
   assert.equal(new Set(letters).size, opened.length);
   for (const station of opened) assert.ok(station.label.toLowerCase().includes(STATION_KEYS[station.key]));
   assert.deepEqual(STATIONS.filter((station) => !station.href).map((station) => station.key), ["new"], "the plus opens a new issue");
+  assert.equal(STATION_KEYS.ship, undefined, "Ship has no f-chord");
+  assert.equal(STATION_KEYS.done, "d");
+  assert.equal(STATION_KEYS.closed, "o");
+  assert.deepEqual(opened.map((station) => station.key), ["triage", "plan", "build", "check", "review", "land", "done", "closed"]);
 });
 
 test("the new-issue plus is white on a dark lamp in both themes", () => {
@@ -113,6 +126,7 @@ test("the new-issue plus is white on a dark lamp in both themes", () => {
   assert.match(add[0], /color: #fff;/);
   assert.match(add[0], /background: #3a4655;/);
   assert.doesNotMatch(add[0], /var\(--primary-/);
+  assert.match(css, /\.line \{[^}]*grid-template-columns: repeat\(9,/);
 });
 
 test("the line starts with a plus button that counts nothing, and the page has no header", async () => {
@@ -246,7 +260,7 @@ test("a sync conflict is a tooltip on the merge and land stations and a blocked 
   ];
   const station = (chart, key) => chart.all((node) => node.className.split(" ").includes("station") && node.className.split(" ").includes(key))[0];
   const dots = (chart, key) => station(chart, key).all((node) => node.tag === "i").map((node) => node.className);
-  const chart = line(list, status.policy, "", undefined, { text, stations: ["check", "land"] });
+  const chart = line(list, status.policy, "", { text, stations: ["check", "land"] });
   assert.equal(station(chart, "check").attrs.title, text);
   assert.equal(station(chart, "land").attrs.title, text);
   assert.equal(station(chart, "check").textContent.includes("Check"), true);

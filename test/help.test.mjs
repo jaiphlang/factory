@@ -83,7 +83,10 @@ test("all four sections render, with Esc among the shortcuts and the assistant b
   await render();
   assert.deepEqual(headings(), ["Keyboard shortcuts", "Pipeline stages", "Version and config", "FAQ and troubleshooting"]);
   assert.match(view.textContent, /CloseEsc/);
-  for (const stage of ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Ship"]) assert.match(view.textContent, new RegExp(stage));
+  const stages = helpSections(status, [], false, () => "").find((section) => section.id === "stages");
+  assert.deepEqual(stages.entries.map((entry) => entry.title), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Done", "Closed"]);
+  assert.ok(!stages.entries.some((entry) => entry.title === "Ship"));
+  assert.match(stages.entries.find((entry) => entry.title === "Done").lines.join(" "), /Ready to ship/);
   assert.equal(view.all().filter((node) => node.tag === "details").length, 6);
   const side = view.all().find((node) => node.tag === "aside");
   assert.equal(side.children.length, 1);

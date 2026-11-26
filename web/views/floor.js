@@ -118,7 +118,7 @@ function activityFeed(events) {
   ];
 }
 
-// `ship` (#/ship, the Ship station) opens the page at Ready to ship, once.
+// `#/ship` (help and deep links) opens the page at Ready to ship, once.
 export async function floorView(arg = "") {
   const [status, activity, { issues }, stats] = await Promise.all([
     api("/status"), api("/activity"), api("/issues"),
@@ -130,7 +130,7 @@ export async function floorView(arg = "") {
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
       oneBanner([...banners(), looseBanner(status)].filter(Boolean)),
-      h("section", { class: "panel" }, line(issues, status.policy, "", undefined, status.lane_hold), legend(issues),
+      h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues),
         other.length ? h("p", { class: "muted gap-top center" }, other.join(" · ")) : null),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },

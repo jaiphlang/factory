@@ -1,6 +1,6 @@
-// The stage line New to Ship and the Ready to ship panel: one name per
-// stored state, the eight stations in order, the Ship count, the shipped
-// mark, run tags, and the panel's parts in order for each case.
+// The stage line New to Closed and the Ready to ship panel: one name per
+// stored state, the nine stations in order, Done and Closed counts, the
+// shipped mark, run tags, and the panel's parts in order for each case.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -36,6 +36,7 @@ class Element extends FakeNode {
     for (const fn of this.listeners[event.type] ?? []) fn(event);
     this.parent?.dispatchEvent?.(event);
   }
+  scrollIntoView(opts) { this.scrolled = opts; }
   all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
   matches(selector) {
     const id = /^#(.+)$/.exec(selector);
@@ -55,7 +56,7 @@ globalThis.document = {
   createElement: (tag) => new Element(tag),
   createElementNS: (ns, tag) => new Element(tag),
   createTextNode: (text) => new Text(text),
-  getElementById: (id) => slots[id] ?? null,
+  getElementById: (id) => slots[id] ?? slots.view.all().find((node) => node.attrs.id === id) ?? null,
   activeElement: null,
 };
 globalThis.window = { scrollY: 0, scrollTo() {} };
@@ -82,8 +83,9 @@ globalThis.fetch = async (url) => {
 };
 
 const { floorView } = await import("../web/views/floor.js");
-const { line, issueItem, STATIONS } = await import("../web/views/parts.js");
+const { line, issueItem, issuesAt, STATIONS } = await import("../web/views/parts.js");
 const { RUN_LABELS, STATE, phaseOf, runTag, statesAt } = await import("../web/lib/format.js");
+const { STATION_KEYS } = await import("../web/lib/shortcuts.js");
 const { STATES } = await import("../server/ledger/index.mjs");
 const { forgetSignature, ui, view } = await import("../web/lib/state.js");
 
@@ -117,24 +119,57 @@ test("every stored state has exactly one name, and at most one station", () => {
   for (const state of STATES) assert.equal(STATIONS.filter((station) => station.states.includes(state)).length, state === "attention" ? 0 : 1, state);
   assert.equal(STATE.merging[0], "Checking");
   assert.equal(STATE.reviewed[0], "Waiting for the check");
-  for (const station of ["new", "ship"]) assert.deepEqual(statesAt(station), [], `${station} holds no issue`);
+  assert.deepEqual(statesAt("new"), [], "new holds no issue");
 });
 
-test("the Floor shows the eight stations in order, New to Ship, with no Done or Closed", async () => {
+test("the Floor shows the nine stations in order, New to Closed, with no Ship circle", async () => {
   await panel();
   const stations = view.all().filter((node) => node.className.split(" ").includes("station"));
-  assert.deepEqual(stations.map((node) => node.all().find((child) => child.tag === "b").textContent), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Ship"]);
+  assert.deepEqual(stations.map((node) => node.all().find((child) => child.tag === "b").textContent), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Done", "Closed"]);
+  assert.ok(!stations.some((node) => node.className.split(" ").includes("ship")));
 });
 
-test("the Ship station counts the landed issues waiting and opens Ready to ship", () => {
-  const ship = (count) => line([], status.policy, "", count).children.at(-1);
-  assert.equal(ship(3).all().find((node) => node.className === "lamp").textContent, "3");
-  assert.equal(ship(3).attrs.title, "3 landed waiting");
-  assert.equal(ship(3).attrs.href, "#/ship");
-  assert.equal(ship(0).all().find((node) => node.className === "lamp").textContent, "0");
-  ui.status = { clone: { landed_waiting: 2 } };
-  assert.equal(line([], status.policy).children.at(-1).attrs.title, "2 landed waiting", "from the status by default");
-  delete ui.status;
+test("Done and Closed count recent issues and open their lists", () => {
+  const recent = new Date().toISOString();
+  const old = "2020-01-01T00:00:00.000Z";
+  const list = [
+    { id: "I-0001", title: "One", state: "done", created_at: "1", updated_at: recent },
+    { id: "I-0002", title: "Two", state: "done", created_at: "2", updated_at: old },
+    { id: "I-0003", title: "Three", state: "rejected", created_at: "3", updated_at: recent },
+    { id: "I-0004", title: "Four", state: "reverted", created_at: "4", updated_at: recent },
+    { id: "I-0005", title: "Five", state: "split", created_at: "5", updated_at: recent },
+    { id: "I-0006", title: "Six", state: "rejected", created_at: "6", updated_at: old },
+  ];
+  const chart = line(list, status.policy);
+  const cell = (key) => chart.children.find((node) => node.className.split(" ").includes(key));
+  const done = cell("done");
+  const closed = cell("closed");
+  assert.equal(done.all().find((node) => node.className === "lamp").textContent, "1");
+  assert.equal(done.attrs.href, "#/issues/done");
+  assert.equal(issuesAt(STATIONS.find((station) => station.key === "done"), list).length, 1);
+  assert.equal(closed.all().find((node) => node.className === "lamp").textContent, "3");
+  assert.equal(closed.attrs.href, "#/issues/closed");
+  assert.equal(issuesAt(STATIONS.find((station) => station.key === "closed"), list).length, 3);
+});
+
+test("#/ship still scrolls to Ready to ship", async () => {
+  ui.shipOpened = false;
+  await floorView("ship");
+  const node = view.all().find((child) => child.attrs.id === "ready-to-ship");
+  assert.ok(node);
+  assert.equal(node.scrolled?.block, "start");
+});
+
+test("no Ship f-chord; Done and Closed keep theirs", () => {
+  assert.equal(STATION_KEYS.ship, undefined);
+  assert.equal(STATION_KEYS.done, "d");
+  assert.equal(STATION_KEYS.closed, "o");
+  const opened = STATIONS.filter((station) => station.href);
+  assert.ok(!opened.some((station) => station.key === "ship"));
+  assert.deepEqual(opened.filter((station) => station.key === "done" || station.key === "closed").map((station) => [station.key, STATION_KEYS[station.key], station.href]), [
+    ["done", "d", "#/issues/done"],
+    ["closed", "o", "#/issues/closed"],
+  ]);
 });
 
 test("a shipped issue shows its mark in a list row; an unshipped landed one does not", () => {

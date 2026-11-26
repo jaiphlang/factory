@@ -1037,16 +1037,16 @@ table.calibrate .num {
 
 .line {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   position: relative;
 }
 
-/* New to Ship: the rule runs from the first lamp's centre to the last. */
+/* New to Closed: the rule runs from the first lamp's centre to the last. */
 .line::before {
   content: "";
   position: absolute;
-  left: 6.25%;
-  right: 6.25%;
+  left: calc(100% / 18);
+  right: calc(100% / 18);
   top: 19px;
   border-top: 1px solid var(--line);
 }

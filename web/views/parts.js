@@ -3,7 +3,7 @@
 import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
-import { chip, confidenceChip, END_NAMES, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
+import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks, ui } from "../lib/state.js";
 
@@ -34,10 +34,10 @@ export async function saveSetting(patch, field) {
 export { annotatedPlan } from "./annotate.js";
 export { answerForm } from "./answer-form.js";
 
-// The stations, left to right, then where issues end (Done, Closed): a key
-// for the address, the name, the states an issue is in while it is there
-// (STATE in lib/format.js says which), and what happens there. New and Ship
-// hold no issue: New opens a new one, Ship counts what landed and waits.
+// The stations, left to right: a key for the address, the name, the states
+// an issue is in while it is there (STATE in lib/format.js says which), and
+// what happens there. New holds no issue: it opens a new one. Shipping is
+// the Ready to ship panel, not a station.
 const CAPTIONS = {
   triage: "agent plans, you answer",
   plan: "you approve",
@@ -47,10 +47,9 @@ const CAPTIONS = {
   land: "scripts, 1 at a time",
   done: "committed",
 };
-export const STATIONS = [...STAGE_NAMES, ...END_NAMES].map(([key, label]) => ({
+export const STATIONS = STAGE_NAMES.map(([key, label]) => ({
   key, label, states: statesAt(key), caption: CAPTIONS[key] ?? "",
-  href: key === "new" ? null : key === "ship" ? "#/ship" : `#/issues/${key}`,
-  onLine: STAGE_NAMES.some(([stage]) => stage === key),
+  href: key === "new" ? null : `#/issues/${key}`,
 }));
 
 // Done and Closed only count what changed in the last 7 days.
@@ -240,14 +239,13 @@ function stationLabel(station) {
 }
 const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting for a slot" };
 
-// The line: one station per stage, New to Ship, each a link to the issues
+// The line: one station per stage, New to Closed, each a link to the issues
 // there. Under the count, a dot per issue says why it is there. New is the
-// new-issue button; Ship counts the landed issues the next ship carries.
-export function line(issues, policy, active = "", landedWaiting = ui.status?.clone?.landed_waiting ?? 0, hold = null) {
+// new-issue button.
+export function line(issues, policy, active = "", hold = null) {
   const place = positions(issues);
-  return h("div", { class: "line" }, STATIONS.filter((station) => station.onLine).map((station) => {
+  return h("div", { class: "line" }, STATIONS.map((station) => {
     if (station.key === "new") return newIssueCell(station);
-    if (station.key === "ship") return shipCell(station, landedWaiting);
     const here = issuesAt(station, issues);
     const dotted = here
       .map((issue) => [circleGroup(place.get(issue.id)?.tone, issue), issue])
@@ -278,15 +276,6 @@ function newIssueCell(station) {
     h("button", { type: "button", class: "lamp add", "aria-label": "New issue", ...keyAttrs("new-issue", "New issue"),
       onclick: () => hooks.commands.find((command) => command.id === "new-issue")?.run() }, "+"),
     h("b", {}, station.label),
-    h("span", { class: "dots", "aria-hidden": "true" }));
-}
-
-// The line ends at Ship: how many landed issues the next ship carries. It
-// opens the Ready to ship panel on the Floor.
-function shipCell(station, count) {
-  const waiting = `${count} landed waiting`;
-  return h("a", { class: `station ship${count ? " busy" : ""}`, href: station.href, title: count ? waiting : "Nothing landed waits to ship", "aria-label": `Ship: ${waiting}` },
-    h("span", { class: "lamp" }, count), h("b", {}, ...stationLabel(station)),
     h("span", { class: "dots", "aria-hidden": "true" }));
 }
 

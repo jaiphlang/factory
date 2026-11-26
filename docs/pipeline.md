@@ -1,6 +1,6 @@
 # The pipeline and its gates
 
-**Summary.** An issue moves along one line of stages, New → Triage → Plan → Build → Check → Review → Land → Ship, and ends in Done (landed) or Closed (rejected, reverted, split or folded). Check replays the patch on the newest code and runs the full check; Land commits it to the factory's clone. Each stage is one Jaiph def and one run, the product of a build is a git patch, and a human decides wherever a guardrail does not pass. This page is the owner of the stages, the states, their names, and the rules for landing without a human.
+**Summary.** An issue moves along one line of stages, New → Triage → Plan → Build → Check → Review → Land → Done → Closed. Shipping is the Ready to ship panel on the Floor, not a station. Check replays the patch on the newest code and runs the full check; Land commits it to the factory's clone. Each stage is one Jaiph def and one run, the product of a build is a git patch, and a human decides wherever a guardrail does not pass. This page is the owner of the stages, the states, their names, and the rules for landing without a human.
 ```
                            you
                             │  approve plan · approve patch · undo

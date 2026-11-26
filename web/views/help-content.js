@@ -2,8 +2,8 @@
 // DOM: { id, title, kind, entries }. An entry has a title and either `lines`
 // (Markdown for prose()), a `value` (a fact) or a `key` (a shortcut).
 
-// The line on the Floor, New to Ship; an issue ends in Done (landed) or
-// Closed (rejected, reverted, split or folded).
+// The line on the Floor, New to Closed. Shipping is the Ready to ship panel,
+// not a station.
 const STAGES = [
   ["New", "Every request starts here, from the UI, the API, the drop folder, a submitted patch, an import or an audit."],
   ["Triage", "Reads each request against the backlog and rates its risk from 1 to 10. It can plan the request as one issue, split it into several, or fold it into an issue that has not been built yet."],
@@ -12,7 +12,8 @@ const STAGES = [
   ["Check", "The patch is replayed on the newest code and the full check runs on that tree, one at a time. An agent is called only when the replay conflicts."],
   ["Review", "A second agent scores the patch's quality and recommends merge, reject, replan, or unsure; you decide when the gates ask."],
   ["Land", "A script, with no agent, commits the patch to the factory's clone. The issue is Done; it can be undone with a revert commit."],
-  ["Ship", "Ready to ship on the Floor lists what the next ship carries; Ship runs your repository's ship flow."],
+  ["Done", "Landed issues from the last 7 days. Ready to ship on the Floor lists what the next ship carries."],
+  ["Closed", "Rejected, reverted, split or folded, from the last 7 days."],
 ];
 
 // Only fields that are safe to show: no tokens, no commands, no environment.
