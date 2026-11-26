@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 
 import { ACTIVE_STATES, CURRENT_SCHEMA, Store, inspectLedger, refuseNewer, versionPath, writeVersion } from "./ledger/index.mjs";
 import { loadMigrations, validateMigrations } from "./migrations/index.mjs";
-import { migratePolicy } from "./workspace/index.mjs";
+import { migratePolicy, rollbackBackupName } from "./workspace/index.mjs";
 
 export { ACTIVE_STATES };
 
@@ -45,10 +45,13 @@ function backupNames(dir) {
   });
 }
 
-function pruneBackups(dir) {
+function pruneBackups(dir, stateDir) {
   const names = backupNames(dir);
-  for (const name of names.slice(0, Math.max(0, names.length - KEEP_BACKUPS))) {
-    rmSync(join(dir, name), { recursive: true, force: true });
+  const keep = rollbackBackupName(stateDir);
+  const saved = new Set(names.slice(-KEEP_BACKUPS));
+  if (keep && names.includes(keep)) saved.add(keep);
+  for (const name of names) {
+    if (!saved.has(name)) rmSync(join(dir, name), { recursive: true, force: true });
   }
 }
 
@@ -65,7 +68,7 @@ function snapshot({ stateDir, ledgerDir, factoryJson, from, to, now }) {
   const stateFile = join(ledgerDir, "state.json");
   if (existsSync(stateFile)) cpSync(stateFile, join(dir, "state.json"));
   if (factoryJson && existsSync(factoryJson)) cpSync(factoryJson, join(dir, "factory.json"));
-  pruneBackups(backups);
+  pruneBackups(backups, stateDir);
   return dir;
 }
 

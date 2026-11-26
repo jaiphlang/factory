@@ -11,6 +11,9 @@ import { dirname, join } from "node:path";
 import { FACTORY_HOME } from "./config.mjs";
 import { SHIPPED, shippedHashes, walk } from "./repo.mjs";
 
+// The package index is at the import cap, so the launcher's rollback entry passes through here.
+export { openUpdate, releaseTag, rollbackBackupName, settleUpdate } from "./update.mjs";
+
 // Guesses the command that proves a change is good. It is only a starting
 // point; the answer is written to factory.json for a human to correct.
 export function detectCheck(workspace) {

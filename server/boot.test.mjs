@@ -137,6 +137,20 @@ test("only the last 5 snapshots are kept", async () => {
   assert.equal(names.includes("0-2-20260101T000005000Z"), true);
 });
 
+test("a snapshot named by an in-progress update is kept past the newest five", async () => {
+  const state = stageOld();
+  await openLedger({ stateDir: state, factoryVersion: version, now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, 0)) });
+  const kept = "0-2-20260101T000000000Z";
+  writeFileSync(join(state, "update.json"), `${JSON.stringify({ backup: join(state, "backups", kept) })}\n`);
+  for (let i = 1; i < 6; i += 1) {
+    writeFileSync(join(state, "version.json"), `${JSON.stringify({ schema_version: 0, factory_version: "0.0.0" }, null, 2)}\n`);
+    await openLedger({ stateDir: state, factoryVersion: version, now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, i)) });
+  }
+  const names = readdirSync(join(state, "backups")).sort();
+  assert.equal(names.includes(kept), true);
+  assert.equal(names.length, 6);
+});
+
 test("every ledger opener other than start migrates or refuses, and does not skip the guard", () => {
   const files = ["server", "bin", "scripts", "chaos", "test"].flatMap((dir) => walk(join(root, dir)));
   const openers = files.filter((file) => readFileSync(file, "utf8").includes("new Store(")).map((file) => relative(root, file)).sort();

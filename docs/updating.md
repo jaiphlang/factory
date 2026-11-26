@@ -1,6 +1,6 @@
 # Updating the factory
 
-**Summary.** A release carries `upgrade.json`: its version, the oldest version it upgrades, the migrations it runs, any manual steps, any workflow changes, and whether the change is breaking. This page is the owner of that file. The reader accepts it only when every field matches, and an automatic update is allowed only when the release needs nothing from a person.
+**Summary.** A release carries `upgrade.json`: its version, the oldest version it upgrades, the migrations it runs, any manual steps, any workflow changes, and whether the change is breaking. This page is the owner of that file and of rollback. The reader accepts it only when every field matches, and an automatic update is allowed only when the release needs nothing from a person. A release install that is not healthy in time returns to the previous tag and its backup; a development checkout is never moved.
 
 The module is `server/core/upgrade.mjs`. It reads the file's text. It does not open a path, so a tag that is not yet trusted is never read as code. The release pipeline writes the file. Provenance (a signed tag or a release attestation) is checked by the caller before it passes `attested: true`. This module does not check a signature.
 
@@ -72,4 +72,26 @@ The release pipeline (I-0202) writes `upgrade.json`. It does not call these func
 Two issues depend on this module and come after it. Their workflows are not edited here.
 
 - The automatic patch update (I-0200) must call `readUpgradeManifest(text, { attested: true })` only after its provenance check has passed. It refuses when `refuseUpgradeFrom` returns a sentence. It must call `allowsAutoUpdate` and not apply the release when that is false.
-- The update banner (I-0199) must show `upgradeSummary` before Update, and refuse a factory older than `upgrades_from` with the sentence from `refuseUpgradeFrom`. A release that needs a person still offers Update to that person; only the automatic path waits.
+- The update banner (I-0199) must show `upgradeSummary` before Update, and refuse a factory older than `upgrades_from` with the sentence from `refuseUpgradeFrom`. A release that needs a person still offers Update to that person; only the automatic path waits. Update writes the request in [Rollback](#rollback) and restarts; it does not check out the tag itself.
+
+## Rollback
+
+A release install is a checkout of this factory whose HEAD is detached at exactly one tag `vX.Y.Z`. The number is a release version, the same shape as `version` above, with `v` in front. `git checkout vX.Y.Z` leaves that checkout, and so does an install that followed the release instructions and ended on the tag. `releaseTag` in [server/workspace/update.mjs](../server/workspace/update.mjs) is that test. A branch, including `main` and a branch whose commit is also tagged, is a development checkout. So is a detached commit with no release tag, or with more than one. Development checkouts are never moved.
+
+An update writes `pending-update.json` in the state directory, then restarts (exit status 75):
+
+```json
+{ "tag": "v0.2.0" }
+```
+
+The file has that one key. The tag is `v` and a release version. The launcher (`bin/factory`) reads it before it starts the factory. On a development checkout it deletes the request, prints one sentence, and starts the checkout it is already on.
+
+On a release install it records the current tag and copies the ledger (including `state.json`), `version.json` and the clone's `factory.json` into `state/backups/<schema>-<schema>-<time>/`. The schema in the directory name is the one `version.json` holds, because the next schema is not known yet. It writes `update.json` with the previous tag, the new tag and that path, then checks out the new tag and starts it. While `update.json` names the copy, a migration keeps it even past the newest five snapshots.
+
+Healthy means `GET /healthz` returns 200. The launcher waits [`FACTORY_UPDATE_DEADLINE`](configuration.md) seconds from the moment the new process starts. The default is 120. A process that exits first is not healthy.
+
+If it is healthy, the new tag stays and `update.json` is removed. The backup stays with the other snapshots.
+
+If it is not, the launcher stops that process, checks out the previous tag, restores the backup, and only then starts the previous version. The restore puts the ledger, `version.json` and `factory.json` back, so the previous version never reads migrated data. Activity then shows `factory rolled back to v0.1.0 and restored the backup`.
+
+If the rollback fails, the launcher stops. It prints one sentence naming the tag, the reason and the backup path, and it does not change the backup. A supervisor that only restarts on status 75 does not do this. `jaiph-factory start` is the launcher that does.

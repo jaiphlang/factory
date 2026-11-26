@@ -7,7 +7,7 @@ For what the factory does, see [The pipeline and its gates](pipeline.md). For th
 ## The parts
 
 ```
-bin/factory          launcher: init, start, demo; starts the factory again on Restart (a fresh launcher when its own file changed)
+bin/factory          launcher: init, start, demo; starts the factory again on Restart (a fresh launcher when its own file changed). A release update that is not healthy in time is checked out back to the previous tag and restored before that version starts
 server/              the control plane
 web/                 the UI: static files, ES modules, no build step; web/vendor holds Mermaid
 flows/               the default workflows, copied into a repository by init
@@ -26,12 +26,12 @@ Imports point only downward. A file outside a package imports only that package'
 | Layer | Package | What it is | May import |
 |---|---|---|---|
 | 4 | `server/main.mjs` | Composition root: builds everything and starts the tick. | everything below |
-| 3 | `server/boot.mjs` | Start-up: schema check, snapshot, migrations, restore. | `core`, `ledger`, `migrations`, `workspace` |
+| 3 | `server/boot.mjs` | Start-up: schema check, snapshot, migrations, restore. Keeps the snapshot a release update still names. | `core`, `ledger`, `migrations`, `workspace` |
 | 3 | `server/http/` | The API and the static file server. One file per group of routes. | `core`, `ledger`, `workspace` |
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
 | 1 | `server/migrations/` | Numbered ledger and state migrations. Each names what it touches and has an idempotent `up`. | `core` |
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
-| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`, also run by the workflows as a program, so it imports only Node). | `core` |
+| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`, also run by the workflows as a program, so it imports only Node), and release-update rollback (`update.mjs`). | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
 | 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema. | `core` only |
 

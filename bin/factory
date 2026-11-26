@@ -82,7 +82,7 @@ demo    Create a scratch repository and run the factory with a deterministic
 }
 
 const {
-  DEFAULT_WORKER_IMAGE, RESTART_EXIT, createToken, initRepository, readToken, resolveWorkerImage, savedWorkerImage, stateDirOf, tokenFile,
+  DEFAULT_WORKER_IMAGE, RESTART_EXIT, createToken, initRepository, openUpdate, readToken, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile,
 } = await import(join(home, "server", "workspace", "index.mjs"));
 const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
 
@@ -162,10 +162,13 @@ if (args.length) fail(`unexpected argument: ${args[0]}`);
 if (process.env.FACTORY_SUPERVISED !== "1") {
   let child = null;
   let stopping = false;
+  let watching = false;
   // A ship and a restart can bring a new version of this file. The child
   // reads it afresh; this supervising part cannot, so after a change it starts a
   // fresh launcher (with the settings resolved above, which live in the
-  // environment) and only passes its exit on.
+  // environment) and only passes its exit on. An update is the exception:
+  // the new tag is on disk before it is healthy, and this process keeps
+  // supervising so it can check out the previous tag and restore the backup.
   const self = fileURLToPath(import.meta.url);
   const digest = () => {
     try {
@@ -175,23 +178,47 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
     }
   };
   const mine = digest();
+  const onExit = (code, signal) => {
+    if (watching) return;
+    if (code === RESTART_EXIT && !stopping) {
+      console.error("jaiph-factory: starting again");
+      launch();
+      return;
+    }
+    process.exit(code ?? (signal ? 1 : 0));
+  };
   const launch = () => {
-    const now = digest();
-    const fresh = now !== null && now !== mine;
-    if (fresh) console.error("jaiph-factory: the launcher changed; handing over to the new one");
-    child = spawn(process.execPath, [self, "start"], {
-      env: fresh ? { ...process.env, FACTORY_SUPERVISED: "" } : { ...process.env, FACTORY_SUPERVISED: "1" },
-      stdio: "inherit",
-    });
-    child.on("exit", (code, signal) => {
-      if (code === RESTART_EXIT && !stopping) {
-        console.error("jaiph-factory: starting again");
-        launch();
-        return;
-      }
-      process.exit(code ?? (signal ? 1 : 0));
+    supervise().catch((error) => {
+      console.error(`jaiph-factory: ${error.message}`);
+      process.exit(1);
     });
   };
+  async function supervise() {
+    const update = openUpdate({ home, stateDir: stateDirOf(process.env, process.env.FACTORY_WORKSPACE), env: process.env });
+    if (update.refused) console.error(`jaiph-factory: ${update.refused}`);
+    if (update.restored) console.error("jaiph-factory: starting the previous version");
+    const now = digest();
+    const fresh = now !== null && now !== mine;
+    const handOver = fresh && !update.watch;
+    if (handOver) console.error("jaiph-factory: the launcher changed; handing over to the new one");
+    watching = Boolean(update.watch);
+    child = spawn(process.execPath, [self, "start"], {
+      env: { ...process.env, FACTORY_SUPERVISED: handOver ? "" : "1" },
+      stdio: "inherit",
+    });
+    child.on("exit", onExit);
+    if (!watching) return;
+    const outcome = await settleUpdate({ ...update, child, env: process.env, stopping: () => stopping });
+    watching = false;
+    if (stopping || outcome === "stopped") process.exit(0);
+    if (outcome === "rolled") {
+      // The backup is restored. The previous version starts only now.
+      console.error("jaiph-factory: starting the previous version");
+      launch();
+      return;
+    }
+    if (child.exitCode !== null || child.signalCode) onExit(child.exitCode, child.signalCode);
+  }
   // The child may get a terminal's Ctrl-C directly too; it treats a repeat
   // within a second as the same stop.
   for (const signal of ["SIGINT", "SIGTERM"]) {

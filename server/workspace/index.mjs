@@ -1,7 +1,8 @@
 // The repository side of the factory: where things live on disk, the
 // factory's own clone, the files under .jaiph, skills, the run journal,
-// graphs, and the check slots in scratch. This file is the package's only
-// public entry; import from here, not from the files next to it.
+// graphs, the check slots in scratch, and rollback of a release update.
+// This file is the package's only public entry; import from here, not from
+// the files next to it.
 
 export { ContextRepos, LandedTree, mountable, validateContext } from "./context.mjs";
 export {
@@ -14,7 +15,9 @@ export {
 } from "./config.mjs";
 export { Files, checkPath } from "./files.mjs";
 export { graphOf, resolveSource } from "./graph.mjs";
-export { detectCheck, initRepository } from "./init.mjs";
+// Release-update rollback lives in update.mjs and passes through init.mjs:
+// this file is at the import cap.
+export { detectCheck, initRepository, openUpdate, releaseTag, rollbackBackupName, settleUpdate } from "./init.mjs";
 export { Repo, sha256 } from "./repo.mjs";
 export { RunsReader } from "./runs.mjs";
 export { STEPS, Skills } from "./skills.mjs";
