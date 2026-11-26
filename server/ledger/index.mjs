@@ -233,6 +233,7 @@ export class Store {
       confidence: null, // the builder's score for the patch, null when the workflows do not score (core/scores.mjs)
       quality: null, // the reviewer's score for the patch, likewise
       review: null, // the agent's recommendation from the check
+      key_changes: null, // cited excerpts for the patch panel; null when none were given (core/key-changes.mjs)
       merge: null, // why it was merged automatically or sent to a human
       external, // the tracker issue this was imported from
       parent, // the issue triage split this one out of

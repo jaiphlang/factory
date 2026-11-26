@@ -5,6 +5,8 @@
 
 import { createHash } from "node:crypto";
 
+export { checkCited, keyChangesFrom, readCited, recheckKeyChanges, takeKeyChanges } from "./key-changes.mjs";
+
 // Every protected-path test compares folded paths: Unicode-normalised, then
 // lowercased. On a case-insensitive filesystem `.JAIPH/x` is `.jaiph/x`, so
 // it is treated as such everywhere (on a case-sensitive one this may refuse

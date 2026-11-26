@@ -1,0 +1,126 @@
+#
+# The excerpts a builder cites so a person can see the change before the
+# full diff. Read leniently, like a score: a missing or malformed list is
+# left out and never fails the run. The control plane checks the list
+# against the patch (server/core/key-changes.mjs).
+#
+# How a builder names the excerpts, for a prompt. One wording for the
+# build, its repairs and workflow edits. The answer is read by
+# key_changes_of, so the field name is a contract with it.
+export script key_changes_rubric = '''
+  cat <<'TEXT'
+  Name the excerpts that explain this change. In the same JSON object as
+  your confidence, or in one of its own, add key_changes: 3 to 8 items,
+  most important first. Each item has:
+  - path: the file as the patch names it
+  - start and end: inclusive line numbers on the new side of the file, or
+    on the old side when the file is deleted
+  - note: one line on why that range is the core
+  A missing or unreadable list is left out and does not fail the build.
+  Example:
+  {"key_changes": [{"path": "src/app.js", "start": 40, "end": 52, "note": "the new limit"}]}
+  TEXT
+'''
+
+# The key_changes list in an agent's answer (stdin). Prints {"key_changes":
+# "<json array>"} when the last object that has the field holds an array,
+# or {} when the field is missing, not an array, or a non-empty array with
+# no usable item. Never fails. At most 8 items, most important first.
+export script read_key_changes = python3'''
+  import json
+  import sys
+
+  def last_value(text):
+      decoder = json.JSONDecoder()
+      found = None
+      seen = False
+      for at, char in enumerate(text):
+          if char != "{":
+              continue
+          try:
+              value, _ = decoder.raw_decode(text, at)
+          except ValueError:
+              continue
+          if isinstance(value, dict) and "key_changes" in value:
+              found = value["key_changes"]
+              seen = True
+      return seen, found
+
+  def as_list(value):
+      if isinstance(value, str):
+          try:
+              value = json.loads(value)
+          except ValueError:
+              return None
+      return value if isinstance(value, list) else None
+
+  def line_no(value):
+      if isinstance(value, bool):
+          return None
+      if isinstance(value, int):
+          return value if value >= 1 else None
+      if isinstance(value, str) and value.strip().isdigit():
+          number = int(value.strip())
+          return number if number >= 1 else None
+      return None
+
+  def one(entry):
+      if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+          return None
+      path = entry["path"].strip()
+      start, end = line_no(entry.get("start")), line_no(entry.get("end"))
+      if not path or start is None or end is None or end < start:
+          return None
+      note = entry.get("note", "")
+      note = " ".join(note.split()) if isinstance(note, str) else ""
+      if len(note) > 300:
+          note = note[:299] + "…"
+      return {"path": path, "start": start, "end": end, "note": note}
+
+  try:
+      seen, raw = last_value(sys.stdin.read())
+      items = as_list(raw) if seen else None
+      if items is None:
+          print("{}")
+      else:
+          kept, seen_keys = [], set()
+          for entry in items:
+              item = one(entry)
+              if not item:
+                  continue
+              key = (item["path"], item["start"], item["end"])
+              if key in seen_keys:
+                  continue
+              seen_keys.add(key)
+              kept.append(item)
+              if len(kept) == 8:
+                  break
+          if not kept and items:
+              print("{}")
+          else:
+              print(json.dumps({"key_changes": json.dumps(kept)}))
+  except Exception:
+      print("{}")
+'''
+
+# The list in an agent's `answer`, as read_key_changes prints it.
+export def key_changes_of(answer) {
+  const out = stdin answer -> read_key_changes()
+  return out
+}
+
+# Writes the object $2 to the file $1 when it carries a key_changes list,
+# so a repair that cites again replaces the earlier list and one that
+# leaves the field out keeps it. Never fails.
+export script keep_key_changes = python3'''
+  import json
+  import sys
+
+  try:
+      data = json.loads(sys.argv[2])
+      if isinstance(data, dict) and "key_changes" in data:
+          with open(sys.argv[1], "w", encoding="utf-8") as handle:
+              handle.write(sys.argv[2])
+  except (OSError, ValueError, AttributeError):
+      pass
+'''

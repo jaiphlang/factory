@@ -2,6 +2,7 @@
 // settles, shown first in the diff view, and never part of the merge decision.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 class FakeNode {}
@@ -16,16 +17,18 @@ class Element extends FakeNode {
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }
   setAttribute(key, value) { this.attrs[key] = String(value); }
-  addEventListener() {}
+  addEventListener(name, fn) { (this.listeners ??= []).push([name, fn]); }
   all(test) { return this.children.flatMap((child) => (child instanceof Element ? [...(test(child) ? [child] : []), ...child.all(test)] : [])); }
 }
 globalThis.Node = FakeNode;
 globalThis.document = { createElement: (tag) => new Element(tag), createTextNode: (text) => new Text(text) };
 
 const { diffView } = await import("../web/lib/format.js");
+const { checkCited } = await import("../server/core/key-changes.mjs");
 const { mergeDecision } = await import("../server/factory/gates.mjs");
-const { reviewHighlights } = await import("../server/factory/settle.mjs");
+const { reviewHighlights, settleBuild, settleReview } = await import("../server/factory/settle.mjs");
 const { settleMerge } = await import("../server/factory/check-settle.mjs");
+const { stageCall } = await import("../server/factory/stages.mjs");
 const { scoreReview, sendBack } = await import("../server/factory/verdicts.mjs");
 // The topics settleMerge calls as methods of the factory.
 const wire = (factory) => Object.assign(factory, {
@@ -145,4 +148,147 @@ test("a short key-change diff, and files outside Key changes, show whole with no
   const plain = diffView(longPatch("a.js", [{ at: 1, context: 5, changes: 40 }]));
   assert.equal(diffRows(plain).length, 47);
   assert.equal(buttons(plain, "Show whole diff").length, 0);
+});
+
+const linesOf = (name) => `${Array.from({ length: 9 }, (_, i) => ` ${name}-${i === 0 ? "HEAD" : `L${i + 1}`}`).join("\n")}\n-${name}-old\n+${name}-CORE\n${Array.from({ length: 9 }, (_, i) => ` ${name}-L${i + 11}`).join("\n")}`;
+const middle = (path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,19 +1,19 @@\n${linesOf(path)}\n`;
+const twoFiles = `${middle("a.js")}${middle("b.js")}`;
+const fileRows = (view) => view.all(byClass("diff-file")).flatMap((file) => diffRows(file));
+
+test("cited excerpts from the middle of two files render above the full diff and link to that place", () => {
+  const checked = checkCited([
+    { path: "b.js", start: 10, end: 10, note: "the core of b" },
+    { path: "a.js", start: 10, end: 10, note: "the core of a" },
+    { path: "a.js", start: 100, end: 110, note: "outside" },
+  ], twoFiles);
+  const view = diffView(twoFiles, { keyChanges: checked, highlights: [{ path: "a.js", note: "FILEMARK" }] });
+  const plain = diffView(twoFiles);
+  assert.deepEqual(headings(view), ["Key changes"]);
+  assert.doesNotMatch(view.textContent, /Other changes|FILEMARK/);
+  assert.match(view.textContent, /1 cited range is outside the change and was left out/);
+  const excerpts = view.all(byClass("diff-excerpt"));
+  assert.equal(excerpts.length, 2);
+  assert.deepEqual(excerpts.map((node) => node.all((child) => child.tag === "a")[0].textContent), ["b.js", "a.js"]);
+  assert.deepEqual(excerpts.map((node) => node.all((child) => child.tag === "a")[0].attrs.href), ["#kc-0", "#kc-1"]);
+  for (const excerpt of excerpts) {
+    assert.match(excerpt.textContent, /CORE/);
+    assert.doesNotMatch(excerpt.textContent, /HEAD/);
+  }
+  assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
+  assert.equal(fileRows(view).length, fileRows(plain).length);
+  assert.match(fileRows(view).map((row) => row.textContent).join("\n"), /a.js-HEAD/);
+  const anchor = view.all((node) => node.attrs?.id === "kc-0");
+  assert.equal(anchor.length, 1);
+  assert.match(anchor[0].textContent, /b.js-old/);
+  const inFull = view.all(byClass("diff-file")).some((file) => file.all((node) => node.attrs?.id === "kc-0").length > 0);
+  const inExcerpt = view.all(byClass("diff-excerpt")).some((node) => node.all((child) => child.attrs?.id === "kc-0").length > 0);
+  assert.equal(inFull, true);
+  assert.equal(inExcerpt, false);
+  const link = excerpts[0].all((child) => child.tag === "a")[0];
+  const event = { preventDefault() { this.prevented = true; }, prevented: false };
+  const scrolled = [];
+  document.getElementById = (id) => ({ scrollIntoView: (opts) => scrolled.push([id, opts]) });
+  link.listeners.find(([name]) => name === "click")[1](event);
+  assert.equal(event.prevented, true);
+  assert.deepEqual(scrolled, [["kc-0", { block: "center" }]]);
+});
+
+test("a range outside the hunks is a note, not the top of the file", () => {
+  const checked = checkCited([{ path: "a.js", start: 100, end: 110, note: "NOTSHOWN" }], twoFiles);
+  const view = diffView(twoFiles, { keyChanges: checked });
+  assert.deepEqual(headings(view), []);
+  assert.equal(view.all(byClass("diff-excerpt")).length, 0);
+  assert.match(view.textContent, /1 cited range is outside the change and was left out/);
+  assert.doesNotMatch(view.textContent, /NOTSHOWN/);
+  assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
+});
+
+test("a patch with no key_changes shows the full diff only", () => {
+  const view = diffView(twoFiles, { keyChanges: null, highlights: [] });
+  assert.deepEqual(headings(view), []);
+  assert.equal(view.all(byClass("diff-group")).length, 0);
+  assert.equal(view.all(byClass("diff-excerpt")).length, 0);
+  assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
+});
+
+test("an empty cited list is present, so older file marks stay unused", () => {
+  const view = diffView(twoFiles, { keyChanges: { kept: [], dropped: 0, cited: [] }, highlights: [{ path: "b.js", note: "FILEMARK" }] });
+  assert.deepEqual(headings(view), []);
+  assert.doesNotMatch(view.textContent, /FILEMARK|Key changes/);
+  assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
+});
+
+test("building stores a checked list, reviewing can replace it, and a replay drops ranges without remapping", () => {
+  const text = middle("a.js");
+  const later = "diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -40,3 +40,3 @@\n a\n-b\n+c\n";
+  const factoryFor = (patchText) => ({
+    policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 },
+    takePatch: (issue) => { issue.patch = { check: "passed", paths: ["a.js"] }; return { id: "p1", paths: ["a.js"], lines: 2, insertions: 1, deletions: 1, change: "c1" }; },
+    refusesPaths: () => false,
+    askAfterBuild: () => false,
+    scoreBuild() {},
+    scoreReview() {},
+    sendBack: () => false,
+    store: { transition() {}, readPatch: () => patchText },
+  });
+  const built = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
+  const withList = { ...factoryFor(text), mergeDecision: (issue, seen) => mergeDecision({ policy: factoryFor(text).policy, refusesPaths: () => false }, issue, seen) };
+  Object.assign(withList, { mergeDecision: (issue, seen) => mergeDecision(withList, issue, seen) });
+  settleBuild(factoryFor(text), built, { check: "passed", key_changes: JSON.stringify([{ path: "a.js", start: 10, end: 10, note: "the core" }, { path: "a.js", start: 80, end: 90, note: "no" }]) }, { run_id: "r1" });
+  assert.deepEqual(built.key_changes.kept, [{ path: "a.js", start: 10, end: 10, note: "the core" }]);
+  assert.equal(built.key_changes.dropped, 1);
+  const bare = { id: "I-2", type: "change", risk: 2, approved_patch_id: "" };
+  settleBuild(factoryFor(text), bare, { check: "passed" }, { run_id: "r1" });
+  assert.equal(bare.key_changes, null);
+
+  const reviewed = { ...built, patch: { paths: ["a.js"], check: "passed" } };
+  settleReview(factoryFor(text), reviewed, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "", check: "passed" }, { run_id: "r2" });
+  assert.equal(reviewed.key_changes.cited[0].note, "the core");
+  settleReview(factoryFor(text), reviewed, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "Dropped the wide range.", check: "passed", key_changes: "not json" }, { run_id: "r3" });
+  assert.equal(reviewed.key_changes.cited[0].note, "the core");
+  settleReview(factoryFor(text), reviewed, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "Cited the lines around it.", check: "passed", key_changes: JSON.stringify([{ path: "a.js", start: 11, end: 12, note: "around it" }]) }, { run_id: "r4" });
+  assert.deepEqual(reviewed.key_changes.kept.map((item) => item.note), ["around it"]);
+
+  const replayed = { id: "I-3", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] }, key_changes: checkCited([{ path: "a.js", start: 10, end: 10, note: "the core" }], text) };
+  const twin = { id: "I-4", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] } };
+  const replay = (issue, patchText) => {
+    const factory = factoryFor(patchText);
+    factory.mergeDecision = (target, seen) => mergeDecision(factory, target, seen);
+    settleMerge(factory, issue, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "", check: "passed", conflicts: "none", highlights: "[]" }, { run_id: "r5" });
+    return issue;
+  };
+  replay(replayed, later);
+  replay(twin, later);
+  assert.equal(replayed.key_changes.kept.length, 0);
+  assert.equal(replayed.key_changes.cited[0].start, 10);
+  assert.deepEqual(replayed.merge, twin.merge);
+  assert.equal(replayed.merge.auto, true);
+});
+
+test("the build prompt asks for key_changes and the review prompt checks that list", () => {
+  const build = readFileSync(new URL("../flows/build.jh", import.meta.url), "utf8");
+  const review = readFileSync(new URL("../flows/check_step.jh", import.meta.url), "utf8");
+  const prompt = review.slice(review.indexOf("def review("), review.indexOf("script field"));
+  assert.equal([...build.matchAll(/excerpts\.key_changes_rubric\(\)/g)].length, 2);
+  assert.match(prompt, /key_changes/);
+  assert.match(prompt, /Omit the field to keep the builder's list/);
+  assert.doesNotMatch(prompt, /- highlights:/);
+  assert.doesNotMatch(prompt, /highlights: string/);
+  const factory = {
+    forAgent: (value) => value,
+    withRequests: (_issue, value) => value,
+    handoff: () => "/handoff/review.patch",
+    referencedIssues: () => "",
+  };
+  const issue = {
+    id: "I-1", title: "t", plan: "### Goal\nDo it.", body: "", type: "change", tier: "", effort: "",
+    confidence: null, patch: { base_sha: "abc", check: "passed" },
+    key_changes: { cited: [{ path: "a.js", start: 10, end: 12, note: "the limit" }], kept: [], dropped: 0 },
+  };
+  const [, args] = stageCall(factory, "review", issue);
+  assert.match(args.plan, /<builder_key_changes/);
+  assert.match(args.plan, /a\.js:10-12 the limit/);
+  issue.key_changes = null;
+  const [, plain] = stageCall(factory, "review", issue);
+  assert.doesNotMatch(plain.plan, /builder_key_changes/);
 });

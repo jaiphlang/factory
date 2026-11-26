@@ -9,6 +9,7 @@
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 import "./lib/contract.jh" as contract
+import "./lib/excerpts.jh" as excerpts
 
 const builder_role = """
   You are an engineer in an autonomous software factory. A human approved
@@ -147,12 +148,13 @@ export def build_verify(dir, check_cmd, id) {
 # Runs the check command and lets the builder repair failures, up to
 # run.recover_limit attempts. A repair that scores its confidence again
 # replaces the score kept in the file `scores`.
-def verify(id, dir, check_cmd, title, model, effort, scores) {
+def verify(id, dir, check_cmd, title, model, effort, scores, changes) {
   config {
     agent.model = "${model}"
   }
   const effort_line = common.effort_note(effort)
   const rubric = common.confidence_rubric()
+  const excerpts_rubric = excerpts.key_changes_rubric()
   if check_cmd == "" {
     fail "no check command is configured; the factory does not build without one"
   }
@@ -183,10 +185,14 @@ def verify(id, dir, check_cmd, title, model, effort, scores) {
       again when you finish.
 
       ${rubric}
+
+      ${excerpts_rubric}
       </task>
     """
     const rescored = common.score_of(repaired, "confidence")
     common.keep_score(scores, rescored, "confidence")
+    const recited = excerpts.key_changes_of(repaired)
+    excerpts.keep_key_changes(changes, recited)
   }
   return "passed"
 }
@@ -196,7 +202,8 @@ def verify(id, dir, check_cmd, title, model, effort, scores) {
 # then any reviewer notes on the last attempt. `prior_patch` is the path of
 # the previous attempt's patch, or "" to start from the base. The result adds
 # the builder's confidence (confidence, confidence_reason, confidence_note,
-# assumptions; see optional_results in contract.json).
+# assumptions) and, when the answer included one, key_changes (see
+# optional_results in contract.json).
 # `model` and `effort` come from triage; "" keeps the defaults.
 export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
   config {
@@ -212,9 +219,11 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   const related = common.context_index()
   const effort_line = common.effort_note(effort)
   const rubric = common.confidence_rubric()
+  const excerpts_rubric = excerpts.key_changes_rubric()
   const ui_rules = common.ui_text_rules()
   const ui_text = ui_text_task(ui_rules)
   const scores = "${out}/confidence.json"
+  const changes = "${out}/key-changes.json"
   const required = contract.contract_script("list")
   log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
 
@@ -276,11 +285,16 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
     ${ui_text}
 
     ${rubric}
+
+    ${excerpts_rubric}
     </task>
   """
   # The score is read leniently and never fails the build: one that cannot
-  # be read is "not scored", and the patch then waits for a human.
+  # be read is "not scored", and the patch then waits for a human. The
+  # excerpt list is read the same way: a missing or malformed list is left
+  # out, and a repair that cites again replaces the one kept here.
   const reported = common.score_of(answer, "confidence")
+  const cited = excerpts.key_changes_of(answer)
   common.assert_untouched(before, "A build")
 
   # Other patches may have landed while the agent worked: check and write
@@ -290,11 +304,12 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   if latest != "${base}" {
     log "Task ${id}: moved onto the clone's latest commit ${latest} before the check"
   }
-  const check = verify(id, dir, check_cmd, title, model, effort, scores)
+  const check = verify(id, dir, check_cmd, title, model, effort, scores, changes)
   const stats = git.write_patch(dir, latest, title, id, out, "")
   git.drop_scratch("build-${id}")
   const confidence = common.json_file(scores, reported)
+  const key_changes = common.json_file(changes, cited)
   log "Task ${id} built: check ${check}"
   const result = patch_result(stats, "check", check)
-  return common.merge_json(result, confidence)
+  return common.merge_json(result, confidence, key_changes)
 }

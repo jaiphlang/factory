@@ -1715,9 +1715,27 @@ pre,
   font: 12.5px/1.5 var(--mono);
 }
 
-/* Files the reviewing agent marked as key, then the rest. */
+/* Cited excerpts, then the full diff. Older file marks use the same groups. */
 .diff-group {
   margin-top: var(--space-24);
+}
+
+.diff-excerpt {
+  margin-top: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.diff-excerpt .diff-path {
+  display: block;
+  padding: var(--space-8) var(--space-12);
+  font: 600 12.5px var(--mono);
+  background: var(--sunken);
+}
+
+.diff-dropped {
+  margin: var(--space-8) 0 0;
 }
 
 .diff-group h3 {

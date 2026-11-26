@@ -47,7 +47,7 @@ function faqEntries(status) {
       "- **Build** writes the patch, moves it onto the newest commit, and runs the check command on it.",
       "- **Agent review** starts as soon as a patch is built, several at a time: a second agent recommends merge, reject, or unsure. A rejected patch first goes back to the builder with the reviewer's notes.",
       "- **Check** replays the patch on the newest commit and reruns the check, one issue at a time. An agent is called only when the replay conflicts: it resolves them, and the reviewer looks at the combined change.",
-      "- The reviewing agent also marks the key changed files; the Patch panel shows them first, each with its reason.",
+      "- The Patch panel shows the builder's excerpts above the full diff. An older patch still shows the marked files first.",
       "- **Land** is a script with no agent. It commits the reviewed patch to the factory's clone.",
       "",
       "You can download any issue's patch from its page.",

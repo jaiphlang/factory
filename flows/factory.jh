@@ -85,7 +85,8 @@ def triage_on(backend, model, id, title, body, context) {
 
 # Implement an approved plan in a scratch clone and run the check command
 # with repair attempts. Returns JSON {base_sha, files, insertions, deletions,
-# check, confidence, confidence_reason, confidence_note, assumptions}; the
+# check, confidence, confidence_reason, confidence_note, assumptions},
+# plus key_changes when the answer included a list. The
 # change is published as the artifact changes.patch. `feedback`
 # is requested changes or ""; `prior_patch` is the path of the previous
 # attempt's patch or "". `tier` ("deep" or "quick") and `effort` are
@@ -147,7 +148,8 @@ export def check_batch(ids, patches, check_cmd) {
 # Review a built patch on the commit it was built on, as soon as it is
 # built and outside the lane, so several reviews run at once. `check`
 # is the build's check result. Returns {recommendation, verdict_reason,
-# summary, notes, highlights, quality, quality_note, confidence_agreement}.
+# summary, notes, quality, quality_note, confidence_agreement}, and
+# key_changes when the reviewer replaces the builder's list.
 export def review_patch(id, title, plan, patch, base_sha, check, tier, effort, readings) {
   const backend = agents.backend_for(tier_or_deep(tier), readings)
   const model = agents.model_for(tier_or_deep(tier), readings)

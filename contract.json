@@ -159,28 +159,33 @@
       "confidence",
       "confidence_reason",
       "confidence_note",
-      "assumptions"
+      "assumptions",
+      "key_changes"
     ],
     "edit_flows": [
       "confidence",
       "confidence_reason",
       "confidence_note",
-      "assumptions"
+      "assumptions",
+      "key_changes"
     ],
     "review_patch": [
       "quality",
       "quality_note",
-      "confidence_agreement"
+      "confidence_agreement",
+      "key_changes"
     ],
     "check_patch": [
       "quality",
       "quality_note",
-      "confidence_agreement"
+      "confidence_agreement",
+      "key_changes"
     ],
     "review_merge": [
       "quality",
       "quality_note",
-      "confidence_agreement"
+      "confidence_agreement",
+      "key_changes"
     ]
   },
   "grants": [

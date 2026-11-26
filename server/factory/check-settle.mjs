@@ -2,7 +2,7 @@
 // still stands. takePatch's stage argument stays "merged" (stored stage id
 // on the patch snapshot), so old ledgers load.
 
-import { compareReplay, filesMoved, inspectPatch } from "../core/patch.mjs";
+import { compareReplay, filesMoved, inspectPatch, takeKeyChanges } from "../core/patch.mjs";
 import { reviewFrom, reviewHighlights } from "./settle.mjs";
 
 // The files a replay changed only around the hunks, for the history: those
@@ -27,6 +27,7 @@ export function settleMerge(factory, issue, result, run, artifact = "changes.pat
   // the one that counts.
   const kept = earlier && conflicts === "none" && issue.patch.check === "passed";
   issue.review = kept ? { ...earlier, conflicts, highlights: reviewHighlights(earlier.highlights, facts.paths) } : reviewFrom(result, facts.paths, run);
+  issue.key_changes = takeKeyChanges(issue.key_changes, result, factory.store.readPatch?.(issue.id) ?? "", "patch");
   if (!kept) factory.scoreReview(issue, result);
   if (factory.refusesPaths(issue, facts, "check")) return;
 

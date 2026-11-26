@@ -20,6 +20,7 @@
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 import "./lib/contract.jh" as contract
+import "./lib/excerpts.jh" as excerpts
 import "./build.jh" as build_flow
 
 const reviewer_role = """
@@ -207,12 +208,15 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
       Plain language, no praise.
     - notes: for "reject" or "unsure", the specific problems, one per line.
       For "merge", anything a human should still look at closely, or "".
-    - highlights: the changed files that matter most to a human reviewing
-      this change, most important first, at most 5. A JSON array, written
-      as one string, of objects with the fields path (a file the patch
-      changes, exactly as it appears in the patch) and note (one or two short
-      lines on why it matters; the human sees only a short excerpt of the
-      diff beside it). "[]" when no file stands out.
+      When you replace key_changes, say what you dropped or added here.
+    - key_changes: optional. The builder's excerpts are under
+      builder_key_changes in the plan. Check them. Return a replacement
+      array, most important first, at most 8, to drop or add an excerpt.
+      Each item is {path, start, end, note}: path as the patch names it,
+      start and end inclusive line numbers on the new side (the old side
+      when the file is deleted), and note one line on why that range is
+      the core. Omit the field to keep the builder's list. A missing or
+      unreadable list does not fail the review.
     - quality: a whole number from 1 to 10 for the change as a whole,
       judged on correctness, tests, fit with the codebase, docs and scope.
       9-10: correct, tested where it matters, fits the codebase, docs
@@ -233,13 +237,15 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
       apart, say why in quality_note.
     </task>
   """
-  returns "{ recommendation: string, verdict_reason: string, summary: string, notes: string, highlights: string }"
-  # The quality fields are not in the schema above, so a missing or
-  # malformed score never fails the review: it is read leniently, and one
-  # that cannot be read is "not scored".
+  returns "{ recommendation: string, verdict_reason: string, summary: string, notes: string }"
+  # Quality and key_changes are not in the schema above, so a missing or
+  # malformed value never fails the review: each is read leniently. A score
+  # that cannot be read is "not scored". A missing excerpt list keeps the
+  # builder's.
   const quality = common.score_of(verdict, "quality")
-  const fields = common.to_json("recommendation", normalize(verdict.recommendation), "verdict_reason", verdict.verdict_reason, "summary", verdict.summary, "notes", verdict.notes, "highlights", verdict.highlights)
-  return common.merge_json(fields, quality)
+  const changes = excerpts.key_changes_of(verdict)
+  const fields = common.to_json("recommendation", normalize(verdict.recommendation), "verdict_reason", verdict.verdict_reason, "summary", verdict.summary, "notes", verdict.notes)
+  return common.merge_json(fields, quality, changes)
 }
 
 script field = python3'''
@@ -262,7 +268,8 @@ script quality_of = python3'''
 # Review the patch in the file `patch` on `base`, the commit it was built
 # on, outside the lane. `check` is the check command's result at the
 # end of the build. Returns {recommendation, verdict_reason, summary, notes,
-# highlights, quality, quality_note, confidence_agreement}.
+# quality, quality_note, confidence_agreement}, and key_changes when the
+# reviewer replaces the builder's list.
 export def review_alone(id, title, plan, patch, base, check, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("review-${id}")
@@ -338,8 +345,7 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const verdict_reason = field(verdict, "verdict_reason")
   const summary = field(verdict, "summary")
   const notes = field(verdict, "notes")
-  const highlights = field(verdict, "highlights")
   log "Task ${id}: check ${check}, conflicts ${conflicts}, agent recommends ${recommendation}"
-  const result = build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "verdict_reason", verdict_reason, "summary", summary, "notes", notes, "highlights", highlights)
-  return common.merge_json(result, quality_of(verdict))
+  const result = build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "verdict_reason", verdict_reason, "summary", summary, "notes", notes, "highlights", "[]")
+  return common.merge_json(result, quality_of(verdict), excerpts.key_changes_of(verdict))
 }

@@ -7,7 +7,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, workflowPaths } from "../core/patch.mjs";
+import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
 import { clip, megabytes } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { isImportDef } from "./imports.mjs";
@@ -137,6 +137,7 @@ export function settleBuild(factory, issue, result, run) {
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
   factory.scoreBuild(issue, result);
+  issue.key_changes = takeKeyChanges(null, result, factory.store.readPatch?.(issue.id) ?? "", "build");
   if (factory.refusesPaths(issue, facts, "build")) return;
   if (factory.askAfterBuild(issue)) return;
   const score = issue.confidence ? `; confidence ${issue.confidence.score ?? "not scored"}` : "";
@@ -188,6 +189,7 @@ export function reviewFrom(result, paths, run) {
 // lane. The patch itself is unchanged; the check replays it.
 export function settleReview(factory, issue, result, run) {
   issue.review = reviewFrom(result, issue.patch?.paths ?? [], run);
+  issue.key_changes = takeKeyChanges(issue.key_changes, result, factory.store.readPatch?.(issue.id) ?? "", "review");
   factory.scoreReview(issue, result);
   if (factory.sendBack(issue)) return;
   const score = issue.quality ? `, quality ${issue.quality.score ?? "not scored"}` : "";

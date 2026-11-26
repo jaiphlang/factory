@@ -10,6 +10,7 @@
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
+import "./lib/excerpts.jh" as excerpts
 import "./build.jh" as build_flow
 
 const editor_role = """
@@ -52,6 +53,7 @@ export def run(id, instruction, feedback, prior_patch) {
   const skills = common.skills_index("flows")
   const flows = common.repo_relative("${module.dir}")
   const rubric = common.confidence_rubric()
+  const excerpts_rubric = excerpts.key_changes_rubric()
 
   const answer = prompt """
     <role>
@@ -90,15 +92,18 @@ export def run(id, instruction, feedback, prior_patch) {
     Edit the factory's workflows in the task directory as instructed.
 
     ${rubric}
+
+    ${excerpts_rubric}
     </flow_edit>
   """
-  # Read leniently, as in a build: a score that cannot be read never fails
-  # the edit. A workflow edit always waits for a human anyway.
+  # Read leniently, as in a build: a score or an excerpt list that cannot
+  # be read never fails the edit. A workflow edit always waits for a human anyway.
   const confidence = common.score_of(answer, "confidence")
+  const cited = excerpts.key_changes_of(answer)
   common.assert_untouched(before, "A flow edit")
 
   const stats = git.write_patch(dir, base, "Edit factory flows (${id})", id, out, ".jaiph/factory")
   git.drop_scratch("flows-${id}")
   const result = build_flow.patch_result(stats, "check", "validated at landing")
-  return common.merge_json(result, confidence)
+  return common.merge_json(result, confidence, cited)
 }
