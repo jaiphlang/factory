@@ -39,5 +39,6 @@ test("the build prompt and AGENT.md ask for the full suite only once", () => {
   assert.equal(agent.match(/^npm test /gm).length, 1);
   const build = read("flows/steps/build.jh");
   assert.doesNotMatch(build, /npm test|full suite/);
-  assert.match(build, /Run the tests that cover what you changed/);
+  assert.match(build, /Run only the tests that cover what you changed/);
+  assert.match(build, /Do not run the whole suite/);
 });
