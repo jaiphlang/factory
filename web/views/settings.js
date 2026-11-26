@@ -12,7 +12,7 @@ import { imageControl, saveSetting, select, slider } from "./parts.js";
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration], () => {
+  paint([status.policy, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -48,9 +48,8 @@ export async function settingsView() {
           usagePanel(status),
           h("section", { class: "panel" }, h("h2", {}, "Where agents run"),
             h("dl", { class: "facts" },
-              h("dt", {}, "Isolation"), h("dd", {}, status.isolation === "docker"
-                ? "Agents run in a container with the repository mounted read-only."
-                : "Agents run as you, with no sandbox."),
+              h("dt", {}, "Isolation"), h("dd", {}, isolationText(status)),
+              status.worker_remote ? remoteRows(status.worker_remote) : null,
               status.isolation === "docker"
                 ? [h("dt", {}, "Worker image"), h("dd", {}, workerImageRow(status, save))]
                 : null,
@@ -74,6 +73,31 @@ export async function settingsView() {
 }
 
 const short = (sha) => String(sha).slice(0, 7);
+
+function isolationText(status) {
+  const host = status.worker_remote?.host;
+  if (status.isolation === "docker") return `Agents run in a container${host ? ` on ${host}` : ""} with the repository mounted read-only.`;
+  return host ? `Agents run on ${host} as its ssh user, with no sandbox.` : "Agents run as you, with no sandbox.";
+}
+
+// The remote worker (worker_host in factory.json): where it is, and its host
+// key. A key on offer waits for you to compare it and accept it.
+function remoteRows(remote) {
+  const offered = remote.key.offered;
+  const key = offered
+    ? [h("span", { class: "mono" }, offered), " ", h("button", { class: "small", onclick: () => acceptKey(remote.host, offered) }, "Accept")]
+    : remote.key.accepted ? [h("span", { class: "mono" }, remote.key.accepted), " ", chip("accepted", "ok")] : "Not read yet";
+  return [
+    h("dt", {}, "Worker host"), h("dd", {}, h("span", { class: "mono" }, remote.host), remote.ssh.length ? h("span", { class: "muted mono" }, ` ssh ${remote.ssh.join(" ")}`) : null),
+    remote.settings_error ? [h("dt", {}, ""), h("dd", { class: "field-warn", role: "status" }, remote.settings_error)] : null,
+    h("dt", {}, "Host key"), h("dd", {}, key),
+  ];
+}
+
+function acceptKey(host, fingerprint) {
+  if (!confirm(`Accept the host key ${fingerprint} for ${host}? Accept it only when it matches the fingerprint the host itself shows.`)) return;
+  attempt(() => api("/worker/trust", { fingerprint }), "Host key accepted");
+}
 
 // The agent slots: max_agents as saved, what is in effect, and why the two
 // differ (FACTORY_MAX_CONCURRENT, or a change waiting for a restart).

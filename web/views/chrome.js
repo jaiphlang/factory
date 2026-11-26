@@ -115,16 +115,30 @@ async function setToken() {
 // What waits while a worker is down, by its role.
 const WAITS = { all: "No work runs", agent: "Agent work waits", host: "Syncing and landing wait" };
 
+// A worker on another machine tries again with a growing delay.
+const retrying = (problem) => (problem.retry_at
+  ? `the factory tries again ${until(problem.retry_at)}.`
+  : "the factory tries again every minute.");
+
+// What fixes a remote worker that is down: its host key in Settings, else
+// trying again now.
+function remoteAction(problem) {
+  if (!problem.retry_at) return null;
+  if (problem.reason === "untrusted" || problem.reason === "changed") return [" ", h("a", { href: "#/settings" }, "Open settings")];
+  return [" ", h("button", { class: "small", onclick: () => attempt(() => api("/worker/retry", {}), "Trying the agent worker again") }, "Retry now")];
+}
+
 // A worker on older or shipped workflows, or down: one sentence, the raw text behind Details.
 function workerBanner(problem, worker) {
   const short = (sha) => String(sha ?? "").slice(0, 7);
   const down = problem.kind === "down";
-  const text = down ? `${problem.error} ${WAITS[problem.role] ?? WAITS.all} until it starts; the factory tries again every minute.`
+  const text = down ? `${problem.error} ${WAITS[problem.role] ?? WAITS.all} until it starts; ${retrying(problem)}`
     : problem.kind === "fallback" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)}, so it runs the last ones that loaded (${short(problem.commit)}).`
     : problem.kind === "shipped" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)} and none loaded before, so it runs the shipped ones, for syncing and landing only.`
     : `The ${problem.label} could not load the changed workflows, so it keeps the ones it had.`;
   return h("div", { class: `banner${down ? " bad" : ""}`, role: "status" }, text,
     !down && worker.issue ? [" ", h("a", { href: `#/issue/${worker.issue}` }, worker.issue), " fixes them."] : null,
+    down ? remoteAction(problem) : null,
     h("details", { class: "banner-details" }, h("summary", {}, "Details"), h("pre", {}, down ? worker.log.slice(-15).join("\n") : problem.error)));
 }
 

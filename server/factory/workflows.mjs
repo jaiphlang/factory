@@ -6,6 +6,7 @@
 // them, updates it while the error changes, and closes it once they load
 // again. See docs/pipeline.md#when-the-workflows-do-not-load.
 
+import { ActionError } from "../core/errors.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 const FINGERPRINT = "workflows-load";
@@ -50,6 +51,39 @@ export function refreshDelay(attempts) {
 // Starts a worker that is down, when its retry is due, and reads the defs again.
 export async function reviveWorkers(factory) {
   if (await factory.workers.revive()) await readDefs(factory);
+  noteRemoteWorker(factory);
+}
+
+// Activity gets one line when the remote agent worker goes down and one when
+// it is up again, never one per attempt: the status and the banner carry the
+// current reason, replaced in place.
+function noteRemoteWorker(factory) {
+  const { workers } = factory;
+  if (!workers.remote) return;
+  const down = workers.problems().find((problem) => problem.role === "agent" && problem.kind === "down");
+  const was = factory.remoteDown ?? false;
+  if (down && !was) factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `cannot use the ${down.label}: ${down.error}`, by: "factory" });
+  else if (!down && was && workers.up("agent")) factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `connected to the ${workers.agent.label}`, by: "factory" });
+  else if (!down && was) return;
+  factory.remoteDown = Boolean(down);
+}
+
+// Retry now on the banner: the next attempt starts at once, without waiting
+// for the tick; the status shows how it went.
+export function retryWorker(factory) {
+  if (!factory.workers.retryNow()) throw new ActionError("The agent worker is not waiting to try again.");
+  reviveWorkers(factory).catch((error) => factory.log(`retrying the agent worker: ${error.message}`));
+}
+
+// Accept in Settings: pins the host key the owner compared, then connects.
+export function trustWorkerHost(factory, fingerprint, by = "human") {
+  try {
+    factory.workers.trustHost(fingerprint);
+  } catch (error) {
+    throw new ActionError(error.message);
+  }
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `accepted the host key ${fingerprint} for the agent worker`, by });
+  if (factory.workers.retryNow()) reviveWorkers(factory).catch((error) => factory.log(`connecting to the agent worker: ${error.message}`));
 }
 
 // After the workflows change: a fresh agent container reads them while runs

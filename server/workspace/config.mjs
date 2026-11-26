@@ -213,19 +213,17 @@ export function resolveMaxAgents(policy, env = {}) {
   return { max, fromEnv: true };
 }
 
-// The saved "worker_image" the next start will read, for the launcher, which
-// runs before the factory opens its clone: the file loadBehaviour picks, or
-// the repository's own before the clone exists. "" when there is none or the
-// file cannot be read; the start then reports the problem.
-export function savedWorkerImage(env) {
+// Saved worker_image or worker_host for the launcher, read before the clone opens.
+// "" when the file is missing or cannot be read.
+export function savedWorkerImage(env, key = "worker_image") {
   try {
     const config = loadConfig(env);
     const inClone = join(config.cloneDir, ".jaiph", "factory", "factory.json");
     const file = env.FACTORY_CONFIG
       ? resolve(env.FACTORY_CONFIG)
       : existsSync(inClone) ? inClone : join(config.workspace, ".jaiph", "factory", "factory.json");
-    const value = readJson(file).worker_image;
-    return value ? validateWorkerImage(value) : "";
+    const value = readJson(file)[key];
+    return !value ? "" : key === "worker_image" ? validateWorkerImage(value) : String(value);
   } catch {
     return "";
   }
@@ -379,6 +377,8 @@ export function applyBehaviour(config, raw) {
   config.legacyConnectors = Array.isArray(raw.connectors) && raw.connectors.length > 0;
   config.children = validateChildren(raw.children ?? []);
   config.workerImageSetting = raw.worker_image === undefined || raw.worker_image === "" ? "" : validateWorkerImage(raw.worker_image);
+  config.workerHost = String(raw.worker_host ?? "").trim();
+  config.workerSsh = raw.worker_ssh ?? [];
   config.parent = validateParent(raw.parent);
   config.context = (raw.context ?? []).map((entry) => validateContext(entry, config.workspace));
   if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) throw new Error("context names must be unique");

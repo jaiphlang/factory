@@ -76,7 +76,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [The tree of factories](docs/factories.md) | Experimental. The Factories tab: parent and child factories, their stages, start, stop and open. |
 | [Ways in](docs/intake.md) | The UI, the API, the drop folder, audits, submitted patches. |
 | [Schedules](docs/schedules.md) | Flows and shell commands on a cron clock, the API that edits them, where a command runs, tracker imports, suggested schedules. |
-| [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. SSH workers are experimental. |
+| [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. A remote agent worker over ssh (`worker_host`) is experimental. |
 | [Decision: authentication between factories](docs/factory-auth.md) | Experimental. Signed requests with pinned keys in place of shared tokens between a parent and its children. |
 | [Decision: Firecracker](docs/firecracker.md) | Experimental. Whether to move the agent worker to a microVM. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |

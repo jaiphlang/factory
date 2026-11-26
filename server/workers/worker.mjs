@@ -216,12 +216,14 @@ export class Worker {
     this.token = randomBytes(24).toString("hex");
     this.url = "";
     const docker = this.role === "agent";
-    const { command, args, env, cwd } = docker ? await this.dockerCommand(root) : this.localCommand(root, flows);
+    const { command, args, env, cwd, input } = docker ? await this.dockerCommand(root) : this.localCommand(root, flows);
     const attempt = [];
 
     this.url = await new Promise((resolveUrl, reject) => {
-      const child = spawn(command, args, { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
+      // A remote worker (remote.mjs) passes `input` on stdin and leaves it open.
+      const child = spawn(command, args, { cwd, env, stdio: [input === undefined ? "ignore" : "pipe", "ignore", "pipe"] });
       this.child = child;
+      if (input !== undefined) { child.stdin.on("error", () => {}); child.stdin.write(input); }
       let resolved = false;
       const giveUp = setTimeout(() => { if (!resolved) child.kill("SIGKILL"); }, 30000);
       child.stderr.setEncoding("utf8");

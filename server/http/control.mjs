@@ -38,6 +38,9 @@ export function status({ config, store, factory, workers, runs, repo, context })
     // problems: a worker on the last good workflows, keeping its old defs,
     // or down (server/workers/index.mjs); issue: the one fixing the workflows.
     worker: { restarts: workers.restarts, log: workers.lines.slice(-40), problems: workers.problems(), issue: factory.loadIssue()?.id ?? "" },
+    // The remote agent worker for Settings: host, ssh arguments, host key
+    // and state; null when agents run on this machine.
+    worker_remote: workers.remoteInfo?.() ?? null,
     env: store.state.env,
     agent: store.state.agent ?? null,
     policy: gate.policy,
@@ -261,6 +264,16 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   // browser polls for its answer (server/factory/assistant.mjs).
   if (head === "assistant" && !id && method === "POST") return send(202, await factory.askAssistant(body));
   if (head === "assistant" && id && !sub && method === "GET") return send(200, await factory.assistantAnswer(id));
+
+  // The remote agent worker: try again now, or accept its host key.
+  if (head === "worker" && id === "retry" && method === "POST") {
+    factory.retryWorker();
+    return send(202, { retrying: true });
+  }
+  if (head === "worker" && id === "trust" && method === "POST") {
+    factory.trustWorkerHost(String(body.fingerprint ?? ""));
+    return send(202, { trusted: true });
+  }
 
   if (head === "agent-ping" && method === "POST") {
     const run = await factory.dispatch("agent_ping", {}, { by: "human" });

@@ -504,3 +504,77 @@ test("a worker banner says what waits, and the shipped workflows in plain words"
   assert.match(down.textContent, /^The worker image x is not on this machine\. Agent work waits until it starts/);
   assert.match(shipped.textContent, /^The host worker could not load the workflows at abcdef1 and none loaded before, so it runs the shipped ones, for syncing and landing only\. I-0007 fixes them\./);
 });
+
+// Records the POSTs a test's clicks send, besides settings and pause.
+function recordPosts() {
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    if (opts.method === "POST" && url.startsWith("/api/worker/")) {
+      sent.push({ url, body: JSON.parse(opts.body) });
+      return { ok: true, status: 202, text: async () => "{}" };
+    }
+    return real(url, opts);
+  };
+  return { sent, restore: () => { globalThis.fetch = real; } };
+}
+
+test("a remote agent worker that is down says when it tries again, with Retry now or the way to Settings", async () => {
+  const soon = new Date(Date.now() + 20000).toISOString();
+  const worker = { issue: "", log: [] };
+  const down = (reason, error) => ({ role: "agent", label: "agent worker on build@box", kind: "down", error, retry_at: soon, reason });
+  ui.status = { ...status, paused: false, worker: { ...worker, problems: [down("unreachable", "Cannot reach build@box over ssh (Connection refused). Check worker_host in factory.json and that the host is up.")] } };
+  const posts = recordPosts();
+  try {
+    const wrap = h("div", {}, banners());
+    const [banner] = wrap.all().filter((node) => node.attrs.role === "status");
+    assert.match(banner.textContent, /^Cannot reach build@box over ssh \(Connection refused\)\. Check worker_host in factory\.json and that the host is up\. Agent work waits until it starts; the factory tries again in under a minute\. Retry now/);
+    assert.doesNotMatch(banner.textContent, /every minute/);
+    buttonsNamed(banner, "Retry now")[0].click();
+    await flush();
+    assert.deepEqual(posts.sent, [{ url: "/api/worker/retry", body: {} }]);
+  } finally {
+    posts.restore();
+  }
+
+  ui.status = { ...status, paused: false, worker: { ...worker, problems: [down("untrusted", "The host key of box is not accepted yet. Compare SHA256:abc with the host's own fingerprint, then accept it in Settings.")] } };
+  const [untrusted] = h("div", {}, banners()).all().filter((node) => node.attrs.role === "status");
+  assert.equal(buttonsNamed(untrusted, "Retry now").length, 0, "one action: the key is accepted in Settings");
+  assert.equal(untrusted.all().find((node) => node.tag === "a")?.attrs.href, "#/settings");
+});
+
+test("Settings shows the remote worker host and accepts its host key after a confirmation", async () => {
+  const remote = { host: "build@box", ssh: ["-p", "2222"], settings_error: "", key: { accepted: "", offered: "SHA256:offeredkey" }, state: "untrusted" };
+  Object.assign(status, { isolation: "docker", paused: false, worker_remote: remote });
+  const posts = recordPosts();
+  try {
+    forgetSignature();
+    await settingsView();
+    let text = view.textContent;
+    assert.match(text, /Agents run in a container on build@box with the repository mounted read-only\./);
+    assert.match(text, /Worker hostbuild@box ssh -p 2222/);
+    assert.match(text, /Host keySHA256:offeredkey Accept/);
+    assert.match(text, /SSH workers are experimental/);
+    confirmed = false;
+    buttonsNamed(view, "Accept")[0].click();
+    await flush();
+    assert.equal(posts.sent.length, 0, "a declined confirmation sends nothing");
+    confirmed = true;
+    buttonsNamed(view, "Accept")[0].click();
+    await flush();
+    assert.deepEqual(posts.sent, [{ url: "/api/worker/trust", body: { fingerprint: "SHA256:offeredkey" } }]);
+
+    status.worker_remote = { ...remote, key: { accepted: "SHA256:offeredkey", offered: "" }, state: "up" };
+    status.isolation = "host";
+    forgetSignature();
+    await settingsView();
+    text = view.textContent;
+    assert.match(text, /Agents run on build@box as its ssh user, with no sandbox\./);
+    assert.match(text, /Host keySHA256:offeredkey accepted/);
+    assert.equal(buttonsNamed(view, "Accept").length, 0);
+  } finally {
+    posts.restore();
+    delete status.worker_remote;
+    status.isolation = "docker";
+  }
+});

@@ -294,7 +294,9 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
   // missing the start fails and says so. The factory's own files
   // (entrypoint, contract, demo) are mounted from here at run time, so they
   // never go stale in an image.
-  if (process.env.FACTORY_ISOLATION === "docker") {
+  // A remote agent worker (worker_host in factory.json) runs Docker on that
+  // host, which has the image; this machine needs neither.
+  if (process.env.FACTORY_ISOLATION === "docker" && !savedWorkerImage(process.env, "worker_host")) {
     if (spawnSync("docker", ["version"], { stdio: "ignore" }).status !== 0) fail("--isolation docker needs a running Docker daemon");
     const image = resolveWorkerImage(savedWorkerImage(process.env), process.env);
     if (image === DEFAULT_WORKER_IMAGE) await defaultImage(image);

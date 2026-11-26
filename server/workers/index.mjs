@@ -13,6 +13,10 @@
 // worker.mjs is one process; commands.mjs builds its command line. A worker
 // that cannot load the clone's workflows serves the last good ones
 // (fallback.mjs), and one that cannot start at all does not stop the factory.
+//
+// With "worker_host" in factory.json (experimental), the agent worker runs on
+// that host over ssh (remote.mjs), as a container or a process to match the
+// isolation, and the host worker stays here. Without it nothing here uses ssh.
 
 import { mkdirSync } from "node:fs";
 
@@ -20,9 +24,11 @@ import { shipGrantMap, shipRunsDir } from "../core/ship-env.mjs";
 import { AGENT_SECRETS } from "./commands.mjs";
 import { runDocker, stopContainer, stopOrphans } from "./containers.mjs";
 import { cloneFlows, flowsTree } from "./fallback.mjs";
+import { HostKeys } from "./host-key.mjs";
+import { RemoteWorker } from "./remote.mjs";
 import { Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
-export { Worker, WorkerBusy, imageExists };
+export { RemoteWorker, Worker, WorkerBusy, imageExists };
 
 // Defs that write to the clone or your checkout, or hold a tracker token.
 // They never run where agents run.
@@ -39,8 +45,13 @@ export class Workers {
     this.config = config;
     this.log = log;
     this.docker = config.isolation === "docker";
-    this.host = new Worker(config, this.docker ? "host" : "all", log);
-    this.agent = this.docker ? new Worker(config, "agent", log) : this.host;
+    // A remote agent worker splits the work like Docker does: agents there,
+    // the defs that write the clone here.
+    this.remote = Boolean(config.workerHost);
+    this.split = this.docker || this.remote;
+    this.keys = this.remote ? new HostKeys(config) : null;
+    this.host = new Worker(config, this.split ? "host" : "all", log);
+    this.agent = this.split ? this.newAgent(log) : this.host;
     // Agent containers replaced while they had runs in flight. Each keeps
     // serving those runs (worker.runs) until they settle, then stops.
     this.retired = [];
@@ -48,8 +59,13 @@ export class Workers {
     // holds those credentials. Null until the first such ship.
     this.ship = null;
     this.shipRuns = new Set();
-    // Runs one docker command; a stand-in in tests (containers.mjs).
-    this.runDocker = runDocker;
+    // Runs one docker command; a stand-in in tests (containers.mjs). For a
+    // remote worker, on its host.
+    this.runDocker = this.remote ? (args) => this.agent.docker(args) : runDocker;
+  }
+
+  newAgent(log = this.agent.log) {
+    return this.remote ? new RemoteWorker(this.config, log, this.keys) : new Worker(this.config, "agent", log);
   }
 
   for(def) {
@@ -107,7 +123,7 @@ export class Workers {
   // reports that failure itself, and the old one is not marked as unable to
   // load the workflows (the doctor's restart_worker, in doctor.mjs).
   async refreshAgent(running, { quiet = false } = {}) {
-    const fresh = new Worker(this.config, "agent", this.agent.log);
+    const fresh = this.newAgent();
     const old = this.agent;
     try {
       await fresh.start();
@@ -153,7 +169,7 @@ export class Workers {
 
   // The workers new runs go to; retired ones only finish theirs.
   current() {
-    return this.docker ? [this.host, this.agent] : [this.host];
+    return this.split ? [this.host, this.agent] : [this.host];
   }
 
   roleOf(def) {
@@ -174,10 +190,12 @@ export class Workers {
 
   // The workers new runs go to.
   get serving() {
-    return this.docker ? [this.host, this.agent] : [this.host];
+    return this.split ? [this.host, this.agent] : [this.host];
   }
 
   async startAgent() {
+    // A remote worker checks the image on its host.
+    if (this.remote) return this.agent.start();
     const image = this.config.workerImage;
     if (!(await imageExists(image))) {
       this.agent.triedAt = Date.now();
@@ -191,22 +209,47 @@ export class Workers {
   // its error stays for the status, and revive() tries again. Agent
   // containers an earlier process of this factory left up are stopped first.
   async start() {
-    if (this.docker) await stopOrphans(this.runDocker, this.config, this.log);
+    if (this.docker && !this.remote) await stopOrphans(this.runDocker, this.config, this.log);
     await this.host.start().catch((error) => this.log(`${this.host.label} could not start: ${error.message}`));
-    if (this.docker) await this.startAgent().catch((error) => this.log(`${this.agent.label} could not start: ${error.message}`));
+    if (this.split) await this.startAgent().catch((error) => this.log(`${this.agent.label} could not start: ${error.message}`));
   }
 
-  // Starts again, at most every REVIVE_MS, a worker that could not start.
+  // Starts again, at most every REVIVE_MS, a worker that could not start;
+  // a remote one after its own backoff, logging only a new reason.
   // True when one came up.
   async revive(now = Date.now()) {
     let revived = false;
     for (const worker of this.serving) {
-      if (worker.running || worker.restarting || !worker.error || now - worker.triedAt < REVIVE_MS) continue;
-      await (worker === this.agent && this.docker ? this.startAgent() : worker.start())
+      if (worker.running || worker.restarting || !worker.error || now - worker.triedAt < (worker.retryMs ?? REVIVE_MS)) continue;
+      await (worker === this.agent && this.split ? this.startAgent() : worker.start())
         .then(() => { revived = true; })
-        .catch((error) => this.log(`${worker.label} still cannot start: ${error.message}`));
+        .catch((error) => { if (!(worker instanceof RemoteWorker)) this.log(`${worker.label} still cannot start: ${error.message}`); });
     }
     return revived;
+  }
+
+  // Retry now: the remote agent worker's next attempt is due at once. An
+  // attempt already in flight finishes, then the next one starts with no
+  // backoff. False when there is no remote worker or it is already up.
+  retryNow() {
+    if (!this.remote || this.agent.running) return false;
+    if (this.agent.starting) this.agent.immediate = true;
+    else this.agent.triedAt = 0;
+    return true;
+  }
+
+  // Accepts the remote host's key on offer when `fingerprint` is the one
+  // shown. The backoff starts over: the next failure is a new problem.
+  trustHost(fingerprint) {
+    if (!this.remote) throw new Error("This factory has no remote worker host.");
+    const accepted = this.keys.accept(fingerprint);
+    this.agent.failures = 0;
+    return accepted;
+  }
+
+  // What Settings shows about the remote worker, or null without one.
+  remoteInfo() {
+    return this.remote ? this.agent.info() : null;
   }
 
   // Goes back to the clone's workflows once they changed since they failed
@@ -233,7 +276,11 @@ export class Workers {
       const about = { role: worker.role, label: worker.label };
       if (worker.fallback) return [{ ...about, kind: worker.fallback.shipped ? "shipped" : "fallback", ...worker.fallback }];
       if (worker.reloadFailed) return [{ ...about, kind: "reload", ...worker.reloadFailed }];
-      if (!worker.running && !worker.restarting && worker.error) return [{ ...about, kind: "down", error: worker.error }];
+      if (!worker.running && !worker.restarting && worker.error) {
+        // A remote worker also says when it tries again and what is wrong.
+        const retry = worker.retryMs ? { retry_at: new Date(worker.triedAt + worker.retryMs).toISOString(), reason: worker.reason } : {};
+        return [{ ...about, kind: "down", error: worker.error, ...retry }];
+      }
       return [];
     });
   }
@@ -249,14 +296,14 @@ export class Workers {
 
   async stop() {
     const ship = this.ship ? [this.ship.stop()] : [];
-    await Promise.all(this.docker ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop()), ...ship] : [this.host.stop(), ...ship]);
+    await Promise.all(this.split ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop()), ...ship] : [this.host.stop(), ...ship]);
   }
 
-  get restarting() { return this.host.restarting || (this.docker && this.agent.restarting); }
-  get restarts() { return this.host.restarts + (this.docker ? this.agent.restarts : 0); }
+  get restarting() { return this.host.restarting || (this.split && this.agent.restarting); }
+  get restarts() { return this.host.restarts + (this.split ? this.agent.restarts : 0); }
 
   get lines() {
     const ship = this.ship?.lines.slice(-20) ?? [];
-    return this.docker ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20), ...ship] : [...this.host.lines, ...ship];
+    return this.split ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20), ...ship] : [...this.host.lines, ...ship];
   }
 }

@@ -17,12 +17,17 @@ const WAITS = { all: "No work runs", agent: "Agent work waits", host: "Syncing a
 
 const inTime = (ms) => (ms < 60000 ? `${Math.max(1, Math.ceil(ms / 1000))}s` : `${Math.ceil(ms / 60000)}m`);
 
+// A remote worker tries again with a growing delay; a local one every minute.
+const retrying = (problem) => (problem.retry_at
+  ? `the factory tries again in ${inTime(Date.parse(problem.retry_at) - Date.now())}.`
+  : "the factory tries again every minute.");
+
 // A worker that is down holds what it serves; one on the shipped workflows
 // serves only the host defs; a failed agent refresh holds agent work until
 // a later try starts it. [code, text] or null.
 function workerHold(factory) {
   for (const problem of factory.workers.problems?.() ?? []) {
-    if (problem.kind === "down") return ["worker_down", `${problem.error} ${WAITS[problem.role]} until it starts; the factory tries again every minute.`];
+    if (problem.kind === "down") return ["worker_down", `${problem.error} ${WAITS[problem.role]} until it starts; ${retrying(problem)}`];
     if (problem.kind === "shipped" && problem.role === "all") return ["worker_shipped", "No workflows of this repository load, so the worker serves the shipped ones for syncing and landing only. Agent work waits until the workflows load."];
   }
   const retry = factory.flowsChanged ? factory.refresh : null;
