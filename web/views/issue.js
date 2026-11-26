@@ -9,7 +9,7 @@ import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, prose, risk
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
-import { stepErrors, stepsOf, timeline } from "./timeline.js";
+import { rejectIssue, stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
 // Checked "Ignore recommended rejection" boxes, by issue id, so a poll
@@ -119,7 +119,7 @@ function decision(issue) {
         form?.node,
         form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), note("answer")) : note("answer", "Your answer"),
         buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: send }, "Send answer", "primary"),
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject issue", "issue-reject")));
     }
     case "plan_review": {
       // The plan reads as rendered markdown. Select a phrase and type to
@@ -175,7 +175,7 @@ function decision(issue) {
         h("div", { class: "field" }, h("label", { for: "note-revise" }, "Feedback for a new plan"), feedback),
         buttons(approve, send,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: async () => {
-            if (await act("reject", { text: plan.toText(read("revise")) }, "Rejected")) plan.forget();
+            if (await rejectIssue(issue, { text: plan.toText(read("revise")) })) plan.forget();
           } }, "Reject issue", "issue-reject"),
           nextToggle()));
     }
@@ -184,7 +184,7 @@ function decision(issue) {
         return kindCard("merge", null, "Accept the child's result?", `Done on ${issue.delegated.child} as ${issue.delegated.issue}. Check it there; nothing is merged here.`,
           issue.summary ? prose(issue.summary) : null,
           buttons(commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve"), class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve", "issue-approve"),
-            commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject", "issue-reject")),
+            commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject", "issue-reject")),
           h("div", { class: "after" }, nextToggle()));
       }
       const flows = issue.type === "flows";
@@ -223,7 +223,7 @@ function decision(issue) {
         checkOk ? null : h("p", { class: "note" }, "The check command does not pass on this patch."),
         ignore,
         buttons(approve, send,
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", { text: read("changes") }, "Rejected") }, "Reject", "issue-reject"),
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue, { text: read("changes") }) }, "Reject", "issue-reject"),
           nextToggle()));
     }
     case "attention": {
@@ -241,7 +241,7 @@ function decision(issue) {
         buttons(h("button", { "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
           toBuild && buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("send_to_build", { text: read("changes") }, "Sent to build") }, "Send to build")
             : buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
-          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject"),
+          commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject issue", "issue-reject"),
           issue.failed_from === "ready" ? h("button", { onclick: () => act("retry", { fresh: true }, "Retrying from a clean base") }, "Retry on clean base") : null));
     }
     case "delegated": {
@@ -252,7 +252,7 @@ function decision(issue) {
           ? h("p", { class: "field-error", role: "status" }, `${error}. The next check tries again.`)
           : h("p", { class: "muted" }, "A child factory works on this."),
         h("div", { class: "row end" },
-          commandButton({ "data-cmd": "reject", class: "danger small", onclick: () => act("reject", {}, "Rejected") }, "Reject issue", "issue-reject")));
+          commandButton({ "data-cmd": "reject", class: "danger small", onclick: () => rejectIssue(issue) }, "Reject issue", "issue-reject")));
     }
     case "done":
       if (!issue.commit && issue.delegated) {

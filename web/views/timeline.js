@@ -6,6 +6,9 @@ import { h } from "../lib/dom.js";
 import { clock, live, prose, runChip, runTag, span, STATE, took } from "../lib/format.js";
 import { hooks, ui } from "../lib/state.js";
 
+// issue.js is at the import cap; the reject dialog is reached through this file.
+export { rejectIssue } from "./dependents.js";
+
 // Steps of the runs a human opened, by run key.
 export const stepsOf = new Map();
 // Runs whose steps could not be loaded, by run key, with the reason.

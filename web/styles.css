@@ -2366,6 +2366,41 @@ details.help-entry > summary {
   color: var(--muted);
 }
 
+.dialog.dependents {
+  width: min(90vw, 720px);
+}
+
+.dialog.dependents h2 {
+  margin-bottom: var(--space-8);
+}
+
+.dialog.dependents input[type="radio"] {
+  width: var(--space-24);
+  height: var(--space-24);
+  margin: 0;
+}
+
+.dialog.dependents th:nth-child(n+2),
+.dialog.dependents td:nth-child(n+2) {
+  width: 11rem;
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.dialog.dependents .issue-cell {
+  overflow-wrap: anywhere;
+}
+
+.dialog.dependents tr[data-all] td {
+  font-weight: 600;
+}
+
+.dialog.dependents .row.actions {
+  margin-top: var(--space-16);
+  justify-content: flex-end;
+}
+
 /* An issue that matched outside its title: one line of where, under the title. */
 .palette-row {
   min-width: 0;
