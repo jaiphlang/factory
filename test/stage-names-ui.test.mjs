@@ -172,8 +172,10 @@ test("an issue commit: heading with its chip, the row, then Ship with the flow's
   assert.equal(row.children[0].attrs.href, "#/issue/I-0251");
   assert.equal(row.textContent, "I-0251Replay approved patches first");
   const button = node.querySelector("button");
-  assert.equal(button.textContent, "Ship");
-  assert.equal(button.nextElementSibling.textContent, "Fast-forwards your checkout");
+  assert.equal(button.textContent, "🚀 Ship");
+  assert.equal(button.attrs["aria-label"], "Ship");
+  assert.equal(button.nextElementSibling, null, "nothing beside the button");
+  assert.ok(!node.textContent.includes("Fast-forwards"));
   noJargon(node);
 });
 
@@ -205,14 +207,13 @@ test("empty: one muted line, no chip and no button", async () => {
   assert.equal(node.querySelector("button"), null);
 });
 
-test("after a ship: one status line naming what it carried", async () => {
+test("after a ship: one muted line with the time and short hash", async () => {
   const at = new Date();
   at.setHours(11, 42, 0, 0);
   const pull = { at: at.toISOString(), ok: true, head: "abc1234def", steps: "restarted the factory" };
   const node = await panel({ pull, last_ship: { commit: "abc1234def", at: at.toISOString(), issues: ["I-0251", "I-0252"], commits: 3 } });
   assert.deepEqual(parts(node), ["head", "empty", "status"]);
-  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  assert.equal(node.children[2].textContent, `Shipped I-0251 and 2 more at ${time}.`);
+  assert.match(node.children[2].textContent, /^Shipped .+ \(abc1234\)$/);
   assert.equal(node.children[2].attrs.title, "restarted the factory", "the flow's own steps on hover");
   noJargon(node);
 });

@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { NO_FALLBACK, ago, chip, clock, live, noFallback, phaseOf, runTag } from "../lib/format.js";
+import { NO_FALLBACK, ago, chip, live, noFallback, phaseOf, runTag } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { calibrationPanel } from "./calibration.js";
@@ -15,8 +15,7 @@ export { calibrationPanel, healthPanel };
 
 // Ready to ship: what the next ship carries, one row per commit your
 // checkout does not have, oldest first; the Ship button, which runs the
-// repository's ship flow (its description is the subtitle); and at most one
-// status line.
+// repository's ship flow; and at most one status line.
 function readyToShip(status) {
   const clone = status.clone;
   const rows = [...(clone.ahead_issues ?? [])].reverse();
@@ -26,8 +25,7 @@ function readyToShip(status) {
     rows.length
       ? [h("ul", { class: "landed-issues" }, rows.map(shipRow)),
           h("div", { class: "row gap-top" },
-            h("button", { class: "ship-landed", disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") }, "Ship"),
-            h("span", { class: "muted" }, clone.ship?.description ?? ""))]
+            h("button", { class: "ship-landed", "aria-label": "Ship", disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") }, "🚀 Ship"))]
       : h("p", { class: "muted tight" }, "Nothing to ship. Your checkout has everything that landed."),
     shipStatus(status));
 }
@@ -57,7 +55,9 @@ function shipStatus(status) {
   }
   if (pull && pull.ok === false) return line(stopped(pull, status.base_branch));
   const last = status.clone.last_ship;
-  return last ? line(shippedText(last), pull?.steps ? { title: pull.steps } : {}) : null;
+  if (!last) return null;
+  const when = live(last.at, "ago");
+  return line(["Shipped ", when || "earlier", ` (${String(last.commit).slice(0, 7)})`], { class: "tight gap-top ship-lines muted", ...(pull?.steps ? { title: pull.steps } : {}) });
 }
 
 // Why a ship stopped, in plain words with the fix.
@@ -69,19 +69,6 @@ function stopped(pull, branch) {
   if (/^your checkout is on /.test(why)) return `Ship stopped: ${why}. Switch to ${branch}, then ship again.`;
   return `Ship stopped: ${why}.`;
 }
-
-// "Shipped I-0251 and 2 more at 11:42.": the first issue it carried and how
-// many more rows went with it. A ship recorded without them names its commit.
-function shippedText(last) {
-  const at = sameDay(last.at) ? new Date(last.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : clock(last.at);
-  const issues = last.issues ?? [];
-  const rows = Math.max(last.commits ?? 0, issues.length);
-  if (issues.length) return `Shipped ${issues[0]}${rows > 1 ? ` and ${rows - 1} more` : ""} at ${at}.`;
-  if (rows) return `Shipped ${rows} ${rows === 1 ? "commit" : "commits"} at ${at}.`;
-  return `Shipped ${String(last.commit).slice(0, 7)} at ${at}.`;
-}
-
-const sameDay = (iso) => new Date(iso).toDateString() === new Date().toDateString();
 
 // At most one banner is open; the rest wait behind it.
 export function oneBanner(items) {
