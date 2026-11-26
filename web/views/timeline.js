@@ -3,7 +3,7 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { clock, live, prose, runChip, runTag, span, STATE, took } from "../lib/format.js";
+import { clock, live, priorityChip, prose, riskChip, runChip, runTag, span, STATE, took } from "../lib/format.js";
 import { hooks, ui } from "../lib/state.js";
 
 // issue.js is at the import cap; the reject dialog is reached through this file.
@@ -68,7 +68,9 @@ function tag(text, id) {
 function fieldTag(field, value) {
   const text = String(value ?? "");
   if (field === "after") return text ? tag("After ", text) : tag("No dependency");
-  if (field === "risk") return tag(text ? `risk ${text}` : "no risk");
+  // Empty from-values stay a plain chip. priorityChip treats missing as medium.
+  if (field === "risk") return text ? riskChip(text) : tag("no risk");
+  if (field === "priority") return text ? priorityChip(text) : tag("no priority");
   return tag(text ? `${field} ${text}` : `no ${field}`);
 }
 
@@ -77,8 +79,8 @@ function groupedTags(fields) {
   const last = Object.fromEntries(fields.map((entry) => [entry.field, entry.to]));
   const tags = [];
   if ("risk" in last) tags.push(fieldTag("risk", last.risk));
-  if ("priority" in last) tags.push(tag(`priority ${last.priority}`));
-  if ("tier" in last || "effort" in last) tags.push(tag([last.tier, last.effort].filter(Boolean).join(".") || "no tier"));
+  if ("priority" in last) tags.push(fieldTag("priority", last.priority));
+  if ("tier" in last || "effort" in last) tags.push(tag([last.tier, last.effort].filter(Boolean).join(" · ") || "no tier"));
   if (last.after) tags.push(fieldTag("after", last.after));
   return tags;
 }

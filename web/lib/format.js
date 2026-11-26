@@ -305,6 +305,13 @@ export function riskChip(risk) {
   return riskScaleChip(risk, `Risk: ${risk}`);
 }
 
+// The requester's hint, same scale as Risk: N, labelled so it is not the
+// factory's rating.
+export function suggestedRiskChip(risk) {
+  if (!risk) return null;
+  return riskScaleChip(risk, `Suggested risk ${risk}`);
+}
+
 // Confidence and quality as a traffic light tied to the policy, so the colour
 // says what the factory does: green merges on its own, yellow waits for a
 // human, red is far enough below that it goes back (quality) or is doubtful.

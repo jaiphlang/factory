@@ -15,7 +15,7 @@ class Element extends Node_ {
 globalThis.Node = Node_;
 globalThis.document = { createElement: () => new Element(), createTextNode: (text) => new Text(text) };
 
-const { riskChip } = await import("../web/lib/format.js");
+const { riskChip, suggestedRiskChip } = await import("../web/lib/format.js");
 
 test("the chip reads Risk: X", () => {
   const low = riskChip(1);
@@ -27,6 +27,13 @@ test("the chip reads Risk: X", () => {
 
 test("risk chips carry their scale step as a class, 1 to 10", () => {
   for (let n = 1; n <= 10; n++) assert.equal(riskChip(n).className, `chip risk scale-${n}`);
+});
+
+test("suggested risk uses the same scale, labelled as the suggestion", () => {
+  const chip = suggestedRiskChip(7);
+  assert.equal(chip.textContent, "Suggested risk 7");
+  assert.equal(chip.className, "chip risk scale-7");
+  assert.equal(suggestedRiskChip(""), null);
 });
 
 test("priority chips sit on the risk scale: lowest grey (1), medium neutral (5), very high red (10)", async () => {

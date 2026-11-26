@@ -150,7 +150,9 @@ test("the issue page shows Suggested risk N only when the field is set", async (
   view.replaceChildren();
   await issueView("I-1");
   await tick();
-  assert.ok(view.all().some((node) => node.textContent === "Suggested risk 4"));
+  const chip = view.all().find((node) => node.textContent === "Suggested risk 4");
+  assert.ok(chip);
+  assert.equal(chip.className, "chip risk scale-4");
 });
 
 test("a shipped issue shows its Shipped mark on its page; a landed one not shipped yet does not", async () => {

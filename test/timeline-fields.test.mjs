@@ -70,13 +70,22 @@ const triaged = [
 ];
 const render = async (history) => (await import("../web/views/timeline.js")).timeline({ history, thread: [], runs: [] });
 
+const chipsOf = (node) => node.all().filter((el) => /\bchip\b/.test(el.className));
+
 test("triage field changes fold into the Ready to build entry as tags", async () => {
   const view = await render(triaged);
   assert.equal(view.all().filter((node) => node.tag === "li").length, 1);
   const text = view.textContent;
   assert.match(text, /Ready to build · planned; plan auto-approved/);
   assert.doesNotMatch(text, /\(risk/);
-  for (const tag of ["risk 2", "priority high", "quick.low", "After I-0042"]) assert.ok(text.includes(tag), tag);
+  for (const tag of ["Risk: 2", "High priority", "quick · low", "After I-0042"]) assert.ok(text.includes(tag), tag);
+  const chips = chipsOf(view);
+  const risk = chips.find((el) => el.textContent === "Risk: 2");
+  const priority = chips.find((el) => el.textContent === "High priority");
+  const agent = chips.find((el) => el.textContent === "quick · low");
+  assert.equal(risk.className, "chip risk scale-2");
+  assert.equal(priority.className, "chip risk scale-8");
+  assert.equal(agent.className, "chip");
   const link = view.all().find((node) => node.tag === "a");
   assert.equal(link.attrs.href, "#/issue/I-0042");
   assert.equal(link.attrs.title, undefined);
@@ -84,13 +93,46 @@ test("triage field changes fold into the Ready to build entry as tags", async ()
 
 test("a later manual change is its own entry", async () => {
   const view = await render([...triaged, field("2026-01-01T00:00:09Z", "risk", "2", "5", "human")]);
-  assert.equal(view.all().filter((node) => node.tag === "li").length, 2);
-  assert.match(view.textContent, /risk 2 -> risk 5 · human/);
+  const rows = view.all().filter((node) => node.tag === "li");
+  assert.equal(rows.length, 2);
+  assert.match(rows[1].textContent, /Risk: 2 -> Risk: 5 · human/);
+  const chips = chipsOf(rows[1]);
+  assert.equal(chips[0].textContent, "Risk: 2");
+  assert.equal(chips[0].className, "chip risk scale-2");
+  assert.equal(chips[1].textContent, "Risk: 5");
+  assert.equal(chips[1].className, "chip risk scale-5");
+});
+
+test("a later priority change uses the standard chip", async () => {
+  const view = await render([...triaged, field("2026-01-01T00:00:09Z", "priority", "medium", "high", "human")]);
+  const rows = view.all().filter((node) => node.tag === "li");
+  assert.equal(rows.length, 2);
+  const chips = chipsOf(rows[1]);
+  assert.equal(chips[0].textContent, "Medium priority");
+  assert.equal(chips[0].className, "chip risk scale-5");
+  assert.equal(chips[1].textContent, "High priority");
+  assert.equal(chips[1].className, "chip risk scale-8");
 });
 
 test("a triage change with no state change after it stays separate", async () => {
   const view = await render(triaged.slice(0, 1));
-  assert.match(view.textContent, /no risk -> risk 2 · triage/);
+  assert.match(view.textContent, /no risk -> Risk: 2 · triage/);
+  const chips = chipsOf(view);
+  assert.equal(chips[0].textContent, "no risk");
+  assert.equal(chips[0].className, "chip");
+  assert.equal(chips[1].textContent, "Risk: 2");
+  assert.equal(chips[1].className, "chip risk scale-2");
+});
+
+test("an empty from-value is no priority, not medium", async () => {
+  const view = await render([field("2026-01-01T00:00:01Z", "priority", "", "high", "human")]);
+  assert.match(view.textContent, /no priority -> High priority/);
+  assert.doesNotMatch(view.textContent, /Medium priority/);
+  const chips = chipsOf(view);
+  assert.equal(chips[0].textContent, "no priority");
+  assert.equal(chips[0].className, "chip");
+  assert.equal(chips[1].textContent, "High priority");
+  assert.equal(chips[1].className, "chip risk scale-8");
 });
 
 test("a history without field entries renders as before", async () => {

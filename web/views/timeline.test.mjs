@@ -41,7 +41,7 @@ test("a field-change history entry is one line with field, from → to and who",
   const node = timeline(issue([
     { at: "2026-01-01T00:00:01Z", field: "priority", from: "medium", to: "low", by: "human", note: "priority medium → low" },
   ]));
-  assert.match(node.textContent, /priority medium → low \(human\)/);
+  assert.match(node.textContent, /Medium priority -> Low priority · human/);
 });
 
 test("an old issue with no field-change entries still renders its state history", () => {
@@ -70,7 +70,7 @@ test("a field-change entry appears in time order with the other events", () => {
   ]));
   const text = node.textContent;
   const queued = text.indexOf("Queued");
-  const change = text.indexOf("priority medium → low (human)");
+  const change = text.indexOf("Medium priority -> Low priority");
   const triaging = text.indexOf("Triaging");
   assert.ok(queued >= 0 && change > queued && triaging > change);
 });
