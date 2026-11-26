@@ -13,9 +13,9 @@ import { issueItem, legend, line } from "./parts.js";
 // Settings shows Health and the score table; the Floor is at its limit of groups.
 export { calibrationPanel, healthPanel };
 
-// Ready to ship: a muted line under the heading, Ship at the top right of
-// that heading, then one row per commit your checkout does not have,
-// oldest first. The count lives only in the line.
+// Ready to ship: the heading with Ship at its top right, one row per commit
+// your checkout does not have, oldest first, then a muted summary line that
+// closes the panel. The count lives only in that line.
 function readyToShip(status) {
   const clone = status.clone;
   const rows = [...(clone.ahead_issues ?? [])].reverse();
@@ -29,8 +29,8 @@ function readyToShip(status) {
         ? h("button", { class: "ship-landed", "aria-label": label, disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") },
             h("span", { class: "ship-rocket", "aria-hidden": "true" }, "🚀"), label)
         : null),
-    shipSummary(status),
-    n ? h("ul", { class: "landed-issues" }, rows.map(shipRow)) : null);
+    n ? h("ul", { class: "landed-issues" }, rows.map(shipRow)) : null,
+    shipSummary(status));
 }
 
 // One muted line: how many wait, then last shipped, a stop/fail, or a
