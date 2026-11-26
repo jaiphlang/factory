@@ -277,9 +277,12 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
     it again from the plan's description: if the previous attempt is not
     "applied", change nothing and say why.
 
-    Run the tests that cover what you changed and fix what they report.
-    You do not need to run the whole check command yourself: when you
-    finish, the factory runs it and sends any failure back to you.
+    Run only the tests that cover what you changed (the test files for the
+    files you touched, and the flow tests for flows you touched) and fix
+    what they report. Do not run the whole suite or the check command below
+    yourself, not even once at the end: it takes over ten minutes, and when
+    you finish the factory runs it and sends any failure back to you. Do not
+    investigate the check command or its output; it is the factory's job.
       ${check_cmd}
 
     ${ui_text}
