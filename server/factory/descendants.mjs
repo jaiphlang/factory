@@ -2,9 +2,10 @@
 // runs of every child, grandchild and further down. A factory asks only its
 // own children, with their tokens, and only with GET; a grandchild is read
 // through its parent's same endpoint. So the reach is the subtree: never a
-// sibling, never the parent, and never a write. `landed` is the one extra
-// read: the child's own status, reduced to its landed snapshot, so a sibling
-// factory can mount that path (server/factory/siblings.mjs).
+// sibling and never the parent. The one write, an issue action, is needs.mjs.
+// `landed` is the one extra read: the child's own status, reduced to its
+// landed snapshot, so a sibling factory can mount that path
+// (server/factory/siblings.mjs).
 //
 // Agents get the same data as files: the control plane copies it into the
 // handoff directory, which agents see read-only (/handoff in Docker). A file

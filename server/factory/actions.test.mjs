@@ -372,3 +372,13 @@ test("an unexpected cancel error is logged with its stack", async () => {
   assert.equal(current.thread.length, 0, "the note is not recorded when cancel fails");
   assert.equal(current.state, "building");
 });
+
+test("an action from the parent is recorded as by the parent, and any other actor is the human", async () => {
+  const fromParent = issue("review", { patch: { id: "p", check: "passed" } });
+  await act(factory(fromParent), fromParent.id, "approve", { by: "parent" });
+  assert.equal(fromParent.state, "approved");
+  assert.equal(fromParent.history.at(-1).by, "parent");
+  const spoofed = issue("review", { patch: { id: "p", check: "passed" } });
+  await act(factory(spoofed), spoofed.id, "approve", { by: "watchdog" });
+  assert.equal(spoofed.history.at(-1).by, "human");
+});

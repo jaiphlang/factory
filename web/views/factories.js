@@ -7,6 +7,7 @@ import { emptyState, h } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { needsPanel } from "./child-needs.js";
 import { saveSetting } from "./parts.js";
 
 const LABEL = { triage: "Triage", plan: "Plan", build: "Build", review: "Review", idle: "Idle", stopped: "Stopped" };
@@ -53,12 +54,13 @@ function row(node, here, underHere) {
 }
 
 export async function factoriesView() {
-  const [status, { tree, instance }] = await Promise.all([api("/status"), api("/factories")]);
+  const [status, { tree, instance }, needs] = await Promise.all([api("/status"), api("/factories"), api("/needs")]);
   ui.status = status;
-  paint([tree, instance, status.paused, status.children], () => [
+  paint([tree, instance, status.paused, status.children, needs], () => [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Factories ", chip("experimental", "you")),
       h("p", {}, "Stop pauses a child; its issues and data stay."))),
     banners(),
+    needsPanel(needs),
     h("section", { class: "panel" },
       h("ul", { class: "factory-tree root" }, row(tree, instance, false))),
     childrenPanel(status),

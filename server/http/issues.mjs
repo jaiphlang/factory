@@ -252,9 +252,12 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       return send(200, store.getIssue(issue.id));
     }
     if (sub === "action" && method === "POST") {
+      // The parent proxy sends via "parent". That is the only actor a request
+      // may name; anything else is the human at this factory.
+      const by = body.via === "parent" ? "parent" : "human";
       if (body.action === "cancel") await factory.cancelIssue(issue.id);
       else if (body.action === "undo") await factory.undo(issue.id);
-      else await factory.act(issue.id, body.action, body);
+      else await factory.act(issue.id, body.action, { ...body, by });
       return send(200, store.getIssue(issue.id));
     }
   }

@@ -864,6 +864,55 @@ tr.link:hover td {
   white-space: nowrap;
 }
 
+details.item.child-need {
+  display: block;
+  cursor: default;
+}
+
+details.child-need > summary {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  gap: var(--space-12);
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+details.child-need > summary::-webkit-details-marker {
+  display: none;
+}
+
+.need-side {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.need-verb {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-4) var(--space-8);
+  font: 600 13px/1.4 var(--sans);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.need-form {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 65ch;
+  margin-top: var(--space-12);
+}
+
+.need-form textarea {
+  width: 100%;
+  min-height: 72px;
+}
+
 dl.facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

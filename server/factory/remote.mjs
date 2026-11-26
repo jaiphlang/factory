@@ -1,5 +1,7 @@
 // Calls to another factory's API: a child this one delegates to or
 // controls, or the parent above it. The token stays in the control plane.
+// Anything that factory sends back is stripped of the token before a log,
+// an error or a caller can show it.
 
 import { clip } from "../core/text.mjs";
 
@@ -17,6 +19,20 @@ export function allChildren(factory) {
 
 export function tokenOf(factory, child) {
   return child.token_env ? factory.config.env[child.token_env] ?? "" : child.token ?? "";
+}
+
+// Drops `token` from text and from JSON a child sent back. An empty token
+// is left alone: splitting on "" would rewrite every character.
+export function scrub(value, token) {
+  if (!token || value == null || typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "string") return value.includes(token) ? value.split(token).join("…") : value;
+  if (Array.isArray(value)) return value.map((item) => scrub(item, token));
+  if (typeof value === "object") {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) out[scrub(key, token)] = scrub(item, token);
+    return out;
+  }
+  return value;
 }
 
 // True when the address is this factory's own API.
@@ -49,7 +65,7 @@ export async function request(factory, child, method, path, body, timeoutMs = TI
     });
     text = await response.text();
   } catch (error) {
-    throw failure(`cannot reach ${who} at ${child.url}: ${error.cause?.message ?? error.message}`);
+    throw failure(scrub(`cannot reach ${who} at ${child.url}: ${error.cause?.message ?? error.message}`, token));
   }
   let data = null;
   try {
@@ -58,8 +74,8 @@ export async function request(factory, child, method, path, body, timeoutMs = TI
     // Not JSON: the text is the message.
   }
   if (response.status === 401) {
-    throw failure(token ? `${who} refused its token; check the token set for it` : `${who} needs a token; set one for it`, 401);
+    throw failure(scrub(token ? `${who} refused its token; check the token set for it` : `${who} needs a token; set one for it`, token), 401);
   }
-  if (!response.ok) throw failure(`${who} answered ${response.status}: ${clip(String(data?.error ?? text), 300)}`, response.status);
-  return data;
+  if (!response.ok) throw failure(`${who} answered ${response.status}: ${clip(scrub(String(data?.error ?? text), token), 300)}`, response.status);
+  return scrub(data, token);
 }

@@ -48,7 +48,7 @@ const delegatedResult = (issue) => issue.delegated?.state === "done";
 // A submitted patch that failed a gate before triage never reaches an agent.
 const refusedSubmission = (issue) => issue.type === "patch" && issue.state === "attention" && issue.failed_from === "queued";
 
-export async function act(factory, id, action, { text = "", plan, fresh = false, priority = "", dependents } = {}) {
+export async function act(factory, id, action, { text = "", plan, fresh = false, priority = "", dependents, by = "human" } = {}) {
   let issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const note = String(text).trim();
@@ -63,6 +63,9 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
   const refresh = () => {
     issue = factory.store.getIssue(id) ?? issue;
   };
+  // Only the parent proxy may say the actor is the parent's human. Any other
+  // value, including one a caller invented, is this factory's own human.
+  const actor = by === "parent" ? "parent" : "human";
 
   try {
     switch (action) {
@@ -72,7 +75,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // A delegated issue stays with the child. The note is recorded; the
       // poll keeps following the child, and this factory does not build it.
       if (issue.state === "delegated") {
-        factory.store.say(issue, "human", "comment", note);
+        factory.store.say(issue, actor, "comment", note);
         break;
       }
       // Any other open issue goes back to triage. Cancel an in-flight run
@@ -82,13 +85,13 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       const requeue = !CLOSED_STATES.includes(issue.state);
       // Sending it back ends a finished delegation, so a later question is ours.
       if (requeue) issue.delegated = null;
-      factory.store.say(issue, "human", "comment", note);
+      factory.store.say(issue, actor, "comment", note);
       // A sync conflict has no triage: the note goes to the next resolution.
       if (requeue && issue.type === "sync") {
         issue.feedback = note;
-        if (issue.state !== "ready") factory.store.transition(issue, "ready", "human", "sent back to resolve again");
+        if (issue.state !== "ready") factory.store.transition(issue, "ready", actor, "sent back to resolve again");
       } else if (requeue && issue.state !== "queued") {
-        factory.store.transition(issue, "queued", "human", "sent back to triage");
+        factory.store.transition(issue, "queued", actor, "sent back to triage");
       }
       break;
     }
@@ -96,7 +99,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // Only the order among waiting issues changes; a running one keeps running.
       if (CLOSED_STATES.includes(issue.state)) throw new ActionError(`the priority of ${issue.id} cannot change while it is ${issue.state}`);
       if (!isPriority(priority)) throw new ActionError(`priority must be one of ${PRIORITIES.join(", ")}`);
-      recordFieldChange(issue, "priority", priority, "human");
+      recordFieldChange(issue, "priority", priority, actor);
       factory.store.saveIssue(issue);
       break;
     case "answer":
@@ -104,26 +107,26 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       requireNote("an answer");
       // An answer takes back an issue a child factory did not finish: it is triaged here.
       issue.delegated = null;
-      factory.store.say(issue, "human", "answer", note);
-      factory.store.transition(issue, "queued", "human", "question answered");
+      factory.store.say(issue, actor, "answer", note);
+      factory.store.transition(issue, "queued", actor, "question answered");
       break;
     case "approve_plan":
       expect("plan_review");
       if (typeof plan === "string" && plan.trim() && plan !== issue.plan) {
         issue.plan = plan;
-        factory.store.say(issue, "human", "edited plan", "The plan was edited before approval.");
+        factory.store.say(issue, actor, "edited plan", "The plan was edited before approval.");
       }
       // Requests for changes made before this approval are behind it.
       startRequests(factory, issue);
       // A submitted patch is the work already: it skips the build.
-      if (issue.type === "patch") factory.store.transition(issue, "built", "human", "plan approved; the submitted patch skips the build");
-      else factory.store.transition(issue, "ready", "human", "plan approved");
+      if (issue.type === "patch") factory.store.transition(issue, "built", actor, "plan approved; the submitted patch skips the build");
+      else factory.store.transition(issue, "ready", actor, "plan approved");
       break;
     case "revise_plan":
       expect("plan_review");
       requireNote("feedback for the new plan");
-      factory.store.say(issue, "human", "plan feedback", note);
-      factory.store.transition(issue, "queued", "human", "plan sent back for revision");
+      factory.store.say(issue, actor, "plan feedback", note);
+      factory.store.transition(issue, "queued", actor, "plan sent back for revision");
       break;
     case "approve":
       expect("review");
@@ -132,7 +135,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         // Drop any earlier approval so the tick does not land the old patch.
         issue.approved_patch_id = "";
         issue.approved_change_id = "";
-        factory.store.transition(issue, "done", "human", `result on ${issue.delegated.child} approved`);
+        factory.store.transition(issue, "done", actor, `result on ${issue.delegated.child} approved`);
         break;
       }
       if (issue.patch?.check !== "passed" && issue.type !== "flows") {
@@ -142,7 +145,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // on a newer base and comes out different, it returns to you.
       issue.approved_patch_id = issue.patch.id;
       issue.approved_change_id = issue.patch.change_id ?? "";
-      factory.store.transition(issue, "approved", "human", "patch approved");
+      factory.store.transition(issue, "approved", actor, "patch approved");
       break;
     case "request_changes":
       expect("review", "attention");
@@ -152,7 +155,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue);
       refresh();
       if (!["review", "attention"].includes(issue.state)) {
-        factory.store.say(issue, "human", "requested changes", note);
+        factory.store.say(issue, actor, "requested changes", note);
         throw new ActionError(racedReason(issue));
       }
       // Kept in the thread; the builder and reviewers get every request
@@ -165,8 +168,8 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       issue.approved_patch_id = "";
       issue.approved_change_id = "";
       issue.review_fixes = 0;
-      factory.store.say(issue, "human", "requested changes", note);
-      factory.store.transition(issue, "ready", "human", "changes requested");
+      factory.store.say(issue, actor, "requested changes", note);
+      factory.store.transition(issue, "ready", actor, "changes requested");
       break;
     case "send_to_build":
       // A submitted patch that failed the check (replay or check command): an agent
@@ -180,8 +183,8 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       issue.approved_patch_id = "";
       issue.approved_change_id = "";
       issue.review_fixes = 0;
-      factory.store.say(issue, "human", "sent to build", issue.feedback);
-      factory.store.transition(issue, "ready", "human", "sent to build: an agent fixes the submitted patch");
+      factory.store.say(issue, actor, "sent to build", issue.feedback);
+      factory.store.transition(issue, "ready", actor, "sent to build: an agent fixes the submitted patch");
       break;
     case "reject": {
       expect(...REJECTABLE);
@@ -191,12 +194,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue);
       refresh();
       if (!REJECTABLE.includes(issue.state)) {
-        if (note) factory.store.say(issue, "human", "rejected", note);
+        if (note) factory.store.say(issue, actor, "rejected", note);
         throw new ActionError(racedReason(issue));
       }
-      if (note) factory.store.say(issue, "human", "rejected", note);
-      factory.store.transition(issue, "rejected", "human", "rejected");
-      await factory.settleDependents(issue, choices, { how: note ? `rejected: ${note}` : "rejected", reason: note, by: "human" });
+      if (note) factory.store.say(issue, actor, "rejected", note);
+      factory.store.transition(issue, "rejected", actor, "rejected");
+      await factory.settleDependents(issue, choices, { how: note ? `rejected: ${note}` : "rejected", reason: note, by: actor });
       break;
     }
     case "retry":
@@ -207,15 +210,15 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       issue.interruptions = 0;
       issue.interventions = 0;
       issue.review_fixes = 0;
-      factory.store.transition(issue, issue.failed_from || "queued", "human", fresh ? "retry from a clean base" : "retry");
+      factory.store.transition(issue, issue.failed_from || "queued", actor, fresh ? "retry from a clean base" : "retry");
       break;
     case "reopen":
       expect("rejected");
       issue.review_fixes = 0;
       // A rejection ends the delegation. Reopening triages the issue here.
       issue.delegated = null;
-      if (note) factory.store.say(issue, "human", "reopened", note);
-      factory.store.transition(issue, ["flows", "sync"].includes(issue.type) ? "ready" : "queued", "human", "reopened");
+      if (note) factory.store.say(issue, actor, "reopened", note);
+      factory.store.transition(issue, ["flows", "sync"].includes(issue.type) ? "ready" : "queued", actor, "reopened");
       break;
     default:
       throw new ActionError(`unknown action: ${action}`);

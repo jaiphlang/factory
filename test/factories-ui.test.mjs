@@ -23,6 +23,7 @@ class Element extends FakeNode {
     this.attrs[key] = String(value);
     if (key === "disabled") this.disabled = true;
   }
+  removeAttribute(key) { delete this.attrs[key]; }
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
   click() { for (const fn of this.listeners.click ?? []) fn({ type: "click" }); }
   all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
@@ -56,14 +57,24 @@ const tree = node({
 });
 
 const posted = [];
+const bodies = [];
+const needs = {
+  children: [
+    { path: "web", id: "web", name: "web-project", reachable: true, error: "", issues: [
+      { id: "I-0007", title: "Fix login", state: "review", summary: "", priority: "high", error: "", updated_at: "", token: "secret-token-value" },
+    ] },
+    { path: "gone", id: "gone", name: "gone", reachable: false, error: "cannot reach child \"gone\"" },
+  ],
+};
 let refuse = false;
 globalThis.fetch = async (url, opts = {}) => {
   if (opts.method === "POST") {
     posted.push(url);
+    bodies.push(opts.body);
     if (refuse) return { ok: false, status: 409, text: async () => JSON.stringify({ error: "could not stop child \"web\": child \"web\" refused its token" }) };
     return { ok: true, status: 200, text: async () => JSON.stringify({ child: {} }) };
   }
-  const body = url === "/api/factories" ? { tree, instance: "me" } : status;
+  const body = url === "/api/factories" ? { tree, instance: "me" } : url === "/api/needs" ? needs : status;
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
 
@@ -148,4 +159,23 @@ test("child factories are listed, added and removed on the tab, and never in Set
   const { readFile } = await import("node:fs/promises");
   const settings = await readFile(new URL("../web/views/settings.js", import.meta.url), "utf8");
   assert.doesNotMatch(settings, /child_url|Child factories/);
+});
+
+test("a child's review is listed and Approve posts the action, and a dead child is not an empty list", async () => {
+  forgetSignature();
+  await factoriesView();
+  const panel = view.all().find((element) => element.tag === "section" && element.textContent.includes("Waiting on children"));
+  assert.match(panel.textContent, /Fix login/);
+  assert.match(panel.textContent, /I-0007/);
+  assert.match(panel.textContent, /not reachable/);
+  assert.doesNotMatch(panel.textContent, /secret-token-value/);
+  assert.doesNotMatch(panel.textContent, /Nothing is waiting|No issues/);
+  const approve = panel.all().find((element) => element.tag === "button" && element.textContent === "Approve");
+  const before = posted.length;
+  approve.click();
+  await flush();
+  assert.equal(posted.at(-1), "/api/children/web/issues/I-0007/action");
+  assert.equal(posted.length, before + 1);
+  assert.deepEqual(JSON.parse(bodies.at(-1)), { action: "approve" });
+  assert.equal(slots.toast.textContent, "Approved");
 });

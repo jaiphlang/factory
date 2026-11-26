@@ -24,6 +24,7 @@ import * as gates from "./gates.mjs";
 import * as idle from "./idle.mjs";
 import * as imports from "./imports.mjs";
 import * as intake from "./intake.mjs";
+import * as needs from "./needs.mjs";
 import * as parentPolicy from "./parent-policy.mjs";
 import * as requests from "./requests.mjs";
 import * as schedules from "./schedules.mjs";
@@ -45,4 +46,4 @@ export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { BATCH_DEF } from "./batch.mjs";
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, archive, assistant, audits, batch, chain, checkSettle, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, freshen, gates, idle, imports, intake, parentPolicy, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+export const TOPICS = [actions, archive, assistant, audits, batch, chain, checkSettle, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, freshen, gates, idle, imports, intake, needs, parentPolicy, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];

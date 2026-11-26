@@ -1,7 +1,7 @@
 // Routes for the factory as a whole: its status, progress and activity feed,
-// the pause switch, the tree of factories, the read-only data of the factories
-// below it, settings (child factories among them), schedules, the
-// clone, and the related repositories.
+// the pause switch, the tree of factories, what waits for a human below it,
+// the read-only data of those factories (one issue action excepted), settings
+// (child factories among them), schedules, the clone, and the related repositories.
 
 import { join } from "node:path";
 
@@ -194,10 +194,13 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
       return send(200, { child });
     }
   }
-  // What this factory is doing, and the data of the factories below it:
-  // read-only, so anything but GET is refused.
+  // What this factory is doing, what waits for a human below it, and the
+  // data of those factories. GET is the read. POST is one issue action
+  // (needs.mjs); every other write is refused.
+  if (head === "needs" && !id && method === "GET") return send(200, await factory.waitingIssues());
   if (head === "progress" && method === "GET") return send(200, factory.ownProgress());
   if (head === "children") {
+    if (method === "POST") return send(200, await factory.actOnChild([id, sub, ...rest].filter((part) => part !== undefined), body));
     if (method !== "GET") throw new HttpError(405, "child factory data is read-only");
     if (!id) return send(200, await factory.descendants());
     return send(200, await factory.readChild([id, sub, ...rest].filter((part) => part !== undefined)));
