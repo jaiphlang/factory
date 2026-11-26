@@ -2576,9 +2576,27 @@ button .key-hint.off,
   overflow-wrap: anywhere;
 }
 
-/* Ship: a normal button, set in from the panel edge. */
-.landed-issues + .row button.ship-landed {
-  margin-left: var(--space-8);
+/* Last shipped sits on its own line under the Ready to ship heading. */
+#ready-to-ship .head {
+  flex-wrap: wrap;
+}
+#ready-to-ship .head > p {
+  flex-basis: 100%;
+}
+
+/* Ship: dark fill like the New lamp, lined up with the issue ids. */
+button.ship-landed {
+  color: #fff;
+  background: #3a4655;
+  border-color: #3a4655;
+}
+button.ship-landed:hover {
+  background: #3a4655;
+  filter: brightness(1.15);
+}
+button.ship-landed .ship-rocket {
+  font-size: 12px;
+  line-height: 1;
 }
 
 /* Priority tag with a menu of the other priorities */

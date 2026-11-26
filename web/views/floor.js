@@ -14,20 +14,35 @@ import { issueItem, legend, line } from "./parts.js";
 export { calibrationPanel, healthPanel };
 
 // Ready to ship: what the next ship carries, one row per commit your
-// checkout does not have, oldest first; the Ship button, which runs the
-// repository's ship flow; and at most one status line.
+// checkout does not have, oldest first; last shipped under the heading;
+// the Ship button, which runs the repository's ship flow; and shipping
+// or stop/fail under the button.
 function readyToShip(status) {
   const clone = status.clone;
   const rows = [...(clone.ahead_issues ?? [])].reverse();
   const pending = Boolean(clone.pull?.pending);
+  const n = rows.length;
   return h("section", { class: "panel", id: "ready-to-ship" },
-    h("div", { class: "head" }, h("h2", {}, "Ready to ship"), rows.length ? chip(`${rows.length} to ship`, "you") : null),
-    rows.length
+    h("div", { class: "head" },
+      h("h2", {}, "Ready to ship"),
+      n ? chip(n === 1 ? "1 commit ahead" : `${n} commits ahead`, "you") : null,
+      lastShipped(status)),
+    n
       ? [h("ul", { class: "landed-issues" }, rows.map(shipRow)),
           h("div", { class: "row gap-top" },
-            h("button", { class: "ship-landed", "aria-label": "Ship", disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") }, "🚀 Ship"))]
+            h("button", { class: "ship-landed", "aria-label": "Ship", disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") },
+              h("span", { class: "ship-rocket", "aria-hidden": "true" }, "🚀"), "Ship"))]
       : h("p", { class: "muted tight" }, "Nothing to ship. Your checkout has everything that landed."),
     shipStatus(status));
+}
+
+// Last successful ship, under the heading whenever it exists.
+function lastShipped(status) {
+  const last = status.clone.last_ship;
+  if (!last) return null;
+  const pull = status.clone.pull;
+  return h("p", { class: "muted caption", ...(pull?.ok && !pull?.pending && pull?.steps ? { title: pull.steps } : {}) },
+    "Last shipped ", live(last.at, "ago") || "earlier", ` (${String(last.commit).slice(0, 7)})`);
 }
 
 // An issue commit: its id and title. Any other commit: its short hash and
@@ -45,8 +60,8 @@ function twoLines(text) {
   return flat.length > INLINE_CHARS ? `${flat.slice(0, INLINE_CHARS - 1)}…` : flat;
 }
 
-// The one status line: shipping, why the last ship stopped and what to do,
-// or what the last ship carried.
+// Shipping or why the last ship stopped, under the button. Last shipped
+// sits under the heading, not here.
 function shipStatus(status) {
   const pull = status.clone.pull;
   const line = (text, extra = {}) => h("p", { class: "tight gap-top ship-lines", role: "status", ...extra }, text);
@@ -54,10 +69,7 @@ function shipStatus(status) {
     return line(pull.waiting ? `Waiting for ${pull.waiting} to resolve the conflict with your ${status.base_branch}; shipping goes on by itself after it lands.` : "Shipping…");
   }
   if (pull && pull.ok === false) return line(stopped(pull, status.base_branch));
-  const last = status.clone.last_ship;
-  if (!last) return null;
-  const when = live(last.at, "ago");
-  return line(["Shipped ", when || "earlier", ` (${String(last.commit).slice(0, 7)})`], { class: "tight gap-top ship-lines muted", ...(pull?.steps ? { title: pull.steps } : {}) });
+  return null;
 }
 
 // Why a ship stopped, in plain words with the fix.

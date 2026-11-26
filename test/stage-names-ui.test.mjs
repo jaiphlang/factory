@@ -96,13 +96,14 @@ async function panel(clone = {}, extra = {}) {
   for (const key of Object.keys(extra)) delete status[key];
   return view.all().find((node) => node.attrs.id === "ready-to-ship");
 }
-// The panel's parts, top to bottom: heading row, rows, button row, status line, empty line.
+// The panel's parts, top to bottom: heading row (chip and last-shipped), rows, button row, status line, empty line.
 const parts = (node) => node.children.map((child) => child.className === "head" ? "head"
   : child.tag === "ul" ? "rows"
   : child.className.split(" ").includes("row") ? "button"
   : child.attrs.role === "status" ? "status"
   : child.className.includes("muted") ? "empty" : child.tag);
 const chipOf = (node) => node.children[0].all().find((child) => child.className.startsWith("chip"))?.textContent ?? null;
+const lastOf = (node) => node.children[0].children.find((child) => child.tag === "p") ?? null;
 const rowsOf = (node) => node.querySelector("ul")?.children ?? [];
 // The panel's own words, rows aside: a commit's subject is its author's.
 const noJargon = (node) => assert.doesNotMatch(node.children.filter((child) => child.tag !== "ul").map((child) => child.textContent).join(" "), /clone|this process|drift/i);
@@ -163,16 +164,17 @@ test("run tags are one lowercase stage word with no parentheses, for the keys an
   assert.equal(runTag(undefined), null);
 });
 
-test("an issue commit: heading with its chip, the row, then Ship with the flow's description", async () => {
+test("an issue commit: heading with its chip, the row, then Ship", async () => {
   const node = await panel({ ahead: 1, ahead_issues: [ISSUE] });
   assert.deepEqual(parts(node), ["head", "rows", "button"]);
   assert.equal(node.children[0].children[0].textContent, "Ready to ship");
-  assert.equal(chipOf(node), "1 to ship");
+  assert.equal(chipOf(node), "1 commit ahead");
   const [row] = rowsOf(node);
   assert.equal(row.children[0].attrs.href, "#/issue/I-0251");
   assert.equal(row.textContent, "I-0251Replay approved patches first");
   const button = node.querySelector("button");
-  assert.equal(button.textContent, "🚀 Ship");
+  assert.equal(button.children[0].textContent, "🚀");
+  assert.equal(button.children[1].textContent, "Ship");
   assert.equal(button.attrs["aria-label"], "Ship");
   assert.equal(button.nextElementSibling, null, "nothing beside the button");
   assert.ok(!node.textContent.includes("Fast-forwards"));
@@ -182,7 +184,7 @@ test("an issue commit: heading with its chip, the row, then Ship with the flow's
 test("a settings commit: its short hash and subject, labelled Settings, and the button under it", async () => {
   const node = await panel({ ahead: 1, ahead_issues: [SETTINGS] });
   assert.deepEqual(parts(node), ["head", "rows", "button"]);
-  assert.equal(chipOf(node), "1 to ship");
+  assert.equal(chipOf(node), "1 commit ahead");
   const [row] = rowsOf(node);
   assert.equal(row.children[0].tag, "span");
   assert.equal(row.children[0].className, "id");
@@ -194,7 +196,7 @@ test("mixed commits: oldest first, and the chip counts the rows", async () => {
   // The status lists them newest first, as git does.
   const node = await panel({ ahead: 3, ahead_issues: [SYNC, ISSUE, SETTINGS] });
   assert.deepEqual(rowsOf(node).map((row) => row.children[0].textContent), ["0af603b", "I-0251", "5c5c5c5"]);
-  assert.equal(chipOf(node), `${rowsOf(node).length} to ship`);
+  assert.equal(chipOf(node), `${rowsOf(node).length} commits ahead`);
   assert.match(rowsOf(node)[2].textContent, /Sync$/);
   noJargon(node);
 });
@@ -203,25 +205,33 @@ test("empty: one muted line, no chip and no button", async () => {
   const node = await panel();
   assert.deepEqual(parts(node), ["head", "empty"]);
   assert.equal(chipOf(node), null);
+  assert.equal(lastOf(node), null);
   assert.equal(node.children[1].textContent, "Nothing to ship. Your checkout has everything that landed.");
   assert.equal(node.querySelector("button"), null);
 });
 
-test("after a ship: one muted line with the time and short hash", async () => {
+test("last shipped sits under the heading, including while rows wait", async () => {
   const at = new Date();
   at.setHours(11, 42, 0, 0);
+  const last_ship = { commit: "abc1234def", at: at.toISOString(), issues: ["I-0251", "I-0252"], commits: 3 };
+  const waiting = await panel({ ahead: 1, ahead_issues: [ISSUE], last_ship });
+  assert.deepEqual(parts(waiting), ["head", "rows", "button"]);
+  assert.match(lastOf(waiting).textContent, /^Last shipped .+ \(abc1234\)$/);
+
   const pull = { at: at.toISOString(), ok: true, head: "abc1234def", steps: "restarted the factory" };
-  const node = await panel({ pull, last_ship: { commit: "abc1234def", at: at.toISOString(), issues: ["I-0251", "I-0252"], commits: 3 } });
-  assert.deepEqual(parts(node), ["head", "empty", "status"]);
-  assert.match(node.children[2].textContent, /^Shipped .+ \(abc1234\)$/);
-  assert.equal(node.children[2].attrs.title, "restarted the factory", "the flow's own steps on hover");
+  const node = await panel({ pull, last_ship });
+  assert.deepEqual(parts(node), ["head", "empty"]);
+  assert.match(lastOf(node).textContent, /^Last shipped .+ \(abc1234\)$/);
+  assert.equal(lastOf(node).attrs.title, "restarted the factory", "the flow's own steps on hover");
   noJargon(node);
 });
 
-test("a refused ship: why it stopped and the fix, under the rows", async () => {
+test("a refused ship: why it stopped and the fix, under the button", async () => {
   const pull = { at: new Date().toISOString(), ok: false, refused: true, error: "your checkout has uncommitted changes in 2 files" };
-  const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull });
+  const last_ship = { commit: "abc1234def", at: pull.at, issues: ["I-0251"], commits: 1 };
+  const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull, last_ship });
   assert.deepEqual(parts(node), ["head", "rows", "button", "status"]);
+  assert.match(lastOf(node).textContent, /^Last shipped .+ \(abc1234\)$/);
   assert.equal(node.children[3].textContent, "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
   noJargon(node);
   const other = await panel({ pull: { ...pull, error: "your checkout is on 'topic', not 'main'" } });
@@ -230,10 +240,12 @@ test("a refused ship: why it stopped and the fix, under the rows", async () => {
   assert.equal(failed.children.at(-1).textContent, "Ship failed: restart: no launcher.");
 });
 
-test("running: Shipping… and a button that cannot start a second ship", async () => {
+test("running: Shipping… follows the button; last shipped stays under the heading", async () => {
   const pull = { at: new Date().toISOString(), ok: true, pending: true, by: "human" };
-  const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull });
+  const last_ship = { commit: "abc1234def", at: pull.at, issues: ["I-0251"], commits: 1 };
+  const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull, last_ship });
   assert.deepEqual(parts(node), ["head", "rows", "button", "status"]);
+  assert.match(lastOf(node).textContent, /^Last shipped .+ \(abc1234\)$/);
   assert.equal(node.children[3].textContent, "Shipping…");
   assert.ok("disabled" in node.querySelector("button").attrs);
 });
@@ -244,17 +256,22 @@ test("the panel shows one count and says nothing about the running code or the c
   const code = { running: "3ca1ce3aaaa", workflows: "fb4b194bbbb", behind: [{ sha: "c", subject: "x" }], behind_count: 2, restart: true };
   const node = await panel({ ahead: 1, ahead_issues: [ISSUE] }, { code });
   assert.deepEqual(parts(node), ["head", "rows", "button"]);
-  assert.deepEqual(chipsOf(node).map((chip) => chip.textContent), ["1 to ship"]);
-  assert.doesNotMatch(node.textContent, /Factory code|3ca1ce3|older code|still runs|newer|ahead|clone|does not run/);
+  assert.deepEqual(chipsOf(node).map((chip) => chip.textContent), ["1 commit ahead"]);
+  assert.doesNotMatch(node.textContent, /Factory code|3ca1ce3|older code|still runs|newer|clone|does not run|restart/);
   assert.deepEqual(chipsOf(await panel({}, { code })), []);
 });
 
-test("the Ship button is a normal button, set in from the panel edge", async () => {
+test("the Ship button lines up with the issue ids, is dark, and splits the rocket from Ship", async () => {
   const node = await panel({ ahead: 1, ahead_issues: [ISSUE] });
-  assert.doesNotMatch(node.querySelector("button").className, /small/);
+  const button = node.querySelector("button");
+  assert.doesNotMatch(button.className, /small/);
+  assert.equal(button.children[0].textContent, "🚀");
+  assert.equal(button.children[1].textContent, "Ship");
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.landed-issues \+ \.row button\.ship-landed \{\s*margin-left: var\(--space-8\)/);
-  assert.doesNotMatch(css, /ship-landed \{\s*margin-left: calc\(-1/);
+  assert.doesNotMatch(css, /\.landed-issues \+ \.row button\.ship-landed \{\s*margin-left/);
+  assert.doesNotMatch(css, /button\.ship-landed \{[^}]*background: var\(--surface\)/);
+  assert.match(css, /button\.ship-landed \{[^}]*background: #3a4655/);
+  assert.match(css, /button\.ship-landed \{[^}]*color: #fff/);
 });
 
 test("no UI string or doc says merge step or Landed work (the changelog keeps its history)", () => {
