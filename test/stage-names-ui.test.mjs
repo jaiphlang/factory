@@ -312,7 +312,7 @@ test("the Ship button is dark, 24px padding and 16px type, and splits the rocket
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
   assert.match(css, /button\.ship-landed \{[^}]*background: #3a4655/, "Ship keeps its dark fill");
   assert.doesNotMatch(css, /button\.ship-landed \{[^}]*font-size/, "Ship keeps the normal font size");
-  assert.match(css, /#ready-to-ship \.head \{[^}]*align-items: baseline/, "the button does not push the heading down");
+  assert.match(css, /#ready-to-ship \.head button\.ship-landed \{[^}]*position: absolute/, "the button does not push the heading down");
 });
 
 test("no UI string or doc says merge step or Landed work (the changelog keeps its history)", () => {
