@@ -87,6 +87,20 @@ export function localCommand(worker, root, flows = join(root, worker.config.flow
   return { command, args, env, cwd: config.cloneDir };
 }
 
+// Bind mounts for declared sibling snapshots. A path that could break the
+// docker -v syntax, or drop the :ro flag, is skipped rather than mounted.
+export function siblingMountArgs(mounts) {
+  const args = [];
+  for (const mount of mounts ?? []) {
+    const name = String(mount?.name ?? "");
+    const path = String(mount?.path ?? "");
+    if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(name)) continue;
+    if (!path.startsWith("/") || /[:\n,]/.test(path)) continue;
+    args.push("-v", `${path}:/context/${name}:ro`);
+  }
+  return args;
+}
+
 export async function dockerCommand(worker, root) {
   const { config } = worker;
   worker.port = await freePort();
@@ -121,6 +135,9 @@ export async function dockerCommand(worker, root) {
     // Related repositories: read-only, like the clone. Mounted even when
     // none is listed, so one added while the factory runs is seen too.
     "-v", `${config.contextDir}:/context:ro`,
+    // A declared sibling's landed snapshot, over /context/<name>. Always
+    // :ro, and never the sibling's live clone (that path is not in this list).
+    ...siblingMountArgs(config.siblingMounts),
     // The run archive: read-only, for audits that read old runs. The
     // control plane is its only writer.
     "-v", `${config.archiveDir}:/archive:ro`,

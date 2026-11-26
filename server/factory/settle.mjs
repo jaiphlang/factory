@@ -281,6 +281,9 @@ export function settleLand(factory, issue, result) {
     factory.store.saveState();
   }
   factory.store.transition(issue, "done", "factory", `landed as ${issue.commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
+  // The landed snapshot moves only after the commit is complete, so a
+  // sibling never reads the clone mid-landing.
+  factory.refreshLanded?.();
 }
 
 export async function settle(factory, entry) {

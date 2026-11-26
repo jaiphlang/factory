@@ -40,6 +40,7 @@ export function settleSync(factory, run, status, text) {
     if (flowsMoved(factory, before, head)) factory.flowsChanged = true;
   }
   factory.log(record.ok ? `synced with your ${factory.baseBranch}: ${record.status}` : `sync failed: ${record.error}`);
+  if (record.ok) factory.refreshLanded?.();
 }
 
 export function settleSave(factory, entry, run, status, text) {
@@ -61,6 +62,7 @@ export function settleSave(factory, entry, run, status, text) {
   const ids = Object.keys(factory.store.state.saves);
   for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete factory.store.state.saves[id];
   factory.store.saveState();
+  if (record.status === "succeeded") factory.refreshLanded?.();
 }
 
 export function settleRevert(factory, entry, run, status, text) {
@@ -77,6 +79,7 @@ export function settleRevert(factory, entry, run, status, text) {
   }
   if (issue.type === "flows") factory.flowsChanged = true;
   factory.store.transition(issue, "reverted", "human", `reverted by ${issue.reverted_by.slice(0, 10)}`);
+  factory.refreshLanded?.();
 }
 
 // The runs that write to the clone, and shipping, which must not see it

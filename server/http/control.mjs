@@ -73,6 +73,9 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     // Defs this code called that the workflows lack, each in one sentence.
     missing_defs: [...factory.missingDefs].map((def) => factory.missingDefNote(def)),
     context: context ? context.list() : [],
+    // The read-only snapshot of this factory's newest landed commit. A
+    // sibling reads it through its parent (server/factory/descendants.mjs).
+    landed: context?.landed?.info() ?? null,
     config_file: config.configFile,
     flows: config.flowsRel,
     budget: factory.budget(),

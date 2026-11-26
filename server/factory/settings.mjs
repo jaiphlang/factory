@@ -76,15 +76,18 @@ export async function writeSettings(factory, change, message, check) {
 // Related repositories ("context"), one entry at a time, so entries the
 // page did not touch stay as written. Only name, path or url, and branch
 // are set here: there is no place for credentials, and a URL that carries
-// them is refused rather than committed.
+// them is refused rather than committed. A sibling child is `child` alone.
 function cleanContext(entry) {
   const name = String(entry?.name ?? "").trim();
   const path = String(entry?.path ?? "").trim();
   const url = String(entry?.url ?? "").trim();
   const branch = String(entry?.branch ?? "").trim();
+  const child = String(entry?.child ?? "").trim();
   if (url && (/^https?:\/\/[^/]*@/i.test(url) || /^[a-z+]+:\/\/[^/@]*:[^/@]*@/i.test(url))) {
     throw new ActionError(`context "${name}" url carries credentials; use a local directory or the host's git credentials`);
   }
+  if (child && (path || url)) throw new ActionError(`context "${name}" names a sibling child, so it has no path or url`);
+  if (child) return { name, child };
   return { name, ...(path ? { path } : {}), ...(url ? { url } : {}), ...(branch ? { branch } : {}) };
 }
 
@@ -98,7 +101,7 @@ function changeContext(raw, { add_context: add, edit_context: edit, remove_conte
   if (add !== undefined) list.push(cleanContext(add));
   if (edit !== undefined) {
     const index = at(String(edit?.name ?? ""));
-    const { path, url, branch, ...kept } = list[index];
+    const { path, url, branch, child, ...kept } = list[index];
     list[index] = { ...kept, ...cleanContext(edit.entry) };
   }
   if (remove !== undefined) list.splice(at(String(remove)), 1);

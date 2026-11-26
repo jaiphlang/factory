@@ -66,7 +66,8 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `imports.mjs` | Import schedules: issues in from a tracker, outcomes written back. |
 | `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |
 | `factories.mjs` | The tree of factories: each one's stage, the parent and children around this one, starting and stopping a child. |
-| `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, and the agents' read-only copy. |
+| `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, the child's landed snapshot, and the agents' read-only copy. |
+| `siblings.mjs` | A declared sibling's landed snapshot: ask the parent, mount it read-only when it is on this machine, or leave a note. |
 | `remote.mjs` | The client for another factory's API, with its token; not a topic. |
 | `drift.mjs` | The code each half runs: the clone's newer factory code, and whether a ship brought your checkout code this process does not run (a restart is due); Ship pulls and any restart step restarts. |
 | `workflows.mjs` | The workers and the clone's workflows: a fresh agent container after a change, tried again until it starts; workers that cannot load them, started again; the one issue that fixes them. |

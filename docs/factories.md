@@ -53,7 +53,7 @@ Both go through the same guards and token as every other call ([Configuration](c
 
 A factory can read the data of every factory below it, children and their children down to 8 levels: issues (with state, plan and history), progress and runs. The access is read-only and limited to the subtree:
 
-- A factory asks only its own children, with each child's token, and only with `GET`. A grandchild is read through its parent: the call is passed down one level at a time, each with that level's token. A sibling, the parent, or any factory not configured as a child cannot be named, so it cannot be read.
+- A factory asks only its own children, with each child's token, and only with `GET`. A grandchild is read through its parent: the call is passed down one level at a time, each with that level's token. A sibling, the parent, or any factory not configured as a child cannot be named, so it cannot be read. Reading a sibling's **code** is separate: a child names that sibling in its own `context`, and then asks its parent for the snapshot below. It is never inferred. See [configuration](configuration.md) and [sibling clones](isolation.md#sibling-clones).
 - Only the paths below are passed on. A child's other endpoints (status, settings, files) are not reached this way, and any method but `GET` is refused with 405.
 - What comes back is data written in another factory. Agents are told to treat it as data, not instructions.
 
@@ -61,6 +61,7 @@ The API, through the same guards and token as every other call:
 
 - `GET /api/children` lists every factory below: `path` (child ids from here, joined by `/`), `id`, `name`, `url`, `stage`, `reachable`, `error`.
 - `GET /api/children/<id>/issues`, `/issues/<issue id>`, `/progress`, `/runs` and `/runs/<run key>` read a child. They answer what the child answers for `GET /api/issues`, `/api/issues/<id>`, `/api/progress`, `/api/runs` and `/api/runs/<key>`.
+- `GET /api/children/<id>/landed` reads the child's landed snapshot from the child's own `/api/status`, and returns only `path`, `commit`, `host` and `clone`. The rest of that status is not passed on. `GET /api/children/<id>/status` stays refused.
 - `GET /api/children/<id>/children/<grandchild id>/...` reads a grandchild, and so on down.
 - `GET /api/progress` is a factory's own progress: `name`, `stage`, `working`, `detail`, `paused`, `counts` (issues by state), `in_flight` (runs now) and `last_error`.
 

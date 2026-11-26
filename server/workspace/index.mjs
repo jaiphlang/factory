@@ -3,7 +3,7 @@
 // graphs, and the check slots in scratch. This file is the package's only
 // public entry; import from here, not from the files next to it.
 
-export { ContextRepos, validateContext } from "./context.mjs";
+export { ContextRepos, LandedTree, mountable, validateContext } from "./context.mjs";
 export {
   DEFAULT_WORKER_IMAGE, FACTORY_HOME, POLICY_KEYS, RESTART_EXIT, applyBehaviour, legacyNotes, loadBehaviour, loadConfig, migratePolicy, resolveMaxAgents, resolveWorkerImage, savedWorkerImage,
   stateDirOf, validateChildren, validatePolicy, validateWorkerImage,

@@ -12,10 +12,22 @@ import { saveSetting } from "./parts.js";
 // A git URL ("scheme://…" or scp-style "user@host:path"); anything else is a directory.
 const isUrl = (source) => /^[\w+.-]+:\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source);
 
+// A sibling child factory, declared as child:<id>. Never inferred.
+const CHILD = /^child:([a-z0-9][a-z0-9_-]{0,40})$/;
+
 // What the form sends: name, a path or a url, and a branch. Never credentials.
+// A sibling child is child:<id> and nothing else.
 function entryFrom(form) {
   const source = form.source.value.trim();
-  return { name: form.name.value.trim(), [isUrl(source) ? "url" : "path"]: source, branch: form.branch.value.trim() };
+  const name = form.name.value.trim();
+  const child = CHILD.exec(source);
+  if (child) return { name, child: child[1] };
+  return { name, [isUrl(source) ? "url" : "path"]: source, branch: form.branch.value.trim() };
+}
+
+function sourceOf(entry) {
+  if (entry?.child) return `child:${entry.child}`;
+  return entry ? (entry.path ?? entry.url ?? "") : "";
 }
 
 export async function resourcesView() {
@@ -49,7 +61,8 @@ function repoForm(entry) {
   return h("form", { class: "after", onsubmit: submit },
     field("Name", h("input", { type: "text", id: `${key}-name`, name: "name", required: true, pattern: "[a-z0-9][a-z0-9_\\-]{0,40}", class: "mono", "data-keep": `${key}-name`, value: entry?.name ?? "", placeholder: "sdk" }),
       "Lowercase letters, digits, - or _"),
-    field("Directory or git URL", h("input", { type: "text", id: `${key}-source`, name: "source", required: true, class: "mono", spellcheck: "false", "data-keep": `${key}-source`, value: entry ? (entry.path ?? entry.url ?? "") : "", placeholder: "~/work/sdk" })),
+    field("Directory, URL, or sibling", h("input", { type: "text", id: `${key}-source`, name: "source", required: true, class: "mono", spellcheck: "false", "data-keep": `${key}-source`, value: sourceOf(entry), placeholder: "~/work/sdk" }),
+      "Sibling on this machine: child:web"),
     field("Branch", h("input", { type: "text", id: `${key}-branch`, name: "branch", class: "mono", "data-keep": `${key}-branch`, value: entry?.branch_saved ?? "", placeholder: "default branch" })),
     h("div", { class: "row actions" },
       h("button", { type: "submit" }, entry ? "Save" : "Add repository"),
@@ -74,11 +87,11 @@ function relatedPanel(status) {
       ? h("dl", { class: "facts" }, repos.map((entry) => [
           h("dt", {}, entry.name),
           h("dd", {},
-            entry.error ? chip("failed", "bad") : entry.commit ? chip(`${entry.branch} ${entry.commit.slice(0, 8)}`, "ok") : chip(entry.syncing ? "cloning" : "not checked out", entry.syncing ? "run" : ""),
+            entry.error ? chip("failed", "bad") : entry.note ? chip("not mounted", "") : entry.commit ? chip(`${entry.branch} ${entry.commit.slice(0, 8)}`, "ok") : chip(entry.syncing ? "cloning" : "not checked out", entry.syncing ? "run" : ""),
             entry.synced_at ? h("span", { class: "muted" }, ` refreshed ${ago(entry.synced_at)}`) : null, " ",
             open === entry.name ? null : h("button", { class: "small", onclick: () => setForm(entry.name) }, "Edit"),
-            h("div", { class: "mono muted caption wrap" }, entry.source, " → ", entry.seen_at),
-            entry.error ? h("div", { class: "muted caption wrap" }, entry.error) : null,
+            h("div", { class: "mono muted caption wrap" }, entry.source, entry.seen_at ? ` → ${entry.seen_at}` : ""),
+            entry.error || entry.note ? h("div", { class: "muted caption wrap" }, entry.error || entry.note) : null,
             open === entry.name ? repoForm(entry) : null),
         ]))
       : open === "new" ? null : emptyState("No related repositories."),
@@ -86,7 +99,7 @@ function relatedPanel(status) {
     h("p", { class: "muted hint" }, "Prefer a local directory. A git URL is cloned with the host's git credentials; none are stored here."),
     h("p", { class: "muted hint" }, status.isolation === "docker"
       ? "Agents see them read-only at /context. Refreshed every 15 minutes."
-      : "Mount them read-only into the worker: in host mode nothing stops an agent writing to them."));
+      : "In host mode a directory checkout is writable. A sibling snapshot rejects writes."));
 }
 
 // The skills folder, read-only here.

@@ -11,7 +11,7 @@ import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  CheckSlots, ContextRepos, Files, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, tokenFile,
+  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, tokenFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -50,11 +50,26 @@ export async function start(env = process.env) {
   const slots = new CheckSlots(join(config.scratchDir, ".check-slots"));
   const factory = new Factory({ config, store, workers, runs, repo, slots, log });
   const context = new ContextRepos(config, log);
+  const landed = new LandedTree(config, log);
+  context.landed = landed;
+  factory.refreshLanded = () => landed.refresh();
+  context.lookup = (id) => factory.siblingLanded(id);
+  // A sibling that becomes reachable after start needs a new container: the
+  // mount is fixed when the container starts. The first list is published
+  // before that, so this does not restart a container that is not up yet.
+  context.onMounts = () => {
+    if (!workers.docker || !workers.agent?.running) return;
+    const running = store.state.active.filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
+    workers.refreshAgent(running).catch((error) => log(`sibling mounts changed; the agent worker stays as it is: ${error.message}`));
+  };
   factory.noteRunningCode();
+  await landed.refresh();
 
   // Docker mounts the related repositories' directories, so they must exist
-  // first; their checkouts fill in afterwards.
+  // first; their checkouts fill in afterwards. Sibling snapshots are resolved
+  // here too, so the agent container's read-only mounts include them.
   context.prepare();
+  await context.syncSiblings();
   // Docker mounts the run archive read-only; made here, as this user, so a
   // failed first pass cannot leave Docker to create it as root.
   mkdirSync(config.archiveDir, { recursive: true });
@@ -156,6 +171,16 @@ export async function start(env = process.env) {
     clearInterval(childTimer);
     server.close();
     server.closeAllConnections?.();
+    try {
+      landed.release();
+    } catch {
+      // The next start replaces the snapshot.
+    }
+    try {
+      context.release();
+    } catch {
+      // The next start replaces a sibling copy.
+    }
     await workers.stop();
   };
   return { config, store, factory, workers, runs, repo, files, skills, context, server, stop };

@@ -104,7 +104,7 @@ test("the notes say to prefer a directory, store no credentials, and keep reposi
   assert.match(text, /read-only at \/context/);
   status.isolation = "host";
   await draw();
-  assert.match(view.textContent, /Mount them read-only into the worker/);
+  assert.match(view.textContent, /A sibling snapshot rejects writes/);
   status.isolation = "docker";
   assert.ok(!view.all().some((node) => node.attrs.type === "password"), "no credential field");
 });
@@ -146,6 +146,20 @@ test("a repository is edited from its saved values, and a refusal stays under th
 
   await submit(form, { source: "~/lib", branch: "next" });
   assert.deepEqual(writes.pop(), { edit_context: { name: "lib", entry: { name: "lib", path: "~/lib", branch: "next" } } });
+  assert.equal(ui.resources.form, "");
+});
+
+test("a sibling child is declared as child:id, and a remote one shows its note", async () => {
+  writes.length = 0;
+  await draw();
+  await press("Add");
+  await submit(forms()[0], { name: "web", source: "child:web", branch: "main" });
+  assert.deepEqual(writes.pop(), { add_context: { name: "web", child: "web" } });
+
+  status.context = [...status.context, { name: "far", source: "child:far", child: "far", seen_at: "", note: "sibling \"far\" is on other; only a sibling on this machine can be mounted", error: "", commit: "" }];
+  await draw();
+  assert.match(view.textContent, /not mounted/);
+  assert.match(view.textContent, /only a sibling on this machine can be mounted/);
   assert.equal(ui.resources.form, "");
 });
 

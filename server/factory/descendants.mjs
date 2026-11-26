@@ -2,7 +2,9 @@
 // runs of every child, grandchild and further down. A factory asks only its
 // own children, with their tokens, and only with GET; a grandchild is read
 // through its parent's same endpoint. So the reach is the subtree: never a
-// sibling, never the parent, and never a write.
+// sibling, never the parent, and never a write. `landed` is the one extra
+// read: the child's own status, reduced to its landed snapshot, so a sibling
+// factory can mount that path (server/factory/siblings.mjs).
 //
 // Agents get the same data as files: the control plane copies it into the
 // handoff directory, which agents see read-only (/handoff in Docker). A file
@@ -42,7 +44,7 @@ export function ownProgress(factory) {
 function readable(rest, depth) {
   const [what, key, ...more] = rest;
   if (what === "issues" || what === "runs") return !more.length && (key === undefined || KEY.test(key));
-  if (what === "progress") return rest.length === 1;
+  if (what === "progress" || what === "landed") return rest.length === 1;
   if (what === "children") return key === undefined || (depth < MAX_DEPTH && ID.test(key) && readable(more, depth + 1));
   return false;
 }
@@ -50,9 +52,26 @@ function readable(rest, depth) {
 // Reads `segments` of a child's data: [child id, "issues"], [id, "issues",
 // issue id], [id, "progress"], [id, "runs"], [id, "runs", run key],
 // [id, "children"], or [id, "children", grandchild id, ...] further down.
+// The child's landed snapshot, taken from its own /api/status and reduced
+// to the fields a sibling needs. The rest of that status is not passed on.
+async function childLanded(factory, id) {
+  const child = allChildren(factory).find((entry) => entry.id === id);
+  if (!child || isSelf(factory, child.url)) throw new HttpError(404, `no child "${id}" here: a factory reads only the factories below it`);
+  try {
+    const status = await request(factory, child, "GET", "/status");
+    const landed = status?.landed;
+    if (!landed || typeof landed.path !== "string" || !landed.path) throw new HttpError(502, `child "${id}" has no landed snapshot`);
+    return { path: landed.path, commit: String(landed.commit ?? ""), host: String(landed.host ?? ""), clone: String(status.clone?.path ?? "") };
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(error.status === 404 ? 404 : 502, error.message);
+  }
+}
+
 export async function readChild(factory, segments) {
   const [id, ...rest] = segments;
-  if (!readable(rest, 1)) throw new HttpError(404, "read issues, issues/<id>, progress, runs, runs/<key> or children of a child");
+  if (rest.length === 1 && rest[0] === "landed") return childLanded(factory, id);
+  if (!readable(rest, 1)) throw new HttpError(404, "read issues, issues/<id>, progress, runs, runs/<key>, landed or children of a child");
   const child = allChildren(factory).find((entry) => entry.id === id);
   if (!child || isSelf(factory, child.url)) throw new HttpError(404, `no child "${id}" here: a factory reads only the factories below it`);
   try {

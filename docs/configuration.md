@@ -32,7 +32,8 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   ],
   "context": [
     { "name": "chaincode", "path": "~/work/chaincode" },
-    { "name": "sdk", "url": "git@gitlab.com:acme/sdk.git", "branch": "main" }
+    { "name": "sdk", "url": "git@gitlab.com:acme/sdk.git", "branch": "main" },
+    { "name": "web", "child": "web" }
   ],
   "children": [
     { "id": "web", "url": "http://127.0.0.1:7434", "token_env": "WEB_FACTORY_TOKEN" }
@@ -75,6 +76,7 @@ Pause is a Settings control (the paused banner has Resume). The colour theme (li
 - `project` is the project name shown in the UI. Default: the basename of the workspace. `FACTORY_PROJECT`, when set, wins over it.
 - `docs_paths` (default `README.md docs/`) is the space-separated list of files and directories the docs audit reads.
 - `context` lists related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Resources page, where they are also added, edited and removed; a change is checked out at once, without a restart, and entries the page did not touch stay as written. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials; the page has no credential fields and refuses a URL that carries a user or password. Prefer a local `path`.
+- A `child` instead of a path or url names a **sibling child factory**, by the id its parent uses. It is declared here and never inferred from the tree. The factory asks its parent for that sibling's [landed snapshot](isolation.md#sibling-clones), which is the sibling's newest landed commit, not its live clone and not only your pushed branch. The snapshot is mounted when the sibling is on this machine. An unknown or unreachable sibling, or one on another host, is left unmounted with a plain note; the build still runs. On the Resources page, write the source as `child:web`.
 - `connectors` is no longer read: tracker issues come in through an [import schedule](schedules.md#import-schedules). An old list is left in the file, unmigrated, and the start log says so.
 - `children` (experimental) lists child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's [UI token](#the-ui-token). Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Factories tab; a child listed in this file is removed by editing the file.
 - `worker_image` is the image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). It wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image).

@@ -53,6 +53,23 @@ test("the agent container runs the resolved image and never pulls it", async () 
   assert.ok(fallback.includes("FACTORY_ENTRY=/last-good/.jaiph/factory/flows/factory.jh"));
 });
 
+test("a declared sibling snapshot is mounted read-only, and a bad path is not", async () => {
+  const cfg = config("worker:1");
+  cfg.siblingMounts = [
+    { name: "sib", path: "/siblings/sib/landed" },
+    { name: "bad", path: "/tmp/evil:rw" },
+    { name: "../x", path: "/siblings/nope" },
+  ];
+  const { args } = await new Worker(cfg, "agent").dockerCommand();
+  const mounts = args.filter((arg, index) => args[index - 1] === "-v");
+  assert.ok(mounts.includes("/siblings/sib/landed:/context/sib:ro"));
+  assert.ok(mounts.filter((mount) => mount.includes("/context")).every((mount) => mount.endsWith(":ro")));
+  assert.ok(!mounts.some((mount) => mount.includes("/tmp/evil") || mount.includes("/siblings/nope") || mount.includes(":rw")));
+  // The factory's own clone stays the workspace mount. The sibling's live clone is absent.
+  assert.deepEqual(mounts.filter((mount) => mount.includes("/state/clone")), ["/state/clone:/repo:ro"]);
+  assert.equal(args.filter((arg) => arg === "--read-only").length, 1);
+});
+
 test("a missing worker image leaves the agent down with the reason, and the factory going", async (t) => {
   const started = [];
   t.mock.method(Worker.prototype, "start", async function () { started.push(this.role); });
