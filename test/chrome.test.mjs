@@ -110,6 +110,7 @@ const status = {
 };
 
 let posted = null;
+let settingsReply = "{}";
 // Every POST to settings or restart, in order; `refuse` answers the next one with an error.
 const writes = [];
 let refuse = null;
@@ -128,7 +129,7 @@ globalThis.fetch = async (url, opts = {}) => {
       refuse = null;
       return { ok: false, status: 409, text: async () => JSON.stringify({ error }) };
     }
-    return { ok: true, status: url === "/api/restart" ? 202 : 200, text: async () => "{}" };
+    return { ok: true, status: url === "/api/restart" ? 202 : 200, text: async () => (url === "/api/settings" ? settingsReply : "{}") };
   }
   const body = url === "/api/status" ? status : {};
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -242,7 +243,7 @@ test("Settings merges Gates and Scores into one panel of sliders", async () => {
   assert.equal(view.querySelector('[name="min_confidence"]').attrs["data-keep"], "score:min_confidence:7");
   assert.match(panel.textContent, /What are the guardrails\?/);
   assert.match(panel.textContent, /What do the scores mean\?/);
-  const selects = panel.all().filter((node) => node.tag === "select");
+  const selects = panel.all().filter((node) => node.tag === "select" && !node.attrs["data-save-to"]);
   assert.equal(selects.length, 2, "auto-merge and largest patch stay selects");
   assert.ok(selects.some((node) => node.children.some((opt) => opt.value === "800")));
 });
@@ -375,6 +376,37 @@ test("Settings says nothing merges when the parent policy has not been read", as
   }
 });
 
+test("a per-machine field shows its source, Save to and Reset, and a machine save reports no commit", async () => {
+  status.overrides = ["policy.max_parallel_builds"];
+  status.policy = { ...status.policy, max_parallel_builds: 3 };
+  settingsReply = JSON.stringify({ commit: false });
+  forgetSignature();
+  writes.length = 0;
+  try {
+    await settingsView();
+    const field = view.all().find((node) => node.className === "field" && node.textContent.includes("Builds at the same time"));
+    assert.match(field.textContent, /This machine/);
+    const picker = field.querySelector("[data-save-to]");
+    assert.equal(picker.getAttribute("aria-label"), "Save to");
+    assert.equal(picker.value, "machine");
+    assert.ok(picker.children.some((option) => option.textContent === "Repository"));
+    const reset = field.all().find((node) => node.tag === "button" && node.textContent === "Reset");
+    assert.equal(reset.getAttribute("aria-label"), "Reset to the repository default");
+    const builds = field.querySelector('[aria-label="Builds at the same time"]');
+    builds.value = "4";
+    builds.dispatchEvent({ type: "change", target: builds });
+    await flush();
+    await flush();
+    assert.deepEqual(writes, [{ url: "/api/settings", body: { policy: { max_parallel_builds: 4 }, where: "machine" } }]);
+    assert.equal(slots.toast.textContent, "Saved on this machine.");
+    assert.doesNotMatch(slots.toast.textContent, /commit/);
+  } finally {
+    delete status.overrides;
+    status.policy = { ...status.policy, max_parallel_builds: 1 };
+    settingsReply = "{}";
+  }
+});
+
 test("the risk slider still saves on change", async () => {
   forgetSignature();
   writes.length = 0;
@@ -411,8 +443,10 @@ test("Settings explains Docker isolation and edits the worker image", async () =
   assert.match(text, /This setting, else FACTORY_WORKER_IMAGE, else jaiph-factory\/worker:latest; applies on restart/);
   assert.doesNotMatch(text, /JAIPH_RUNTIME/);
   assert.doesNotMatch(text, /sandboxed/);
-  // Nothing saved and nothing pending: no Reset, no restart notice.
-  assert.equal(buttonsNamed(view, "Reset").length, 0);
+  // The shared Reset is on the row. Nothing is pending, so there is no restart notice.
+  const imageResets = imageInput().parent.parent.all().filter((node) => node.tag === "button" && node.textContent === "Reset");
+  assert.equal(imageResets.length, 1, "the worker image row has only the shared Reset");
+  assert.equal(imageResets[0].getAttribute("aria-label"), "Reset to the repository default");
   assert.equal(buttonsNamed(view, "Restart").length, 0);
   assert.doesNotMatch(text, /until the factory restarts/);
 });
@@ -422,7 +456,7 @@ test("saving the worker image sends it trimmed; an empty one is refused before s
   imageInput().value = "  registry.example/team/worker:2 ";
   submit(imageForm());
   await flush();
-  assert.deepEqual(writes, [{ url: "/api/settings", body: { worker_image: "registry.example/team/worker:2" } }]);
+  assert.deepEqual(writes, [{ url: "/api/settings", body: { worker_image: "registry.example/team/worker:2", where: "machine" } }]);
 
   await drawImage({});
   imageInput().value = "   ";
@@ -463,13 +497,15 @@ test("a saved worker image waits for a restart, offered with a confirmed Restart
   assert.deepEqual(writes, [{ url: "/api/restart", body: {} }]);
 });
 
-test("Reset clears the saved worker image", async () => {
+test("Reset on the worker image drops this machine's override", async () => {
   await drawImage({ worker_image: "example/worker:10", worker_image_saved: "example/worker:10", worker_image_next: "example/worker:10" });
-  // In use already: no restart notice.
+  // In use already: no restart notice. One shared Reset, not a second image button.
   assert.equal(buttonsNamed(view, "Restart").length, 0);
-  buttonsNamed(view, "Reset")[0].click();
+  const resets = imageInput().parent.parent.all().filter((node) => node.tag === "button" && node.textContent === "Reset");
+  assert.equal(resets.length, 1);
+  resets[0].click();
   await flush();
-  assert.deepEqual(writes, [{ url: "/api/settings", body: { worker_image: null } }]);
+  assert.deepEqual(writes, [{ url: "/api/settings", body: { reset: "worker_image" } }]);
 });
 
 test("a factory its launcher cannot restart says to restart it yourself, with no Restart", async () => {

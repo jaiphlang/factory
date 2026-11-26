@@ -30,6 +30,7 @@ function configFacts(status) {
     ["Agent runs per day", String(policy.max_runs_per_day)],
     ["Review fixes", String(policy.max_review_fixes)],
     ["Scores", `confidence ${policy.min_confidence} and quality ${policy.min_quality} or more land without you; below quality ${policy.rebuild_below_quality}, built again`],
+    ["Overridden on this machine", (status.overrides ?? []).join(", ") || "none"],
   ];
   return facts.map(([title, value]) => ({ title, value }));
 }
@@ -104,7 +105,7 @@ function faqEntries(status) {
       `- ${code("issues/I-0001.md")}: one Markdown file per issue, with its request, plan and conversation.`,
       `- ${code("history.csv")}, ${code("runs.csv")}, ${code("dispatch.csv")}: append-only logs of state changes, runs, and what the factory started.`,
       `- ${code("patches/")}: each issue's current patch.`,
-      `- ${code("state.json")}: settings changed in the UI and runs in flight.`,
+      `- ${code("state.json")}: pause, runs in flight, and child tokens.`,
       "",
       "Agents never see this folder.",
     ]),

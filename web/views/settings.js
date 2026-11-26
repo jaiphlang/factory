@@ -9,41 +9,90 @@ import { banners, pauseControl, toggleTheme } from "./chrome.js";
 import { calibrationPanel, healthPanel, usagePanel } from "./stats.js";
 import { imageControl, saveSetting, select, slider } from "./parts.js";
 
+// These preselect Save to this machine. Every other edited value preselects the repository.
+const MACHINE = new Set(["max_agents", "max_parallel_builds", "stall_minutes", "max_runs_per_day", "usage_gate", "max_parallel_checks", "worker_image"]);
+
+const machineSource = (status, key) => ((status.overrides ?? []).includes(key) ? "This machine" : "Repository");
+
+function fieldOf(node) {
+  for (let n = node; n; n = n.parentElement || n.parent) {
+    if (String(n.className || "").split(/\s+/).includes("field")) return n;
+  }
+  return null;
+}
+
+function chosenWhere(node, fallback) {
+  const value = fieldOf(node)?.querySelector?.("[data-save-to]")?.value;
+  return value === "machine" || value === "repository" ? value : fallback;
+}
+
+function withWhere(patch, node, fallback) {
+  return chosenWhere(node, fallback) === "machine" ? { ...patch, where: "machine" } : patch;
+}
+
+function savePicker(key) {
+  const where = MACHINE.has(key.startsWith("policy.") ? key.slice(7) : key) ? "machine" : "repository";
+  const node = select(where, [["machine", "This machine"], ["repository", "Repository"]], () => {});
+  node.value = where;
+  node.setAttribute("data-save-to", key);
+  node.setAttribute("aria-label", "Save to");
+  return node;
+}
+
+function rowTools(status, key, save) {
+  const reset = h("button", { type: "button", class: "small", "aria-label": "Reset to the repository default", onclick: () => save({ reset: key }, reset) }, "Reset");
+  return h("div", { class: "row" }, h("span", { class: "muted" }, "Save to"), savePicker(key), reset);
+}
+
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote, status.flows], () => {
+  paint([status.policy, status.overrides, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote, status.flows], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const flows = status.flows || ".jaiph/factory/flows";
-    const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
+    const gate = (label, control, note, key) => h("div", { class: "field" },
+      h("label", {}, label, key ? h("span", { class: "muted" }, ` (${machineSource(status, key)})`) : null),
+      control, key ? rowTools(status, key, save) : null, note ? h("p", { class: "muted hint" }, note) : null);
     return [
       h("div", { class: "head" }, h("div", {}, h("h1", {}, "Settings"),
-        h("p", {}, "Changes are saved to .jaiph/factory/factory.json as commits in the factory's clone, and apply at once.")),
+        h("p", {}, "Each value comes from this machine or the repository. Saving here applies at once. Saving to the repository changes the shared default.")),
         pauseControl(status.paused)),
       banners(),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, "Check command"),
-            h("form", { class: "row", onsubmit: (event) => { event.preventDefault(); save({ check: event.target.check.value }, event.target.check); } },
-              h("input", { type: "text", name: "check", class: "mono grow", "data-keep": "check", value: status.check, placeholder: "npm ci && npm test", "aria-label": "Check command" }),
-              h("button", { type: "submit" }, "Save"))),
+            h("div", { class: "field" },
+              h("label", {}, "Check command", h("span", { class: "muted" }, ` (${machineSource(status, "check")})`)),
+              h("form", { class: "row", onsubmit: (event) => { event.preventDefault(); save(withWhere({ check: event.target.check.value }, event.target.check, "repository"), event.target.check); } },
+                h("input", { type: "text", name: "check", class: "mono grow", "data-keep": "check", value: status.check, placeholder: "npm ci && npm test", "aria-label": "Check command" }),
+                h("button", { type: "submit" }, "Save")),
+              rowTools(status, "check", save))),
           mergePanel(policy, gate, save, status),
+          // Six rows: minutes before a stall is a per-machine limit and belongs with the others.
           h("section", { class: "panel" }, h("h2", {}, "Agents and limits"),
               gate("Before starting agent work",
                 select(policy.usage_gate ? "on" : "off", [["on", "Check agent capacity"], ["off", "Do not check"]],
-                  (value, field) => save({ policy: { usage_gate: value === "on" } }, field)),
-                ["Which agents run which work, and up to what usage, is set in ", h("a", { href: `#/flows/${flows}/lib/agents.jh` }, `${flows}/lib/agents.jh`), "."]),
+                  (value, field) => save(withWhere({ policy: { usage_gate: value === "on" } }, field, "machine"), field)),
+                ["Which agents run which work, and up to what usage, is set in ", h("a", { href: `#/flows/${flows}/lib/agents.jh` }, `${flows}/lib/agents.jh`), "."],
+                "policy.usage_gate"),
               agentsField(status.agents, gate, save),
               gate("Builds at the same time",
-                slider(Math.min(Math.max(policy.max_parallel_builds, 1), 10), (value, field) => save({ policy: { max_parallel_builds: value } }, field), { min: 1, max: 10, label: "Builds at the same time" }),
-                status.agents?.builds_warning ? null : "Checks stay one at a time"),
+                slider(Math.min(Math.max(policy.max_parallel_builds, 1), 10), (value, field) => save(withWhere({ policy: { max_parallel_builds: value } }, field, "machine"), field), { min: 1, max: 10, label: "Builds at the same time" }),
+                status.agents?.builds_warning ? null : "Checks stay one at a time",
+                "policy.max_parallel_builds"),
               status.agents?.builds_warning ? h("p", { class: "field-warn", role: "status" }, status.agents?.builds_warning) : null,
               gate("Times a rejected patch goes back to build",
-                select(policy.max_review_fixes, [0, 1, 2, 3, 5].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { max_review_fixes: Number(value) } }, field))),
+                select(policy.max_review_fixes, [0, 1, 2, 3, 5].map((n) => [String(n), String(n)]), (value, field) => save(withWhere({ policy: { max_review_fixes: Number(value) } }, field, "repository"), field)),
+                null, "policy.max_review_fixes"),
               gate("Agent runs per 24 hours",
                 h("input", { type: "number", min: "1", step: "1", class: "mono", "data-keep": "max-runs", value: policy.max_runs_per_day, "aria-label": "Agent runs per 24 hours",
-                  onchange: (event) => { if (event.target.value !== "") save({ policy: { max_runs_per_day: Number(event.target.value) } }, event.target); } })))),
+                  onchange: (event) => { if (event.target.value !== "") save(withWhere({ policy: { max_runs_per_day: Number(event.target.value) } }, event.target, "machine"), event.target); } }),
+                null, "policy.max_runs_per_day"),
+              gate("Minutes before a stall",
+                h("input", { type: "number", min: "1", step: "1", class: "mono", "data-keep": "stall-minutes", value: policy.stall_minutes ?? 60, "aria-label": "Minutes before a stall",
+                  onchange: (event) => { if (event.target.value !== "") save(withWhere({ policy: { stall_minutes: Number(event.target.value) } }, event.target, "machine"), event.target); } }),
+                "Flags a quiet run for the doctor", "policy.stall_minutes"))),
         h("div", { class: "stack" },
           healthPanel(status),
           usagePanel(status),
@@ -106,8 +155,9 @@ export function agentsField(agents, gate, save) {
   if (!agents) return null;
   return gate("Agents at the same time",
     h("input", { type: "number", min: "1", step: "1", class: "mono", "data-keep": `max-agents:${agents.saved}`, value: agents.saved, "aria-label": "Agents at the same time",
-      onchange: (event) => { if (event.target.value !== "") save({ policy: { max_agents: Number(event.target.value) } }, event.target); } }),
-    [agents.text, agents.note ? h("br") : null, agents.note]);
+      onchange: (event) => { if (event.target.value !== "") save(withWhere({ policy: { max_agents: Number(event.target.value) } }, event.target, "machine"), event.target); } }),
+    [agents.text, agents.note ? h("br") : null, agents.note],
+    "policy.max_agents");
 }
 
 // Landing without you, risk, size and the three score thresholds in one panel.
@@ -124,17 +174,24 @@ function mergePanel(policy, gate, save, status) {
     return source ? ` · ${source}` : "";
   };
   const marked = (key, label, control, note) => h("div", { class: "field" },
-    h("label", {}, label, sourceOf(key) ? h("span", { class: "muted" }, sourceOf(key)) : null),
+    h("label", {}, label, sourceOf(key) ? h("span", { class: "muted" }, sourceOf(key)) : null, h("span", { class: "muted" }, ` (${machineSource(status, `policy.${key}`)})`)),
     control,
+    rowTools(status, `policy.${key}`, save),
     note ? h("p", { class: "muted hint" }, note) : null,
     origin?.policy_notes?.[key] ? h("p", { class: "field-warn", role: "status" }, origin.policy_notes[key]) : null);
   const score = (name, label) => slider(policy[name], null, { label, name, keep: `score:${name}:${policy[name]}` });
   const submit = (event) => {
     event.preventDefault();
     const form = event.target;
-    const value = (name) => Number(form.querySelector(`[name="${name}"]`).value);
-    save({ policy: { min_confidence: value("min_confidence"), min_quality: value("min_quality"), rebuild_below_quality: value("rebuild_below_quality") } },
-      form.querySelector('[name="rebuild_below_quality"]'));
+    const names = ["min_confidence", "min_quality", "rebuild_below_quality"];
+    const groups = { machine: {}, repository: {} };
+    for (const name of names) {
+      const input = form.querySelector(`[name="${name}"]`);
+      groups[chosenWhere(input, "repository")][name] = Number(input.value);
+    }
+    const field = form.querySelector('[name="rebuild_below_quality"]');
+    if (Object.keys(groups.repository).length) save({ policy: groups.repository }, field);
+    if (Object.keys(groups.machine).length) save({ policy: groups.machine, where: "machine" }, field);
   };
   const lines = [50, 100, 200, 400, 800];
   if (!lines.includes(policy.auto_land_max_lines)) lines.push(policy.auto_land_max_lines);
@@ -143,52 +200,50 @@ function mergePanel(policy, gate, save, status) {
   return h("section", { class: "panel" }, h("h2", {}, "Landing without you"),
     origin?.policy_stale ? h("p", { class: "field-warn", role: "status" }, "Parent did not answer; its last policy still applies") : null,
     marked("auto_land", "Landing without you",
-      select(policy.auto_land, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]], (value, field) => save({ policy: { auto_land: value } }, field)),
+      select(policy.auto_land, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]],
+        (value, field) => save(withWhere({ policy: { auto_land: value } }, field, "repository"), field)),
       ["A patch lands without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
     marked("risk_threshold", "Highest risk accepted without you (1-10)",
-      slider(policy.risk_threshold, (value, field) => save({ policy: { risk_threshold: value } }, field)),
+      slider(policy.risk_threshold, (value, field) => save(withWhere({ policy: { risk_threshold: value } }, field, "repository"), field)),
       "Plans and patches above it wait for you. 0 reviews everything; 10 reviews nothing."),
     marked("auto_land_max_lines", "Largest patch landed without you (changed lines)",
-      select(policy.auto_land_max_lines, lines.map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_land_max_lines: Number(value) } }, field))),
+      select(policy.auto_land_max_lines, lines.map((n) => [String(n), String(n)]),
+        (value, field) => save(withWhere({ policy: { auto_land_max_lines: Number(value) } }, field, "repository"), field))),
     origin && !origin.policy_held ? marked("sensitive_paths", "Sensitive paths",
       h("p", { class: "mono" }, paths.length ? paths.join(", ") : "none")) : null,
     h("form", { onsubmit: submit },
       gate("Lowest confidence landed without you", score("min_confidence", "Lowest confidence landed without you"),
-        "The builder's 1-10 score of its own patch"),
+        "The builder's 1-10 score of its own patch", "policy.min_confidence"),
       gate("Lowest quality landed without you", score("min_quality", "Lowest quality landed without you"),
-        "The reviewer's 1-10 score of the patch"),
+        "The reviewer's 1-10 score of the patch", "policy.min_quality"),
       gate("Build again below quality", score("rebuild_below_quality", "Build again below quality"),
-        "Counts toward the times a rejected patch goes back to build"),
+        "Counts toward the times a rejected patch goes back to build", "policy.rebuild_below_quality"),
       h("div", { class: "row" }, h("button", { type: "submit" }, "Save"), h("a", { href: "#/help" }, "What do the scores mean?"))),
     calibrationPanel(status.calibration));
 }
 
-// The image agents run in under Docker. Saved in factory.json; this run keeps
-// the image it started with, so a change waits for a restart. The input is
-// keyed by the next start's image: after a save or reset lands it shows the
-// new value instead of what was typed before.
+// The image agents run in under Docker. This run keeps the image it started
+// with, so a change waits for a restart. The input is keyed by the next
+// start's image: after a save or reset it shows that value.
 function workerImageRow(status, save) {
   const input = h("input", { type: "text", name: "worker_image", class: "mono grow", spellcheck: "false", "data-keep": `worker-image:${status.worker_image_next}`, value: status.worker_image_next, "aria-label": "Worker image" });
   const submit = (event) => {
     event.preventDefault();
     const value = input.value.trim();
-    if (value) save({ worker_image: value }, input);
+    if (value) save(withWhere({ worker_image: value }, input, "machine"), input);
     else fieldError(input, "Enter an image such as registry/name:tag");
   };
-  return [
-    h("form", { class: "row", onsubmit: submit }, input,
-      h("button", { type: "submit" }, "Save"),
-      status.worker_image_saved
-        ? h("button", { type: "button", class: "small", title: "Use FACTORY_WORKER_IMAGE or the default", onclick: () => save({ worker_image: null }, input) }, "Reset")
-        : null),
+  return h("div", { class: "field" },
+    h("span", { class: "muted" }, `(${machineSource(status, "worker_image")})`),
+    h("form", { class: "row", onsubmit: submit }, input, h("button", { type: "submit" }, "Save")),
+    rowTools(status, "worker_image", save),
     h("p", { class: "muted hint" }, "This setting, else FACTORY_WORKER_IMAGE, else jaiph-factory/worker:latest; applies on restart"),
     status.worker_image_next !== status.worker_image
       ? h("div", { class: "banner", role: "status" }, `Agents use ${status.worker_image} until the factory restarts. `,
           status.restartable
             ? h("button", { class: "small", onclick: restartFactory }, "Restart")
             : "Restart it yourself: it was not started by bin/factory or a supervisor that restarts it.")
-      : null,
-  ];
+      : null);
 }
 
 // The launcher starts the factory again; until then the page keeps what it showed.

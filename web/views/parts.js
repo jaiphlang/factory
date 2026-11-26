@@ -7,14 +7,19 @@ import { chip, confidenceChip, END_NAMES, PRIORITIES, priorityChip, priorityRank
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks, ui } from "../lib/state.js";
 
-// Saves a setting into factory.json (a commit to the factory's clone); a
-// failure stays under the control that was changed, and what the person
-// typed stays in it. Resolves to whether it was saved.
+// Saves a setting. The repository path commits factory.json; this machine
+// writes state/local.json and does not. A failure stays under the control
+// that was changed, and what the person typed stays in it.
 export async function saveSetting(patch, field) {
   clearFieldError(field);
   try {
-    const { run_id: runId } = await api("/settings", patch);
-    const record = runId ? await awaitSave(runId) : { status: "succeeded" };
+    const data = await api("/settings", patch);
+    if (data.commit === false) {
+      toast(patch.reset ? "Reset to the repository default." : "Saved on this machine.");
+      await hooks.refresh(true);
+      return true;
+    }
+    const record = data.run_id ? await awaitSave(data.run_id) : { status: "succeeded" };
     if (record.status !== "succeeded") throw new Error(`not saved: ${String(record.error ?? record.status).split("\n")[0]}`);
     toast("Saved to factory.json");
     await hooks.refresh(true);

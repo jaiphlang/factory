@@ -140,6 +140,18 @@ test("usagePanel has Agent runs, Capacity and Usage as sibling rows, and never p
   assert.doesNotMatch(text, /logged in \(/);
 });
 
+test("the Floor lists a gate that is looser on this machine", async () => {
+  status.loose = ["highest risk accepted without you", "landing without you"];
+  forgetSignature();
+  try {
+    await floorView();
+    assert.match(view.textContent, /Overridden on this machine: highest risk accepted without you, landing without you/);
+    assert.match(view.textContent, /Landing is looser than the repository\. Reset in Settings\./);
+  } finally {
+    delete status.loose;
+  }
+});
+
 test("usagePanel falls back in Capacity and Usage when the check is off or not run", () => {
   for (const [u, fallback] of [[{ enabled: false }, /check off/], [{ enabled: true }, /not checked yet/]]) {
     const r = rows(usagePanel({ ...status, usage: u }));

@@ -90,6 +90,14 @@ export function oneBanner(items) {
 
 const ACTIVITY_PAGE = 10;
 
+// An overlay that loosens landing, said once on the Floor.
+function looseBanner(status) {
+  const items = status.loose ?? [];
+  if (!items.length) return null;
+  return h("div", { class: "banner", role: "status" },
+    `Overridden on this machine: ${items.join(", ")}. Landing is looser than the repository. Reset in Settings.`);
+}
+
 // Newest first. Load more sits under the list, lined up with titles, and is
 // on the first view whenever more events exist than the page shows.
 function activityFeed(events) {
@@ -121,7 +129,7 @@ export async function floorView(arg = "") {
     const other = [["attention", "need attention"]]
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
-      oneBanner(banners()),
+      oneBanner([...banners(), looseBanner(status)].filter(Boolean)),
       h("section", { class: "panel" }, line(issues, status.policy, "", undefined, status.lane_hold), legend(issues),
         other.length ? h("p", { class: "muted gap-top center" }, other.join(" · ")) : null),
       h("div", { class: "grid cols-2" },

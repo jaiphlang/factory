@@ -69,7 +69,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `slots.mjs` | The agent slots: what waits for one, filling the free ones each tick, due schedules waiting in line, and what Settings shows about them. |
 | `waiting.mjs` | Why each waiting issue waits (blocked, slot, lane, capacity). |
 | `picker.mjs` | The one rule a free slot follows (priority, then stage in turn, then age); pure, not a topic. |
-| `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
+| `settings.mjs` | Settings and schedules as commits to factory.json, and this machine's overlay in state/local.json; moving old ledger settings into factory.json. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
 | `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call; starting one; a command's last run. |
 | `audits.mjs` | Scheduled audits and filing their findings. The improvement audit's pre-pass is `improvement-digest.mjs` (journals in `improvement-journals.mjs`). |

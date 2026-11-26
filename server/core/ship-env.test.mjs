@@ -96,6 +96,7 @@ test("an issue, the dispatch log and status do not keep the value", () => {
       idleReason: () => null, symptoms: () => [], lastError: `failed ${SECRET}`, lastErrorDetails: SECRET,
       budget: () => ({ used: 0, limit: 1, exhausted: false }), checkWait: () => "", syncProblem: () => "", lastPause: () => null,
       nextWorkerImage: () => "", loadIssue: () => null, conflictIssue: () => null,
+      localStatus: () => ({ overrides: ["policy.max_agents"], loose: ["highest risk accepted without you"] }),
     },
     workers: { restarts: 0, lines: [`leak ${SECRET}`], problems: () => [] },
     runs: { keyForRunId: () => "" },
@@ -104,6 +105,8 @@ test("an issue, the dispatch log and status do not keep the value", () => {
   });
   assert.equal(JSON.stringify(body).includes(SECRET), false);
   assert.equal(body.clone.pull.head, "abc");
+  assert.deepEqual(body.overrides, ["policy.max_agents"]);
+  assert.deepEqual(body.loose, ["highest risk accepted without you"]);
 });
 
 test("installing ship_env records the names and the secret values", () => {

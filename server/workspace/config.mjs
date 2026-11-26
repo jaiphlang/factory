@@ -1,15 +1,4 @@
-// Resolves where the factory lives and how it behaves. Paths and secrets come
-// from the environment; behaviour comes from a JSON file that is versioned
-// with the repository (.jaiph/factory/factory.json).
-//
-// Layout inside the repository the factory works on:
-//
-//   .jaiph/factory/flows/        the factory's workflows (versioned); the
-//                                "flows" setting can name another directory
-//   .jaiph/factory/skills/       skills the audits use (versioned)
-//   .jaiph/factory/factory.json  behaviour (versioned)
-//   .jaiph/factory/state/        ledger, clone, scratch, related repositories, run archive (ignored)
-//   .jaiph/runs/                 Jaiph's run journal
+// Paths and secrets come from the environment. Behaviour is factory.json with state/local.json on top (local.mjs). See docs/configuration.md.
 
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -19,12 +8,13 @@ import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
 import { RETENTION_DEFAULTS, adoptPolicyKeys, installShipEnv, migratePolicy, policyKeyNote, validateRetention, writeShipEnvNames } from "./retention.mjs";
 import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
+import { CheckSlots, assertKnown, checkCpus, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile } from "./local.mjs";
+
+export { CheckSlots, assertKnown, checkCpus, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile };
+// Check slots live in scratch (scratchDir below); re-exported so the package index stays within the import cap.
 
 export { announceToken, createToken, readToken, tokenFile, validateRetention };
 export { adoptPolicyKeys, migratePolicy };
-// The check slots live in scratch (scratchDir below); re-exported here so the
-// package's index stays within the import cap.
-export { CheckSlots, checkCpus } from "./check-slots.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // The factory's own version, from its package.json, read once when this module loads; "" when unreadable.
@@ -222,7 +212,8 @@ export function savedWorkerImage(env, key = "worker_image") {
     const file = env.FACTORY_CONFIG
       ? resolve(env.FACTORY_CONFIG)
       : existsSync(inClone) ? inClone : join(config.workspace, ".jaiph", "factory", "factory.json");
-    const value = readJson(file)[key];
+    const local = readLocal(join(config.stateDir, "local.json"));
+    const value = mergeFactory(readJson(file), local)[key];
     return !value ? "" : key === "worker_image" ? validateWorkerImage(value) : String(value);
   } catch {
     return "";
@@ -353,13 +344,22 @@ export function loadBehaviour(config) {
   config.configFile = file;
   // Settings writes the repository's own file, never FACTORY_CONFIG or the shipped defaults.
   config.settingsWritable = file === inRepo;
-  const applied = applyBehaviour(config, readJson(file));
+  config.localFile = join(config.stateDir, "local.json");
+  const repo = readJson(file);
+  const local = readLocal(config.localFile);
+  if (local) assertKnown(local, POLICY_KEYS());
+  config.localOverlay = local ?? {};
+  const probe = { ...config };
+  applyBehaviour(probe, repo);
+  config.repoPolicy = probe.policy;
+  const applied = applyBehaviour(config, mergeFactory(repo, local));
   writeShipEnvNames(config.stateDir, applied.shipEnv);
   return applied;
 }
 
 // Applies one factory.json to `config`, validating every part. Used to load it and to check a change from the Settings page before it is committed.
 export function applyBehaviour(config, raw) {
+  assertKnown(raw, POLICY_KEYS());
   applyFlowsSetting(config, raw.flows);
   config.base_branch = raw.base_branch ?? config.base_branch;
   config.check = String(raw.check ?? "");

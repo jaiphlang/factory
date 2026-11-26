@@ -54,6 +54,9 @@ test("the agent container runs the resolved image and never pulls it", async () 
     "server/factory/improvement-digest.mjs", "server/factory/improvement-journals.mjs",
     "server/core/redact.mjs", "server/core/csv.mjs",
   ]) assert.ok(mounts.some((mount) => mount.endsWith(`/opt/factory/${file}:ro`)), file);
+  const sourceOf = (mount) => mount.slice(0, mount.indexOf(":"));
+  assert.ok(mounts.every((mount) => sourceOf(mount) !== "/state" && !sourceOf(mount).endsWith("/local.json")), "the state directory and local.json stay unmounted");
+  assert.ok(!args.some((arg) => arg.includes("local.json")), "local.json is not an argument");
   assert.equal(args[args.indexOf("--read-only")], "--read-only", "the rest of the container is read-only too");
 
   // The last good workflows: mounted read-only beside the clone, which stays the workspace.

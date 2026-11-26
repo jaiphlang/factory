@@ -1,16 +1,19 @@
-// Settings are the repository's .jaiph/factory/factory.json, one to one. The
-// Settings and Schedules pages change that file: each change is validated
-// as a whole file, committed to the factory's clone through the save path,
-// and loaded again once it lands. Nothing is kept on the side.
+// Repository settings are .jaiph/factory/factory.json. A save to the
+// repository commits that file. A save to this machine writes state/local.json
+// and applies at once, with no commit. The running configuration is the
+// repository file with the machine file on top. A local value is never
+// written into the committed file.
 //
 // Older factories kept page changes in the ledger (state.policy,
 // state.check, a schedule's cron and on/off). Those are folded into the
-// first write and dropped once it lands.
+// first repository write and dropped once it lands.
 
 import { readFileSync } from "node:fs";
 
 import { ActionError } from "../core/errors.mjs";
-import { POLICY_KEYS, adoptPolicyKeys, applyBehaviour, loadBehaviour, migratePolicy } from "../workspace/index.mjs";
+import {
+  POLICY_KEYS, adoptPolicyKeys, applyBehaviour, loadBehaviour, looseLanding, mergeFactory, migratePolicy, overlayKeys, resolveMaxAgents, writeLocalFile,
+} from "../workspace/index.mjs";
 
 const FILE = ".jaiph/factory/factory.json";
 const NUMBERS = ["max_agents", "max_parallel_builds", "max_parallel_checks", "check_batch", "max_runs_per_day", "auto_land_max_lines", "max_review_fixes", "risk_threshold", "min_confidence", "min_quality", "rebuild_below_quality", "stall_minutes", "pause_grace_minutes"];
@@ -117,6 +120,7 @@ const CONTEXT_KEYS = ["add_context", "edit_context", "remove_context"];
 // worker_image: a string sets it, null or "" removes it (the environment or
 // the default applies). applyBehaviour validates it with the rest.
 export function updateSettings(factory, body) {
+  if (body.where === "machine") return saveMachine(factory, body);
   const { policy, check, worker_image: image } = body;
   const context = CONTEXT_KEYS.some((key) => body[key] !== undefined);
   const changed = [...Object.keys(policy ?? {}), ...(check === undefined ? [] : ["check"]), ...(image === undefined ? [] : ["worker_image"]), ...(context ? ["context"] : [])];
@@ -134,29 +138,103 @@ export function updateSettings(factory, body) {
   }, `Change settings: ${changed.join(", ") || "none"}`);
 }
 
-// After a save lands: reload factory.json when it changed, and drop the
-// legacy ledger values once a settings write (which folded them in) landed.
+// Reloads factory.json and lays state/local.json over it. The workers keep
+// the flows directory and the image they started with.
+function reloadConfig(factory, label = "factory.json") {
+  const { flowsRel, flowsDir, entry: served, workerImageSetting: image, context } = factory.config;
+  try {
+    loadBehaviour(factory.config);
+    factory.store.secretValues = factory.config.shipSecrets;
+    if (JSON.stringify(factory.config.context) !== JSON.stringify(context)) factory.onContextChange?.();
+    const saved = factory.config.workerImageSetting;
+    if (saved !== image) {
+      const note = saved ? `worker image set to ${saved}` : "worker image setting cleared";
+      factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `${note}; used after a restart`, by: "human" });
+    }
+    if (factory.config.flowsRel !== flowsRel) factory.log(`factory.json now names ${factory.config.flowsRel} for the workflows; restart the factory to switch`);
+    Object.assign(factory.config, { flowsRel, flowsDir, entry: served });
+  } catch (error) {
+    factory.log(`${label} was saved but cannot be loaded: ${error.message}`);
+  }
+}
+
+// A machine change takes the agent slots at once, unless the environment overrides them.
+function applyAgentSlots(factory) {
+  if (factory.config.maxAgentsFromEnv) return;
+  factory.config.maxConcurrent = resolveMaxAgents(factory.config.policy, factory.config.env).max;
+}
+
+function assignPolicy(target, policy) {
+  target.policy ??= {};
+  for (const key of CHOICES) if (policy[key] !== undefined) target.policy[key] = String(policy[key]);
+  for (const key of NUMBERS) if (policy[key] !== undefined) target.policy[key] = Number(policy[key]);
+  if (policy.usage_gate !== undefined) target.policy.usage_gate = Boolean(policy.usage_gate);
+  if (policy.sensitive_paths !== undefined) target.policy.sensitive_paths = policy.sensitive_paths;
+}
+
+function putLocal(overlay, body) {
+  const next = {};
+  for (const key of Object.keys(overlay ?? {})) next[key] = overlay[key];
+  if (next.policy) next.policy = { ...next.policy };
+  if (body.policy) assignPolicy(next, body.policy);
+  if (body.check !== undefined) next.check = String(body.check).trim();
+  if (body.worker_image === null || body.worker_image === "") delete next.worker_image;
+  else if (body.worker_image !== undefined) next.worker_image = body.worker_image;
+  return next;
+}
+
+function dropKey(overlay, dotted) {
+  const next = {};
+  for (const key of Object.keys(overlay ?? {})) next[key] = overlay[key];
+  if (next.policy) next.policy = { ...next.policy };
+  if (dotted.startsWith("policy.")) {
+    delete next.policy?.[dotted.slice("policy.".length)];
+    if (next.policy && !Object.keys(next.policy).length) delete next.policy;
+  } else delete next[dotted];
+  return next;
+}
+
+function commitLocal(factory, next) {
+  const repo = JSON.parse(readFileSync(factory.config.configFile, "utf8"));
+  try {
+    applyBehaviour({ ...factory.config }, mergeFactory(repo, next));
+  } catch (error) {
+    throw new ActionError(error.message);
+  }
+  writeLocalFile(factory.config.localFile, next);
+  reloadConfig(factory, "state/local.json");
+  applyAgentSlots(factory);
+}
+
+// Writes the changed keys to state/local.json. No commit.
+function saveMachine(factory, body) {
+  commitLocal(factory, putLocal(factory.config.localOverlay, body));
+  return null;
+}
+
+// Drops one overlay key so the repository value applies. No commit.
+export function resetLocal(factory, key) {
+  commitLocal(factory, dropKey(factory.config.localOverlay, String(key ?? "")));
+}
+
+// Where each overlay key sits, and which of them loosen landing.
+export function localStatus(factory) {
+  return {
+    overrides: overlayKeys(factory.config.localOverlay),
+    loose: factory.config.repoPolicy ? looseLanding(factory.config.repoPolicy, factory.config.policy) : [],
+  };
+}
+
+// After a save lands: reload factory.json when it changed, then the overlay,
+// and drop the legacy ledger values once a settings write landed.
 export function settingsSaved(factory, entry, ok) {
   if (ok && (entry.files ?? []).includes(FILE)) {
-    const { flowsRel, flowsDir, entry: served, workerImageSetting: image, context } = factory.config;
     try {
       applyBehaviour({ ...factory.config }, JSON.parse(readFileSync(factory.config.configFile, "utf8")));
-      loadBehaviour(factory.config);
-      factory.store.secretValues = factory.config.shipSecrets;
-      // New related repositories are checked out, removed ones dropped.
-      if (JSON.stringify(factory.config.context) !== JSON.stringify(context)) factory.onContextChange?.();
-      // The running workers keep their image; Settings offers the restart.
-      const saved = factory.config.workerImageSetting;
-      if (saved !== image) {
-        const note = saved ? `worker image set to ${saved}` : "worker image setting cleared";
-        factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `${note}; used after a restart`, by: entry.by ?? "human" });
-      }
-      // The workers serve the directory they started with; switch on restart.
-      if (factory.config.flowsRel !== flowsRel) factory.log(`factory.json now names ${factory.config.flowsRel} for the workflows; restart the factory to switch`);
-      Object.assign(factory.config, { flowsRel, flowsDir, entry: served });
     } catch (error) {
       factory.log(`factory.json was saved but cannot be loaded: ${error.message}`);
     }
+    reloadConfig(factory);
   }
   if (entry.run_id !== factory.store.state.settings_save) return;
   delete factory.store.state.settings_save;

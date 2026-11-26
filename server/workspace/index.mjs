@@ -8,6 +8,7 @@ export { ContextRepos, LandedTree, mountable, validateContext } from "./context.
 export {
   DEFAULT_WORKER_IMAGE, FACTORY_HOME, FACTORY_VERSION, POLICY_KEYS, RESTART_EXIT, adoptPolicyKeys, applyBehaviour, legacyNotes, loadBehaviour, loadConfig, migratePolicy, resolveMaxAgents, resolveWorkerImage, savedWorkerImage,
   stateDirOf, validateChildren, validatePolicy, validateWorkerImage,
+  assertKnown, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile,
   // The UI token, re-exported by config.mjs, which resolves it.
   announceToken, createToken, readToken, tokenFile,
   // The check slots in scratch, re-exported by config.mjs.

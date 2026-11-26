@@ -19,6 +19,7 @@ export function status({ config, store, factory, workers, runs, repo, context })
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
   const gate = factory.policyGate();
+  const local = factory.localStatus?.() ?? { overrides: [], loose: [] };
   const body = {
     project: config.project,
     version: config.version ?? "",
@@ -50,6 +51,9 @@ export function status({ config, store, factory, workers, runs, repo, context })
     policy_notes: gate.notes,
     policy_held: gate.held,
     policy_stale: gate.stale,
+    // Keys set in state/local.json, and the ones that loosen landing.
+    overrides: local.overrides,
+    loose: local.loose,
     // The agent slots in effect, the saved max_agents, and notes for Settings.
     agents: factory.agentSlots(),
     base_branch: factory.baseBranch,
@@ -224,6 +228,16 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     // Policy, check, the worker image and related repositories are
     // factory.json: the change is a commit (202 with the save run). Child
     // factories carry tokens, so they stay in the ledger.
+    if (body.reset !== undefined) {
+      factory.resetLocal(String(body.reset));
+      return send(200, { commit: false, policy: factory.policy, check: factory.check, children: factory.children() });
+    }
+    // This machine writes state/local.json and does not commit, even when
+    // FACTORY_CONFIG makes the repository file read-only.
+    if (body.where === "machine") {
+      await factory.updateSettings(body);
+      return send(200, { commit: false, policy: factory.policy, check: factory.check, children: factory.children() });
+    }
     if (FILE_SETTINGS.some((key) => body[key] !== undefined)) {
       const run = await factory.updateSettings(body);
       return run ? send(202, { run_id: run.run_id }) : send(200, { policy: factory.policy, check: factory.check, children: factory.children() });

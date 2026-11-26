@@ -101,6 +101,19 @@ test("the config summary shows version, project, tiers and limits and no secrets
   assert.doesNotMatch(text, /s3cret|sk-leak/);
 });
 
+test("Help shows the effective limits and every overridden key", async () => {
+  status.overrides = ["policy.max_agents", "worker_image"];
+  forgetSignature();
+  try {
+    await render();
+    assert.match(view.textContent, /up to risk 3, at most 200 lines/);
+    assert.match(view.textContent, /Overridden on this machine/);
+    assert.match(view.textContent, /policy\.max_agents, worker_image/);
+  } finally {
+    delete status.overrides;
+  }
+});
+
 test("typing filters sections and entries, and the page keeps the query across a repaint", async () => {
   await render();
   type("dictates");
