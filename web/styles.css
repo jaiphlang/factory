@@ -2585,13 +2585,23 @@ button .key-hint.off,
   overflow-wrap: anywhere;
 }
 
-/* Summary sits tight under the heading; Ship stays on the heading row as an
-   ordinary small button. Baseline alignment keeps the heading where it is
-   in the other panels, whatever the button's height. */
+/* Summary sits tight under the heading. Ship is pinned to the panel's top
+   right, out of the flow, so the heading and the summary sit exactly as in
+   any other panel whatever the button's height. */
+#ready-to-ship {
+  position: relative;
+}
 #ready-to-ship .head {
   margin-bottom: 0;
-  align-items: baseline;
   flex-direction: row;
+}
+#ready-to-ship .head button.ship-landed {
+  position: absolute;
+  top: var(--space-12);
+  right: var(--space-16);
+}
+#ready-to-ship .ship-lines {
+  padding-right: 120px;
 }
 /* Ship: a regular button (as Approve) with the dark fill of the New lamp. */
 button.ship-landed {
