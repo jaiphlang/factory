@@ -59,7 +59,8 @@ export function needsRebase(factory, issue) {
 // A rebased patch an older build sent to review before its check ran:
 // nobody can approve it there, so it goes back to the check's queue.
 export function releaseUnchecked(factory, issue) {
-  if (issue.state !== "review" || !issue.rebased || issue.patch?.check !== "not run") return false;
+  // patch.stage is stored with the patch; issue.rebased does not survive a restart.
+  if (issue.state !== "review" || issue.patch?.stage !== "rebased" || issue.patch?.check !== "not run") return false;
   factory.store.transition(issue, "reviewed", "factory", "a rebased patch runs the check before your review");
   return true;
 }

@@ -129,13 +129,13 @@ test("a rebase that changed the patch's own lines drops the approval and waits f
 
 test("a rebased, unchecked patch stuck in review goes back to the check's queue", () => {
   const factory = fakeFactory();
-  const stuck = reviewed({ state: "review", rebased: { base: "b2" }, patch: { id: "p2", check: "not run" } });
+  const stuck = reviewed({ state: "review", patch: { id: "p2", stage: "rebased", check: "not run" } });
   assert.equal(releaseUnchecked(factory, stuck), true);
   assert.equal(stuck.state, "reviewed");
   for (const left of [
-    reviewed({ state: "review", patch: { id: "p2", check: "passed" }, rebased: { base: "b2" } }),
-    reviewed({ state: "review", patch: { id: "p2", check: "not run" } }),
-    reviewed({ patch: { id: "p2", check: "not run" }, rebased: { base: "b2" } }),
+    reviewed({ state: "review", patch: { id: "p2", stage: "rebased", check: "passed" } }),
+    reviewed({ state: "review", patch: { id: "p2", stage: "built", check: "not run" } }),
+    reviewed({ patch: { id: "p2", stage: "rebased", check: "not run" } }),
   ]) assert.equal(releaseUnchecked(factory, left), false);
 });
 
