@@ -16,7 +16,7 @@ const roster = """
 
 # Claude has capacity while its session is at or below the first percent
 # used and its week at or below the second ("session,week").
-const claude_max_percent = "90,85"
+const claude_max_percent = "90,90"
 
 # Chooses agents from the roster and the capacity readings.
 # argv: roster, claude_max_percent, "t:" + tier ("t:" for all tiers),
