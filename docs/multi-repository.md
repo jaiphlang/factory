@@ -14,10 +14,10 @@ Today a factory and a repository are the same thing. Every part below assumes on
 |---|---|---|
 | `factory.json` | Read from the repository's `.jaiph/factory` (or `FACTORY_CONFIG`). Settings commits it to the factory's one clone. | [Configuration](configuration.md), `server/workspace/config.mjs` |
 | Project | One `project` name and one `workspace`. | `config.mjs` |
-| Clone | One clone under `state/clone`, one base branch. Sync, land, revert and pull all use it. | [Pipeline](pipeline.md#where-the-work-lands) |
+| Clone | One clone under `state/clone`, one base branch. Sync, land, revert and pull all use it. | [Pipeline](checking-and-landing.md#where-the-work-lands) |
 | Ledger | One folder, one `history.csv`, `runs.csv` and `dispatch.csv`. | [Ledger](ledger.md) |
 | Issue ids | One sequence, `I-0001` upward (`nextId` in `server/ledger/index.mjs`). References match `I-\d{4,}`. | `server/factory/stages.mjs`, `web/lib/format.js` |
-| Budget and concurrency | `max_runs_per_day`, `max_agents`, `max_parallel_builds`, one landing at a time, one capacity gate. | [Pipeline](pipeline.md#what-runs-at-once) |
+| Budget and concurrency | `max_runs_per_day`, `max_agents`, `max_parallel_builds`, one landing at a time, one capacity gate. | [Pipeline](capacity.md#what-runs-at-once) |
 | Flows | One `jaiph serve` on one flows directory (`flows`, default `.jaiph/factory/flows`). One agent container mounts the clone at `/repo:ro`. | [Workflows](workflows.md), `server/workers/index.mjs` |
 | Patch gates | `.jaiph/` refusal, the `flowsRel` workflow-path rule and `sensitive_paths`, all relative to the one repository. | `server/core/patch.mjs`, `server/factory/settle.mjs` |
 | Schedules, skills | One list of each, next to the flows. | [Schedules](schedules.md), [Workflows](workflows.md#skills) |
@@ -66,7 +66,7 @@ Proposed order: the repository's flows, then the factory root's flows, then the 
 
 A flow is code the factory runs with its own trust. A repository's flows are written by whoever can push to that repository, who may not be the person running the factory.
 
-- **A flow can weaken a gate.** The build def runs the check, and the check replays the patch. A repository flow could skip the check or report it as passed. **Answer:** repository flows are off by default. Each repository turns them on with `"flows": "repo"` in the factory's own config, which only the factory owner edits. The control plane decides what may merge from the patch text, never from a flow's claim ([pipeline](pipeline.md#when-a-patch-lands-without-you)), and that does not change.
+- **A flow can weaken a gate.** The build def runs the check, and the check replays the patch. A repository flow could skip the check or report it as passed. **Answer:** repository flows are off by default. Each repository turns them on with `"flows": "repo"` in the factory's own config, which only the factory owner edits. The control plane decides what may merge from the patch text, never from a flow's claim ([pipeline](gates.md#when-a-patch-lands-without-you)), and that does not change.
 - **A flow can reach credentials.** Agent defs see the Claude credential, as they do today. Host defs would also see tracker tokens and git push rights. **Answer:** host defs come only from the root (above). Agent defs run in that repository's own container (below).
 - **A flow change is a gate change.** Today a patch that touches `.jaiph/` or the `flows` directory is refused, or always needs a human. **Answer:** run both rules per repository, against that repository's own `flowsRel`. The root's rules stay as they are. A landed or synced change to a repository's flows is validated like a workflow edit (compile, contract, flow tests), restarts only that repository's worker, and rolls back when it fails.
 - **A synced commit can bring new flows.** Your own commits to a repository reach the factory through `sync`, with no review. **Answer:** when a sync changes a repository's flows, the factory holds that repository until a human approves the new flow set, as it does for a workflow edit. The root is your own repository and stays as it is.

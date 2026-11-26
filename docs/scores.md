@@ -1,6 +1,6 @@
 # Confidence and quality scores
 
-**Summary.** Besides the risk triage sets, every patch gets two scores from 1 to 10, each with a short note: the builder's **confidence** and the reviewer's **quality**. The control plane uses them to decide who acts next: the patch merges by itself, waits for a human, goes back to build, or asks the requester. A score can only add a reason to wait; it never lets a patch past another gate. This page is the owner of the scores, their rubrics, and what they decide; the other gates are in [the pipeline](pipeline.md#when-a-patch-lands-without-you).
+**Summary.** Besides the risk triage sets, every patch gets two scores from 1 to 10, each with a short note: the builder's **confidence** and the reviewer's **quality**. The control plane uses them to decide who acts next: the patch merges by itself, waits for a human, goes back to build, or asks the requester. A score can only add a reason to wait; it never lets a patch past another gate. This page is the owner of the scores, their rubrics, and what they decide; the other gates are in [the pipeline](gates.md#when-a-patch-lands-without-you).
 
 ## Confidence, set by the builder
 

@@ -38,7 +38,7 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 | `POST /api/usage-probe` | | `202 {run_id}`, or `202 {already: true}` when one is running. |
 | `POST /api/context/sync` | | `202 {syncing: [names]}`: refreshes the related repositories. |
 | `GET /api/clone` | | `200 {commits, branch}`: the last 12 commits. |
-| `POST /api/clone/ship` | | `202 {queued: true}`. `/api/clone/pull` is the old name. [Where the work lands](pipeline.md#where-the-work-lands) |
+| `POST /api/clone/ship` | | `202 {queued: true}`. `/api/clone/pull` is the old name. [Where the work lands](checking-and-landing.md#where-the-work-lands) |
 | `POST /api/clone/sync` | | `202 {run_id}`: retries the sync. |
 
 ## Issues

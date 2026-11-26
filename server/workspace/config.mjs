@@ -351,7 +351,7 @@ export function applyFlowsSetting(config, value = DEFAULT_FLOWS) {
 // One start log line per setting factory.json has that is no longer read.
 export function legacyNotes(config) {
   return [
-    config.legacyBuildFloor ? "factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/pipeline.md)" : "",
+    config.legacyBuildFloor ? "factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/capacity.md)" : "",
     config.legacyConnectors ? "factory.json lists connectors, which this factory no longer reads: add an import schedule instead (docs/schedules.md)" : "",
   ].filter(Boolean);
 }

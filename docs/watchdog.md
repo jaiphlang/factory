@@ -10,7 +10,7 @@ At the end of every tick, also while paused or after a failed tick, `server/fact
 
 Fixes on an issue count (`interventions` on the issue) until one of its runs succeeds or you retry it. The third goes to Needs attention instead of another fix.
 
-What needs a diagnosis becomes a typed symptom, said once in Activity and on its issue, and listed in `/api/status` as `symptoms` (`type`, the run and issue, a sentence, `since`, and for a run the tail of its journal): `stalled`, a run that shows no sign of life for [`policy.stall_minutes`](configuration.md) (default 60; see [how liveness is judged](#how-liveness-is-judged)); `overtime`, a run past its stage's limit (triage 30 minutes, build 180, agent review 60, merge 60, landing 20); `worker_down`, a worker that still does not start; `queue_idle` and `lane_idle`, work waiting with nothing running for `stall_minutes` and no known reason (paused, a tick error, [`idle`](pipeline.md#where-a-human-decides)); `tick_error`, the same tick error for five minutes, which also has its one issue. A `stalled` or `overtime` run of an issue goes to [the doctor](#the-doctor); the other symptoms are only reported.
+What needs a diagnosis becomes a typed symptom, said once in Activity and on its issue, and listed in `/api/status` as `symptoms` (`type`, the run and issue, a sentence, `since`, and for a run the tail of its journal): `stalled`, a run that shows no sign of life for [`policy.stall_minutes`](configuration.md) (default 60; see [how liveness is judged](#how-liveness-is-judged)); `overtime`, a run past its stage's limit (triage 30 minutes, build 180, agent review 60, merge 60, landing 20); `worker_down`, a worker that still does not start; `queue_idle` and `lane_idle`, work waiting with nothing running for `stall_minutes` and no known reason (paused, a tick error, [`idle`](gates.md#where-a-human-decides)); `tick_error`, the same tick error for five minutes, which also has its one issue. A `stalled` or `overtime` run of an issue goes to [the doctor](#the-doctor); the other symptoms are only reported.
 
 ## How liveness is judged
 
@@ -18,7 +18,7 @@ A run's output is what its prompt and script steps write to their captures in th
 
 - **While an agent is at work** (between the journal's `PROMPT_START` and `PROMPT_END`), the journal is quiet however busy the agent is, so the time since its last event is not measured. The run is `stalled` only when it has printed nothing for `stall_minutes`, or when a heartbeat newer than its last output reports `stall_minutes` or more of silence: "The agent of build run 3f2a9c1e has printed nothing for 60 minutes." An agent that keeps printing is never flagged, however long it works (up to its stage's limit).
 - **Outside a prompt**, the run is `stalled` when its journal has had no new event for `stall_minutes`, counting from its last event other than a heartbeat; a heartbeat whose seconds grow counts as the stall too.
-- **While its check waits for a [check slot](pipeline.md#what-runs-at-once)**, the run counts as printing, so it is never `stalled` and the doctor leaves it alone; its silence counts from the last look that saw it waiting.
+- **While its check waits for a [check slot](capacity.md#what-runs-at-once)**, the run counts as printing, so it is never `stalled` and the doctor leaves it alone; its silence counts from the last look that saw it waiting.
 
 ## When the machine sleeps
 
@@ -48,7 +48,7 @@ The control plane then acts on the result, `{diagnosis, action, details}`:
 
 Each outcome is one sentence by `doctor`, in Activity and on the issue: "The doctor killed a hung process of build run 3f2a9c1e, so the build starts again (fix 1 of 2): the test runner waits on stdin." A doctor call is one of the issue's fixes: when two are used up, the next stall sends the issue to Needs attention with the doctor's last finding and cancels its run, with no doctor. The silence a symptom reports never overlaps a pause of the machine, and the doctor checks that again before it is called.
 
-The doctor is an agent run: it counts against [`policy.max_runs_per_day`](configuration.md) and is not called when the budget is spent, the factory is paused, or the agent worker is down. It is short work, so it takes the slot builds, reviews and merges always leave free ([Pipeline](pipeline.md#what-runs-at-once)); when the worker is full anyway, the next pass tries again. A doctor run is stopped after ten minutes. Workflows without the `doctor` def get the one note for a missing def, and stalls are only reported.
+The doctor is an agent run: it counts against [`policy.max_runs_per_day`](configuration.md) and is not called when the budget is spent, the factory is paused, or the agent worker is down. It is short work, so it takes the slot builds, reviews and merges always leave free ([Pipeline](capacity.md#what-runs-at-once)); when the worker is full anyway, the next pass tries again. A doctor run is stopped after ten minutes. Workflows without the `doctor` def get the one note for a missing def, and stalls are only reported.
 
 ## Health
 

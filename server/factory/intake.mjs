@@ -1,9 +1,7 @@
-// How issues enter besides the UI, the API and import schedules: the drop folder,
+// How issues enter besides the UI, the API, import schedules and the drop folder (dropfolder.mjs):
 // workflow edits by prompt, and the first-start workflow edit. And what triage
 // makes of a request once it has read it against the backlog.
 
-import { readFileSync, readdirSync, renameSync } from "node:fs";
-import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
 import { checkForm } from "../core/form.mjs";
@@ -33,31 +31,6 @@ Keep the factory's convention:
 - do not remove or weaken the check command, the reviewing agent, or any refusal.
 
 Keep the change small and say in a comment why each adjustment was made. If the defaults already fit, change nothing and say so.`;
-
-// Any *.md or *.txt file dropped into the drop folder becomes an issue:
-// first line is the title, the rest is the body. A *.patch or *.diff file
-// is a submitted patch (submit.mjs).
-export function ingestDropFolder(factory) {
-  const dir = join(factory.store.dir, "inbox");
-  for (const name of readdirSync(dir)) {
-    const patch = /\.(patch|diff)$/i.test(name);
-    if (!patch && !/\.(md|txt)$/i.test(name)) continue;
-    const path = join(dir, name);
-    try {
-      if (patch) {
-        factory.ingestPatchFile(path, name);
-      } else {
-        const text = readFileSync(path, "utf8");
-        const [first, ...rest] = text.split("\n");
-        const title = first.replace(/^#+\s*/, "").trim() || name;
-        factory.store.createIssue({ title, body: rest.join("\n").trim(), source: "file", by: "file" });
-      }
-      renameSync(path, join(dir, "processed", `${Date.now()}-${name}`));
-    } catch (error) {
-      factory.log(`could not ingest ${name}: ${error.message}`);
-    }
-  }
-}
 
 export function createFlowEdit(factory, instruction) {
   const text = String(instruction ?? "").trim();

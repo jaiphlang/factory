@@ -78,7 +78,7 @@ test("an old build_floor_percent is accepted, ignored, and noted once at start",
   try {
     const config = applyBehaviour(loadConfig({ FACTORY_WORKSPACE: workspace }), { policy: { build_floor_percent: 50 } });
     assert.equal("build_floor_percent" in config.policy, false);
-    assert.deepEqual(legacyNotes(config), ["factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/pipeline.md)"]);
+    assert.deepEqual(legacyNotes(config), ["factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/capacity.md)"]);
     assert.deepEqual(legacyNotes(applyBehaviour(config, {})), [], "a file without it gets no note");
   } finally {
     rmSync(workspace, { recursive: true, force: true });

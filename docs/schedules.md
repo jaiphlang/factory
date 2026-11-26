@@ -59,7 +59,7 @@ The Schedules page lists a few schedules under **Suggested**. **Add** opens the 
 
 - **Check GitHub issues every 15 minutes:** the import above, with `project` from your checkout's GitHub `origin`, label `factory`, nobody trusted and no write-back. Not shown when the checkout has no GitHub `origin`.
 - **Docs audit every weekday:** `docs_parity` over `docs_paths`, at 03:30.
-- **Ship every hour:** `ship` with no arguments, the same ship as the Ship button ([where the work lands](pipeline.md#where-the-work-lands)). On its clock it ships only when the clone is ahead of your checkout or still needs your commits.
+- **Ship every hour:** `ship` with no arguments, the same ship as the Ship button ([where the work lands](checking-and-landing.md#where-the-work-lands)). On its clock it ships only when the clone is ahead of your checkout or still needs your commits.
 
 ## The API
 
