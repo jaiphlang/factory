@@ -23,16 +23,16 @@ A release update takes its own copy first, including `version.json`; see [Rollba
 Start prints one sentence and does not start:
 
 - A failed migration: `Migration 0002-state-keys failed (disk full), the backup at <path> was restored, and the factory did not start.` The id, the error and the backup path are the real ones. If restoring also fails, the sentence names both errors and says the factory did not start.
-- A newer schema: `This ledger is schema 9, which is newer than this factory's schema 2, so the factory did not start.` The numbers are the real ones.
+- A newer schema: `This ledger is schema 9, which is newer than this factory's schema 4, so the factory did not start.` The numbers are the real ones.
 - An unreadable `version.json`: `<path> cannot be read, so the factory did not start.`
-- Opening an older ledger other than at start: `This ledger is schema 0, which is older than this factory's schema 2, so it was not opened; start the factory to migrate it.`
+- Opening an older ledger other than at start: `This ledger is schema 0, which is older than this factory's schema 4, so it was not opened; start the factory to migrate it.`
 
 An update that cannot proceed prints one sentence and leaves the checkout where it is. The upgrade.json sentences are under [Reading it](#reading-it) and [A factory that is too old](#a-factory-that-is-too-old). A development checkout: `This is a development checkout, so it was not moved to v0.2.0.` A failed rollback names the tag, the reason and the backup path, and does not change the backup.
 
 ## Three kinds of change
 
 - **Ledger and state format.** Migrated automatically, with the backup. Today's modules move issues out of the old `proposed` wait (`0001-proposed`) and drop unused policy keys from the ledger's `state.json` (`0002-state-keys`).
-- **factory.json keys.** Renamed or removed keys that still live in the ledger are rewritten there, then folded into factory.json as a Settings save after the workers start, with `Move settings from the ledger into factory.json` in Activity. Keys that remain in factory.json but are no longer read (`policy.auto_update`, `policy.max_drift_minutes`, `policy.build_floor_percent`) stay in the file and are ignored; `build_floor_percent` also logs one line at start. They are not stripped by a migration.
+- **factory.json keys.** Renamed or removed keys that still live in the ledger are rewritten there, then folded into factory.json as a Settings save after the workers start, with `Move settings from the ledger into factory.json` in Activity. Keys that remain in factory.json but are no longer read (`policy.auto_update`, `policy.max_drift_minutes`, `policy.build_floor_percent`) stay in the file and are ignored; `build_floor_percent` also logs one line at start. On update, `pull_env` becomes `ship_env`, and `policy.build_floor_percent` and `policy.max_drift_minutes` are removed in one commit ([migrations](#migrations)).
 - **The repository's workflows.** Never edited automatically. A release that changes a shipped workflow file shows one notice on the Flows page, with the diff, through the same review as today's notice: load a shipped file as a draft, or **Keep mine**. Nothing is overwritten. The shipped-workflows notice is computed when the Flows page is read and is not a migration: it changes no data.
 
 **The two-step contract rule.** A release that changes a def the control plane calls never removes a required name and adds its replacement in the same release. Make the new def `optional` in one release (and move the old name there too, still exported with the same parameters); remove the old name only in a later release. The factory that lands the change still checks workflows against the contract it is running. The full rule is on [Workflows](workflows.md#the-convention-a-workflow-set-must-keep).
@@ -62,6 +62,8 @@ An update that cannot proceed prints one sentence and leaves the checkout where 
 No other key is accepted. A key repeated in the file is refused, and so is a key written with an escape. The file is at most 64 KB (65,536 bytes).
 
 A migration does not by itself stop an automatic update. A manual step, a workflow change, or `breaking: true` does.
+
+What a migration does to factory.json and to the workflows is [below](#migrations). The Flows page notice is separate: it is computed when that page is read and changes no data.
 
 ## Reading it
 
@@ -126,3 +128,13 @@ If it is healthy, the new tag stays and `update.json` is removed. The backup sta
 If it is not, the launcher stops that process, checks out the previous tag, restores the backup, and only then starts the previous version. The restore puts the ledger, `version.json` and `factory.json` back, so the previous version never reads migrated data. Activity then shows `factory rolled back to v0.1.0 and restored the backup`.
 
 If the rollback fails, the launcher stops. It prints one sentence naming the tag, the reason and the backup path, and it does not change the backup. A supervisor that only restarts on status 75 does not do this. `jaiph-factory start` is the launcher that does.
+
+## Migrations
+
+Start runs the numbered migrations in [server/migrations/](../server/migrations/) before it reads factory.json and before the workers start, from the recorded schema to this factory's. Each names what it touches and has an idempotent `up`. A second start does not run them again. The snapshot taken first includes the clone's `factory.json`. A migration that fails restores that snapshot, and start refuses with one sentence naming the migration, the error and the backup. See [the ledger](ledger.md#schema-version).
+
+**factory.json keys.** A release that renames or removes a key rewrites `.jaiph/factory/factory.json` and commits that file, the way a Settings save does, with one Activity note. `pull_env` becomes `ship_env`. `policy.build_floor_percent` and `policy.max_drift_minutes` are removed. Every other key stays, including an edit that is only in the working copy of that file. The commit contains that file alone, so other uncommitted files stay uncommitted. The commit is made before start reads the file, so `ship_env` applies on that same start. An unfinished merge, a conflict on the file, or a `pull_env` value that is not a list of environment variable names refuses to start, and the snapshot is restored. A file that already has the new keys is left as it is, with no second commit and no second note.
+
+**Workflows.** A migration never edits the repository's workflows. When `shipped.json` records a copy and the shipped file has changed, and the copy is not already those bytes, the migration opens one workflow-upgrade issue carrying the diff. It is a workflow edit: it goes to build, and the patch waits for review, like any other edit of the workflows. The files stay as they are. The diff is read with a large output limit. If it still cannot be built, the issue is filed without the diff and says why, and start continues. That does not restore the snapshot. A failed rewrite of factory.json keys still refuses to start. The issue is filed once for that factory version; a second start, or a second run for the same version, does not open another. A later release that changes the shipped workflows adds its own numbered migration that runs the same check. With no `shipped.json`, there is nothing to compare, so no issue is opened.
+
+**Contract changes** follow the two-step rule: a new def is optional in one release, and the def it replaces is removed only in a later one, never both in the same release. The factory that lands the first step still checks workflows against the contract that requires the old name. How the def stays exported is in [the convention](workflows.md#the-convention-a-workflow-set-must-keep).

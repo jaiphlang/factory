@@ -7,11 +7,12 @@ import { dirname, join } from "node:path";
 
 import { ACTIVE_STATES, CURRENT_SCHEMA, Store, inspectLedger, refuseNewer, versionPath, writeVersion } from "./ledger/index.mjs";
 import { loadMigrations, validateMigrations } from "./migrations/index.mjs";
-import { migratePolicy, rollbackBackupName } from "./workspace/index.mjs";
+import { commitFactoryFile, migratePolicy, rollbackBackupName } from "./workspace/index.mjs";
 
 export { ACTIVE_STATES };
 
 const KEEP_BACKUPS = 5;
+const FACTORY_JSON = ".jaiph/factory/factory.json";
 const BACKUP_NAME = /^(\d+)-(\d+)-(\d{8}T\d+Z)(?:-(\d+))?$/;
 
 let tempSeq = 0;
@@ -122,7 +123,7 @@ function failureMessage(id, error, backup, restoreError) {
 // Opens the ledger for this process. A new ledger is stamped with the current
 // schema and factory version. An older one is snapshotted, migrated, and
 // stamped. A failed migration restores the snapshot and throws one sentence.
-export async function openLedger({ stateDir, factoryVersion = "", cloneDir = "", migrations, now = () => new Date() } = {}) {
+export async function openLedger({ stateDir, factoryVersion = "", cloneDir = "", home = "", migrations, now = () => new Date() } = {}) {
   mkdirSync(stateDir, { recursive: true });
   const loaded = validateMigrations(migrations ?? await loadMigrations());
   const ledgerDir = join(stateDir, "ledger");
@@ -133,9 +134,13 @@ export async function openLedger({ stateDir, factoryVersion = "", cloneDir = "",
     rememberFactory(ledgerDir, factoryVersion);
     return store;
   }
-  const factoryJson = cloneDir ? join(cloneDir, ".jaiph", "factory", "factory.json") : "";
+  const factoryJson = cloneDir ? join(cloneDir, FACTORY_JSON) : "";
   const backup = snapshot({ stateDir, ledgerDir, factoryJson, from: found.schema, to: CURRENT_SCHEMA, now });
-  const ctx = { stateDir, ledgerDir, factoryVersion, factoryJson, migratePolicy, fromSchema: found.schema, toSchema: CURRENT_SCHEMA };
+  const ctx = {
+    stateDir, ledgerDir, factoryVersion, factoryJson, cloneDir, home, migratePolicy,
+    fromSchema: found.schema, toSchema: CURRENT_SCHEMA,
+    commitFactoryFile: cloneDir ? (content, message) => commitFactoryFile(cloneDir, FACTORY_JSON, content, message) : undefined,
+  };
   try {
     ctx.store = new Store(ledgerDir, { migrating: true, factoryVersion });
     for (const migration of loaded) {

@@ -24,6 +24,6 @@ export {
   RELEASE_REGISTRY, RELEASE_REPOSITORY, WORKER_IMAGE_ASSET, fetchReleasedWorkerImage, localImageInputs, parseWorkerImage, pullReleasedImage, releaseAssetUrl,
   releaseNotes, releaseSigner, workerImageInputs,
 } from "./release.mjs";
-export { Repo, sha256 } from "./repo.mjs";
+export { Repo, commitFactoryFile, sha256 } from "./repo.mjs";
 export { RunsReader } from "./runs.mjs";
 export { STEPS, Skills } from "./skills.mjs";

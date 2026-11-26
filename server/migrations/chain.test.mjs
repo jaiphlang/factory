@@ -52,7 +52,7 @@ test("the oldest fixture migrates in order to the current schema, and a second s
     },
   }));
   await openLedger({ stateDir: state, factoryVersion: "0.1.0", migrations: wrapped });
-  assert.deepEqual(order, ["0001-proposed", "0002-state-keys"]);
+  assert.deepEqual(order, ["0001-proposed", "0002-state-keys", "0003-workflow-upgrade", "0004-factory-keys"]);
   const store = new Store(join(state, "ledger"));
   assert.equal(store.getIssue("I-0001").state, "queued");
   assert.equal(store.getIssue("I-0002").external.trusted, false);
@@ -72,7 +72,7 @@ test("the oldest fixture migrates in order to the current schema, and a second s
   const backups = readdirSync(join(state, "backups")).sort();
   assert.equal(backups.length, 1);
   await openLedger({ stateDir: state, factoryVersion: "0.1.0", migrations: wrapped });
-  assert.deepEqual(order, ["0001-proposed", "0002-state-keys"], "a second start runs no migration");
+  assert.deepEqual(order, ["0001-proposed", "0002-state-keys", "0003-workflow-upgrade", "0004-factory-keys"], "a second start runs no migration");
   assert.equal(hashTree(join(state, "ledger")), ledger);
   assert.equal(readFileSync(join(state, "version.json")).equals(version), true);
   assert.deepEqual(readdirSync(join(state, "backups")).sort(), backups);

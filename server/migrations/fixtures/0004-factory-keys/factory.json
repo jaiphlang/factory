@@ -1,0 +1,12 @@
+{
+  "check": "npm test",
+  "pull_env": ["DEPLOY_TOKEN"],
+  "policy": {
+    "risk_threshold": 3,
+    "auto_update": false,
+    "build_floor_percent": 50,
+    "max_drift_minutes": 30,
+    "auto_merge": "low"
+  },
+  "project": "kept"
+}

@@ -31,7 +31,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 3 | `server/boot.mjs` | Start-up: schema check, snapshot, migrations, restore. Keeps the snapshot a release update still names. | `core`, `ledger`, `migrations`, `workspace` |
 | 3 | `server/http/` | The API and the static file server. One file per group of routes. | `core`, `ledger`, `workspace`, `web/lib/settle-fold.js` |
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
-| 1 | `server/migrations/` | Numbered ledger and state migrations. Each names what it touches and has an idempotent `up`. | `core` |
+| 1 | `server/migrations/` | Numbered migrations. Each names what it touches and has an idempotent `up`. factory.json keys are committed; workflow files are not edited. | `core` |
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
 | 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`, also run by the workflows as a program, so it imports only Node), release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), and what a release publishes. | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
@@ -39,7 +39,7 @@ Imports point only downward. A file outside a package imports only that package'
 
 The HTTP layer never imports the factory: `main.mjs` hands it the objects it needs. The factory never imports the ledger: it receives the store.
 
-Start checks the schema and runs migrations in [server/boot.mjs](../server/boot.mjs) before the workers start. [main.mjs](../server/main.mjs) calls it and stays the composition root. The migrations are [server/migrations/](../server/migrations/).
+Start checks the schema and runs migrations in [server/boot.mjs](../server/boot.mjs) before it reads factory.json and before the workers start, so a renamed key is what that read sees. [main.mjs](../server/main.mjs) calls it and stays the composition root. The migrations are [server/migrations/](../server/migrations/). A factory.json migration commits the rewritten file; a workflow migration opens one issue and leaves the workflow files unchanged ([Updating](updating.md#migrations)).
 
 The server loads nothing from `web/` except the shared files listed in `SHARED` in `test/architecture.test.mjs`: leaves that import nothing, so the browser and the server run the same code. Today that is `web/lib/fuzzy.js`, the palette's fuzzy match, which the ledger's issue search uses to rank ids and titles, and `web/lib/settle-fold.js`, which folds a triage settle into one History and Activity row.
 

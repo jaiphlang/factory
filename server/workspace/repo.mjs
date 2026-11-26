@@ -4,13 +4,14 @@
 // fast-forwards it. It keeps a clone under the state directory, lands
 // reviewed patches there as commits, and you pull from it. This module creates the clone (installation, not work)
 // and answers read-only questions about it. Every later write to the clone
-// goes through the host defs in flows/host.jh.
+// goes through the host defs in flows/host.jh, except commitFactoryFile,
+// which commits one factory.json key migration before the workers start.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 import { applyFlowsSetting } from "./config.mjs";
 
@@ -331,4 +332,62 @@ export class Repo {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+}
+
+const GIT_PENDING = ["MERGE_HEAD", "REVERT_HEAD", "CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply"];
+
+function gitFailure(error) {
+  return String(error?.stderr || error?.message || "git failed").split("\n").find((line) => line.trim()) || "git failed";
+}
+
+// Commits one file in the clone, the way a Settings save commits factory.json:
+// that path only, as Jaiph Factory, hooks skipped so a repository hook cannot
+// stop the migration. Other staged or uncommitted paths stay as they are.
+// Throws before writing when the clone cannot take a commit safely.
+export function commitFactoryFile(cloneDir, relativePath, content, message) {
+  const root = resolve(cloneDir);
+  const file = resolve(root, relativePath);
+  const rel = relative(root, file);
+  if (!rel || rel.startsWith("..") || rel.split(sep).includes("..")) throw new Error("factory.json is outside the clone, so it was not rewritten");
+  if (!existsSync(join(root, ".git"))) throw new Error("the clone is not a git repository, so factory.json was not rewritten");
+  if (GIT_PENDING.some((marker) => existsSync(join(root, ".git", marker)))) {
+    throw new Error("the clone has an unfinished git operation, so factory.json was not rewritten");
+  }
+  let status = "";
+  try {
+    status = execFileSync("git", ["status", "--porcelain", "--", rel], { cwd: root, encoding: "utf8" }).trim();
+  } catch (error) {
+    throw new Error(`the clone is not a git repository, so factory.json was not rewritten: ${gitFailure(error)}`);
+  }
+  if (status.split("\n").some((line) => /^(UU|AA|DD|AU|UA|DU|UD)/.test(line))) {
+    throw new Error("factory.json has a merge conflict, so it was not rewritten");
+  }
+  const before = existsSync(file) ? readFileSync(file, "utf8") : null;
+  const wrote = before !== content;
+  if (wrote) writeFileSync(file, content);
+  try {
+    status = execFileSync("git", ["status", "--porcelain", "--", rel], { cwd: root, encoding: "utf8" }).trim();
+  } catch (error) {
+    throw new Error(`factory.json could not be committed: ${gitFailure(error)}`);
+  }
+  if (!status) return { committed: false, wrote };
+  try {
+    execFileSync("git", [
+      "-c", "user.name=Jaiph Factory", "-c", "user.email=no-reply@jaiph.org", "-c", "commit.gpgsign=false",
+      "commit", "--quiet", "--no-verify", "--only", "-m", message, "--", rel,
+    ], {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Jaiph Factory",
+        GIT_AUTHOR_EMAIL: "no-reply@jaiph.org",
+        GIT_COMMITTER_NAME: "Jaiph Factory",
+        GIT_COMMITTER_EMAIL: "no-reply@jaiph.org",
+      },
+    });
+  } catch (error) {
+    throw new Error(`factory.json could not be committed: ${gitFailure(error)}`);
+  }
+  return { committed: true, wrote };
 }

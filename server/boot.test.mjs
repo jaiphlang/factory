@@ -65,7 +65,10 @@ test("a fresh install records the current schema and factory version", async () 
   assert.equal(readFileSync(join(state, "version.json")).equals(recorded), true);
   assert.equal(existsSync(join(state, "backups")), false);
   const main = readFileSync(join(here, "main.mjs"), "utf8");
-  assert.match(main, /openLedger\(\{ stateDir: config\.stateDir, factoryVersion: config\.version, cloneDir: config\.cloneDir \}\)/);
+  assert.match(main, /openLedger\(\{ stateDir: config\.stateDir, factoryVersion: config\.version, cloneDir: config\.cloneDir, home: config\.home \}\)/);
+  const openAt = main.indexOf("await openLedger(");
+  const loadAt = main.indexOf("loadBehaviour(config)");
+  assert.ok(openAt !== -1 && loadAt !== -1 && openAt < loadAt, "the key rewrite commits before factory.json is read");
 });
 
 test("a failing migration restores the backup and refuses to start", async () => {
@@ -75,21 +78,17 @@ test("a failing migration restores the backup and refuses to start", async () =>
   mkdirSync(dirname(factory), { recursive: true });
   const original = `${JSON.stringify({ check: "npm test" }, null, 2)}\n`;
   writeFileSync(factory, original);
-  const real = await loadMigrations();
-  const migrations = [
-    real[0],
-    {
-      id: "0002-state-keys",
-      touches: ["state.json"],
-      up(ctx) {
-        writeFileSync(ctx.factoryJson, "{ broken");
-        ctx.store.state.paused = true;
-        ctx.store.saveState();
-        ctx.store.transition(ctx.store.getIssue("I-0004"), "rejected", "factory", "nope");
-        throw new Error("disk full");
-      },
+  const migrations = (await loadMigrations()).map((migration) => (migration.id === "0002-state-keys" ? {
+    id: "0002-state-keys",
+    touches: ["state.json"],
+    up(ctx) {
+      writeFileSync(ctx.factoryJson, "{ broken");
+      ctx.store.state.paused = true;
+      ctx.store.saveState();
+      ctx.store.transition(ctx.store.getIssue("I-0004"), "rejected", "factory", "nope");
+      throw new Error("disk full");
     },
-  ];
+  } : migration));
   const error = await openLedger({ stateDir: state, factoryVersion: version, cloneDir: clone, migrations }).then(() => null, (caught) => caught);
   assert.ok(error);
   assert.match(error.message, /^Migration 0002-state-keys failed \(disk full\), the backup at \S+ was restored, and the factory did not start\.$/);
@@ -133,14 +132,14 @@ test("only the last 5 snapshots are kept", async () => {
   }
   const names = readdirSync(join(state, "backups")).sort();
   assert.equal(names.length, 5);
-  assert.equal(names.includes("0-2-20260101T000000000Z"), false);
-  assert.equal(names.includes("0-2-20260101T000005000Z"), true);
+  assert.equal(names.includes(`0-${CURRENT_SCHEMA}-20260101T000000000Z`), false);
+  assert.equal(names.includes(`0-${CURRENT_SCHEMA}-20260101T000005000Z`), true);
 });
 
 test("a snapshot named by an in-progress update is kept past the newest five", async () => {
   const state = stageOld();
   await openLedger({ stateDir: state, factoryVersion: version, now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, 0)) });
-  const kept = "0-2-20260101T000000000Z";
+  const kept = `0-${CURRENT_SCHEMA}-20260101T000000000Z`;
   writeFileSync(join(state, "update.json"), `${JSON.stringify({ backup: join(state, "backups", kept) })}\n`);
   for (let i = 1; i < 6; i += 1) {
     writeFileSync(join(state, "version.json"), `${JSON.stringify({ schema_version: 0, factory_version: "0.0.0" }, null, 2)}\n`);

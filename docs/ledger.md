@@ -91,7 +91,7 @@ archive/index.csv                              run_id, key, def, source, status,
 
 ## Schema version
 
-`version.json` sits in the state directory beside `ledger/`. A ledger path that is not named `ledger` keeps the same file inside that directory. What the fields mean, when start migrates, the backups, and the sentences that refuse to start are on [Updating the factory](updating.md).
+`version.json` sits in the state directory beside `ledger/`. A ledger path that is not named `ledger` keeps the same file inside that directory. What the fields mean, when start migrates, the backups, and the sentences that refuse to start are on [Updating the factory](updating.md). A workflow diff that cannot be built does not fail its migration ([Updating](updating.md#migrations)). Rewriting factory.json keys, and opening one workflow-upgrade issue, are migrations ([Updating](updating.md#migrations)). The Flows page notice is still computed when that page is read.
 
 ## Finding a run by its id
 

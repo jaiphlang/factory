@@ -33,6 +33,11 @@ export async function start(env = process.env) {
   const config = loadConfig(env);
   const repo = new Repo(config, log);
   repo.bootstrap();
+  // Schema check, snapshot and migrations, before factory.json is read and
+  // before any worker starts. A renamed key is committed first, so this start
+  // reads it. A workflow migration opens one issue and does not edit the flows.
+  // A diff it cannot build does not refuse to start. A newer schema refuses.
+  const store = await openLedger({ stateDir: config.stateDir, factoryVersion: config.version, cloneDir: config.cloneDir, home: config.home });
   loadBehaviour(config);
   // The worker image is fixed for this process; a saved change waits for a restart.
   config.workerImage = resolveWorkerImage(config.workerImageSetting, env);
@@ -41,10 +46,6 @@ export async function start(env = process.env) {
   config.maxConcurrent = agents.max;
   config.maxAgentsFromEnv = agents.fromEnv;
 
-  // Schema check, snapshot and migrations. An older ledger is migrated here,
-  // before any worker starts; a newer one refuses. Legacy ledger settings
-  // still move into factory.json after the workers start.
-  const store = await openLedger({ stateDir: config.stateDir, factoryVersion: config.version, cloneDir: config.cloneDir });
   // A restart asked for by `jaiph-factory restart` leaves the commit it
   // shipped to. An ordinary restart leaves no marker and nothing extra.
   const shipped = takeRestartMarker(config.stateDir);
