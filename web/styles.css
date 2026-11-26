@@ -2592,7 +2592,7 @@ button .key-hint.off,
   position: relative;
 }
 #ready-to-ship .head {
-  margin-bottom: 0;
+  margin-bottom: var(--space-12);
   flex-direction: row;
 }
 #ready-to-ship .head button.ship-landed {
@@ -2600,12 +2600,14 @@ button .key-hint.off,
   top: var(--space-12);
   right: var(--space-16);
 }
-/* Like an issue's line under its title in the list (.item .sub). */
+/* The summary closes the panel, in the issue list's small muted line. */
 #ready-to-ship .ship-lines {
-  padding-right: 120px;
-  margin: 2px 0 var(--space-12);
+  margin: var(--space-12) 0 0;
   font-size: 13px;
   color: var(--muted);
+}
+#ready-to-ship .head + .ship-lines {
+  margin-top: 0;
 }
 /* Ship: a regular button (as Approve) with the dark fill of the New lamp. */
 button.ship-landed {
