@@ -305,8 +305,8 @@ test("the panel says nothing about the running code or the clone", async () => {
 test("the Ship button is dark, 24px padding and 16px type, and splits the rocket from Ship", async () => {
   const node = await panel({ ahead: 1, ahead_issues: [ISSUE] });
   const button = buttonOf(node);
-  // An ordinary small button on the heading row (owner, 2026-11-26).
-  assert.match(button.className, /small/);
+  // A regular button like Approve, only with a dark fill (owner, 2026-11-26).
+  assert.doesNotMatch(button.className, /small/);
   assert.equal(button.children[0].textContent, "🚀");
   assert.equal(button.children[1].textContent, "Ship");
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
