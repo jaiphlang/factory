@@ -2,7 +2,7 @@
 
 All notable changes to this project are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-A release takes its notes from the heading `## [x.y.z]` for that version.
+A release takes its notes from the heading `## [x.y.z]` for that version. What an update does to existing data, and how to get back, is on [Updating the factory](docs/updating.md).
 
 ## [Unreleased]
 

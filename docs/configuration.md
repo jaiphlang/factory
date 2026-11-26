@@ -1,6 +1,6 @@
 # Configuration
 
-**Summary.** Behaviour comes from `.jaiph/factory/factory.json` in the repository; paths, isolation and credentials come from the environment. This page is the owner of every key and variable.
+**Summary.** Behaviour comes from `.jaiph/factory/factory.json` in the repository; paths, isolation and credentials come from the environment. This page is the owner of every key and variable. What an update does to this file, the ledger and the workflows is on [Updating the factory](updating.md).
 
 Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTORY_CONFIG`). It is read at start.
 

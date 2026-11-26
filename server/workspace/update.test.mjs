@@ -267,3 +267,15 @@ test("the deadline and the rollback sentence are the documented ones", () => {
   assert.equal(exportedReleaseTag, releaseTag);
   assert.equal(exportedRollbackBackupName, rollbackBackupName);
 });
+
+test("Updating the factory is linked from configuration, the changelog, and the docs index", () => {
+  const updating = readFileSync(join(root, "docs", "updating.md"), "utf8");
+  assert.match(updating, /schema_version/);
+  assert.match(updating, /Only the last five snapshots are kept/);
+  assert.match(updating, /Three kinds of change/);
+  assert.match(updating, /two-step contract rule/);
+  assert.match(updating, /"version": "0\.2\.1"/);
+  assert.match(readFileSync(join(root, "docs", "configuration.md"), "utf8"), /\]\(updating\.md\)/);
+  assert.match(readFileSync(join(root, "CHANGELOG.md"), "utf8"), /\]\(docs\/updating\.md\)/);
+  assert.match(readFileSync(join(root, "README.md"), "utf8"), /\]\(docs\/updating\.md\)/);
+});

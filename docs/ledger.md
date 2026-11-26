@@ -2,7 +2,7 @@
 
 **Summary.** The factory's only database is a folder of open files: one Markdown file per issue, three append-only CSV logs, the patches, one small JSON file of machine state, and a search index derived from the issue files. This page is the owner of that layout, of the file formats, and of how search reads them.
 
-The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Agents never see the folder: in Docker isolation it is not mounted. `version.json` and `backups/` sit beside the ledger; see [Schema version](#schema-version).
+The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Agents never see the folder: in Docker isolation it is not mounted. `version.json` and `backups/` sit beside the ledger; see [Updating the factory](updating.md).
 
 ```
 issues/I-0007.md       one issue: header fields, request, plan, conversation
@@ -91,11 +91,7 @@ archive/index.csv                              run_id, key, def, source, status,
 
 ## Schema version
 
-`version.json` in the state directory holds `schema_version` and `factory_version`, the factory that last ran. A new, empty ledger is stamped with the current schema. A ledger that already has data and no `version.json` is schema 0, the oldest supported state.
-
-Start ([server/boot.mjs](../server/boot.mjs)) checks the schema before the workers start. The same schema is left as it is. An older one is copied to `state/backups/<from>-<to>-<time>/` (the ledger, its `state.json`, and the clone's `factory.json`; the last five copies are kept) and [server/migrations/](../server/migrations/) run in order. Each migration names what it touches and has an idempotent `up`. If one fails, that copy is restored, `factory.json` is replaced by renaming a finished temp file, and start refuses with one sentence naming the migration, the error and the backup. A newer schema than this factory knows refuses to start, and the files stay as they are. A release update that is not healthy in time is restored by the launcher instead, backup included; see [Rollback](updating.md#rollback).
-
-Opening the ledger any other way refuses an older schema and does not change it. A ledger path that is not named `ledger` keeps `version.json` inside that directory, with the same fields. Folding old ledger settings into `factory.json` is still a settings save after the workers start, not one of these migrations. The shipped-workflows notice is not a migration ([Updating](updating.md)).
+`version.json` sits in the state directory beside `ledger/`. A ledger path that is not named `ledger` keeps the same file inside that directory. What the fields mean, when start migrates, the backups, and the sentences that refuse to start are on [Updating the factory](updating.md).
 
 ## Finding a run by its id
 

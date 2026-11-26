@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { openLedger } from "./boot.mjs";
-import { CURRENT_SCHEMA, newerSchemaMessage } from "./core/schema.mjs";
+import { CURRENT_SCHEMA, newerSchemaMessage, olderSchemaMessage } from "./core/schema.mjs";
 import { loadMigrations } from "./migrations/index.mjs";
 
 const dirs = [];
@@ -149,6 +149,16 @@ test("a snapshot named by an in-progress update is kept past the newest five", a
   const names = readdirSync(join(state, "backups")).sort();
   assert.equal(names.includes(kept), true);
   assert.equal(names.length, 6);
+});
+
+test("the documented start-up refusals match the sentences start prints", () => {
+  const updating = readFileSync(join(root, "docs", "updating.md"), "utf8");
+  assert.match(updating, /Migration 0002-state-keys failed \(disk full\), the backup at/);
+  assert.match(updating, /the backup at <path> was restored, and the factory did not start\./);
+  assert.equal(updating.includes(newerSchemaMessage(9)), true);
+  assert.equal(updating.includes(olderSchemaMessage(0)), true);
+  assert.match(updating, /cannot be read, so the factory did not start\./);
+  assert.match(updating, /Only the last five snapshots are kept/);
 });
 
 test("every ledger opener other than start migrates or refuses, and does not skip the guard", () => {

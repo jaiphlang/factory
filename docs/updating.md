@@ -1,8 +1,41 @@
 # Updating the factory
 
-**Summary.** A release carries `upgrade.json`: its version, the oldest version it upgrades, the migrations it runs, any manual steps, any workflow changes, and whether the change is breaking. This page is the owner of that file and of rollback. The reader accepts it only when every field matches, and an automatic update is allowed only when the release needs nothing from a person. A release install that is not healthy in time returns to the previous tag and its backup; a development checkout is never moved.
+**Summary.** An owner can tell what an update does to their data and how to get back. This page is the owner of versions and `schema_version`, the backups and the five-snapshot rule, the sentences that refuse to start or to update, the three kinds of change (ledger and state, factory.json keys, workflows) with the two-step contract rule, the release manifest `upgrade.json`, and rollback of a release install.
 
-The module is `server/core/upgrade.mjs`. It reads the file's text. It does not open a path, so a tag that is not yet trusted is never read as code. The release pipeline writes the file. Provenance (a signed tag or a release attestation) is checked by the caller before it passes `attested: true`. This module does not check a signature.
+The module that reads the manifest is `server/core/upgrade.mjs`. It reads the file's text. It does not open a path, so a tag that is not yet trusted is never read as code. The release pipeline writes the file. Provenance (a signed tag or a release attestation) is checked by the caller before it passes `attested: true`. This module does not check a signature.
+
+## Versions
+
+`state/version.json` holds `schema_version` (the ledger and state format) and `factory_version` (the package version that last ran there). A new, empty ledger is stamped with the current schema and that factory version. A ledger that already has data and no `version.json` is schema 0, the oldest supported state. Schema N is the ledger after migration N in [server/migrations/](../server/migrations/). The current schema is the number of those modules.
+
+Start ([server/boot.mjs](../server/boot.mjs)) checks the schema before the workers start. The same schema is left as it is; only `factory_version` is refreshed when this factory last ran. An older schema is snapshotted, then the numbered migrations run in order, each with an idempotent `up` that names what it touches. A second start runs none of them. Opening the ledger any other way refuses an older schema and does not change it. A ledger path that is not named `ledger` keeps `version.json` inside that directory, with the same fields.
+
+## Backups
+
+Before those migrations run, start copies the ledger (including `state.json`) and the clone's `factory.json` into `state/backups/<from>-<to>-<time>/`. Only the last five snapshots are kept. A snapshot that `update.json` still names is kept even past those five, so a release update that is not yet healthy can still roll back.
+
+If a migration fails, that copy is restored, `factory.json` is replaced by renaming a finished temp file, and start refuses. The files are then the ones from before the migration. A newer schema than this factory knows is not snapshotted; the files stay as they are.
+
+A release update takes its own copy first, including `version.json`; see [Rollback](#rollback).
+
+## Refusal messages
+
+Start prints one sentence and does not start:
+
+- A failed migration: `Migration 0002-state-keys failed (disk full), the backup at <path> was restored, and the factory did not start.` The id, the error and the backup path are the real ones. If restoring also fails, the sentence names both errors and says the factory did not start.
+- A newer schema: `This ledger is schema 9, which is newer than this factory's schema 2, so the factory did not start.` The numbers are the real ones.
+- An unreadable `version.json`: `<path> cannot be read, so the factory did not start.`
+- Opening an older ledger other than at start: `This ledger is schema 0, which is older than this factory's schema 2, so it was not opened; start the factory to migrate it.`
+
+An update that cannot proceed prints one sentence and leaves the checkout where it is. The upgrade.json sentences are under [Reading it](#reading-it) and [A factory that is too old](#a-factory-that-is-too-old). A development checkout: `This is a development checkout, so it was not moved to v0.2.0.` A failed rollback names the tag, the reason and the backup path, and does not change the backup.
+
+## Three kinds of change
+
+- **Ledger and state format.** Migrated automatically, with the backup. Today's modules move issues out of the old `proposed` wait (`0001-proposed`) and drop unused policy keys from the ledger's `state.json` (`0002-state-keys`).
+- **factory.json keys.** Renamed or removed keys that still live in the ledger are rewritten there, then folded into factory.json as a Settings save after the workers start, with `Move settings from the ledger into factory.json` in Activity. Keys that remain in factory.json but are no longer read (`policy.auto_update`, `policy.max_drift_minutes`, `policy.build_floor_percent`) stay in the file and are ignored; `build_floor_percent` also logs one line at start. They are not stripped by a migration.
+- **The repository's workflows.** Never edited automatically. A release that changes a shipped workflow file shows one notice on the Flows page, with the diff, through the same review as today's notice: load a shipped file as a draft, or **Keep mine**. Nothing is overwritten. The shipped-workflows notice is computed when the Flows page is read and is not a migration: it changes no data.
+
+**The two-step contract rule.** A release that changes a def the control plane calls never removes a required name and adds its replacement in the same release. Make the new def `optional` in one release (and move the old name there too, still exported with the same parameters); remove the old name only in a later release. The factory that lands the change still checks workflows against the contract it is running. The full rule is on [Workflows](workflows.md#the-convention-a-workflow-set-must-keep).
 
 ## The file
 
@@ -29,8 +62,6 @@ The module is `server/core/upgrade.mjs`. It reads the file's text. It does not o
 No other key is accepted. A key repeated in the file is refused, and so is a key written with an escape. The file is at most 64 KB (65,536 bytes).
 
 A migration does not by itself stop an automatic update. A manual step, a workflow change, or `breaking: true` does.
-
-The shipped-workflows notice is computed when the Flows page is read and is not a migration: it changes no data.
 
 ## Reading it
 
