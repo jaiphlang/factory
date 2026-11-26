@@ -77,6 +77,8 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [CI and releases](docs/releases.md) | The checks on every pull request, cutting a release, the worker image a release pins by digest, npm. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [Updating the factory](docs/updating.md) | Versions, backups, what an update does to the ledger, factory.json and the workflows, the upgrade.json manifest, and how to roll back. |
+| [Operating the factory](docs/operations.md) | How to run it under a supervisor, add a child, change the worker image, restart. |
+| [Appearance](docs/appearance.md) | Theme and background, kept in this browser. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |
 | [Decision: several repositories](docs/multi-repository.md) | Experimental, not built: how one factory could serve several repositories. |
