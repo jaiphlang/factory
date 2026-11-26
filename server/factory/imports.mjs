@@ -69,16 +69,26 @@ export function settleImport(factory, entry, run, status, text) {
   factory.log(`schedule ${entry.schedule} import ${last.status}: ${last.summary.split("\n")[0]}`);
 }
 
+const REPORT_LIMIT = 1500;
+
+// Untrusted authors get only the fixed sentence: agent text can echo what the
+// author steered it to read, and this goes to a public tracker. A missing
+// trusted flag counts as untrusted.
 export function reportMessage(factory, issue) {
+  const open = issue.external?.trusted === true;
+  const extra = (text) => (open && text ? `\n\n${text}` : "");
+  let message;
   if (issue.state === "done" && !issue.commit && issue.delegated) {
-    return `Jaiph Factory delegated this issue to the child factory "${issue.delegated.child}", where it was done as ${issue.delegated.issue}, and a maintainer approved the result.`;
+    message = `Jaiph Factory delegated this issue to the child factory "${issue.delegated.child}", where it was done as ${issue.delegated.issue}, and a maintainer approved the result.`;
+  } else if (issue.state === "done") {
+    message = `Jaiph Factory landed a change for this issue as commit \`${issue.commit.slice(0, 12)}\` on \`${factory.baseBranch}\` (${issue.merge?.auto ? "merged automatically: risk within the threshold, the reviewing agent recommended it, and the guardrails passed" : "approved by a maintainer"}). It is in the factory's clone and reaches the repository when a maintainer pulls it.${extra(issue.review?.summary)}`;
+  } else if (issue.state === "reverted") {
+    message = "The change Jaiph Factory landed for this issue was reverted.";
+  } else {
+    const why = [...issue.thread].reverse().find((entry) => ["declined", "rejected", "dismissed"].includes(entry.kind))?.text;
+    message = `Jaiph Factory is not working on this issue.${extra(why)}`;
   }
-  if (issue.state === "done") {
-    return `Jaiph Factory landed a change for this issue as commit \`${issue.commit.slice(0, 12)}\` on \`${factory.baseBranch}\` (${issue.merge?.auto ? "merged automatically: risk within the threshold, the reviewing agent recommended it, and the guardrails passed" : "approved by a maintainer"}). It is in the factory's clone and reaches the repository when a maintainer pulls it.${issue.review?.summary ? `\n\n${issue.review.summary}` : ""}`;
-  }
-  if (issue.state === "reverted") return "The change Jaiph Factory landed for this issue was reverted.";
-  const why = [...issue.thread].reverse().find((entry) => ["declined", "rejected", "dismissed"].includes(entry.kind))?.text;
-  return `Jaiph Factory is not working on this issue.${why ? `\n\n${why}` : ""}`;
+  return message.length > REPORT_LIMIT ? `${message.slice(0, REPORT_LIMIT - 1)}…` : message;
 }
 
 // Tells the tracker how an issue ended, when the schedule that imported it

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { Store } from "../ledger/index.mjs";
-import { reportOutcomes, settleImport } from "./imports.mjs";
+import { reportMessage, reportOutcomes, settleImport } from "./imports.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "factory-imports-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -70,4 +70,21 @@ test("a missing comment def skips the write-back, and it is sent once the def ex
   factory.defParams = served;
   await reportOutcomes(factory, [issue]);
   assert.equal(dispatched.length, before + 1);
+});
+
+test("reportMessage posts agent text only for trusted authors, and clips it", () => {
+  const canary = "CANARY-SECRET";
+  const make = (external, state, extra = {}) => ({ state, thread: [{ kind: "declined", text: canary }], commit: "a".repeat(40), ...extra, external });
+  const f = { baseBranch: "main" };
+  const review = { summary: canary };
+  assert.doesNotMatch(reportMessage(f, make({ trusted: false }, "declined")), /CANARY/);
+  assert.match(reportMessage(f, make({ trusted: false }, "declined")), /^Jaiph Factory is not working on this issue\.$/);
+  assert.doesNotMatch(reportMessage(f, make({ trusted: false }, "done", { review })), /CANARY/);
+  assert.match(reportMessage(f, make({ trusted: true }, "done", { review })), /CANARY/);
+  assert.match(reportMessage(f, make({ trusted: true }, "rejected")), /CANARY/);
+  for (const external of [{}, undefined, { trusted: "true" }]) {
+    assert.doesNotMatch(reportMessage(f, make(external, "rejected")), /CANARY/);
+  }
+  const long = reportMessage(f, make({ trusted: true }, "rejected", { thread: [{ kind: "declined", text: "x".repeat(5000) }] }));
+  assert.ok(long.length <= 1500);
 });
