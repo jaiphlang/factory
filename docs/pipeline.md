@@ -34,10 +34,10 @@
 | `sync`, `revert`, `ship`, `save_files` | **no** | Take your new commits; undo a landed issue; run Ship (or `pull_into`, the fast-forward, when `ship` is absent); commit a file edited in the UI. |
 | `import_github_issues`, `comment_github_issue` | **no** | [Import schedules](schedules.md#import-schedules): list a tracker's issues; comment on one. `import_issues` and `report_issue` are retired. |
 | `security_audit` | yes, read-only | Runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
-| `docs_parity`, `dependency_audit`, `code_health` | yes, read-only | The other scheduled audits. |
-| `chaos_check` | yes, read-only | Runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
+| `docs_parity`, `dependency_audit`, `code_health`, `chaos_check` | yes, read-only | The other scheduled audits; `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
 | `run_command` | no, runs on the agent worker | Runs a command schedule's shell command in a scratch clone; see [Schedules](schedules.md). Optional in the contract. |
 | `ask` | yes, no tools | Answers a question from the Help page's assistant with the quick tier, from a snapshot the control plane passes; see [The assistant](assistant.md). Optional in the contract. |
+| `doctor` | yes, no tools | Diagnoses a hung run from the facts a script gathers and names one fix; see [the doctor](watchdog.md#the-doctor). Optional in the contract. |
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `agents.jh` whether an agent can take work. Runs on the host. |
 
 ```
