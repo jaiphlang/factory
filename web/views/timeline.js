@@ -12,8 +12,8 @@ export const stepsOf = new Map();
 export const stepErrors = new Map();
 
 // A run's label as its one-word tag, explained on hover.
-function runLabel(label) {
-  const tag = runTag(label);
+function runLabel(label, def) {
+  const tag = runTag(label, def);
   return tag ? h("span", { class: "muted", title: tag.title || undefined }, tag.text) : null;
 }
 
@@ -42,7 +42,7 @@ function runCard(run) {
       });
     }
   } },
-    h("summary", {}, h("strong", { class: "mono" }, run.def), runLabel(run.label), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
+    h("summary", {}, h("strong", { class: "mono" }, run.def), runLabel(run.label, run.def), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
     h("div", { class: "inner" },
       steps
         ? steps.map((step) => {

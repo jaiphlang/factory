@@ -115,20 +115,20 @@ function runningRow() {
 }
 
 test("the Floor tags a check that needs no agent on its Running now row, from the key or the old stored words", async () => {
-  for (const label of ["check-only", "merge (check only)"]) {
+  for (const label of ["check-only", "merge (check only)", "Checking"]) {
     status.in_flight = [{ ...status.in_flight[0], label }];
     forgetSignature();
     await floorView();
     const { tag } = runningRow();
-    assert.equal(tag.textContent, "Checking");
+    assert.equal(tag.textContent, "check");
     assert.equal(tag.attrs.title, "Replaying the patch on the newest code and running the check.");
   }
-  for (const label of ["rebase", "rebase (off the lane)"]) {
+  for (const label of ["rebase", "rebase (off the lane)", "Rebasing"]) {
     status.in_flight = [{ ...status.in_flight[0], label }];
     forgetSignature();
     await floorView();
     const { tag } = runningRow();
-    assert.equal(tag.textContent, "Rebasing");
+    assert.equal(tag.textContent, "rebase");
     assert.equal(tag.attrs.title, "The patch no longer applies to the newest code; an agent is updating it.");
   }
   status.in_flight = [{ ...status.in_flight[0], label: undefined }];
@@ -143,11 +143,13 @@ test("the issue's history tags the run of a check that needs no agent", async ()
   const { timeline } = await import("../web/views/timeline.js");
   const run = { run_id: "r1", def: "review_merge", status: "running", started_at: new Date().toISOString(), label: "merge (check only)" };
   const tagOf = (entry) => timeline({ history: [], thread: [], runs: [entry] }).all().find((node) => node.tag === "summary").children[1];
-  for (const label of ["check-only", "merge (check only)"]) {
+  for (const label of ["check-only", "merge (check only)", "Checking"]) {
     const tag = tagOf({ ...run, label });
-    assert.equal(tag.textContent, "Checking");
+    assert.equal(tag.textContent, "check");
     assert.match(tag.attrs.title, /Replaying the patch/);
   }
-  assert.equal(tagOf({ ...run, label: "rebase (off the lane)" }).textContent, "Rebasing");
-  assert.doesNotMatch(timeline({ history: [], thread: [], runs: [{ ...run, label: undefined }] }).textContent, /Checking|check only/);
+  assert.equal(tagOf({ ...run, label: "rebase (off the lane)" }).textContent, "rebase");
+  assert.equal(tagOf({ ...run, label: "merge" }).textContent, "check", "the old merge label follows the def");
+  assert.equal(tagOf({ ...run, def: "land_merge", label: "merge" }).textContent, "land");
+  assert.doesNotMatch(timeline({ history: [], thread: [], runs: [{ ...run, label: undefined }] }).textContent, /check only|\(/);
 });

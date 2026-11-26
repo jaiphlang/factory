@@ -24,7 +24,7 @@
 import { compareReplay } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
 
-// The label a rebase run stores: a key the UI names "Rebasing".
+// The label a rebase run stores: a key the UI names "rebase".
 export const REBASE = "rebase";
 
 // At most this many rebases run at once, so builds keep their slots.

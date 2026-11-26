@@ -83,7 +83,7 @@ globalThis.fetch = async (url) => {
 
 const { floorView } = await import("../web/views/floor.js");
 const { line, issueItem, STATIONS } = await import("../web/views/parts.js");
-const { RUN_LABELS, STATE, runTag, statesAt } = await import("../web/lib/format.js");
+const { RUN_LABELS, STATE, phaseOf, runTag, statesAt } = await import("../web/lib/format.js");
 const { STATES } = await import("../server/ledger/index.mjs");
 const { forgetSignature, ui, view } = await import("../web/lib/state.js");
 
@@ -145,16 +145,21 @@ test("a shipped issue shows its mark in a list row; an unshipped landed one does
   assert.equal(marks(issueItem(done)).length, 0);
 });
 
-test("run tags are one word with no parentheses, for the keys and the old stored words", () => {
-  for (const label of Object.keys(RUN_LABELS)) {
-    const tag = runTag(label);
-    assert.match(tag.text, /^[A-Z][a-z]+$/, label);
-    assert.ok(tag.title.length > 20 && tag.title.length <= 150, label);
+test("run tags are one lowercase stage word with no parentheses, for the keys and the old stored words", () => {
+  const stages = new Set(["rebase", "new", "triage", "plan", "build", "check", "review", "land", "ship"]);
+  const defs = ["triage", "build", "review_patch", "review_merge", "land_merge"];
+  const tags = [...Object.keys(RUN_LABELS).map((label) => runTag(label)), ...["merge", undefined].flatMap((label) => defs.map((def) => runTag(label, def) ?? { text: phaseOf(def), title: "" }))];
+  for (const tag of tags) {
+    assert.match(tag.text, /^[a-z]+$/, tag.text);
+    assert.ok(stages.has(tag.text), tag.text);
   }
-  assert.equal(runTag("rebase").text, "Rebasing");
-  assert.equal(runTag("rebase (off the lane)").text, "Rebasing");
-  assert.equal(runTag("check-only").text, "Checking");
-  assert.equal(runTag("merge (check only)").text, "Checking");
+  for (const label of Object.keys(RUN_LABELS)) assert.ok(runTag(label).title.length > 20 && runTag(label).title.length <= 150, label);
+  for (const label of ["rebase", "rebase (off the lane)", "Rebasing"]) assert.equal(runTag(label).text, "rebase");
+  for (const label of ["check-only", "merge (check only)", "Checking"]) assert.equal(runTag(label).text, "check");
+  assert.match(runTag("rebase").title, /no longer applies/);
+  assert.match(runTag("check-only").title, /Replaying the patch/);
+  assert.equal(runTag("merge", "review_merge").text, "check");
+  assert.equal(runTag("merge", "land_merge").text, "land");
   assert.equal(runTag(undefined), null);
 });
 

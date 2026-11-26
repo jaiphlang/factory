@@ -185,7 +185,7 @@ function runningItem(entry) {
 // The run's tag: its label as one word with the explanation on hover, else
 // the stage its def belongs to.
 function runningChip(entry) {
-  const tag = entry.issue ? runTag(entry.label) : null;
+  const tag = entry.issue ? runTag(entry.label, entry.def) : null;
   const node = chip(tag?.text ?? (entry.issue ? phaseOf(entry.def) : "running"), "run", true);
   if (tag?.title) node.setAttribute("title", tag.title);
   return node;

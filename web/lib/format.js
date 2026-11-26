@@ -40,15 +40,21 @@ export const END_NAMES = [["done", "Done"], ["closed", "Closed"]];
 // The states at a station, from STATE.
 export const statesAt = (station) => Object.keys(STATE).filter((state) => STATE[state][2] === station);
 
-// A run's stored label (a key) as a one-word tag with its explanation.
-// Labels stored before the keys existed show the same words.
-const REBASING = ["Rebasing", "The patch no longer applies to the newest code; an agent is updating it."];
-const CHECKING = ["Checking", "Replaying the patch on the newest code and running the check."];
-export const RUN_LABELS = { rebase: REBASING, "check-only": CHECKING, "rebase (off the lane)": REBASING, "merge (check only)": CHECKING };
+// A run's stored label (a key) as a one-word tag, named like its stage, with
+// its explanation. Labels stored before the keys existed show the same words.
+const REBASE = ["rebase", "The patch no longer applies to the newest code; an agent is updating it."];
+const CHECK = ["check", "Replaying the patch on the newest code and running the check."];
+export const RUN_LABELS = {
+  rebase: REBASE, "check-only": CHECK,
+  "rebase (off the lane)": REBASE, Rebasing: REBASE,
+  "merge (check only)": CHECK, Checking: CHECK,
+};
 
-// { text, title } for a run's label, or null when it has none.
-export function runTag(label) {
+// { text, title } for a run's label, or null when it has none. The old label
+// "merge" belonged to review_merge and land_merge runs: the def names the stage.
+export function runTag(label, def) {
   if (!label) return null;
+  if (label === "merge") return { text: phaseOf(def), title: "" };
   const [text, title] = RUN_LABELS[label] ?? [String(label), ""];
   return { text, title };
 }
