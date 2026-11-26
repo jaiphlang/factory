@@ -1,6 +1,6 @@
 # CI and releases
 
-**Summary.** Every pull request runs the tests, the workflow tests, a secret scan of the full history and a build of the worker image. Pushing a `v*` tag runs the same checks, then builds and publishes the worker image, attests it, and creates the GitHub release with notes from [CHANGELOG.md](../CHANGELOG.md). CI publishes releases; nobody builds one by hand, and the release workflow never commits to the repository.
+**Summary.** Every pull request runs the tests, the workflow tests, a secret scan of the full history and a build of the worker image. Pushing a `v*` tag runs the same checks, then builds and publishes the worker image, attests it, creates the GitHub release with notes from [CHANGELOG.md](../CHANGELOG.md), and publishes the npm package when the tag, CI and that attestation agree. CI publishes releases; nobody builds one by hand, and the release workflow never commits to the repository.
 
 ## The version
 
@@ -39,7 +39,7 @@ The human does this; everything after the tag is CI.
 | `CI` | read | All of `ci.yml` on the tagged commit. Nothing below runs unless it passes. |
 | `Worker image` | packages, attestations | Refuses a tag that is not `v` plus the `package.json` version, or a version with no changelog section. Builds the image for amd64 and arm64, pushes `ghcr.io/<owner>/factory-worker:<version>`, writes `worker-image.json`, and attests the image and that file. |
 | `GitHub release` | contents | Creates the release for the tag, with the changelog section as notes and `worker-image.json` as an asset. A version with a `-` (`0.2.0-rc.1`) is a prerelease. |
-| `npm` | id-token | Off; see [npm](#npm). |
+| `npm` | id-token | Publishes to npm with provenance when the tag, CI and the attestation agree. A prerelease uses `next`; a stable version uses `latest`. See [npm](#npm). |
 
 ## The worker image of a release
 
@@ -72,4 +72,10 @@ The bases in `docker/Dockerfile` are pinned by the digest of their multi-arch in
 
 ## npm
 
-The `npm` job publishes the package with provenance, and it is off until the owner decides to publish to npm. It stores no npm token: it uses npm's trusted publishing, which takes the workflow's OIDC identity. To turn it on, add `release.yml` of this repository as a trusted publisher of the package on npmjs.com, then set the repository variable `PUBLISH_NPM` to `true`. The next tag publishes.
+The `npm` job runs after the image is attested and the GitHub release exists. It publishes with provenance and no npm token: trusted publishing uses the workflow's OIDC identity (`id-token: write`). There is no `NPM_TOKEN`.
+
+`bin/release publish-gate` is the decision the job runs. It publishes only when the tag is `v` plus the version in `package.json`, CI passed on that commit, and `gh attestation verify` accepts `worker-image.json` for this tag, signed by this release workflow. Otherwise the job logs the reason and does not publish. A prerelease (a version with a `-`, such as `0.2.0-rc.1`) is `npm publish --provenance --access public --tag next`. A stable version uses `--tag latest`.
+
+What `npm install` gets is the `files` list in `package.json`: `bin/`, `server/`, `web/`, `flows/`, `docker/`, `demo/`, `skills/`, `contract.json`, `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `README.md`, `docs/` and `factory.config.json`. `factory.config.json` has to be in the package: `init` copies it, and a repository with no `factory.json` is read from it. Tests, `.jaiph` and `.github` are not in the package. Test files inside `server/` and `web/` are omitted by the `.npmignore` in those directories, because a `files` list replaces a root `.npmignore`.
+
+**Before a tag should publish,** configure the trusted publisher on npmjs.com for the package `jaiph-factory`: GitHub Actions, organization or user `jaiphlang`, repository `factory`, workflow filename `release.yml`. Leave the environment empty. The first publish may need to be done by hand, from a checkout of the tag, to create the package. After that, pushing a `v*` tag publishes. The update check tells an npm install the npm command for a newer version, and it never moves a git checkout ([Updating](updating.md#an-npm-install)).

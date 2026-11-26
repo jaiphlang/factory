@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fetchReleasedWorkerImage, parseWorkerImage, pullReleasedImage, releaseAssetUrl, releaseNotes } from "./release.mjs";
+import { fetchReleasedWorkerImage, parseWorkerImage, publishDecision, pullReleasedImage, releaseAssetUrl, releaseNotes } from "./release.mjs";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const asset = (fields = {}) => JSON.stringify({ version: "0.1.0", image: "ghcr.io/jaiphlang/factory-worker", digest: DIGEST, inputs: "0123456789abcdef", ...fields });
@@ -96,6 +96,26 @@ test("a pin outside ghcr.io/jaiphlang/ or by tag is refused before anything runs
     assert.deepEqual(calls, []);
     assert.match(log[0], reason);
   }
+});
+
+test("the publish gate allows a matching tag only when CI passed and the attestation is present", () => {
+  assert.deepEqual(publishDecision({ tag: "v0.2.0", version: "0.2.0", ciPassed: true, attested: true }), { publish: true, tag: "latest", args: ["--tag", "latest"] });
+  assert.deepEqual(publishDecision({ tag: "v0.2.0-rc.1", version: "0.2.0-rc.1", ciPassed: true, attested: true }), { publish: true, tag: "next", args: ["--tag", "next"] });
+  const mismatch = publishDecision({ tag: "v9.9.9", version: "0.1.0", ciPassed: true, attested: true });
+  assert.equal(mismatch.publish, false);
+  assert.match(mismatch.reason, /the tag v9\.9\.9 is not v0\.1\.0/);
+  const ci = publishDecision({ tag: "v0.1.0", version: "0.1.0", ciPassed: false, attested: true });
+  assert.equal(ci.publish, false);
+  assert.match(ci.reason, /CI did not pass on this commit/);
+  const attestation = publishDecision({ tag: "v0.1.0", version: "0.1.0", ciPassed: true, attested: false });
+  assert.equal(attestation.publish, false);
+  assert.match(attestation.reason, /attestation is not present/);
+  const all = publishDecision({ tag: "v0.0.1", version: "0.1.0", ciPassed: "pass", attested: "present" });
+  assert.equal(all.publish, false);
+  assert.match(all.reason, /not v0\.1\.0/);
+  assert.match(all.reason, /CI did not pass/);
+  assert.match(all.reason, /attestation is not present/);
+  assert.equal(publishDecision({ tag: "v0.2.0", version: "0.2.0-rc.1", ciPassed: true, attested: true }).publish, false);
 });
 
 test("a missing pin, another Dockerfile or a relabelled image leaves the build to the caller", async () => {

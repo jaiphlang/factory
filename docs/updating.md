@@ -102,10 +102,21 @@ The same refusal applies to a person's Update and to an automatic one. This rele
 
 The release pipeline (I-0202) writes `upgrade.json`. It does not call these functions, and this module does not change that pipeline.
 
-Two issues depend on this module and come after it. Their workflows are not edited here.
+Two issues depend on this module and come after it. Their workflows are not edited here. The npm update check below also comes after it, and calls it.
 
 - The automatic patch update (I-0200) must call `readUpgradeManifest(text, { attested: true })` only after its provenance check has passed. It refuses when `refuseUpgradeFrom` returns a sentence. It must call `allowsAutoUpdate` and not apply the release when that is false.
 - The update banner (I-0199) must show `upgradeSummary` before Update, and refuse a factory older than `upgrades_from` with the sentence from `refuseUpgradeFrom`. A release that needs a person still offers Update to that person; only the automatic path waits. Update writes the request in [Rollback](#rollback) and restarts; it does not check out the tag itself.
+- The npm update check calls `refuseUpgradeFrom` when it was given a manifest this reader returned, and only for a release version, which is what that function reads. It never moves a git checkout. `allowsAutoUpdate` false does not hide the npm command, because this path runs nothing.
+
+## An npm install
+
+`detectInstall` in [server/workspace/npm-update.mjs](../server/workspace/npm-update.mjs) reads the install from the directory. A work tree is `git` when the install is its top directory: a release install, a development checkout, or a checkout linked under `node_modules`. It is also `git` when the install lies elsewhere in that work tree, except an npm package of this factory. A directory named `jaiph-factory` whose parent is `node_modules` is `npm` when that directory is not the work tree top. An unrelated repository does not hide that package, including when the path is gitignored. Anything else stays other. The kind is not inferred from a name alone.
+
+When `update_check` is not `false`, the check GETs the npm registry. [Configuration](configuration.md) lists the URL and the two headers, and nothing else is sent. `update_check: false` sends no request. A failure sets `note` on the result for the caller to log, and does not change the install.
+
+An npm install whose registry version is newer is told `npm install -g jaiph-factory@<version>`. A stable install is told `dist-tags.latest`. A prerelease install is also told `dist-tags.next` when that is newer. The factory does not run the command. A git checkout is told nothing and is not checked out by this path. Release installs move only through [Rollback](#rollback).
+
+When the caller has an attested manifest, a release version older than `upgrades_from` is refused with `refuseUpgradeFrom` and is not given the command. A prerelease is not a release number, so that function is not asked. This check depends on the manifest module above (I-0274) and does not change it.
 
 ## Rollback
 

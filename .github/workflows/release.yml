@@ -5,8 +5,9 @@
 #            (its digest; a tagged tree cannot hold it), attests both
 #   release  creates the GitHub release: notes from CHANGELOG.md, and
 #            worker-image.json as an asset
-#   npm      publishes to npm with provenance; off unless the repository
-#            variable PUBLISH_NPM is "true"
+#   npm      publishes to npm with provenance when the tag matches
+#            package.json, CI passed, and the attestation verifies.
+#            No stored npm credential: trusted publishing. A prerelease uses --tag next.
 #
 # It never commits to the repository. Actions are pinned by commit SHA, and
 # the only credential is the built-in token, scoped per job.
@@ -158,19 +159,18 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" \
             --notes-file "${RUNNER_TEMP}/notes.md" "${prerelease[@]}" worker-image.json
 
-  # Off by default: the owner decides whether the factory is published to npm.
-  # To turn it on, add this workflow as a trusted publisher of the package on
-  # npmjs.com (no npm token is stored), then set the repository variable
-  # PUBLISH_NPM to "true". Node 24 ships an npm with trusted publishing.
+  # After the image, its attestation and the GitHub release. Node 24's npm
+  # speaks trusted publishing: id-token only, no stored npm credential. publish-gate
+  # skips, with a reason, unless the tag, CI and the attestation agree.
   npm:
     name: npm (with provenance)
-    needs: release
-    if: vars.PUBLISH_NPM == 'true'
+    needs: [checks, release]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
+      attestations: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,5 +183,41 @@ jobs:
           node-version: "24"
           registry-url: https://registry.npmjs.org
 
-      - name: Publish
-        run: npm publish --provenance --access public
+      - name: Publish when the gate allows it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CI_RESULT: ${{ needs.checks.result }}
+        run: |
+          set -euo pipefail
+          ci=fail
+          if [ "${CI_RESULT}" = "success" ]; then
+            ci=pass
+          fi
+          attestation=absent
+          gate_dir="${RUNNER_TEMP}/npm-gate"
+          mkdir -p "${gate_dir}"
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}"
+          if gh release download "${GITHUB_REF_NAME}" --pattern worker-image.json --dir "${gate_dir}" \
+            && gh attestation verify "${gate_dir}/worker-image.json" --repo "${GITHUB_REPOSITORY}" --cert-identity "${identity}"; then
+            attestation=present
+          else
+            echo "npm publish: worker-image.json has no attestation for this tag"
+          fi
+          decision="$(bin/release publish-gate "${GITHUB_REF_NAME}" "${ci}" "${attestation}")"
+          printf '%s\n' "${decision}"
+          case "${decision}" in
+            "publish --tag next")
+              npm publish --provenance --access public --tag next
+              ;;
+            "publish --tag latest")
+              npm publish --provenance --access public --tag latest
+              ;;
+            skip:*)
+              printf 'npm publish skipped: %s\n' "${decision#skip: }"
+              ;;
+            *)
+              echo "release: unexpected publish decision" >&2
+              exit 1
+              ;;
+          esac

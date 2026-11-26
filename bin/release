@@ -6,25 +6,34 @@
 //                                   (default: package.json's)
 //   bin/release check-tag <tag>     the tag is v<package.json version>
 //   bin/release image-inputs        the hash the worker image is labelled with
+//   bin/release publish-gate <tag> <pass|fail> <present|absent>
+//                                   publish --tag latest|next, or skip: <reason>
 
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { FACTORY_VERSION, releaseNotes, workerImageInputs } = await import(join(home, "server", "workspace", "index.mjs"));
-const [command, value] = process.argv.slice(2);
+const { FACTORY_VERSION, publishDecision, releaseNotes, workerImageInputs } = await import(join(home, "server", "workspace", "index.mjs"));
+const [command, ...args] = process.argv.slice(2);
 
 try {
   if (command === "notes") {
-    process.stdout.write(releaseNotes(readFileSync(join(home, "CHANGELOG.md"), "utf8"), value ?? FACTORY_VERSION));
+    process.stdout.write(releaseNotes(readFileSync(join(home, "CHANGELOG.md"), "utf8"), args[0] ?? FACTORY_VERSION));
   } else if (command === "check-tag") {
-    if (value !== `v${FACTORY_VERSION}`) throw new Error(`the tag ${value} is not v${FACTORY_VERSION}, the version in package.json`);
+    if (args[0] !== `v${FACTORY_VERSION}`) throw new Error(`the tag ${args[0]} is not v${FACTORY_VERSION}, the version in package.json`);
     console.log(FACTORY_VERSION);
   } else if (command === "image-inputs") {
     console.log(workerImageInputs(home));
+  } else if (command === "publish-gate") {
+    const [tag, ci, attestation] = args;
+    if (!tag || (ci !== "pass" && ci !== "fail") || (attestation !== "present" && attestation !== "absent")) {
+      throw new Error("usage: bin/release publish-gate <tag> <pass|fail> <present|absent>");
+    }
+    const decision = publishDecision({ tag, version: FACTORY_VERSION, ciPassed: ci === "pass", attested: attestation === "present" });
+    process.stdout.write(decision.publish ? `publish --tag ${decision.tag}\n` : `skip: ${decision.reason}\n`);
   } else {
-    throw new Error("usage: bin/release notes [<version>] | check-tag <tag> | image-inputs");
+    throw new Error("usage: bin/release notes [<version>] | check-tag <tag> | image-inputs | publish-gate <tag> <pass|fail> <present|absent>");
   }
 } catch (error) {
   console.error(`release: ${error.message}`);

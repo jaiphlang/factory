@@ -14,8 +14,15 @@ Jaiph Factory is a control plane for agentic development. You give it a reposito
 ## Install
 
 ```bash
-npm install -g github:jaiphlang/factory
-# or, in a clone of this repository: npm link
+npm install -g jaiph-factory
+```
+
+To work on the factory itself, clone the repository and link that checkout:
+
+```bash
+git clone https://github.com/jaiphlang/factory.git
+cd factory
+npm link
 ```
 
 ## Try it in one minute, with no key

@@ -8,7 +8,7 @@ For what the factory does, see [The pipeline and its gates](pipeline.md). For th
 
 ```
 bin/factory          launcher: init, start, demo, restart, stop. restart and stop find it through launcher.json in the state directory; the socket is a short path, not in that directory. It starts the factory again on Restart, and releases launcher.json and the socket before a fresh launcher when its own file changed. A release update that is not healthy in time is checked out back to the previous tag and restored before that version starts
-bin/release          helpers for the release workflow: notes, tag check, image inputs
+bin/release          helpers for the release workflow: notes, tag check, image inputs, the npm publish gate
 .github/workflows/   CI, the secret scan and the release (docs/releases.md)
 server/              the control plane
 web/                 the UI: static files, ES modules, no build step; web/vendor holds Mermaid
@@ -33,7 +33,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
 | 1 | `server/migrations/` | Numbered migrations. Each names what it touches and has an idempotent `up`. factory.json keys are committed; workflow files are not edited. | `core` |
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
-| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`) and the affected-test selection (`affected-tests.mjs`), both also run by the workflows as programs so they import only Node, release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), and what a release publishes. | `core` |
+| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`) and the affected-test selection (`affected-tests.mjs`), both also run by the workflows as programs so they import only Node, release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), what a release publishes (the npm publish gate is `publishDecision` in `release.mjs`), and the npm registry update check (`npm-update.mjs`). | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
 | 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema. | `core` only |
 

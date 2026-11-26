@@ -42,7 +42,15 @@ test("workflows use minimal permissions and never pull_request_target", () => {
   const release = workflows.find((w) => w.name === "release.yml").text;
   assert.match(release, /^permissions: \{\}$/m);
   assert.doesNotMatch(release, /git push|git commit/, "the release never commits back");
-  assert.match(release, /if: vars\.PUBLISH_NPM == 'true'/, "npm publishing is off by default");
+  assert.doesNotMatch(release, /PUBLISH_NPM|NPM_TOKEN|NODE_AUTH_TOKEN/, "npm publish uses trusted publishing, not a token");
+  const gateAt = release.indexOf("bin/release publish-gate");
+  const publishAt = release.indexOf("npm publish --provenance --access public");
+  assert.ok(gateAt !== -1 && publishAt !== -1 && gateAt < publishAt, "the gate decides before publish");
+  assert.match(release, /needs: \[checks, release\]/);
+  assert.match(release, /id-token: write/);
+  assert.match(release, /gh attestation verify/);
+  assert.match(release, /npm publish --provenance --access public --tag next/);
+  assert.match(release, /npm publish --provenance --access public --tag latest/);
 });
 
 test("CI installs the Jaiph version the worker image is built on", () => {
@@ -59,6 +67,16 @@ test("the release notes of the package version come from CHANGELOG.md", () => {
   assert.doesNotMatch(notes, /^## /m);
   assert.equal(execFileSync(join(home, "bin", "release"), ["check-tag", `v${version}`], { encoding: "utf8" }).trim(), version);
   assert.throws(() => execFileSync(join(home, "bin", "release"), ["check-tag", "v9.9.9"], { stdio: "pipe" }), /is not v/);
+});
+
+test("publish-gate prints latest for this package and skips otherwise", () => {
+  const bin = join(home, "bin", "release");
+  const run = (...args) => execFileSync(bin, args, { encoding: "utf8" });
+  assert.equal(run("publish-gate", `v${version}`, "pass", "present").trim(), "publish --tag latest");
+  assert.match(run("publish-gate", "v9.9.9", "pass", "present"), /^skip: the tag v9\.9\.9 is not v/);
+  assert.match(run("publish-gate", `v${version}`, "fail", "present"), /CI did not pass on this commit/);
+  assert.match(run("publish-gate", `v${version}`, "pass", "absent"), /the release attestation is not present/);
+  assert.throws(() => run("publish-gate", `v${version}`, "success", "yes"), /usage: bin\/release publish-gate/);
 });
 
 test("/api/status shows the version in package.json", async () => {

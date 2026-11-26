@@ -15,6 +15,22 @@
   "bin": {
     "jaiph-factory": "bin/factory"
   },
+  "files": [
+    "bin/",
+    "server/",
+    "web/",
+    "flows/",
+    "docker/",
+    "demo/",
+    "skills/",
+    "contract.json",
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY.md",
+    "README.md",
+    "docs/",
+    "factory.config.json"
+  ],
   "scripts": {
     "start": "node bin/factory start",
     "demo": "node bin/factory demo",

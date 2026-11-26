@@ -120,6 +120,22 @@ function lastLine(text) {
   return String(text ?? "").trim().split("\n").pop().trim().slice(0, 300);
 }
 
+// Whether this tag may be published to npm. All four have to hold: the tag
+// is v plus package.json's version, CI passed on the commit, and the release
+// attestation is present. A prerelease (a version with "-") publishes as
+// next; a stable version publishes as latest. The workflow prints the
+// reason and does not publish when this refuses. See docs/releases.md.
+export function publishDecision({ tag, version, ciPassed, attested } = {}) {
+  const reasons = [];
+  if (typeof version !== "string" || version === "") reasons.push("package.json has no version");
+  else if (tag !== `v${version}`) reasons.push(`the tag ${tag || "(none)"} is not v${version}, the version in package.json`);
+  if (ciPassed !== true) reasons.push("CI did not pass on this commit");
+  if (attested !== true) reasons.push("the release attestation is not present");
+  if (reasons.length) return { publish: false, reason: reasons.join("; ") };
+  const distTag = version.includes("-") ? "next" : "latest";
+  return { publish: true, tag: distTag, args: ["--tag", distTag] };
+}
+
 // The notes of one version in CHANGELOG.md: the lines under its "## "
 // heading ("## 0.1.0", "## [0.1.0]" or "## 0.1.0 - <date>"), up to the next
 // one. Throws when the version has no section or the section is empty.
