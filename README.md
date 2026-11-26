@@ -70,6 +70,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Decision: authentication between factories](docs/factory-auth.md) | Experimental. Signed requests with pinned keys in place of shared tokens between a parent and its children. |
 | [Decision: Firecracker](docs/firecracker.md) | Experimental. Whether to move the agent worker to a microVM. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
+| [HTTP API](docs/api.md) | Every route, how to authenticate, and the status codes. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |

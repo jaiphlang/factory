@@ -42,6 +42,8 @@ A factory shows the tree above itself only when its `factory.json` names its `pa
 
 ## The API
 
+All routes with their status codes: [HTTP API](api.md#factories).
+
 - `GET /api/factories` returns `{ tree, instance }`. `tree` is the top node; each node has `name`, `id` (the parent's id for it), `url`, `stage`, `working` (an agent is at work), `detail`, `reachable`, `error` and `children`. `instance` is the random id of the factory that answered, which its own node carries too; it changes on restart. `?down=` and `?up=` limit the levels followed below and above (8 each by default).
 - `POST /api/factories/<child id>/start` and `/stop` start or stop a child and return its node as `{ child }`. A refusal is a 409 with the reason.
 

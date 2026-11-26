@@ -65,13 +65,7 @@ The Schedules page lists a few schedules under **Suggested**. **Add** opens the 
 
 Each write is validated as a whole file and committed to `.jaiph/factory/factory.json` in the factory's clone through the save path, then loaded at once (see [configuration](configuration.md)). A write answers `202` with the save's `run_id` (follow it at `GET /api/files/saves/<run_id>`), or `200` when the file does not change. Like every write, it needs the token when one is set.
 
-| Call | Does |
-|---|---|
-| `GET /api/schedules` | Lists the schedules with their next run, last run, and whether one is running; also `flows` (the schedulable defs with their `params`), `commands` (whether `run_command` exists) and `suggestions` (each a ready `POST /api/schedules` body). |
-| `POST /api/schedules` | Adds one: `{id, title, cron, def, args}` or `{id, title, cron, command}`, and optionally `enabled`. |
-| `POST /api/schedules/<id>` | Changes the fields it names, `id` among them. Naming only `def` or only `command` switches the action and drops the other; `""` or `null` clears a field. A rename keeps the last run. |
-| `POST /api/schedules/<id>/delete` | Removes it. |
-| `POST /api/schedules/<id>/run` | Starts it now. A Ship schedule answers `{queued: true}` and has no run id until the lane starts the flow. |
+Routes, fields and status codes: [HTTP API](api.md#schedules). In short: `POST /api/schedules/<id>` changes the fields it names, `id` among them; naming only `def` or only `command` switches the action and drops the other; `""` or `null` clears a field; a rename keeps the last run. A Ship schedule run answers `{queued: true}` and has no run id until the lane starts the flow.
 
 A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, both or neither of `def` and `command`, a `def` the served workflows do not export, an argument the def does not take, or a def that runs on the host worker (`sync`, `land`, `save_files` and the others in `HOST_DEFS`) other than an import def or `ship`. A flow schedule runs with `""` for any parameter it leaves out. These answer `409`; an import schedule's invalid `project` answers `400` (see [import schedules](#import-schedules)); an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
 

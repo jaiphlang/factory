@@ -40,9 +40,6 @@ A run that fails or returns nothing shows its error in the panel, and the questi
 
 ## API
 
-| Call | What it does |
-|---|---|
-| `POST /api/assistant` `{question, history}` | Starts the `ask` run. `history` is a list of `{question, answer}`; the last six are used. Returns 202 `{run_id}`. |
-| `GET /api/assistant/:run_id` | `{state: "running"}`, `{state: "done", answer}` or `{state: "failed", error}`. 404 once the answer is no longer kept. |
+`POST /api/assistant` starts the `ask` run with the question and the last six turns of history; `GET /api/assistant/<run_id>` returns its answer. Routes, fields and status codes: [HTTP API](api.md#assistant).
 
 `ask` is an optional def in [contract.json](../contract.json): workflows without it still load, and the assistant says how to add it.

@@ -123,7 +123,7 @@ The UI and API are guarded even on loopback: the `Host` header must match (stops
 
 ## The UI token
 
-Every API call needs the token, as a bearer header (`authorization: Bearer <token>`) or the cookie `POST /api/login` sets; the UI asks for it. It is compared in constant time.
+Every API call needs the token (all routes: [HTTP API](api.md)), as a bearer header (`authorization: Bearer <token>`) or the cookie `POST /api/login` sets; the UI asks for it. It is compared in constant time.
 
 - **Stored by init.** `jaiph-factory init` (and `demo`) writes a random token to `token` in the state directory (`FACTORY_STATE`), readable by its owner only (`0600`). It is never in `factory.json`, the repository or the clone the agent container mounts. A second init keeps it; to replace it, delete the file and run init again.
 - **The login link.** The first start with a new stored token logs `open http://127.0.0.1:7433/#token=… to sign in`. The token is in the fragment, which the browser never sends to the server or in a `Referer`; the page posts it to `/api/login` and removes it from the address bar. Later starts log only where the file is. Nothing else logs the token, and no API answer, `/api/status` and settings included, contains it.

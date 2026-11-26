@@ -1,0 +1,129 @@
+# HTTP API
+
+**Summary.** Every route the control plane serves under `/api`, how to authenticate, and the status codes to expect. This page is a reference, derived from the router in `server/http/` (`index.mjs` is the guard and dispatcher; `control.mjs`, `issues.mjs`, `files.mjs` and `runs.mjs` hold the routes). What a route means is on the page that owns the feature, linked per area; the UI uses nothing else.
+
+## Authentication and guards
+
+Every request passes these checks, in this order, before any route runs:
+
+1. **Host.** The `Host` header must be one the factory serves (loopback names with its port, `FACTORY_HOST`, `FACTORY_PUBLIC_HOSTS`), else `421`.
+2. **Origin.** A cross-origin `Origin` is refused with `403`.
+3. **Token.** With a token configured, send it as `authorization: Bearer <token>` or as the `factory_token` cookie that `POST /api/login` sets. Without it: `401 token required`. Where the token comes from, and `FACTORY_TOKEN=off`: [the UI token](configuration.md#the-ui-token).
+4. **Body.** Every `POST` must send `content-type: application/json` (else `415`) and a JSON object (else `400`). The limit is 1 MB, or 15 MB for `POST /api/attachments` and `POST /api/issues` (else `413`).
+
+`POST /api/login` is the one call that skips the token check: `{token}` answers `200 {ok: true}` with the cookie (`HttpOnly`, `SameSite=Strict`, 30 days) or `401 wrong token`. With no token configured it always answers 200.
+
+`GET /healthz` answers `200 {status: "ok"}` and needs no token, only a valid `Host`.
+
+Errors are `{error: "<sentence>"}`. Besides the codes above and those listed per route: `404` for an unknown endpoint (or a method a route does not take), `409` when the factory refuses the action in its current state, `400` for a rejected file or skill, `500` for a bug. In the tables, "token" means the rule above applies; reads need it as much as writes.
+
+```bash
+curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
+  -H "authorization: Bearer $FACTORY_TOKEN" -d '{"paused": true}'
+```
+
+## Status and control
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `auth_mode`, and more. Never the token. |
+| `GET /api/activity` | | `200 {events}`: the newest 80, newest first. |
+| `GET /api/progress` | | `200` this factory's own progress, as [factories](factories.md#reading-the-factories-below) describes. |
+| `POST /api/pause` | `{paused: bool}` | `200 {paused}`. |
+| `POST /api/restart` | | `202 {restarting: true}`; the launcher starts the factory again when it supervises it (`restartable` in status). |
+| `POST /api/settings` | any of `policy`, `check`, `worker_image`, `add_context`, `edit_context`, `remove_context`, `add_child`, `remove_child` | `202 {run_id}` when `factory.json` changes (a commit; follow it at `/api/files/saves/<run_id>`), else `200 {policy, check, children}`. Children stay in the ledger, not the file. [Configuration](configuration.md) |
+| `POST /api/token` | | `200` stores a token for a factory with none; `409` when it has one or runs with `FACTORY_TOKEN=off`. |
+| `POST /api/selfcheck` | | `202 {run_id}`. |
+| `POST /api/agent-ping` | | `202 {run_id}`. |
+| `POST /api/usage-probe` | | `202 {run_id}`, or `202 {already: true}` when one is running. |
+| `POST /api/context/sync` | | `202 {syncing: [names]}`: refreshes the related repositories. |
+| `GET /api/clone` | | `200 {commits, branch}`: the last 12 commits. |
+| `POST /api/clone/ship` | | `202 {queued: true}`. `/api/clone/pull` is the old name. [Where the work lands](pipeline.md#where-the-work-lands) |
+| `POST /api/clone/sync` | | `202 {run_id}`: retries the sync. |
+
+## Issues
+
+Ways in and the patch rules: [Ways in](intake.md). States and actions: [the pipeline](pipeline.md).
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /api/issues` | | `200 {issues}`: the short card of each. |
+| `POST /api/issues` | `title` or `body` (one is required); optional `priority` (`high`, `medium`, `low`), `suggested_risk` (1-10 or `null`), `source` (`api`, else `human`). With `patch` (text) and optionally `name`: a [submitted patch](intake.md#submitted-patches), `body` is its note. | `201` the issue. `400` for no message, a bad `priority` or `suggested_risk`, or an unreadable patch. |
+| `GET /api/issues/<id>` | | `200` the issue with `runs` (and their summaries), `related`, `has_patch`, `cancellable`; `404` unknown. |
+| `GET /api/issues/<id>/patch` | | `200` the patch as text; `404` when none yet. |
+| `GET /api/issues/<id>/file` | query `path`, `side` (`before`, else `after`) | `200 {path, side, text}`, or `missing`, `binary`, `too_large` instead of `text`. `404` when the patch does not change `path`; `409` without a base or when the patch no longer applies. |
+| `GET /api/issues/<id>/raw` | same query | `200` the raw image, audio or video bytes (10 MB at most). `415` for another type, `404` when absent on that side, `413` when too large. |
+| `POST /api/issues/<id>/action` | `action` and its fields | `200` the issue. `409` when the action is not available in the issue's state. |
+| `POST /api/issues/<id>/delegate` | `{child}` | `200` the issue; `409` on refusal. [Factories](factories.md) |
+| `GET /api/search` | query `q` (200 characters) | `200 {results}`: up to 8 issues. |
+| `POST /api/attachments` | `{data}`: base64 image | `201 {name, ref}`; `400` when it is not an accepted image. |
+| `GET /api/attachments/<name>` | | `200` the image; `404`. |
+
+Actions (`action`): `comment`, `answer` (both need `text`), `priority` (`priority`), `approve_plan` (optional edited `plan`), `revise_plan`, `approve`, `request_changes`, `send_to_build`, `reject`, `retry`, `reopen`, `cancel`, `undo`. Those that take a note read `text`; `fresh` is read by the ones that restart a build.
+
+## Runs and workflows
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /api/runs` | query `limit` (default 50, at most 200), `offset` | `200 {runs, …}`, each with its `issue` when known. |
+| `GET /api/runs/<key>` | | `200` the run with its steps, `cancellable`, `graphable`; `404`. Archived days are searched too. |
+| `GET /api/runs/by-id/<run_id>` | | `200 {key}`; `404` when the run is not on disk yet. |
+| `GET /api/runs/<key>/steps/<seq>/<stream>` | | `200` a step's output; `404`. |
+| `GET /api/runs/<key>/artifacts/<path>` | | `200` the file as a download; `404`. |
+| `POST /api/runs/<key>/cancel` | | `202 {ok: true}`; `404`. |
+| `GET /api/defs` | | `200 {defs}`: the defs the workers expose. |
+| `GET /api/graph` | query `source` (default `factory.jh`), `def` (`main`), `depth` (`2`) | `200` the call graph; `404` when the source is not found, `422` when it cannot be drawn. |
+
+## Files and skills
+
+Everything saved here is a commit to the clone through the validated save path: `202 {run_id}`, followed at `GET /api/files/saves/<run_id>`.
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /api/files` | | `200 {files, head, drift, runs_dir, flows}`. |
+| `GET /api/files?path=<p>` | | `200 {path, content, head}`. |
+| `GET /api/files/shipped?path=<p>` | | `200 {content}`: the shipped version. |
+| `POST /api/files/check` | `{path, content}` | `200` the validation result. |
+| `POST /api/files/save` | `{files: [{path, content}], message}`: 1 to 20 files | `202 {run_id}`; `400` for a bad count or path. |
+| `POST /api/files/keep` | | `202 {run_id}`; `400` when no shipped file differs from the record. |
+| `GET /api/files/saves/<run_id>` | | `200` the save's record, or `{status: "running"}`. |
+| `POST /api/files/prompt` | `{instruction}` | `201` a workflow-edit issue. [Workflows](workflows.md) |
+| `GET /api/skills` | | `200 {steps, skills}`. |
+| `POST /api/skills` | new skill fields | `202 {run_id}`. |
+| `POST /api/skills/fetch` | source fields | `200` a GitHub skill for review; nothing is saved. |
+| `POST /api/skills/install` | `{name, …, source}` | `202 {run_id}`. |
+| `POST /api/skills/<name>/stages` | `{stages}` | `202 {run_id}`. |
+| `POST /api/skills/<name>/remove` | | `202 {run_id}`. |
+
+## Schedules
+
+Fields and rules: [Schedules](schedules.md#the-api).
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /api/schedules` | | `200 {schedules, flows, commands, suggestions}`. |
+| `POST /api/schedules` | `{id, title, cron, def, args}` or `{id, title, cron, command}`; optional `enabled` | `202 {run_id}`; `200 {schedules}` when the file does not change; `409` when invalid (`400` for an import schedule's bad `project`). |
+| `POST /api/schedules/<id>` | the fields to change | as above; `404` for an unknown id. |
+| `POST /api/schedules/<id>/delete` | | as above; `404` for an unknown id. |
+| `POST /api/schedules/<id>/run` | | `202 {run_id}`, or `202 {queued: true}` for Ship; `404` for an unknown id. |
+
+## Factories
+
+Parent and child: [The tree of factories](factories.md). A child that does not answer is `502`.
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /api/factories` | query `down`, `up` (levels) | `200 {tree, instance}`. |
+| `POST /api/factories/<id>/start` | | `200 {child}`; `409` on refusal. |
+| `POST /api/factories/<id>/stop` | | `200 {child}`; `409` on refusal. |
+| `GET /api/children` | | `200` every factory below. |
+| `GET /api/children/<id>/<path>` | `path`: `issues`, `issues/<id>`, `progress`, `runs`, `runs/<key>` or `children/<id>/…` | `200` what the child answers; `404` for an unknown child or path, `502` when it fails. Any method but `GET` is `405`. |
+
+## Assistant
+
+[The assistant](assistant.md) has the rules and limits.
+
+| Route | Request | Answer |
+|---|---|---|
+| `POST /api/assistant` | `{question, history}` | `202 {run_id}`. `400` for an empty or too long question, `429` while one runs or past the hourly limit, `503` when every agent slot is busy. |
+| `GET /api/assistant/<run_id>` | | `200 {state: "running"}`, `{state: "done", answer}` or `{state: "failed", error}`; `404` once not kept. |
