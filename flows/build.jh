@@ -4,7 +4,7 @@
 #
 # The builder never touches the factory's clone. It works in a throwaway
 # clone, and the only thing that survives the run is changes.patch in the
-# run's artifacts. Review happens in the separate merge step.
+# run's artifacts. Review happens in the separate check.
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
@@ -174,8 +174,8 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 
     <factory_contract>
     The running factory calls these defs in the workflows' factory.jh, with
-    these parameters. Never remove one or change its parameters: the merge
-    step refuses that patch. Add a new optional def instead, or make the
+    these parameters. Never remove one or change its parameters: the check
+    refuses that patch. Add a new optional def instead, or make the
     change in two steps.
     ${required}
     </factory_contract>

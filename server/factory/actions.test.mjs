@@ -215,7 +215,7 @@ test("an approved plan sends a submitted patch past the build", async () => {
   assert.match(current.history.at(-1).note, /skips the build/);
 });
 
-test("Send to build takes a submitted patch the merge step failed, and nothing else", async () => {
+test("Send to build takes a submitted patch the check failed, and nothing else", async () => {
   const failed = () => issue("attention", { type: "patch", failed_from: "reviewed", error: "The check command failed once the submitted patch was replayed.", patch: { id: "p" } });
   const current = failed();
   await act(factory(current), current.id, "send_to_build", {});

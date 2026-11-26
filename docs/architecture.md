@@ -49,6 +49,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 |---|---|
 | `stages.mjs` | The four stages and how each def is called; whether the workflows serve a def (`needsDef`). |
 | `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules. |
+| `check-settle.mjs` | Settling the check: the replayed patch, and whether an earlier approval still stands. |
 | `batch.mjs` | Waiting patches checked as a batch: which share a check, bisecting a failed one, and landing them in order. |
 | `gates.mjs` | The auto-merge decision: every reason a reviewed patch waits for a human. |
 | `verdicts.mjs` | What the [scores](scores.md) and the reviewer decide: ask after a build, build again, back to triage. |
@@ -96,7 +97,7 @@ Keyboard: `lib/shortcuts.js` has the pure matching (single keys, two-key chords 
 
 Change these deliberately, with their tests.
 
-- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Its `optional` defs may be missing: `run_command` ([command schedules](schedules.md)), `ask` ([the assistant](assistant.md)), `import_github_issues` and `comment_github_issue` ([import schedules](schedules.md#import-schedules)), `doctor` ([the watchdog](watchdog.md#the-doctor)), `ship` ([Ship](workflows.md)), `check_patch` (the check, with `review_merge` when it is absent) and `check_batch` ([batches](capacity.md#what-runs-at-once)); when present they keep their parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`, and the optional score fields (`optional_results`) in `server/core/scores.mjs`. A workflow change that breaks the names or parameters is rejected by the check and refused at landing, by one check in `flows/lib/contract.jh`.
+- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Its `optional` defs may be missing: `run_command` ([command schedules](schedules.md)), `ask` ([the assistant](assistant.md)), `import_github_issues` and `comment_github_issue` ([import schedules](schedules.md#import-schedules)), `doctor` ([the watchdog](watchdog.md#the-doctor)), `ship` ([Ship](workflows.md)), `check_patch` (the check, with `review_merge` when it is absent) and `check_batch` ([batches](capacity.md#what-runs-at-once)); when present they keep their parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs` (the check's in `server/factory/check-settle.mjs`), and the optional score fields (`optional_results`) in `server/core/scores.mjs`. A workflow change that breaks the names or parameters is rejected by the check and refused at landing, by one check in `flows/lib/contract.jh`.
 - **Workflows to control plane.** A build, a merge and a workflow edit each leave `changes.patch` in the run's artifacts. The control plane reads the patch as data (`server/core/patch.mjs`); it does not trust what the def reports about it.
 - **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
 - **Ledger.** The file formats in [The ledger](ledger.md).

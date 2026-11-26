@@ -298,9 +298,9 @@ export function waitingFor(factory, issue) {
   if (target?.state === "done") return null;
   if (!target || CLOSED_STATES.includes(target.state)) {
     const why = target ? `is ${target.state}` : "does not exist";
-    const verb = issue.state === "ready" ? "built" : "merged";
+    const verb = issue.state === "ready" ? "built" : "checked";
     recordFieldChange(issue, "after", "", "waitingFor");
-    factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${why}. Retry to ${verb === "built" ? "build" : "merge"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
+    factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${why}. Retry to ${verb === "built" ? "build" : "check"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
     // No run failed: the page offers Retry, not a build.
     issue.after_closed = target?.id ?? issue.id;
     factory.store.saveIssue(issue);

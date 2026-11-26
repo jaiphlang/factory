@@ -99,9 +99,9 @@ export def apply_at_base(dir, base, patch) {
 
 # Moves the work in scratch clone $1, written on commit $2, onto the
 # factory clone's latest commit, so the final check and the patch are
-# against what the merge step will replay on. Prints the new base, or $2
+# against what the check will replay on. Prints the new base, or $2
 # when the clone has not moved or the work does not move cleanly (the
-# merge step resolves that later).
+# check resolves that later).
 script rebase_latest_script = '''
   set -uo pipefail
   cd "$1"
@@ -125,7 +125,7 @@ export def rebase_latest(dir, base) {
   return rebase_latest_script(dir, base)
 }
 
-# Applies patch $2 on top of scratch clone $1 for the merge step. Prints
+# Applies patch $2 on top of scratch clone $1 for the check. Prints
 # "clean" when it applied as a commit, or "conflicts" when the tree was left
 # with whatever a three-way apply could do, for an agent to finish.
 script apply_patch_script = '''

@@ -70,7 +70,7 @@ test("the factory starts and serves its UI when the agent worker cannot start", 
 test("with only the agent worker down, a land and a sync still run", async () => {
   const clone = app.config.cloneDir;
   const inClone = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: clone, encoding: "utf8" }).trim();
-  // An approved patch on the clone's commit, as a merge step leaves it.
+  // An approved patch on the clone's commit, as a check leaves it.
   const head = inClone("rev-parse", "HEAD");
   const scratch = mkdtempSync(join(tmpdir(), "factory-down-patch-"));
   execFileSync("git", ["clone", "--quiet", clone, scratch]);
@@ -80,7 +80,7 @@ test("with only the agent worker down, a land and a sync still run", async () =>
   inScratch("commit", "--quiet", "-m", "Add LANDED.md");
   const issue = app.store.createIssue({ title: "Land while the agent is down", body: "x", state: "approved" });
   app.store.savePatch(issue.id, inScratch("format-patch", "-1", "--stdout"));
-  issue.patch = { stage: "merge", base_sha: head, files: 1, insertions: 1, deletions: 0, paths: ["LANDED.md"], check: "" };
+  issue.patch = { stage: "merged", base_sha: head, files: 1, insertions: 1, deletions: 0, paths: ["LANDED.md"], check: "" };
   app.store.saveIssue(issue);
   rmSync(scratch, { recursive: true, force: true });
 

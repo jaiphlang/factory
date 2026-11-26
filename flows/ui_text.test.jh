@@ -4,7 +4,7 @@
 #
 import "./lib/common.jh" as common
 import "./build.jh" as build_flow
-import "./merge.jh" as merge_flow
+import "./check_step.jh" as check_flow
 
 # Writes a one-file patch that adds the line $2 to the file $1 and prints
 # the patch's file name.
@@ -29,7 +29,7 @@ def builder_task() {
 def review_block(path, line) {
   const text = common.ui_text_rules()
   const patch = fixture_patch(path, line)
-  return merge_flow.ui_text_review(patch, text)
+  return check_flow.ui_text_review(patch, text)
 }
 
 test "the rules name the audience, the internal terms and the stage names" {

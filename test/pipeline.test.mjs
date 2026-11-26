@@ -29,7 +29,7 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
     ["queued", "triaging", "ready", "building", "built", "reviewing", "reviewed", "merging", "approved", "landing", "done"]);
   const review = done.runs.find((run) => run.def === "review_patch");
-  assert.equal(done.review.run_id, review.run_id, "a clean replay keeps the agent's review; the merge step calls no agent");
+  assert.equal(done.review.run_id, review.run_id, "a clean replay keeps the agent's review; the check calls no agent");
 
   const patch = (await api(`/api/issues/${id}/patch`)).json;
   assert.match(patch, /^From [0-9a-f]{40} /, "the artifact is a git patch");
@@ -288,7 +288,7 @@ test("a rejected workflow edit goes to a human without looping", async () => {
   await act(edit.id, "reject");
 });
 
-test("a failing check is repaired by the agent before the merge step", async () => {
+test("a failing check is repaired by the agent before the Check step", async () => {
   const { id } = await newIssue("NEEDS_REPAIR hardening");
   const done = await waitForState(id, ["done"]);
   assert.equal(done.patch.check, "passed");
@@ -325,7 +325,7 @@ test("an approval survives a replay that changed nothing, or only the lines arou
   const landed = await waitForState(third.id, ["done"]);
   assert.notEqual(landed.patch.id, thirdReview.patch.id);
   assert.equal(landed.patch.change_id, thirdReview.patch.change_id);
-  assert.ok(landed.rebased, "an agent rebased it off the merge lane");
+  assert.ok(landed.rebased, "an agent rebased it off the lane");
   assert.ok(landed.runs.some((run) => run.label === "rebase"));
   assert.ok(landed.thread.some((entry) => /only surrounding code changed, so your approval stands/.test(entry.text)));
   assert.equal(landed.history.filter((entry) => entry.to === "review").length, 1, "you were not asked again");

@@ -187,8 +187,8 @@ export def flows_dir() {
   return common.repo_relative("${module.dir}")
 }
 
-# Compiles, checks the running factory's contract (the same check as the
-# merge step) and runs the flow tests, then loads the workflows as the
+# Compiles, checks the running factory's contract (the same contract check
+# as the Check step) and runs the flow tests, then loads the workflows as the
 # workers will (load_workflows), within 60 seconds.
 export def validate() {
   const flows = flows_dir()

@@ -1,6 +1,8 @@
 // The stages the factory drives an issue through, and how each one is
-// called: which def, with which arguments. Stage ids (merge for the check)
-// and state ids are stored and stay; stageLabel names them.
+// called: which def, with which arguments. The check's stage key is
+// "check". State ids (merging, reviewed, …) stay, so old ledgers load.
+// A run stored earlier names that stage "merge" (stored stage id);
+// stageKey maps it. stageLabel names a stage.
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,18 +14,24 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
+// A run stored before the rename names the check "merge" (stored stage id).
+export function stageKey(stage) {
+  return stage === "merge" ? "check" : stage; // stored stage id
+}
+
 // How Activity and notes name a stage: the one place a stage id becomes
-// words on the server. The merge stage is the check: replay on the newest
-// code and the full check.
+// words on the server. The check replays on the newest code and runs the
+// full check.
 export function stageLabel(stage) {
-  return { review: "agent review", merge: "check" }[stage] ?? stage;
+  const key = stageKey(stage);
+  return { review: "agent review", check: "check" }[key] ?? key;
 }
 
 export const STAGES = {
   triage: { from: "queued", during: "triaging" },
   build: { from: "ready", during: "building" },
   review: { from: "built", during: "reviewing" },
-  merge: { from: "reviewed", during: "merging" },
+  check: { from: "reviewed", during: "merging" },
   land: { from: "approved", during: "landing" },
 };
 
@@ -206,13 +214,13 @@ export function stageCall(factory, stage, issue) {
       effort: issue.effort ?? "",
     }];
   }
-  if (stage === "merge") {
+  if (stageKey(stage) === "check") {
     // check_patch when the workflows serve it; review_merge otherwise.
     // serves() is true for every name until the defs are read, so an unread
     // set keeps review_merge, the def older workflows have.
     const known = Object.keys(factory.defParams ?? {}).length > 0;
     const def = known && serves(factory, "check_patch") ? "check_patch" : "review_merge";
-    factory.log?.(`merge step uses ${def}`);
+    factory.log?.(`check uses ${def}`);
     return [def, {
       id: issue.id,
       title: issue.title,
@@ -270,7 +278,7 @@ export function mergeable(factory, issues) {
 
 // The reviewed issue the check takes next, alone or first in a batch
 // (batchToMerge in batch.mjs).
-export function nextToMerge(factory, issues) {
+export function nextToCheck(factory, issues) {
   return mergeable(factory, issues)[0] ?? null;
 }
 
@@ -292,14 +300,15 @@ export function noteWaiting(factory, issue, active, why = "") {
 // run's label is a stable key; the UI turns it into words.
 export const CHECK_ONLY = "check-only";
 
-function mergeLabel(factory, stage, issue, args) {
-  if (stage !== "merge" || args.mode !== "rebase") return {};
+function checkLabel(factory, stage, issue, args) {
+  if (stageKey(stage) !== "check" || args.mode !== "rebase") return {};
   const patch = factory.store.readPatch?.(issue.id);
   return patch && factory.repo?.replaysCleanly?.(patch) ? { label: CHECK_ONLY } : {};
 }
 
 export async function startStage(factory, stage, issue) {
-  const { during } = STAGES[stage];
+  const key = stageKey(stage);
+  const { during } = STAGES[key];
   const from = issue.state;
   const active = factory.store.state?.active ?? [];
   const startNote = `starting ${stageLabel(stage)}`;
@@ -311,7 +320,7 @@ export async function startStage(factory, stage, issue) {
   issue.state = during;
   factory.store.saveIssue(issue);
   try {
-    const [def, args] = factory.stageCall(stage, issue);
+    const [def, args] = factory.stageCall(key, issue);
     if (!needsDef(factory, def)) {
       // Not a failure: the issue waits, with the reason as its one note,
       // until the workflows have the def (loadDefs after they change).
@@ -320,9 +329,9 @@ export async function startStage(factory, stage, issue) {
       noteWaiting(factory, issue, active, `waiting for the workflows to have the ${def} def, which this version of the factory calls`);
       return;
     }
-    const label = mergeLabel(factory, stage, issue, args);
-    const run = await factory.dispatch(def, args, { issue: issue.id, stage, lane: stage === "merge" || stage === "land", ...label });
-    if (stage === "build") issue.attempts += 1;
+    const label = checkLabel(factory, key, issue, args);
+    const run = await factory.dispatch(def, args, { issue: issue.id, stage: key, lane: key === "check" || key === "land", ...label });
+    if (key === "build") issue.attempts += 1;
     delete issue.waiting;
     issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running", ...label });
     issue.history.push(started);
@@ -334,7 +343,7 @@ export async function startStage(factory, stage, issue) {
       noteWaiting(factory, issue, active);
     } else {
       issue.history.push(started);
-      factory.store.transition(issue, from, "factory", `could not start ${stage}: ${error.message}`);
+      factory.store.transition(issue, from, "factory", `could not start ${key}: ${error.message}`);
     }
     throw error;
   }

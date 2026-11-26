@@ -1,10 +1,10 @@
 #
 # The rule the rebase agents get about running tests.
 #
-import "./merge.jh" as merge_flow
+import "./check_step.jh" as check_flow
 
 def rule() {
-  return merge_flow.rebase_rule()
+  return check_flow.rebase_rule()
 }
 
 test "the rebase rule limits tests to touched files and leaves the full suite to Check" {

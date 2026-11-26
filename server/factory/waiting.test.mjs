@@ -36,7 +36,7 @@ test("a blocked issue shows waiting for the other id and is not counted as waiti
   assert.deepEqual(waitCounts(factory, issues), { blocked: 1, slot: 2, lane: 0, capacity: 0 });
 });
 
-test("slot, merge-lane and capacity reasons name the occupying issues", () => {
+test("slot, lane and capacity reasons name the occupying issues", () => {
   const slots = fake({
     issues: [issue("I-9", "queued")],
     active: [agent("I-0210"), agent("I-0152"), agent("I-0182")],
@@ -49,7 +49,7 @@ test("slot, merge-lane and capacity reasons name the occupying issues", () => {
 
   const lane = fake({
     issues: [issue("I-9", "reviewed")],
-    active: [{ role: "agent", issue: "I-0182", stage: "merge", lane: true }],
+    active: [{ role: "agent", issue: "I-0182", stage: "check", lane: true }],
     lane: true,
     slots: 4,
   });
@@ -73,7 +73,7 @@ test("slot, merge-lane and capacity reasons name the occupying issues", () => {
 
 test("a blocked issue stays blocked when slots are full, paused, or the lane is busy", () => {
   const issues = [issue("I-1", "ready"), issue("I-2", "ready", { after: "I-1" })];
-  const factory = fake({ issues, active: [agent("I-9"), { role: "agent", issue: "I-1", stage: "merge", lane: true }], paused: true, slots: 1 });
+  const factory = fake({ issues, active: [agent("I-9"), { role: "agent", issue: "I-1", stage: "merge", lane: true }], paused: true, slots: 1 }); // stored stage id
   assert.equal(waitReason(factory, issues[1]).kind, "blocked");
 });
 
@@ -108,7 +108,7 @@ test("the note is rewritten in place and adds no history", () => {
 
 test("a patch in a batch check is being checked, not waiting; the others wait for the lane", () => {
   const issues = [issue("I-1", "reviewed"), issue("I-2", "reviewed"), issue("I-3", "reviewed")];
-  const factory = fake({ issues, active: [{ role: "agent", stage: "merge", lane: true, batch: ["I-1", "I-2"] }] });
+  const factory = fake({ issues, active: [{ role: "agent", stage: "check", lane: true, batch: ["I-1", "I-2"] }] });
   assert.deepEqual(waitReason(factory, issues[0]), { kind: "", text: "being checked in a batch of 2" });
   assert.deepEqual(waitReason(factory, issues[2]), { kind: "lane", text: "waiting for the lane: a batch of 2 is being checked" });
   assert.deepEqual(waitCounts(factory, issues), { blocked: 0, slot: 0, lane: 1, capacity: 0 });

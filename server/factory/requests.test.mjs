@@ -102,9 +102,9 @@ test("an issue from before the list passes its feedback on as it is", async () =
   assert.match(builderFeedback(factory, issue), /1\. Requested .*\n {3}Also add a test\./);
 });
 
-test("the agent review and the merge step get the list after the plan", async () => {
+test("the agent review and the check get the list after the plan", async () => {
   const { issue, factory } = await twoRequests();
-  for (const stage of ["review", "merge"]) {
+  for (const stage of ["review", "check"]) {
     const { plan } = stageCall(factory, stage, issue)[1];
     assert.ok(plan.startsWith("### Goal\nDo it.\n\n## Change requests so far"), stage);
     assert.match(plan, /Keep the old name\.[\s\S]*Add a test\./);

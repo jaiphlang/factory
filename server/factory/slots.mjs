@@ -7,7 +7,7 @@ import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { MAX_REBASES } from "./freshen.mjs";
 import { pickNext } from "./picker.mjs";
-import { STAGES, serves } from "./stages.mjs";
+import { STAGES, serves, stageKey } from "./stages.mjs";
 import { noteWaitReasons } from "./waiting.mjs";
 
 // Due schedules that call an agent wait here, by id, until a slot takes
@@ -20,10 +20,10 @@ export function queueSchedules(factory, due) {
 
 // Everything that could take an agent slot now, oldest first. An issue
 // waiting for another (`after`) is not waiting for a slot and is left out.
-// `merge` is the one reviewed issue the lane would take next, or null; with
+// `toCheck` is the one reviewed issue the lane would take next, or null; with
 // others that replay cleanly on the head it may be checked in a batch
 // (batchToMerge in batch.mjs), never with one waiting for or in a rebase.
-export function waitingWork(factory, issues, { ready, merge }) {
+export function waitingWork(factory, issues, { ready, toCheck }) {
   const work = [];
   for (const issue of issues) {
     if (issue.state === "queued") {
@@ -42,7 +42,7 @@ export function waitingWork(factory, issues, { ready, merge }) {
       work.push({ stage: "rebase", priority: issue.priority, issue });
     }
   }
-  if (merge) work.push({ stage: "merge", priority: merge.priority, issue: merge, batch: factory.batchToMerge?.(issues, merge) ?? null });
+  if (toCheck) work.push({ stage: "check", priority: toCheck.priority, issue: toCheck, batch: factory.batchToMerge?.(issues, toCheck) ?? null });
   for (const schedule of factory.dueSchedules?.values() ?? []) {
     const current = factory.schedules().find((entry) => entry.id === schedule.id);
     if (!current?.enabled) factory.dueSchedules.delete(schedule.id);
@@ -79,7 +79,7 @@ async function start(factory, item) {
   }
   if (item.stage !== "schedule") {
     await factory.startStage(item.stage, item.issue);
-    return item.issue.state === STAGES[item.stage].during;
+    return item.issue.state === STAGES[stageKey(item.stage)].during;
   }
   const { id } = item.schedule;
   factory.scheduleErrors ??= new Map();
@@ -99,8 +99,8 @@ async function start(factory, item) {
 // Fills the free agent slots. The pointer moves only when something
 // started. A worker at its limit throws WorkerBusy, which ends the tick.
 // When work still waits, each waiting issue keeps one note that says why.
-export async function fillSlots(factory, issues, { ready = true, merge = null } = {}) {
-  const work = waitingWork(factory, issues, { ready, merge });
+export async function fillSlots(factory, issues, { ready = true, toCheck = null } = {}) {
+  const work = waitingWork(factory, issues, { ready, toCheck });
   const running = agentRuns(factory);
   const limits = { slots: factory.config.maxConcurrent, builds: factory.policy.max_parallel_builds, rebases: MAX_REBASES, lane: factory.laneBusy() };
   const tried = new Set();
@@ -111,7 +111,7 @@ export async function fillSlots(factory, issues, { ready = true, merge = null } 
     if (!(await start(factory, next.item))) continue;
     factory.rotation = next.pointer;
     running.push({ stage: next.item.stage, issue: next.item.issue?.id });
-    if (next.item.stage === "merge") limits.lane = true;
+    if (stageKey(next.item.stage) === "check") limits.lane = true;
   }
   noteWaitReasons(factory, issues);
 }

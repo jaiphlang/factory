@@ -1,4 +1,4 @@
-// replaysCleanly answers what the merge step's `git am -3` will do, so a
+// replaysCleanly answers what the check's `git am -3` will do, so a
 // merge that needs no agent can say so before it starts.
 
 import assert from "node:assert/strict";

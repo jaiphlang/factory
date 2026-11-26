@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { MAX_REBASES, needsRebase, replaysOnHead, settleRebaseRun, startRebase, waitsForRebase, releaseUnchecked } from "./freshen.mjs";
-import { nextToMerge } from "./stages.mjs";
+import { nextToCheck } from "./stages.mjs";
 
 function fakeFactory({ head = "h2", clean = false } = {}) {
   const said = [];
@@ -95,10 +95,10 @@ test("the lane skips patches that need or are getting a rebase", () => {
   factory.waitingFor = () => false;
   const stale = reviewed({ id: "I-1" });
   const fresh = reviewed({ id: "I-2", patch: { base_sha: "h2", id: "p9" } });
-  assert.equal(nextToMerge(factory, [stale, fresh]).id, "I-2");
-  assert.equal(nextToMerge(factory, [stale]), null);
+  assert.equal(nextToCheck(factory, [stale, fresh]).id, "I-2");
+  assert.equal(nextToCheck(factory, [stale]), null);
   const failed = reviewed({ id: "I-3", rebase_failures: 2 });
-  assert.equal(nextToMerge(factory, [failed]).id, "I-3", "after two failed rebases the lane resolves it as before");
+  assert.equal(nextToCheck(factory, [failed]).id, "I-3", "after two failed rebases the lane resolves it as before");
 });
 
 function settled(factory, issue, run) {
@@ -110,7 +110,7 @@ test("a rebased patch is stored unchecked and keeps an approval when only its co
   const factory = fakeFactory();
   const issue = reviewed({ rebasing: "run-9", approved_patch_id: "p1", approved_change_id: "c1" });
   settled(factory, issue, { status: "succeeded", result: { id: "p2", change: "c1", check: "passed", recommendation: "merge" } });
-  assert.equal(issue.state, "reviewed", "the lane's merge runs the check before it can land");
+  assert.equal(issue.state, "reviewed", "the check runs the full check before it can land");
   assert.equal(issue.patch.check, "not run");
   assert.equal(issue.approved_patch_id, "p2", "the approval follows the rebased patch");
   assert.equal(issue.rebasing, undefined);

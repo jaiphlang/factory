@@ -7,7 +7,7 @@
 //                        ▲         │        │ (risk within the threshold skips plan review)
 //      needs_info ◀──────┘         │        ▼
 //                                  └─▶ split: the request became other issues
-//   ready ─build─▶ built ─agent review─▶ reviewed ─merge─▶ review ─approve─▶ approved ─land─▶ done
+//   ready ─build─▶ built ─agent review─▶ reviewed ─check─▶ review ─approve─▶ approved ─land─▶ done
 //                                                    └─ risk within threshold, agent says merge, guardrails pass ─┘
 //   A submitted patch skips the build: triage (or plan approval) moves it to built.
 //
@@ -17,7 +17,7 @@
 //
 // The product of a build is a git patch. Agent reviews run as soon as a
 // patch is built, several at a time, on the commit it was built on. The
-// merge step (replay on the newest commit and check; an agent only when the
+// check (replay on the newest commit and check; an agent only when the
 // replay conflicts) and the landing run one at a time, so every patch is
 // checked against a base that already contains the ones before it. Several
 // waiting patches may share one replay and check (batch.mjs).
@@ -195,7 +195,7 @@ export class Factory {
     return run;
   }
 
-  // The clone has one writer at a time: sync, merge, landing,
+  // The clone has one writer at a time: sync, the check, landing,
   // revert, and saves all take this lane.
   laneBusy() {
     return this.store.state.active.some((entry) => entry.lane);
@@ -222,7 +222,7 @@ export class Factory {
   }
 
   // One step in the lane that writes to the clone. Returns after starting
-  // at most one run. A merge needs an agent slot, so it is not started
+  // at most one run. The check needs an agent slot, so it is not started
   // here: when the lane is free for one, this returns the reviewed issue it
   // would take, for the slots to pick (slots.mjs), alone or in a batch.
   async driveLane(issues) {
@@ -260,7 +260,7 @@ export class Factory {
       await this.startStage("land", next.land);
       return;
     }
-    return this.nextToMerge(issues);
+    return this.nextToCheck(issues);
   }
 
   async tick(now = new Date(this.clock.wall())) {
@@ -321,8 +321,8 @@ export class Factory {
 
       // The lane first (sync, landing); then every free agent slot, by
       // priority, then stage in turn, then age (slots.mjs).
-      const merge = ready && host ? await this.driveLane(issues) : null;
-      if (agentsAllowed) await this.fillSlots(issues, { ready, merge });
+      const toCheck = ready && host ? await this.driveLane(issues) : null;
+      if (agentsAllowed) await this.fillSlots(issues, { ready, toCheck });
       this.clearTickError();
     } catch (error) {
       if (!(error instanceof WorkerBusy)) {

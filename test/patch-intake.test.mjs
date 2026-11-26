@@ -55,7 +55,7 @@ test("a format-patch file in the inbox is triaged, skips the build, and lands wi
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
     ["queued", "triaging", "built", "reviewing", "reviewed", "merging", "approved", "landing", "done"]);
   assert.equal(done.runs.some((run) => run.def === "build"), false, "no agent wrote it again");
-  assert.equal(done.patch.check, "passed", "the merge step ran the full check");
+  assert.equal(done.patch.check, "passed", "the check ran the full check");
   assert.equal(done.review.conflicts, "none");
   assert.equal(cloneGit("show", "--name-only", "--format=", done.commit), "SUBMITTED.md");
   assert.equal(cloneGit("log", "-1", "--format=%an <%ae>|%cn", done.commit), "Sam Submitter <sam@example.invalid>|Jaiph Factory");
@@ -89,7 +89,7 @@ test("a patch whose base moved is replayed, and a conflict is rebased off the la
   const found = await issueTitled("Say second words");
   const done = await waitForState(found.id, ["done", "review"], 90000);
   assert.notEqual(done.submitted.base_sha, done.patch.base_sha, "it was replayed on a newer base");
-  assert.ok(done.rebased, "an agent rebased it off the merge lane");
+  assert.ok(done.rebased, "an agent rebased it off the lane");
   assert.ok(done.runs.some((run) => run.label === "rebase"));
   assert.match(app.store.readPatch(found.id), /^From: Sam Submitter <sam@example\.invalid>$/m, "the replayed patch keeps its author");
   assert.equal(done.runs.some((run) => run.def === "build"), false);

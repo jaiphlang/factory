@@ -29,7 +29,7 @@ import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { OUTPUT_WINDOW_MS, printedSince } from "./liveness.mjs";
 import { inGrace, pausedWithin } from "./pause.mjs";
-import { STAGES, stageLabel } from "./stages.mjs";
+import { STAGES, stageKey, stageLabel } from "./stages.mjs";
 import { MAX_INTERVENTIONS, intervene } from "./watchdog.mjs";
 
 export const DOCTOR_DEF = "doctor";
@@ -107,7 +107,7 @@ export async function consultDoctor(factory, now = Date.now(), windowMs = OUTPUT
   for (const symptom of factory.symptoms()) {
     const entry = SYMPTOMS.includes(symptom.type) ? active.find((item) => item.run_id === symptom.run_id) : null;
     const issue = entry?.issue && entry.role === "agent" ? factory.store.getIssue(entry.issue) : null;
-    if (!issue || entry.doctor_run || entry.cancelled_by || issue.state !== STAGES[entry.stage]?.during) continue;
+    if (!issue || entry.doctor_run || entry.cancelled_by || issue.state !== STAGES[stageKey(entry.stage)]?.during) continue;
     if (overlapsPause(pauses, symptom, now) || !factory.needsDef(DOCTOR_DEF)) continue;
     if (producingOutput(factory, issue, entry, now - windowMs, now)) continue;
     const why = symptom.text.replace(/\.$/, "");
@@ -167,7 +167,7 @@ export async function settleDoctor(factory, entry, run, status, text) {
   const target = factory.store.state.active.find((item) => item.run_id === entry.doctor_for);
   const issue = target?.issue ? factory.store.getIssue(target.issue) : null;
   // Gone, moved on, or cancelled by you meanwhile: your cancel stands.
-  if (!issue || issue.state !== STAGES[target.stage]?.during || target.cancelled_by) return;
+  if (!issue || issue.state !== STAGES[stageKey(target.stage)]?.during || target.cancelled_by) return;
   let result;
   try {
     if (status !== "succeeded") throw new Error(String(text || `the run ${status}`).split("\n")[0]);
@@ -252,7 +252,7 @@ const RESTARTED = {
 // issue to a human.
 export function afterDoctor(factory, issue, entry) {
   const { action, diagnosis, details, filed } = entry.doctor ?? { action: "cancel_run", diagnosis: "", details: "" };
-  const { from } = STAGES[entry.stage];
+  const { from } = STAGES[stageKey(entry.stage)];
   const name = runName(entry);
   if (["killed", "cleaned", "restart_worker"].includes(action)) {
     const did = action === "killed" ? `killed a hung process of ${name}`

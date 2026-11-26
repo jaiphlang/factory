@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
 import { Repo } from "../workspace/index.mjs";
-import { CHECK_ONLY, STAGES, backlog, nextToMerge, referencedIssues, stageCall, startStage } from "./stages.mjs";
+import { CHECK_ONLY, STAGES, backlog, nextToCheck, referencedIssues, stageCall, stageKey, startStage } from "./stages.mjs";
 
 function fakeFactory(dispatch, active = []) {
   const factory = {
@@ -82,7 +82,7 @@ test("a def the workflows lack: the issue waits with one note, no history and no
   assert.deepEqual([...factory.missingDefs], ["triage"]);
 });
 
-// Enough of the factory for nextToMerge: an issue waits for its `after`
+// Enough of the factory for nextToCheck: an issue waits for its `after`
 // until that one is done.
 const mergeFactory = (issues) => ({
   waitingFor: (issue) => (issue.after && issues.find((other) => other.id === issue.after)?.state !== "done" ? issue.after : null),
@@ -153,16 +153,16 @@ test("a refused start is a wait: the note is kept and cleared once it starts", a
   assert.equal(issue.waiting, undefined);
 });
 
-test("a submitted patch, which skips the build, waits for its dependency before the merge step", () => {
+test("a submitted patch, which skips the build, waits for its dependency before the check", () => {
   const issues = [
     { id: "I-1", state: "ready" },
     { id: "I-2", state: "reviewed", type: "patch", priority: "high", after: "I-1" },
     { id: "I-3", state: "reviewed", after: "I-1" },
   ];
   const factory = mergeFactory(issues);
-  assert.equal(nextToMerge(factory, issues).id, "I-3", "a built issue waited for its dependency before its build");
+  assert.equal(nextToCheck(factory, issues).id, "I-3", "a built issue waited for its dependency before its build");
   issues[1].after = "";
-  assert.equal(nextToMerge(factory, issues).id, "I-2");
+  assert.equal(nextToCheck(factory, issues).id, "I-2");
 });
 
 test("an approved stale patch is replayed before unapproved ones, at every priority", () => {
@@ -172,12 +172,12 @@ test("an approved stale patch is replayed before unapproved ones, at every prior
     { id: "I-3", state: "reviewed", priority: "normal" },
   ];
   const factory = mergeFactory(issues);
-  assert.equal(nextToMerge(factory, issues).id, "I-2", "approved low priority goes before unapproved high");
+  assert.equal(nextToCheck(factory, issues).id, "I-2", "approved low priority goes before unapproved high");
   issues[1].state = "approved";
-  assert.equal(nextToMerge(factory, issues).id, "I-1", "without an approved replay: priority");
+  assert.equal(nextToCheck(factory, issues).id, "I-1", "without an approved replay: priority");
 });
 
-test("inside each merge group the order is priority, then age", () => {
+test("inside each group the order is priority, then age", () => {
   const issues = [
     { id: "I-1", state: "reviewed", priority: "low", approved_patch_id: "a" },
     { id: "I-2", state: "reviewed", priority: "high", approved_patch_id: "b" },
@@ -187,7 +187,7 @@ test("inside each merge group the order is priority, then age", () => {
   const factory = mergeFactory(issues);
   const order = [];
   while (issues.length) {
-    const next = nextToMerge(factory, issues);
+    const next = nextToCheck(factory, issues);
     if (!next) break;
     order.push(next.id);
     issues.splice(issues.indexOf(next), 1);
@@ -223,15 +223,15 @@ async function startMerge(head, mode) {
   factory.store.readPatch = () => patch;
   factory.repo = repo;
   const issue = issueAt("reviewed");
-  await startStage(factory, "merge", issue);
+  await startStage(factory, "check", issue);
   return { link: links[0], run: issue.runs[0] };
 }
 
 const MERGE_PARAMS = ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"];
 
-test("the merge step calls check_patch when it is served, and review_merge otherwise", () => {
+test("the check calls check_patch when it is served, and review_merge otherwise", () => {
   const issue = { id: "I-1", title: "t", plan: "### Goal\nDo it.", body: "", type: "change", tier: "quick", effort: "low" };
-  const call = (defParams) => {
+  const call = (defParams, stage = "check") => {
     const logs = [];
     const factory = {
       check: "npm test",
@@ -242,28 +242,31 @@ test("the merge step calls check_patch when it is served, and review_merge other
       withRequests: (_issue, text) => text,
       log: (line) => logs.push(line),
     };
-    const [def, args] = stageCall(factory, "merge", issue);
+    const [def, args] = stageCall(factory, stage, issue);
     return { def, args, logs };
   };
   const onlyNew = call({ check_patch: MERGE_PARAMS });
   assert.equal(onlyNew.def, "check_patch");
   assert.equal(onlyNew.args.patch, "/handoff/check_patch.patch");
   assert.equal(onlyNew.args.mode, "review");
-  assert.deepEqual(onlyNew.logs, ["merge step uses check_patch"]);
+  assert.deepEqual(onlyNew.logs, ["check uses check_patch"]);
 
   const onlyOld = call({ review_merge: MERGE_PARAMS });
   assert.equal(onlyOld.def, "review_merge");
-  assert.deepEqual(onlyOld.logs, ["merge step uses review_merge"]);
+  assert.deepEqual(onlyOld.logs, ["check uses review_merge"]);
 
   const both = call({ check_patch: MERGE_PARAMS, review_merge: MERGE_PARAMS, build: [] });
   assert.equal(both.def, "check_patch");
-  assert.deepEqual(both.logs, ["merge step uses check_patch"]);
+  assert.deepEqual(both.logs, ["check uses check_patch"]);
 
   assert.equal(call(undefined).def, "review_merge", "defs not read yet keep the def older workflows have");
   assert.equal(call({}).def, "review_merge");
+  assert.equal(call({ review_merge: MERGE_PARAMS }, "merge").def, "review_merge"); // stored stage id
+  assert.equal(stageKey("merge"), "check");
+  assert.equal(STAGES.check.during, "merging");
 });
 
-test("a merge whose replay needs no agent, three-way included, is labelled check only on its run", async () => {
+test("a check whose replay needs no agent, three-way included, is labelled check only on its run", async () => {
   const clean = await startMerge({ 5: "five" }, "rebase");
   assert.equal(clean.link.label, CHECK_ONLY);
   assert.equal(clean.run.label, "check-only");

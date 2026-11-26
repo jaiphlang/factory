@@ -85,7 +85,7 @@ test("a format-patch series becomes one issue: one mail on its base, with the fi
   assert.equal(issue.patch.base_sha, root, "the base-commit trailer names a commit in the clone's history");
   assert.deepEqual(issue.patch.stat, [["greet.txt", 2, 0]]);
   assert.equal(issue.patch.file, "greet.patch");
-  assert.deepEqual(issue.submitted, { file: "greet.patch", base_sha: root, author: "Ann Author", email: "ann@example.invalid", credited: true }, "kept apart from the patch the merge step replaces");
+  assert.deepEqual(issue.submitted, { file: "greet.patch", base_sha: root, author: "Ann Author", email: "ann@example.invalid", credited: true }, "kept apart from the patch the check replaces");
   // Out of order in the file: [PATCH n/m] puts them back.
   const { mails } = splitMails(series);
   const shuffled = factory.submitPatch({ text: `${mails[1]}\n${mails[0]}` });
@@ -182,7 +182,7 @@ test("a trusted source's author is the commit's author; anyone else's is a trail
   assert.deepEqual(committed(factory, factory.store.readPatch(diff.id)), { author: "Jaiph Factory <no-reply@jaiph.org>", message: "more\n\n" });
 });
 
-test("the merge step's mail keeps the submission's authorship; a build's credits the submitter in a trailer", () => {
+test("the check's mail keeps the submission's authorship; a build's credits the submitter in a trailer", () => {
   const factory = fakeFactory();
   const head = git("rev-parse", "HEAD");
   // What a run writes: the factory as author, the flows' message.

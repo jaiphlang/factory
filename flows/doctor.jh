@@ -12,7 +12,7 @@
 # in the run's scratch clone, or when it descends from one that does.
 # jaiph's own processes (serve and the run's runner), process 1 and the
 # doctor's own are never touched. The clone is $FACTORY_SCRATCH/
-# <prefix>-<issue> as build, merge and the others name it. Processes are
+# <prefix>-<issue> as build, check and the others name it. Processes are
 # read from /proc (the agent container, a Linux host), else from ps with
 # lsof for working directories (a macOS host, where environments cannot be
 # read). When neither works, the doctor says so and cancels the run.
@@ -39,7 +39,9 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
   import time
 
   ACTIONS = ("killed", "cleaned", "cancel_run", "restart_worker", "open_issue", "none")
-  PREFIX = {"build": "build", "edit_flows": "flows", "resolve_sync": "sync", "review_patch": "review", "check_patch": "merge", "review_merge": "merge"}
+  PREFIX = {"build": "build", "edit_flows": "flows", "resolve_sync": "sync", "review_patch": "review", "check_patch": "check", "review_merge": "check"}
+  # Scratch clones opened before the check rename used this prefix (stored path).
+  LEGACY = {"check": "merge"}
   BLIND = "The doctor cannot inspect processes on this host (no /proc, and ps listed none); cancelling the run instead"
   GREW = "The agent produced output while the doctor was checking"
   mode, run_id, run_def, issue = sys.argv[1:5]
@@ -50,7 +52,13 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
       if not root or run_def not in PREFIX or not re.fullmatch(r"[A-Za-z0-9_-]+", issue):
           return ""
       root = os.path.realpath(root)
-      return os.path.join(root, f"{PREFIX[run_def]}-{issue}")
+      current = os.path.join(root, f"{PREFIX[run_def]}-{issue}")
+      legacy = LEGACY.get(PREFIX[run_def])
+      if legacy:
+          previous = os.path.join(root, f"{legacy}-{issue}")
+          if os.path.isdir(previous) and not os.path.isdir(current):
+              return previous
+      return current
 
   def read(path, binary=False):
       try:

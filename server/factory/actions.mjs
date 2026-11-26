@@ -173,7 +173,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // fixes it as a build, keeping the patch. A note is optional.
       expect("attention");
       if (issue.type !== "patch" || issue.failed_from !== "reviewed") throw new ActionError(`"send_to_build" is for a submitted patch that failed the check; ${issue.id} is not one`);
-      if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because its merge failed; retry to merge it anyway`);
+      if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because its check failed; retry to check it anyway`);
       issue.feedback = note || `The submitted patch failed the check. Fix it, keeping the submitted change:\n\n${issue.error}`;
       issue.fresh = false;
       issue.error = "";

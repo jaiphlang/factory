@@ -36,8 +36,8 @@ export const STATES = [
   "delegated", // a child factory works on it; the factory polls it for the outcome
   "built", // has a patch; waiting for the reviewing agent
   "reviewing", // an agent reviews the patch on the commit it was built on
-  "reviewed", // waiting for the merge step: replayed on the newest commit and checked, one at a time
-  "merging", // the merge step is running
+  "reviewed", // waiting for the check: replayed on the newest commit and checked, one at a time
+  "merging", // the check is running
   "review", // a human decides on the patch
   "approved", // waiting to land
   "landing",
@@ -232,7 +232,7 @@ export class Store {
       submitted: null, // type "patch": the file, base and author it was submitted with
       confidence: null, // the builder's score for the patch, null when the workflows do not score (core/scores.mjs)
       quality: null, // the reviewer's score for the patch, likewise
-      review: null, // the agent's recommendation from the merge step
+      review: null, // the agent's recommendation from the check
       merge: null, // why it was merged automatically or sent to a human
       external, // the tracker issue this was imported from
       parent, // the issue triage split this one out of

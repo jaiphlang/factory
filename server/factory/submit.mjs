@@ -119,7 +119,7 @@ export function submitPatch(factory, { text, name = "", source = "human", by = "
     file: String(name),
     stat: submitted.stat.slice(0, 200),
   };
-  // Kept apart from the patch, which the merge step replaces: the page shows
+  // Kept apart from the patch, which the check replaces: the page shows
   // where it came from. author and email are as the mail claims them;
   // credited: the commit names them as its author.
   issue.submitted = { file: String(name), base_sha: submitted.base, author: submitted.author, email: submitted.email, credited: submitted.credited };
@@ -193,7 +193,7 @@ function trailer(key, { author = "", email = "" }) {
 }
 
 // The mail a run produced for a patch issue, rewritten with the authorship
-// the factory gave the submission. The merge step's mail keeps the stored
+// the factory gave the submission. The check's mail keeps the stored
 // mail's author, date and message. A build is an agent's work, so its mail
 // has the factory as author and the submitter as a trailer: "Co-authored-by:"
 // when the submission credited them, "Submitted-by:" when not. A mail git

@@ -1,8 +1,8 @@
-// Keeps waiting patches fresh, so the merge lane never waits on an agent.
+// Keeps waiting patches fresh, so the lane never waits on an agent.
 //
 // After each landing the clone moves, and a reviewed patch made on the old
 // commit may no longer replay. Before, the lane found that out on the
-// patch's turn and ran a merge agent inside the lane, one patch at a time,
+// patch's turn and ran the check's agent inside the lane, one patch at a time,
 // while everything behind it waited. Now:
 //
 // - whether a reviewed patch replays cleanly on the clone's head is checked
@@ -12,12 +12,12 @@
 //   check's def in rebase mode, off the lane, without the check (the
 //   lane runs it later on the exact tree that lands). Several can run at
 //   once, next to builds and reviews;
-// - the lane only takes patches that replay cleanly (nextToMerge), so a
-//   merge there is a replay and the check, and landing; several such
-//   patches may share one replay and check (batch.mjs).
+// - the lane only takes patches that replay cleanly (nextToCheck), so what
+//   it runs there is the check (a replay and the full check), then landing;
+//   several such patches may share one replay and check (batch.mjs).
 //
 // A rebased patch is stored unchecked: it stays reviewed, and only the
-// lane's merge, alone or in a batch, which runs the check, can approve it
+// check, alone or in a batch, which runs the full check, can approve it
 // again, so what lands
 // is still exactly what was checked. An approval survives a rebase under
 // the same rule as a replay in the lane (compareReplay): the same change,
@@ -75,7 +75,7 @@ export function waitsForRebase(factory, issue) {
 // Starts a rebase: the check's def in rebase mode, off the lane, with
 // no check. The issue stays reviewed; `rebasing` holds the run.
 export async function startRebase(factory, issue) {
-  const [def, args] = factory.stageCall("merge", issue);
+  const [def, args] = factory.stageCall("check", issue);
   const run = await factory.dispatch(def, { ...args, check_cmd: "true", mode: "rebase" }, { issue: issue.id, stage: "rebase", lane: false, label: REBASE });
   issue.rebasing = run.run_id;
   delete issue.waiting;
@@ -120,7 +120,7 @@ export function settleRebaseRun(factory, entry, run, status, text) {
 function rebased(factory, issue, result, run) {
   const approved = { id: issue.approved_patch_id, change: issue.approved_change_id ?? "" };
   const facts = factory.takePatch(issue, run, result, "rebased");
-  // Not checked yet: the lane's merge runs the check on the tree that lands.
+  // Not checked yet: the check runs the full check on the tree that lands.
   issue.patch.check = "not run";
   issue.rebase_failures = 0;
   // Shown on the issue: an agent resolved this patch's conflicts off the lane.
@@ -130,7 +130,7 @@ function rebased(factory, issue, result, run) {
     const replay = compareReplay(approved, facts);
     const agreed = String(result.recommendation ?? "merge") === "merge";
     if (replay === "same" || (replay === "context" && agreed)) {
-      // The approval follows the rebased patch; the lane's merge compares
+      // The approval follows the rebased patch; the check compares
       // with it and keeps it once the check passes.
       issue.approved_patch_id = facts.id;
       issue.approved_change_id = facts.change;
@@ -139,7 +139,7 @@ function rebased(factory, issue, result, run) {
       return;
     }
     // The change itself moved, so the approval no longer applies. The patch
-    // stays reviewed: the lane's merge runs the check and its gates send it
+    // stays reviewed: the check runs the full check and its gates send it
     // to you. Sending it to review here held an unchecked patch nobody could
     // approve.
     issue.approved_patch_id = "";

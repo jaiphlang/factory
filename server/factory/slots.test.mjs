@@ -35,7 +35,7 @@ function slotFactory(issues, { slots = 4, builds = 4, workers = Infinity, budget
       if (active.length >= workers) throw new WorkerBusy("worker is at its concurrency limit");
       started.push(`${stage} ${issue.id}`);
       issue.state = STAGES[stage].during;
-      active.push({ role: "agent", stage, issue: issue.id, lane: stage === "merge" });
+      active.push({ role: "agent", stage, issue: issue.id, lane: stage === "check" });
     },
     async runSchedule(schedule) {
       if (refuse) throw refuse;
@@ -47,7 +47,7 @@ function slotFactory(issues, { slots = 4, builds = 4, workers = Infinity, budget
   return { factory, started, logged, active };
 }
 
-const fill = (factory, issues, merge = null) => fillSlots(factory, issues, { ready: true, merge }).catch((error) => {
+const fill = (factory, issues, toCheck = null) => fillSlots(factory, issues, { ready: true, toCheck }).catch((error) => {
   if (!(error instanceof WorkerBusy)) throw error;
 });
 
@@ -75,23 +75,23 @@ test("an issue waiting for another never counts as waiting for a slot", async ()
   const { factory } = slotFactory(issues, { slots: 1 });
   factory.store.state.active.push({ role: "agent", stage: "build", issue: "I-9" });
   await fill(factory, issues);
-  assert.deepEqual(waitingWork(factory, issues, { ready: true, merge: null }).map((item) => item.issue.id), ["I-1"]);
+  assert.deepEqual(waitingWork(factory, issues, { ready: true, toCheck: null }).map((item) => item.issue.id), ["I-1"]);
   assert.equal(issues[1].waiting, "waiting for I-1 (ready)");
   assert.equal(issues[1].wait_kind, "blocked");
   assert.equal(issues[0].wait_kind, "slot");
-  assert.deepEqual(waitingWork(factory, issues, { ready: false, merge: null }), [], "without a check command nothing builds");
+  assert.deepEqual(waitingWork(factory, issues, { ready: false, toCheck: null }), [], "without a check command nothing builds");
 });
 
-test("the merge the lane offers takes a slot; workflows without review_patch send built patches to it", async () => {
+test("the check the lane offers takes a slot; workflows without review_patch send built patches to it", async () => {
   const issues = [{ id: "I-1", state: "reviewed" }, { id: "I-2", state: "built" }];
   const { factory, started } = slotFactory(issues);
   await fill(factory, issues, issues[0]);
-  assert.deepEqual(started, ["review I-2", "merge I-1"]);
+  assert.deepEqual(started, ["review I-2", "check I-1"]);
 
   const old = [{ id: "I-3", state: "built" }];
   const legacy = slotFactory(old);
   legacy.factory.defParams = { review_merge: [] };
-  assert.deepEqual(waitingWork(legacy.factory, old, { ready: true, merge: null }), []);
+  assert.deepEqual(waitingWork(legacy.factory, old, { ready: true, toCheck: null }), []);
   assert.equal(old[0].state, "reviewed", "the check reviews it, as before the separate review");
 });
 

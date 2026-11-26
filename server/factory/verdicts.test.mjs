@@ -35,7 +35,7 @@ const OLD_REVIEW = { recommendation: "merge", verdict_reason: "Fine.", summary: 
 const build = (fields = {}) => ({ ...OLD_BUILD, confidence: "9", confidence_reason: "none", confidence_note: "Covered by tests.", assumptions: "[]", ...fields });
 const review = (fields = {}) => ({ ...OLD_REVIEW, quality: "9", quality_note: "Clean.", confidence_agreement: "agree", ...fields });
 
-// Build, agent review and a clean merge step, stopping where the issue leaves the line.
+// Build, agent review and a clean check, stopping where the issue leaves the line.
 function drive(factory, issue, buildResult, reviewResult) {
   factory.settleBuild(issue, buildResult, run);
   if (issue.state !== "built") return issue;

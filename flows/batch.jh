@@ -18,7 +18,7 @@ import "./lib/contract.jh" as contract
 import "./build.jh" as build_flow
 
 # Replays the patch files in $4 (one path per line) in scratch clone $1, in
-# order, each with git am -3 as the merge step does. $3 holds the issue id
+# order, each with git am -3 as the check does. $3 holds the issue id
 # of each, one per line. Each patch that applies is written to $2/<id>.patch
 # against the commit it replayed on, in the same form git.write_patch
 # writes; one that conflicts is undone and skipped. Prints one JSON object:

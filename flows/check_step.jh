@@ -5,7 +5,7 @@
 # the patch on the commit it was built on and asks a reviewing agent
 # whether the change should be merged.
 #
-# run is the merge step, one task at a time, so each patch is judged against
+# run is the check, one task at a time, so each patch is judged against
 # a base that already contains the ones before it. It replays the patch on
 # the factory clone's current commit, runs the check command on the result
 # and, when the patch changes the workflows, checks them against the running
@@ -260,7 +260,7 @@ script quality_of = python3'''
 '''
 
 # Review the patch in the file `patch` on `base`, the commit it was built
-# on, outside the merge lane. `check` is the check command's result at the
+# on, outside the lane. `check` is the check command's result at the
 # end of the build. Returns {recommendation, verdict_reason, summary, notes,
 # highlights, quality, quality_note, confidence_agreement}.
 export def review_alone(id, title, plan, patch, base, check, model, effort) {
@@ -269,7 +269,7 @@ export def review_alone(id, title, plan, patch, base, check, model, effort) {
   git.apply_at_base(dir, base, patch)
   const facts = """
     - check command result at the end of the build, on this exact tree: ${check}
-    - the merge step later replays it on the newest commit and runs the
+    - the check later replays it on the newest commit and runs the
       check again before anything lands
   """
   const verdict = review(id, title, plan, dir, patch, facts, model, effort)
@@ -287,7 +287,7 @@ export def review_alone(id, title, plan, patch, base, check, model, effort) {
 # failing check, naming the def, and goes back to build.
 export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const before = common.worktree_fingerprint()
-  const dir = git.open_scratch("merge-${id}")
+  const dir = git.open_scratch("check-${id}")
   const base = git.head(dir)
   const out = common.artifacts_dir()
 
@@ -298,16 +298,16 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   }
   const check = check_rebased(id, dir, check_cmd)
   const stats = git.write_patch(dir, base, title, id, out, ".jaiph/factory")
-  common.assert_untouched(before, "The merge step")
+  common.assert_untouched(before, "The check")
 
   if check == "failed" {
-    git.drop_scratch("merge-${id}")
+    git.drop_scratch("check-${id}")
     return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "verdict_reason", "The check command fails once this patch is replayed on the current commit.", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.", "highlights", "[]")
   }
   const broken = contract.broken_in(dir, base, "")
   if broken != "" {
     logerr "${broken}"
-    git.drop_scratch("merge-${id}")
+    git.drop_scratch("check-${id}")
     const reason = "The patch changes a def the running factory calls, so landing would refuse it."
     const notes = """
       ${broken}
@@ -317,7 +317,7 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   }
   if mode == "rebase" {
     if conflicts == "none" {
-      git.drop_scratch("merge-${id}")
+      git.drop_scratch("check-${id}")
       return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "merge", "verdict_reason", "Replayed on the new base without conflicts, and the check command passes.", "summary", "Replayed on the new base without conflicts; the check command passes.", "notes", "", "highlights", "[]")
     }
   }
@@ -332,8 +332,8 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
     ${rule}
   """
   const verdict = review(id, title, plan, dir, "${out}/changes.patch", facts, model, effort)
-  common.assert_untouched(before, "The merge step")
-  git.drop_scratch("merge-${id}")
+  common.assert_untouched(before, "The check")
+  git.drop_scratch("check-${id}")
   const recommendation = field(verdict, "recommendation")
   const verdict_reason = field(verdict, "verdict_reason")
   const summary = field(verdict, "summary")

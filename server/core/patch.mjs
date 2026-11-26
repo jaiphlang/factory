@@ -116,7 +116,7 @@ export function inspectPatch(text) {
 // stored with the approval ({ id, change }): "same" when only line numbers
 // moved, "context" when only the unchanged lines around its hunks differ,
 // "changed" otherwise. An approval stored before change ids existed has
-// none, so for it any difference counts. The merge step and batch merging
+// none, so for it any difference counts. The check and batch merging
 // share this one rule.
 export function compareReplay(approved, replayed) {
   if (!approved.id) return "changed";

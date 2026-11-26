@@ -3,6 +3,7 @@
 // I-0170 slot occupancy note. The text is rewritten in place; waiting adds
 // no history line per tick.
 
+import { stageKey } from "./stages.mjs";
 import { conflictHold, conflictHoldText } from "./conflicts.mjs";
 import { waitsForRebase } from "./freshen.mjs";
 import { chainWait } from "./chain.mjs";
@@ -43,7 +44,7 @@ function laneText(factory) {
   if (holder?.batch) return `waiting for the lane: a batch of ${holder.batch.length} is being checked`;
   if (!holder?.issue) return "waiting for the lane";
   const doing = holder.stage === "land" || holder.def === "land" ? "landing"
-    : holder.stage === "merge" || holder.def === "review_merge" || holder.def === "check_patch" ? "checking"
+    : stageKey(holder.stage) === "check" || holder.def === "review_merge" || holder.def === "check_patch" ? "checking"
     : "using the lane";
   return `waiting for the lane: ${holder.issue} is ${doing}`;
 }

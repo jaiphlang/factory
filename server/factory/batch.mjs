@@ -7,7 +7,7 @@
 // check_batch def replays them in order in one scratch clone and runs the
 // check and the contract check once on the combined tree. Then:
 //
-// - passed: each patch is settled as the merge step settles one (settleMerge)
+// - passed: each patch is settled as the check settles one (settleMerge)
 //   with its replayed patch: an unchanged approved or auto-approved patch
 //   lands, in batch order; anything else goes to review as from a merge;
 // - failed: bisection checks shorter cumulative prefixes of the same list,
@@ -15,7 +15,7 @@
 //   patch is found. That patch goes back to build with the output, the
 //   passing prefix is settled, and the patches after it wait for the lane;
 // - a patch that conflicts with the ones before it leaves the batch and
-//   takes the merge step alone (nextToMerge), as before batches.
+//   takes the check alone (nextToCheck), as before batches.
 //
 // Each check is recorded in Activity with its patches and duration. The def
 // runs scripts only, so it is not counted against the daily agent budget.
@@ -29,7 +29,7 @@ export const BATCH_DEF = "check_batch";
 const ALONE = ["patch", "flows", "sync"];
 
 // Whether a reviewed patch may share a batch: an ordinary issue, reviewed
-// already (so the merge step would call no agent), not left out of a batch
+// already (so the check would call no agent), not left out of a batch
 // with this same patch, and replaying cleanly on the clone's head.
 function batchable(factory, issue) {
   if (ALONE.includes(issue.type) || !issue.review || !issue.patch?.id) return false;
@@ -58,7 +58,7 @@ export async function startBatch(factory, members, bisect = null) {
   const ids = members.map((issue) => issue.id);
   const label = `check (batch of ${ids.length})`;
   const args = { ids: ids.join("\n"), patches: members.map((issue) => factory.handoff(issue, BATCH_DEF)).join("\n"), check_cmd: factory.check };
-  const link = { stage: "merge", lane: true, batch: ids, patches: members.map((issue) => issue.patch.id), label, ...(bisect ? { bisect } : {}) };
+  const link = { stage: "check", lane: true, batch: ids, patches: members.map((issue) => issue.patch.id), label, ...(bisect ? { bisect } : {}) };
   const run = await factory.dispatch(BATCH_DEF, args, link);
   const at = new Date().toISOString();
   for (const issue of members) {
@@ -102,7 +102,7 @@ export async function settleBatchRun(factory, entry, run, status, text) {
   }
   if (!result) {
     // A batch that cannot run is not retried on this head: each patch takes
-    // the merge step alone until the next landing.
+    // the check alone until the next landing.
     factory.batchOff = factory.repo.head();
     return activity(factory, `could not check ${checked} (${status}): ${clip(text, 300) || "no details"}; each patch merges alone until the next landing`);
   }
@@ -111,7 +111,7 @@ export async function settleBatchRun(factory, entry, run, status, text) {
     const issue = issues[search.ids.indexOf(id)];
     if (!issue) continue;
     issue.batch_conflict = issue.patch.id;
-    factory.store.say(issue, "factory", "comment", `The patch conflicts with ${applied.join(", ") || "the patches before it"} in a batch, so it left the batch and takes the merge step alone.`);
+    factory.store.say(issue, "factory", "comment", `The patch conflicts with ${applied.join(", ") || "the patches before it"} in a batch, so it left the batch and takes the check alone.`);
     factory.store.saveIssue(issue);
   }
   const outcome = result.check === "passed" ? "passed" : result.check === "failed" ? `failed (${result.failure === "contract" ? "contract" : "check"})` : "not run";
@@ -156,7 +156,7 @@ async function bisect(factory, search) {
   }
 }
 
-// The checked tree passed: each patch is settled as the merge step settles
+// The checked tree passed: each patch is settled as the check settles
 // one, with its replayed patch. Those approved while every patch before
 // them is approved too land in batch order (nextToLand).
 function settlePassed(factory, issues, run, applied) {
@@ -167,7 +167,7 @@ function settlePassed(factory, issues, run, applied) {
     try {
       factory.settleMerge(issue, { base_sha: replay.base_sha, check: "passed", conflicts: "none" }, run, `${issue.id}.patch`);
     } catch (error) {
-      factory.failIssue(issue, "merge", error.message);
+      factory.failIssue(issue, "check", error.message);
     }
     delete issue.batch_conflict;
     landing = landing && issue.state === "approved";

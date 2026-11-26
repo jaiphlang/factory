@@ -1,4 +1,4 @@
-// The gate at the end of the merge step: whether a reviewed patch may land
+// The gate at the end of the check: whether a reviewed patch may land
 // with no human, and every reason it waits for one, in plain words.
 
 import { sensitivePaths, workflowPaths } from "../core/patch.mjs";

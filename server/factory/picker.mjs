@@ -17,15 +17,16 @@
 // stage's turn. With no conflict waiting, the three steps are the whole rule.
 
 import { PRIORITIES, normalizePriority } from "../core/priority.mjs";
+import { stageKey } from "./stages.mjs";
 
 // "schedule" is a due schedule that calls an agent.
-export const ROTATION = ["triage", "build", "review", "rebase", "merge", "schedule"];
+export const ROTATION = ["triage", "build", "review", "rebase", "check", "schedule"];
 
-// Whether `item` may start next to `running`. The merge lane takes one at a
-// time (`limits.lane`: the lane is busy with a sync, landing or merge);
+// Whether `item` may start next to `running`. The check takes one at a
+// time (`limits.lane`: the lane is busy with a sync, landing or check);
 // builds stop at `limits.builds` (max_parallel_builds).
 export function runnable(item, running, limits) {
-  if (item.stage === "merge") return !limits.lane && !running.some((run) => run.stage === "merge");
+  if (stageKey(item.stage) === "check") return !limits.lane && !running.some((run) => stageKey(run.stage) === "check");
   if (item.stage === "build") return running.filter((run) => run.stage === "build").length < (limits.builds ?? Infinity);
   // Rebases refresh patches off the lane (freshen.mjs); a few at once.
   if (item.stage === "rebase") return running.filter((run) => run.stage === "rebase").length < (limits.rebases ?? Infinity);

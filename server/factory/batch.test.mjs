@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { mergeDecision } from "./gates.mjs";
-import { settleMerge } from "./settle.mjs";
+import { settleMerge } from "./check-settle.mjs";
 import { fillSlots, waitingWork } from "./slots.mjs";
 import { mergeable } from "./stages.mjs";
 import { sendBack } from "./verdicts.mjs";
@@ -129,7 +129,7 @@ test("a batch of 3 clean approved patches runs the check once and lands all of t
   assert.deepEqual(members.map((issue) => issue.id), ["I-1", "I-2", "I-3"]);
   await startBatch(factory, members);
   assert.deepEqual(dispatched[0].args, { ids: "I-1\nI-2\nI-3", patches: "/handoff/I-1.patch\n/handoff/I-2.patch\n/handoff/I-3.patch", check_cmd: "npm test" });
-  assert.equal(dispatched[0].link.lane, true, "a batch holds the merge lane");
+  assert.equal(dispatched[0].link.lane, true, "a batch holds the lane");
   assert.deepEqual(issues[0].runs.map((run) => run.label), ["check (batch of 3)"]);
   await finish(() => ({}));
   assert.deepEqual(checks(dispatched), ["I-1 I-2 I-3"], "one check for the three");
@@ -237,7 +237,7 @@ test("a patch that conflicts with the ones before it falls out of the batch to t
   await finish(() => ({ conflicts: ["I-2"] }));
   assert.equal(issues[1].state, "reviewed");
   assert.equal(issues[1].batch_conflict, "p-I-2");
-  assert.match(issues[1].thread.at(-1).text, /conflicts with I-1, I-3 in a batch, so it left the batch and takes the merge step alone/);
+  assert.match(issues[1].thread.at(-1).text, /conflicts with I-1, I-3 in a batch, so it left the batch and takes the check alone/);
   assert.match(activity[0], /^checked a batch of 2 \(I-1, I-3\) in 4m 12s: passed; I-2 conflicted and left the batch$/);
   landAll();
   assert.deepEqual(landed, ["I-1", "I-3"]);
@@ -302,10 +302,10 @@ test("check_batch caps the batch, and 1 merges each patch alone, as before batch
       throw new Error("no batch with check_batch 1");
     },
   });
-  const [merge] = waitingWork(factory, issues, { ready: true, merge: issues[0] });
-  assert.equal(merge.batch, null);
-  await fillSlots(factory, issues, { ready: true, merge: issues[0] });
-  assert.deepEqual(started, ["merge I-1"]);
+  const [toCheck] = waitingWork(factory, issues, { ready: true, toCheck: issues[0] });
+  assert.equal(toCheck.batch, null);
+  await fillSlots(factory, issues, { ready: true, toCheck: issues[0] });
+  assert.deepEqual(started, ["check I-1"]);
 });
 
 test("without the check_batch def, or after a batch could not run on this head, each patch merges alone", async () => {
@@ -352,7 +352,7 @@ test("a batch that cannot start leaves the patch the lane would take to merge al
       throw new Error("the agent worker cannot run check_batch now");
     },
   });
-  await fillSlots(factory, issues, { ready: true, merge: issues[0] });
+  await fillSlots(factory, issues, { ready: true, toCheck: issues[0] });
   assert.match(logged[0], /^could not start a batch check: the agent worker cannot run check_batch now; each patch merges alone until the next landing$/);
-  assert.equal(waitingWork(factory, issues, { ready: true, merge: issues[0] })[0].batch, null);
+  assert.equal(waitingWork(factory, issues, { ready: true, toCheck: issues[0] })[0].batch, null);
 });

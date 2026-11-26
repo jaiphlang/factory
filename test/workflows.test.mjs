@@ -38,7 +38,7 @@ test("init copies the workflows, guesses a check command, and commits nothing", 
     assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /common\.writing_style\(\)/);
     // Triage may explain a goal or a flow with a small diagram the UI draws.
     assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /Mermaid diagram[\s\S]*follow them with a diagram/);
-    assert.match(readFileSync(join(flows, "merge.jh"), "utf8"), /common\.writing_style\(\)/);
+    assert.match(readFileSync(join(flows, "check_step.jh"), "utf8"), /common\.writing_style\(\)/);
     assert.match(readFileSync(join(flows, "audits.jh"), "utf8"), /one-sentence\s+lead stating the main finding/);
 
     // A second init leaves your edits alone unless forced.
@@ -112,7 +112,7 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.equal((await api("/api/files/prompt", { instruction: " " })).status, 409);
 });
 
-test("a workflow edit that breaks the def contract is flagged by the merge step and rolled back at landing", async () => {
+test("a workflow edit that breaks the def contract is flagged by the check and rolled back at landing", async () => {
   const edit = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_BREAK" })).json;
   const held = await waitForState(edit.id, ["review"]);
   assert.equal(held.review.recommendation, "reject");
@@ -163,7 +163,7 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
   assert.ok(!paths.some((path) => path.startsWith(".jaiph/runs") || path.startsWith(".jaiph/factory/state")));
   assert.deepEqual(listing.drift, []);
 
-  const path = ".jaiph/factory/flows/merge.jh";
+  const path = ".jaiph/factory/flows/check_step.jh";
   const source = (await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content;
   const broken = (await api("/api/files/check", { path, content: `${source}\nexport def broken( {\n` })).json;
   assert.equal(broken.diagnostics[0].code, "E_PARSE");
@@ -174,7 +174,7 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
   const saved = await save([{ path, content: `${source}\n# edited in the UI\n` }]);
   assert.equal(saved.status, "succeeded");
   assert.equal(cloneGit("rev-parse", "HEAD"), saved.commit);
-  assert.match(cloneGit("log", "-1", "--format=%s"), /Edit merge\.jh in the factory UI/);
+  assert.match(cloneGit("log", "-1", "--format=%s"), /Edit check_step\.jh in the factory UI/);
 
   const entry = ".jaiph/factory/flows/factory.jh";
   const factory = (await api(`/api/files?path=${encodeURIComponent(entry)}`)).json.content;

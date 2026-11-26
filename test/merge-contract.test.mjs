@@ -1,4 +1,4 @@
-// The merge step checks a patch against the running factory's contract
+// The check tests a patch against the running factory's contract
 // before agent and human review spend time on it. The check itself is
 // tested on real workflows in flows/contract.test.jh; these tests cover
 // what the control plane does with its verdict, and the prompts that state
@@ -9,12 +9,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { mergeDecision } from "../server/factory/gates.mjs";
-import { settleMerge } from "../server/factory/settle.mjs";
+import { settleMerge } from "../server/factory/check-settle.mjs";
 import { sendBack } from "../server/factory/verdicts.mjs";
 
 const flow = (name) => readFileSync(new URL(`../flows/${name}`, import.meta.url), "utf8");
 
-// What flows/merge.jh returns when the patch changes a required def.
+// What flows/check_step.jh returns when the patch changes a required def.
 const broken = {
   check: "failed",
   conflicts: "none",
@@ -42,8 +42,8 @@ function settle(issue) {
   return moves;
 }
 
-test("a patch the merge step finds breaking the contract goes back to build, naming the def", () => {
-  // Reviewed already: the merge step ran in rebase mode.
+test("a patch the check finds breaking the contract goes back to build, naming the def", () => {
+  // Reviewed already: the check ran in rebase mode.
   const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] } };
   const moves = settle(issue);
   assert.deepEqual(moves.map((move) => move.state), ["ready"]);
@@ -51,8 +51,8 @@ test("a patch the merge step finds breaking the contract goes back to build, nam
   assert.match(issue.feedback, /land: parameters changed from \(id, patch, base_sha, kind\) to \(id, patch, base_sha, kind, author\)/);
 });
 
-test("the merge step checks the contract in both modes, before a clean rebase can pass", () => {
-  const source = flow("merge.jh");
+test("the check tests the contract in both modes, before a clean rebase can pass", () => {
+  const source = flow("check_step.jh");
   const run = source.slice(source.indexOf("export def run("));
   assert.ok(run.indexOf("contract.broken_in(") > 0, "merge.run checks the contract");
   assert.ok(run.indexOf("contract.broken_in(") < run.indexOf('if mode == "rebase"'), "before the rebase mode returns");
@@ -63,11 +63,11 @@ test("the builder prompt lists the required defs from contract.json, with the ru
   assert.match(source, /const required = contract\.contract_script\("list"\)/);
   const block = source.slice(source.indexOf("<factory_contract>"), source.indexOf("</factory_contract>"));
   assert.match(block, /\$\{required\}/);
-  assert.match(block.replace(/\s+/g, " "), /Never remove one or change its parameters: the merge step refuses that patch\. Add a new optional def instead, or make the change in two steps\./);
+  assert.match(block.replace(/\s+/g, " "), /Never remove one or change its parameters: the check refuses that patch\. Add a new optional def instead, or make the change in two steps\./);
 });
 
 test("the review prompts flag a change to a required def as blocking", () => {
-  const source = flow("merge.jh");
+  const source = flow("check_step.jh");
   const role = source.slice(source.indexOf("const reviewer_role"), source.indexOf("const resolver_role")).replace(/\s+/g, " ");
   assert.match(role, /A change to the name or parameters of a def the running factory calls \(listed under <factory_contract>\) is a blocking finding: recommend "reject" and name the def\./);
   // review_alone (review_patch) and run (review_merge) share this prompt.

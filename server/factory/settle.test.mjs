@@ -46,7 +46,7 @@ function factoryWith(issue) {
 }
 
 // Built, reviewed by the agent, merged into review, and approved by you;
-// then the base moved and the merge step replays `replayed`.
+// then the base moved and the check replays `replayed`.
 async function approvedThenReplayed(built, replayed, merge = {}, approved = () => {}) {
   const issue = { id: "I-1", type: "change", state: "building", risk: 4, thread: [], history: [], runs: [], approved_patch_id: "", review_fixes: 0 };
   const factory = factoryWith(issue);
@@ -60,7 +60,7 @@ async function approvedThenReplayed(built, replayed, merge = {}, approved = () =
   await act(factory, issue.id, "approve");
   assert.equal(issue.state, "approved");
   approved(issue);
-  // The base moved: the tick sends it back to the merge step.
+  // The base moved: the tick sends it back to the check.
   issue.state = "merging";
   factory.writes(replayed);
   factory.settleMerge(issue, { base_sha: "b2", check: "passed", conflicts: "none", recommendation: "merge", ...merge }, { run_id: "r4" });

@@ -1,8 +1,8 @@
 #
 # The running factory's contract: the defs its control plane calls in
 # factory.jh, with their parameters, from its contract.json
-# (FACTORY_CONTRACT). Landing (host.jh) and the merge step (merge.jh) check
-# workflows with the same script, so the two cannot disagree.
+# (FACTORY_CONTRACT). Landing (host.jh) and the check (check_step.jh) both
+# check workflows with the same script, so the two cannot disagree.
 # Import as: import "./lib/contract.jh" as contract
 #
 # `contract_script list [file]` prints the required defs, one
@@ -121,7 +121,7 @@ script changed_flows = python3'''
   print(flows if any(path.casefold().startswith(prefix) for path in changed) else "", end="")
 '''
 
-# Checks the tree the merge step would land: scratch clone `dir`, with the
+# Checks the tree the check would land: scratch clone `dir`, with the
 # patch committed on `base`. Returns "" when it keeps the running factory's
 # contract or does not change the workflows, and otherwise the problem,
 # one def per line. `file` is the contract file; "" means FACTORY_CONTRACT.

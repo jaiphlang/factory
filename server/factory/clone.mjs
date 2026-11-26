@@ -84,7 +84,7 @@ export async function settleRevert(factory, entry, run, status, text) {
 }
 
 // The runs that write to the clone, and shipping, which must not see it
-// change halfway. A merge also holds the lane, but it works in a scratch
+// change halfway. The check also holds the lane, but it works in a scratch
 // copy and only reads the clone.
 export const CLONE_WRITERS = ["sync", "land", "revert", "save_files", "pull_into", "ship"];
 

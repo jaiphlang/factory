@@ -1,0 +1,13 @@
+{
+  "paused": false,
+  "active": [
+    {
+      "role": "agent",
+      "issue": "I-0007",
+      "stage": "merge",
+      "def": "review_merge",
+      "run_id": "r-old",
+      "lane": true
+    }
+  ]
+}

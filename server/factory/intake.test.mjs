@@ -31,17 +31,17 @@ const factory = {
   withRequests: (issue, text) => withRequests(factory, issue, text),
 };
 
-test("build and merge are called with the issue's tier and effort", () => {
+test("build and check are called with the issue's tier and effort", () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low" };
   assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort], ["quick", "low"]);
-  const [def, args] = stageCall(factory, "merge", issue);
+  const [def, args] = stageCall(factory, "check", issue);
   assert.equal(def, "review_merge");
   assert.deepEqual([args.tier, args.effort], ["quick", "low"]);
 });
 
 test("an issue created before tier and effort existed passes empty values", () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change" };
-  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "merge", issue)[1].effort], ["", ""]);
+  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "check", issue)[1].effort], ["", ""]);
 });
 
 // Just enough of the factory for settleTriage: it records what was said and
@@ -212,7 +212,7 @@ test("a reviewed patch whose dependency closed waits for you to retry, saying so
   assert.deepEqual([issue.state, issue.failed_from, issue.after, issue.after_closed], ["attention", "reviewed", "", "I-7"]);
   const change = issue.history.find((entry) => entry.field === "after");
   assert.deepEqual([change.from, change.to, change.by], ["I-7", "", "waitingFor"]);
-  assert.match(issue.error, /to be merged after I-7, which is rejected\. Retry to merge it anyway/);
+  assert.match(issue.error, /to be checked after I-7, which is rejected\. Retry to check it anyway/);
 });
 
 test("an issue holding the patch its build asked about cannot take another request", () => {

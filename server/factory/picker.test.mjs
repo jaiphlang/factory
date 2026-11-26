@@ -22,9 +22,9 @@ function drain(waiting, pointer = 0, limits = open) {
 }
 
 test("with one slot and work in every stage at one priority, five starts cover the five stages in turn", () => {
-  const waiting = [item("merge", "M"), item("rebase", "X"), item("review", "R"), item("build", "B"), item("triage", "T")];
+  const waiting = [item("check", "M"), item("rebase", "X"), item("review", "R"), item("build", "B"), item("triage", "T")];
   assert.deepEqual(drain(waiting), ["T", "B", "R", "X", "M"]);
-  assert.deepEqual(ROTATION, ["triage", "build", "review", "rebase", "merge", "schedule"]);
+  assert.deepEqual(ROTATION, ["triage", "build", "review", "rebase", "check", "schedule"]);
 });
 
 test("rebases stop at their limit, like builds", () => {
@@ -49,7 +49,7 @@ test("a sync conflict starts before higher-priority work, and nothing else chang
 });
 
 test("high priority in any stage starts before medium work; medium before low", () => {
-  const waiting = [item("triage", "T"), item("build", "B", "low"), item("merge", "M", "high"), item("review", "R", "medium")];
+  const waiting = [item("triage", "T"), item("build", "B", "low"), item("check", "M", "high"), item("review", "R", "medium")];
   assert.deepEqual(drain(waiting), ["M", "T", "R", "B"]);
 });
 
@@ -58,12 +58,13 @@ test("within a stage the oldest goes first", () => {
   assert.deepEqual(drain(waiting, 1), ["B-old", "T", "B-new"]);
 });
 
-test("the merge lane is never doubled", () => {
-  const waiting = [item("merge", "M1"), item("merge", "M2"), item("review", "R")];
+test("the lane is never doubled", () => {
+  const waiting = [item("check", "M1"), item("check", "M2"), item("review", "R")];
   const limits = { slots: 4, builds: Infinity, lane: false };
-  assert.equal(pickNext(waiting, [{ stage: "merge" }], 3, limits).item.id, "R", "a merge is running");
+  assert.equal(pickNext(waiting, [{ stage: "check" }], 3, limits).item.id, "R", "a check is running");
+  assert.equal(pickNext(waiting, [{ stage: "merge" }], 3, limits).item.id, "R", "a stored stage id merge still holds the lane");
   assert.equal(pickNext(waiting, [], 3, { ...limits, lane: true }).item.id, "R", "the lane is syncing or landing");
-  assert.equal(pickNext([item("merge", "M1")], [{ stage: "merge" }], 0, limits), null);
+  assert.equal(pickNext([item("check", "M1")], [{ stage: "merge" }], 0, limits), null); // stored stage id
 });
 
 test("max_parallel_builds caps builds, and the slot goes to other work", () => {

@@ -28,7 +28,7 @@ import { clip } from "../core/text.mjs";
 import { forgetOutput, lastOutput, lastWait } from "./liveness.mjs";
 import { describePause, inGrace, notePause, pausedWithin, resumedAt } from "./pause.mjs";
 import { runKey } from "./run-dir.mjs";
-import { STAGES, stageLabel } from "./stages.mjs";
+import { STAGES, stageKey, stageLabel } from "./stages.mjs";
 import { REPEAT_MS } from "./tick-error.mjs";
 
 // The note of a run waiting for a check slot, for /api/status (liveness.mjs).
@@ -36,7 +36,7 @@ export { checkWait } from "./liveness.mjs";
 
 export const SYMPTOMS = ["stalled", "overtime", "worker_down", "queue_idle", "lane_idle", "tick_error"];
 // How long a run may take, per stage, before it is flagged.
-export const STAGE_LIMIT_MINUTES = { triage: 30, build: 180, review: 60, merge: 60, land: 20 };
+export const STAGE_LIMIT_MINUTES = { triage: 30, build: 180, review: 60, check: 60, land: 20 };
 // Fixes on one issue before the next problem goes to a human.
 export const MAX_INTERVENTIONS = 2;
 // policy.stall_minutes when a factory has none (config.mjs has the same).
@@ -103,9 +103,10 @@ function tell(factory, issue, text) {
 // wrong, as a clause; `more` follows the message then. Returns whether the
 // fix may go ahead.
 export function intervene(factory, issue, stage, why, more = "") {
+  const key = stageKey(stage);
   const count = issue.interventions ?? 0;
   if (count >= MAX_INTERVENTIONS) {
-    factory.needsAttention(issue, STAGES[stage].from,
+    factory.needsAttention(issue, STAGES[key].from,
       `${why} after ${count} fixes in a row, so the watchdog stopped and left it for you to retry or reject.${more ? `\n\n${more}` : ""}`,
       `the watchdog stopped after ${count} fixes in a row`);
     return false;
@@ -118,12 +119,13 @@ export function intervene(factory, issue, stage, why, more = "") {
 // sentence: `why`, then what the watchdog did (`did`). A landing may have
 // committed before it stopped, so it waits for a human instead.
 function requeue(factory, issue, stage, why, did = "put it back in line") {
-  if (stage === "land") {
+  const key = stageKey(stage);
+  if (key === "land") {
     factory.needsAttention(issue, STAGES.land.from, `${why}, and the landing may have committed, so check the clone, then retry or reject.`, "the watchdog found the landing without its run");
     return;
   }
-  if (!intervene(factory, issue, stage, why)) return;
-  factory.store.transition(issue, STAGES[stage].from, "watchdog", `${why}, so the watchdog ${did} (fix ${issue.interventions} of ${MAX_INTERVENTIONS}).`);
+  if (!intervene(factory, issue, key, why)) return;
+  factory.store.transition(issue, STAGES[key].from, "watchdog", `${why}, so the watchdog ${did} (fix ${issue.interventions} of ${MAX_INTERVENTIONS}).`);
 }
 
 // Whether `id` has held since at least `ms` ago. Conditions not seen in a
@@ -142,7 +144,7 @@ function orphans(factory, state, seen, now) {
     const id = `orphan:${issue.id}`;
     if (!held(state, seen, id, now, ORPHAN_GRACE_MS)) continue;
     state.since.delete(id);
-    requeue(factory, issue, stage, `The issue was ${issue.state} with no ${stageLabel(stage)} run in flight`);
+    requeue(factory, issue, stageKey(stage), `The issue was ${issue.state} with no ${stageLabel(stage)} run in flight`);
   }
 }
 
@@ -156,7 +158,7 @@ function staleRuns(factory) {
     factory.store.removeActive(entry.run_id);
     const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
     const why = `The worker running ${entry.def} run ${short(entry.run_id)} is gone`;
-    if (issue && entry.stage && issue.state === STAGES[entry.stage].during) requeue(factory, issue, entry.stage, why, "cleared the run and put the issue back in line");
+    if (issue && entry.stage && issue.state === STAGES[stageKey(entry.stage)]?.during) requeue(factory, issue, entry.stage, why, "cleared the run and put the issue back in line");
     else tell(factory, null, `${why}, so the watchdog cleared the run.`);
   }
 }
@@ -228,7 +230,7 @@ function runs(factory, state, symptoms, now) {
       const agent = beats ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
       symptoms.push({ type: "stalled", ...run, text: `No new event from ${name} for ${minutes(quiet)} minutes${agent}.` });
     }
-    const stageLimit = STAGE_LIMIT_MINUTES[entry.stage];
+    const stageLimit = STAGE_LIMIT_MINUTES[stageKey(entry.stage)];
     if (stageLimit && ran >= stageLimit * 60000) {
       symptoms.push({ type: "overtime", ...run, text: `The ${name} has run for ${minutes(ran)} minutes, past its stage's limit of ${stageLimit}.` });
     }
@@ -246,7 +248,7 @@ function idle(factory, state, seen, symptoms, now) {
   const issues = factory.store.listIssues();
   const setUp = factory.setup().length === 0;
   const blocked = (issue) => issue.after && factory.store.getIssue(issue.after)?.state !== "done";
-  // A submitted patch waits for its `after` in reviewed (nextToMerge).
+  // A submitted patch waits for its `after` in reviewed (nextToCheck).
   const waiting = issues.filter((issue) => ["queued", "built"].includes(issue.state) || (issue.state === "reviewed" && !(issue.type === "patch" && blocked(issue))) || (issue.state === "ready" && setUp && !blocked(issue)));
   const ids = (list) => list.slice(0, 5).map((issue) => issue.id).join(", ");
   if (waiting.length && factory.store.state.active.length === 0 && !factory.idleReason() && held(state, seen, "queue_idle", now, limit)) {
@@ -255,7 +257,7 @@ function idle(factory, state, seen, symptoms, now) {
   const approved = issues.filter((issue) => issue.state === "approved");
   const laneWaits = approved.length > 0 && setUp && !factory.laneBusy() && !(factory.repo.needsSync() && factory.syncProblem());
   if (laneWaits && held(state, seen, "lane_idle", now, limit)) {
-    symptoms.push({ type: "lane_idle", issues: approved.map((issue) => issue.id), text: `${ids(approved)} ${approved.length === 1 ? "is" : "are"} approved, and the merge lane has been idle for ${minutes(now - state.since.get("lane_idle"))} minutes.` });
+    symptoms.push({ type: "lane_idle", issues: approved.map((issue) => issue.id), text: `${ids(approved)} ${approved.length === 1 ? "is" : "are"} approved, and landing has not started for ${minutes(now - state.since.get("lane_idle"))} minutes.` });
   }
 }
 

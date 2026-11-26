@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const merge = read("flows/merge.jh");
+const merge = read("flows/check_step.jh");
 
 test("both rebase prompts carry the test rule", () => {
   const rule = /const rebase_test_rule = "([^"]+)"/.exec(merge)[1];

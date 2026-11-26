@@ -24,7 +24,8 @@ globalThis.document = { createElement: (tag) => new Element(tag), createTextNode
 
 const { diffView } = await import("../web/lib/format.js");
 const { mergeDecision } = await import("../server/factory/gates.mjs");
-const { reviewHighlights, settleMerge } = await import("../server/factory/settle.mjs");
+const { reviewHighlights } = await import("../server/factory/settle.mjs");
+const { settleMerge } = await import("../server/factory/check-settle.mjs");
 const { scoreReview, sendBack } = await import("../server/factory/verdicts.mjs");
 // The topics settleMerge calls as methods of the factory.
 const wire = (factory) => Object.assign(factory, {

@@ -25,7 +25,7 @@ test("the build and review prompts include the UI text blocks", () => {
   const build = read("flows/build.jh");
   assert.match(build, /const ui_text = ui_text_task\(ui_rules\)/);
   assert.match(build, /\$\{ui_text\}\s+\$\{rubric\}\s+<\/task>/, "the builder's task prompt carries the rules and the panel-text duty");
-  const merge = read("flows/merge.jh");
+  const merge = read("flows/check_step.jh");
   assert.match(merge, /const ui_check = ui_text_review\(patch_file, ui_rules\)/);
   assert.match(merge, /\$\{facts\}\s+\$\{ui_check\}\s+Respond with JSON fields/);
 });

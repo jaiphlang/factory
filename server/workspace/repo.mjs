@@ -261,7 +261,7 @@ export class Repo {
   }
 
   // Whether `patch` replays on the clone's head without a conflict, as the
-  // merge step's `git am -3` does: a plain apply, else a three-way merge from
+  // check's `git am -3` does: a plain apply, else a three-way merge from
   // the blobs the patch names. Works in a throwaway index, so the clone's
   // files and index are never touched.
   replaysCleanly(patch) {

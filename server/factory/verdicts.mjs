@@ -14,7 +14,7 @@ export function scoreBuild(factory, issue, result) {
 }
 
 // A review that scored the patch replaces the quality; one that did not
-// (older workflows, or the merge step keeping the agent review) leaves it.
+// (older workflows, or the check keeping the agent review) leaves it.
 export function scoreReview(factory, issue, result) {
   const quality = qualityFrom(result);
   if (quality) issue.quality = quality;
