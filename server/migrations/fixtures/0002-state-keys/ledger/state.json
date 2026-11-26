@@ -1,0 +1,23 @@
+{
+  "paused": false,
+  "policy": {
+    "plan_approval": "never",
+    "usage_threshold": 80,
+    "proposals": "auto",
+    "build_floor_percent": 40,
+    "auto_update": true,
+    "max_drift_minutes": 15,
+    "max_parallel_builds": 3,
+    "fallback": "cursor"
+  },
+  "check": "npm test",
+  "schedules": {
+    "nightly": {
+      "cron": "0 3 * * *",
+      "enabled": false,
+      "last": {
+        "run_id": "r1"
+      }
+    }
+  }
+}

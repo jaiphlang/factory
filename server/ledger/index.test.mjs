@@ -15,11 +15,6 @@ function ledger() {
   return dir;
 }
 
-// Writes an issue the way an older factory did: created in "proposed".
-function oldProposal(store, fields) {
-  return store.createIssue({ ...fields, state: "proposed", by: "factory" });
-}
-
 test("a new issue starts waiting for triage, and nothing waits to be accepted", () => {
   const store = new Store(ledger());
   assert.equal(store.createIssue({ title: "Fix it" }).state, "queued");
@@ -29,33 +24,11 @@ test("a new issue starts waiting for triage, and nothing waits to be accepted", 
   assert.throws(() => store.transition(store.createIssue({ title: "Again" }), "proposed", "human"), /unknown issue state: proposed/);
 });
 
-test("an older ledger's proposed issues load as queued, a workflow edit as ready, and stay migrated", () => {
+test("the constructor does not migrate a proposed issue", () => {
   const dir = ledger();
-  const old = new Store(dir);
-  const finding = oldProposal(old, { title: "Quote the branch name", source: "audit:security", severity: "high", fingerprint: "quote-branch" });
-  const imported = oldProposal(old, {
-    title: "Crash on empty input", source: "github",
-    external: { connector: "issues", type: "github", project: "acme/widgets", id: "7", url: "", author: "stranger", trusted: false, reported: "" },
-  });
-  const adapt = oldProposal(old, { title: "Adapt the factory workflows", source: "init", type: "flows", plan: "Adapt them.", risk: 10 });
-  const untouched = old.createIssue({ title: "Already queued" });
-
   const store = new Store(dir);
-  assert.equal(store.getIssue(finding.id).state, "queued");
-  assert.equal(store.getIssue(imported.id).state, "queued");
-  assert.equal(store.getIssue(imported.id).external.trusted, false, "an untrusted import stays untrusted");
-  assert.equal(store.getIssue(adapt.id).state, "ready", "a workflow edit has no triage");
-  assert.deepEqual(store.getIssue(finding.id).history.map((entry) => [entry.from, entry.to, entry.by]), [["", "proposed", "factory"], ["proposed", "queued", "factory"]]);
-  assert.match(store.getIssue(finding.id).history[1].note, /sent to triage/);
-  assert.equal(store.getIssue(untouched.id).history.length, 1, "other issues are not touched");
-  assert.match(readFileSync(join(dir, "issues", `${finding.id}.md`), "utf8"), /queued/);
-
-  // Written back once: the next start reads the migrated issues as they are.
-  const again = new Store(dir);
-  assert.deepEqual([finding, imported, adapt].map((issue) => again.getIssue(issue.id).state), ["queued", "queued", "ready"]);
-  assert.equal(again.getIssue(finding.id).history.length, 2);
-  const rows = again.history.read().filter((row) => row.issue === finding.id);
-  assert.deepEqual(rows.map((row) => row.to), ["proposed", "queued"]);
+  const issue = store.createIssue({ title: "Waiting to be accepted", state: "proposed", by: "factory" });
+  assert.equal(new Store(dir).getIssue(issue.id).state, "proposed");
 });
 
 test("a field-change history row reloads with its field, and older rows have none", () => {

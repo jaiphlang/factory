@@ -1,0 +1,25 @@
+{
+  "paused": false,
+  "policy": {
+    "plan_approval": "risky",
+    "usage_threshold": 70,
+    "proposals": "auto",
+    "build_floor_percent": 50,
+    "auto_update": false,
+    "max_drift_minutes": 30,
+    "max_parallel_builds": 2
+  },
+  "check": "npm test",
+  "schedules": {
+    "nightly": {
+      "cron": "0 3 * * *",
+      "enabled": true
+    }
+  },
+  "ships": [
+    {
+      "commit": "abc",
+      "at": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

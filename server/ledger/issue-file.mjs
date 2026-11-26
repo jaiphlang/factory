@@ -28,7 +28,16 @@ const SECTIONS = [
   ["error", "error"],
 ];
 import { normalizePriority } from "../core/priority.mjs";
-import { normalizeRisk } from "../core/risk.mjs";
+import { isSuggestedRisk, normalizeRisk } from "../core/risk.mjs";
+
+// The three ranked fields, as createIssue stores them.
+export function openingFields({ priority, risk, suggested_risk }) {
+  return {
+    priority: normalizePriority(priority),
+    risk: risk === "" ? "" : normalizeRisk(risk),
+    suggested_risk: isSuggestedRisk(suggested_risk) ? suggested_risk : "",
+  };
+}
 
 const HEADER_FIELDS = [
   "id", "type", "title", "state", "source", "kind", "priority", "risk", "suggested_risk", "tier", "effort", "severity", "fingerprint", "summary",

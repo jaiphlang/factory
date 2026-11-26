@@ -30,6 +30,8 @@ No other key is accepted. A key repeated in the file is refused, and so is a key
 
 A migration does not by itself stop an automatic update. A manual step, a workflow change, or `breaking: true` does.
 
+The shipped-workflows notice is computed when the Flows page is read and is not a migration: it changes no data.
+
 ## Reading it
 
 `readUpgradeManifest(text, { attested: true })` returns the manifest. The object and its lists are frozen. It throws `UpgradeError` with one sentence when the file cannot be used:

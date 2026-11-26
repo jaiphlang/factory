@@ -18,16 +18,17 @@ const IMPORT_EXCEPTIONS = {
 };
 // Lower layers never import higher ones.
 const LAYERS = [
-  ["server/core/", 0], ["server/ledger/", 1], ["server/workspace/", 1], ["server/workers/", 1],
-  ["server/factory/", 2], ["server/http/", 3], ["server/main.mjs", 4],
+  ["server/core/", 0], ["server/ledger/", 1], ["server/migrations/", 1], ["server/workspace/", 1], ["server/workers/", 1],
+  ["server/factory/", 2], ["server/http/", 3], ["server/boot.mjs", 3], ["server/main.mjs", 4],
   ["web/lib/", 0], ["web/views/", 1], ["web/app.js", 2], ["web/theme.js", 0],
 ];
 // Packages reached only through their index.mjs.
-const PACKAGES = ["server/ledger/", "server/workspace/", "server/workers/", "server/factory/", "server/http/"];
+const PACKAGES = ["server/ledger/", "server/migrations/", "server/workspace/", "server/workers/", "server/factory/", "server/http/"];
 // What each package may reach, besides itself and core.
 const MAY_IMPORT = {
   "server/core/": [],
   "server/ledger/": [],
+  "server/migrations/": [],
   "server/workspace/": [],
   "server/workers/": [],
   "server/factory/": ["server/workers/", "server/workspace/"],
@@ -57,6 +58,10 @@ const imports = new Map(sources.map((path) => {
 }));
 const layerOf = (path) => LAYERS.find(([prefix]) => path.startsWith(prefix))?.[1];
 const packageOf = (path) => Object.keys(MAY_IMPORT).find((prefix) => path.startsWith(prefix));
+
+test("server/main.mjs has no import-cap exception", () => {
+  assert.equal(Object.hasOwn(IMPORT_EXCEPTIONS, "server/main.mjs"), false);
+});
 
 test("every source file is small and imports little", () => {
   for (const path of sources) {

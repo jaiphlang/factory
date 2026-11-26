@@ -1,0 +1,5 @@
+at,issue,from,to,by,note
+2026-01-01T00:00:00.000Z,I-0001,,proposed,factory,created from audit:security
+2026-01-01T00:00:00.000Z,I-0002,,proposed,factory,created from github
+2026-01-01T00:00:00.000Z,I-0003,,proposed,factory,created from init
+2026-01-01T00:00:00.000Z,I-0004,,queued,human,created from human

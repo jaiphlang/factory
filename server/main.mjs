@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { ARCHIVE_EVERY_MS, COMMAND_DEF, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
-import { ACTIVE_STATES, Store } from "./ledger/index.mjs";
+import { ACTIVE_STATES, openLedger } from "./boot.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
   CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, tokenFile,
@@ -41,7 +41,10 @@ export async function start(env = process.env) {
   config.maxConcurrent = agents.max;
   config.maxAgentsFromEnv = agents.fromEnv;
 
-  const store = new Store(join(config.stateDir, "ledger"));
+  // Schema check, snapshot and migrations. An older ledger is migrated here,
+  // before any worker starts; a newer one refuses. Legacy ledger settings
+  // still move into factory.json after the workers start.
+  const store = await openLedger({ stateDir: config.stateDir, factoryVersion: config.version, cloneDir: config.cloneDir });
   const workers = new Workers(config, log);
   const runs = new RunsReader(config.runsDir, { archiveDir: config.archiveDir, cacheDir: config.archiveCacheDir, log });
   const files = new Files(config);

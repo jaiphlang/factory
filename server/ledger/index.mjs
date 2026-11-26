@@ -18,11 +18,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renam
 import { join } from "node:path";
 
 import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
-import { normalizePriority } from "../core/priority.mjs";
-import { isSuggestedRisk, normalizeRisk } from "../core/risk.mjs";
 import { csvLine, parseCsv } from "../core/csv.mjs";
-import { parseIssue, serializeIssue } from "./issue-file.mjs";
+import { CURRENT_SCHEMA, assertLedgerOpen, inspectLedger, refuseNewer, versionPath, writeVersion } from "./guard.mjs";
+import { openingFields, parseIssue, serializeIssue } from "./issue-file.mjs";
 import { SearchIndex } from "./search.mjs";
+
+export { CURRENT_SCHEMA, inspectLedger, refuseNewer, versionPath, writeVersion };
 
 export const STATES = [
   "queued", // waiting for triage: where every new issue starts
@@ -108,7 +109,10 @@ class Log {
 }
 
 export class Store {
-  constructor(dir) {
+  constructor(dir, options = {}) {
+    // Refuse a newer or older schema before creating or rewriting anything.
+    // Proposed issues are migrated at start (migrations/0001-proposed.mjs).
+    const found = assertLedgerOpen(dir, options);
     this.dir = dir;
     for (const sub of ["", "issues", "patches", "attachments", "inbox", "inbox/processed"]) {
       mkdirSync(join(dir, sub), { recursive: true });
@@ -152,17 +156,10 @@ export class Store {
       else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status, ...(label ? { label } : {}) });
     }
     for (const issue of this.issues.values()) this.markLogged(issue);
-    // Older ledgers kept new issues in "proposed" until a human accepted them.
-    // That state is gone: such an issue goes where accepting it did, to
-    // triage, or straight to build for a workflow edit, which has no triage.
-    for (const issue of this.issues.values()) {
-      if (issue.state !== "proposed") continue;
-      const flows = issue.type === "flows";
-      this.transition(issue, flows ? "ready" : "queued", "factory", `sent to ${flows ? "build" : "triage"}: issues no longer wait to be accepted`);
-    }
 
     const stateFile = join(dir, "state.json");
     this.state = { ...DEFAULT_STATE, ...(existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : {}) };
+    if (found.fresh) writeVersion(found.versionPath, { schema_version: CURRENT_SCHEMA, factory_version: options.factoryVersion ?? "" });
   }
 
   // Set by bindSecrets from ship_env: strips those values from issues, state and activity.
@@ -201,9 +198,9 @@ export class Store {
       fingerprint,
       state,
       kind,
-      priority: normalizePriority(priority), // "very high", "high", "medium", "low" or "lowest": which waiting issue is taken first
-      risk: risk === "" ? "" : normalizeRisk(risk),
-      suggested_risk: isSuggestedRisk(suggested_risk) ? suggested_risk : "", // requester's optional 1-10 hint; triage rates risk itself
+      // priority: "very high", "high", "medium", "low" or "lowest", which waiting issue is taken first.
+      // suggested_risk: the requester's optional 1-10 hint; triage rates risk itself.
+      ...openingFields({ priority, risk, suggested_risk }),
       tier, // chosen by triage: "quick", "deep" or "" (deep); agents.jh maps it to agents
       effort, // chosen by triage: "low", "medium", "high" or ""
       summary,

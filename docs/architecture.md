@@ -26,14 +26,18 @@ Imports point only downward. A file outside a package imports only that package'
 | Layer | Package | What it is | May import |
 |---|---|---|---|
 | 4 | `server/main.mjs` | Composition root: builds everything and starts the tick. | everything below |
+| 3 | `server/boot.mjs` | Start-up: schema check, snapshot, migrations, restore. | `core`, `ledger`, `migrations`, `workspace` |
 | 3 | `server/http/` | The API and the static file server. One file per group of routes. | `core`, `ledger`, `workspace` |
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
+| 1 | `server/migrations/` | Numbered ledger and state migrations. Each names what it touches and has an idempotent `up`. | `core` |
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
 | 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`, also run by the workflows as a program, so it imports only Node). | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
-| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests. | `core` only |
+| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema. | `core` only |
 
 The HTTP layer never imports the factory: `main.mjs` hands it the objects it needs. The factory never imports the ledger: it receives the store.
+
+Start checks the schema and runs migrations in [server/boot.mjs](../server/boot.mjs) before the workers start. [main.mjs](../server/main.mjs) calls it and stays the composition root. The migrations are [server/migrations/](../server/migrations/).
 
 The server loads nothing from `web/` except the shared files listed in `SHARED` in `test/architecture.test.mjs`: leaves that import nothing, so the browser and the server run the same code. Today that is `web/lib/fuzzy.js`, the palette's fuzzy match, which the ledger's issue search uses to rank ids and titles.
 
