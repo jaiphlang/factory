@@ -1,0 +1,112 @@
+// The merge gate's comparison. A child factory's own values for the four
+// settings below apply only when they are stricter than its parent's; a
+// looser value is ignored. Nothing else in the policy is compared here.
+
+import { foldPath } from "../core/patch.mjs";
+
+export const GATE_KEYS = ["risk_threshold", "auto_merge_max_lines", "sensitive_paths", "auto_merge"];
+
+// Shown when a child has a parent but has never read a policy from it.
+// The same sentence is the merge gate's reason and the Settings note.
+export const PARENT_UNREAD = "the parent's policy has not been read; nothing merges until it has";
+
+const setOf = (keys) => (keys instanceof Set ? keys : new Set(keys ?? []));
+
+// The four gate values from a parent answer, or null when it is not usable.
+// A bad answer is ignored so the last good policy stays in force.
+export function readParentPolicy(policy) {
+  if (!policy || typeof policy !== "object" || Array.isArray(policy)) return null;
+  const { risk_threshold, auto_merge, auto_merge_max_lines, sensitive_paths } = policy;
+  if (!Number.isInteger(risk_threshold) || risk_threshold < 0 || risk_threshold > 10) return null;
+  if (auto_merge !== "low" && auto_merge !== "off") return null;
+  if (!Number.isInteger(auto_merge_max_lines) || auto_merge_max_lines < 1) return null;
+  if (!Array.isArray(sensitive_paths) || sensitive_paths.some((entry) => typeof entry !== "string" || !entry)) return null;
+  return { risk_threshold, auto_merge, auto_merge_max_lines, sensitive_paths: [...sensitive_paths] };
+}
+
+function numberNote(child, parent) {
+  return `${child} is above the parent's ${parent}, so ${parent} applies`;
+}
+
+// Lower wins. An absent own key, or one that is not lower, stays the parent's.
+function lower(key, parent, own, keys) {
+  if (!keys.has(key) || own[key] === parent[key]) return { value: parent[key], source: "parent", note: "" };
+  if (own[key] < parent[key]) return { value: own[key], source: "own", note: "" };
+  return { value: parent[key], source: "parent", note: numberNote(own[key], parent[key]) };
+}
+
+// "off" is stricter than "low". Anything else is not a value this gate stores.
+function merging(parent, own, keys) {
+  if (!keys.has("auto_merge") || own.auto_merge === parent.auto_merge) return { value: parent.auto_merge, source: "parent", note: "" };
+  if (own.auto_merge === "off") return { value: "off", source: "own", note: "" };
+  return { value: parent.auto_merge, source: "parent", note: "low is ignored; the parent keeps merging off" };
+}
+
+function unionPaths(parent, child) {
+  const seen = new Set();
+  const out = [];
+  for (const path of [...parent, ...child]) {
+    const key = foldPath(path);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(path);
+  }
+  return out;
+}
+
+function missing(from, against) {
+  const have = new Set(against.map((path) => foldPath(path)));
+  return from.filter((path) => !have.has(foldPath(path)));
+}
+
+function pathNote(kept) {
+  if (!kept.length) return "";
+  if (kept.length > 1) return `${kept.length} parent paths stay; a shorter list does not drop them`;
+  const name = kept[0].length > 36 ? `${kept[0].slice(0, 35)}…` : kept[0];
+  return `${name} stays; a shorter list does not drop it`;
+}
+
+// Extra paths apply. A path the parent lists is never dropped.
+function paths(parent, own, keys) {
+  const base = parent.sensitive_paths ?? [];
+  if (!keys.has("sensitive_paths")) return { value: [...base], source: "parent", note: "" };
+  const child = own.sensitive_paths ?? [];
+  const added = missing(child, base);
+  const kept = missing(base, child);
+  if (!added.length) return { value: [...base], source: "parent", note: pathNote(kept) };
+  return { value: unionPaths(base, child), source: "own", note: pathNote(kept) };
+}
+
+function pack(parts, held = false) {
+  const values = {};
+  const sources = {};
+  const notes = {};
+  for (const [key, part] of Object.entries(parts)) {
+    values[key] = part.value;
+    sources[key] = part.source;
+    if (part.note) notes[key] = part.note;
+  }
+  return { held, values, sources, notes };
+}
+
+// `parent` is the last policy read from the parent, or null when none has
+// been read. `ownKeys` names the gate keys this factory set itself; a key
+// that is only an engine default is not one of them. Keys the child did not
+// set come from the parent. With no parent policy yet, nothing merges.
+export function tightenPolicy(parent, own, ownKeys) {
+  const keys = setOf(ownKeys);
+  if (!parent) {
+    return pack({
+      risk_threshold: { value: own.risk_threshold, source: keys.has("risk_threshold") ? "own" : "parent", note: "" },
+      auto_merge_max_lines: { value: own.auto_merge_max_lines, source: keys.has("auto_merge_max_lines") ? "own" : "parent", note: "" },
+      sensitive_paths: { value: [...(own.sensitive_paths ?? [])], source: keys.has("sensitive_paths") ? "own" : "parent", note: "" },
+      auto_merge: { value: "off", source: "parent", note: PARENT_UNREAD },
+    }, true);
+  }
+  return pack({
+    risk_threshold: lower("risk_threshold", parent, own, keys),
+    auto_merge_max_lines: lower("auto_merge_max_lines", parent, own, keys),
+    sensitive_paths: paths(parent, own, keys),
+    auto_merge: merging(parent, own, keys),
+  });
+}

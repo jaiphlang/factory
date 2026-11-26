@@ -12,7 +12,7 @@ import { imageControl, saveSetting, select, slider } from "./parts.js";
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration], () => {
+  paint([status.policy, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
@@ -27,7 +27,7 @@ export async function settingsView() {
             h("form", { class: "row", onsubmit: (event) => { event.preventDefault(); save({ check: event.target.check.value }, event.target.check); } },
               h("input", { type: "text", name: "check", class: "mono grow", "data-keep": "check", value: status.check, placeholder: "npm ci && npm test", "aria-label": "Check command" }),
               h("button", { type: "submit" }, "Save"))),
-          mergePanel(policy, gate, save, status.calibration),
+          mergePanel(policy, gate, save, status),
           h("section", { class: "panel" }, h("h2", {}, "Agents and limits"),
               gate("Before starting agent work",
                 select(policy.usage_gate ? "on" : "off", [["on", "Check agent capacity"], ["off", "Do not check"]],
@@ -89,7 +89,20 @@ export function agentsField(agents, gate, save) {
 // The scores save together with one button: rebuilding below a quality is
 // only valid up to the minimum quality, so a pair of changes that is valid
 // together saves whichever order you set it in. Risk still saves on change.
-function mergePanel(policy, gate, save, calibration) {
+// A child labels each merge value parent or own (server/factory/tighten.mjs).
+function mergePanel(policy, gate, save, status) {
+  const origin = status.policy_sources ? status : null;
+  const sourceOf = (key) => {
+    if (!origin?.policy_sources) return "";
+    if (origin.policy_held && key !== "auto_merge") return "";
+    const source = origin.policy_sources[key];
+    return source ? ` · ${source}` : "";
+  };
+  const marked = (key, label, control, note) => h("div", { class: "field" },
+    h("label", {}, label, sourceOf(key) ? h("span", { class: "muted" }, sourceOf(key)) : null),
+    control,
+    note ? h("p", { class: "muted hint" }, note) : null,
+    origin?.policy_notes?.[key] ? h("p", { class: "field-warn", role: "status" }, origin.policy_notes[key]) : null);
   const score = (name, label) => slider(policy[name], null, { label, name, keep: `score:${name}:${policy[name]}` });
   const submit = (event) => {
     event.preventDefault();
@@ -98,15 +111,22 @@ function mergePanel(policy, gate, save, calibration) {
     save({ policy: { min_confidence: value("min_confidence"), min_quality: value("min_quality"), rebuild_below_quality: value("rebuild_below_quality") } },
       form.querySelector('[name="rebuild_below_quality"]'));
   };
+  const lines = [50, 100, 200, 400, 800];
+  if (!lines.includes(policy.auto_merge_max_lines)) lines.push(policy.auto_merge_max_lines);
+  lines.sort((a, b) => a - b);
+  const paths = policy.sensitive_paths ?? [];
   return h("section", { class: "panel" }, h("h2", {}, "Landing without you"),
-    gate("Landing without you",
+    origin?.policy_stale ? h("p", { class: "field-warn", role: "status" }, "Parent did not answer; its last policy still applies") : null,
+    marked("auto_merge", "Landing without you",
       select(policy.auto_merge, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]], (value, field) => save({ policy: { auto_merge: value } }, field)),
       ["A patch lands without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
-    gate("Highest risk accepted without you (1-10)",
+    marked("risk_threshold", "Highest risk accepted without you (1-10)",
       slider(policy.risk_threshold, (value, field) => save({ policy: { risk_threshold: value } }, field)),
       "Plans and patches above it wait for you. 0 reviews everything; 10 reviews nothing."),
-    gate("Largest patch landed without you (changed lines)",
-      select(policy.auto_merge_max_lines, [50, 100, 200, 400, 800].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_merge_max_lines: Number(value) } }, field))),
+    marked("auto_merge_max_lines", "Largest patch landed without you (changed lines)",
+      select(policy.auto_merge_max_lines, lines.map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_merge_max_lines: Number(value) } }, field))),
+    origin && !origin.policy_held ? marked("sensitive_paths", "Sensitive paths",
+      h("p", { class: "mono" }, paths.length ? paths.join(", ") : "none")) : null,
     h("form", { onsubmit: submit },
       gate("Lowest confidence landed without you", score("min_confidence", "Lowest confidence landed without you"),
         "The builder's 1-10 score of its own patch"),
@@ -115,7 +135,7 @@ function mergePanel(policy, gate, save, calibration) {
       gate("Build again below quality", score("rebuild_below_quality", "Build again below quality"),
         "Counts toward the times a rejected patch goes back to build"),
       h("div", { class: "row" }, h("button", { type: "submit" }, "Save"), h("a", { href: "#/help" }, "What do the scores mean?"))),
-    calibrationPanel(calibration));
+    calibrationPanel(status.calibration));
 }
 
 // The image agents run in under Docker. Saved in factory.json; this run keeps

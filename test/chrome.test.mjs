@@ -213,6 +213,7 @@ test("Settings has no collapsible sections and groups limits under their own hea
   assert.ok(!headings.includes("Gates"));
   assert.ok(!headings.includes("Scores"));
   assert.match(view.textContent, /Agent runs per 24 hours/);
+  assert.doesNotMatch(view.textContent, / · parent| · own/, "a factory with no parent does not label sources");
 });
 
 const mergePanel = () => view.all().find((node) => node.tag === "section" && node.children[0]?.textContent === "Landing without you");
@@ -313,6 +314,58 @@ test("moving a score slider and Save sends all three scores; an invalid pair is 
   assert.match(wrap[1], /order:\s*3/);
   assert.doesNotMatch(styles(), /:has\(>\s*input\[type=["']range["']\]\)[^{]*\{[^}]*flex-wrap:\s*nowrap/,
     "slider rows keep .row wrap so a field-error sits under the field, not beside the thumb");
+});
+
+test("a child Settings names where each merge value comes from and notes a looser one", async () => {
+  status.policy_sources = { risk_threshold: "parent", auto_merge: "own", auto_merge_max_lines: "parent", sensitive_paths: "own" };
+  status.policy_notes = { risk_threshold: "8 is above the parent's 3, so 3 applies" };
+  status.policy_held = false;
+  status.policy_stale = true;
+  status.policy = { ...status.policy, risk_threshold: 3, sensitive_paths: ["secrets/", "deploy/"] };
+  forgetSignature();
+  try {
+    await settingsView();
+    const panel = mergePanel();
+    assert.match(panel.textContent, /Landing without you · own/);
+    assert.match(panel.textContent, /Highest risk accepted without you \(1-10\) · parent/);
+    assert.match(panel.textContent, /Largest patch landed without you \(changed lines\) · parent/);
+    assert.match(panel.textContent, /Sensitive paths · own/);
+    assert.match(panel.textContent, /secrets\/, deploy\//);
+    assert.match(panel.textContent, /8 is above the parent's 3, so 3 applies/);
+    assert.match(panel.textContent, /Parent did not answer; its last policy still applies/);
+    const warns = panel.all().filter((node) => node.className === "field-warn");
+    assert.equal(warns.length, 2);
+    assert.ok(warns.every((node) => node.attrs.role === "status"));
+  } finally {
+    delete status.policy_sources;
+    delete status.policy_notes;
+    delete status.policy_held;
+    delete status.policy_stale;
+    status.policy = { ...status.policy, risk_threshold: 5, sensitive_paths: [] };
+    forgetSignature();
+  }
+});
+
+test("Settings says nothing merges when the parent policy has not been read", async () => {
+  status.policy_sources = { risk_threshold: "own", auto_merge: "parent", auto_merge_max_lines: "own", sensitive_paths: "own" };
+  status.policy_notes = { auto_merge: "the parent's policy has not been read; nothing merges until it has" };
+  status.policy_held = true;
+  status.policy = { ...status.policy, auto_merge: "off" };
+  forgetSignature();
+  try {
+    await settingsView();
+    const panel = mergePanel();
+    assert.match(panel.textContent, /Landing without you · parent/);
+    assert.match(panel.textContent, /the parent's policy has not been read; nothing merges until it has/);
+    assert.doesNotMatch(panel.textContent, /Highest risk accepted without you \(1-10\) · /);
+    assert.doesNotMatch(panel.textContent, /Sensitive paths/);
+  } finally {
+    delete status.policy_sources;
+    delete status.policy_notes;
+    delete status.policy_held;
+    status.policy = { ...status.policy, auto_merge: "low" };
+    forgetSignature();
+  }
 });
 
 test("the risk slider still saves on change", async () => {

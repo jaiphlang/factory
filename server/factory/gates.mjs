@@ -7,6 +7,7 @@ import { scoreReasons } from "../core/scores.mjs";
 import { megabytes } from "../core/text.mjs";
 import { auditOrigin } from "./audits.mjs";
 import { DEFAULT_FLOWS } from "./settle.mjs";
+import { PARENT_UNREAD } from "./tighten.mjs";
 
 function recommendationReason(recommendation) {
   if (recommendation === "replan") return "the reviewing agent says the plan itself is wrong (\"replan\")";
@@ -21,7 +22,8 @@ export function mergeDecision(factory, issue, facts) {
   const reasons = [];
   if (issue.type === "flows") return { auto: false, reasons: ["workflow edits always need a human: these files define the factory's gates"] };
   if (facts.malformed) return { auto: false, reasons: [`the patch is malformed: ${facts.malformed}`] };
-  if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
+  if (factory.policyHeld) reasons.push(PARENT_UNREAD);
+  else if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
   const risk = normalizeRisk(issue.risk);
   if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);
   if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the import schedule's trusted_authors`);

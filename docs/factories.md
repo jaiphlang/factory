@@ -38,7 +38,7 @@ Start cannot launch a child process that is not running: the factory reaches its
 
 ## The parent
 
-A factory shows the tree above itself only when its `factory.json` names its `parent`: the parent's `url` and, if the parent has a token, `token_env`, the name of the environment variable that holds it. The rules are those of a child (see [Configuration](configuration.md)). The parent is only read, to draw the tree; it is never started or stopped from below. A parent that does not answer is shown as Stopped above this factory.
+A factory shows the tree above itself only when its `factory.json` names its `parent`: the parent's `url` and, if the parent has a token, `token_env`, the name of the environment variable that holds it. The rules are those of a child (see [Configuration](configuration.md)). The parent is only read: to draw the tree, and for the merge policy a child can only tighten ([Configuration](configuration.md)). It is never started or stopped from below. A parent that does not answer is shown as Stopped above this factory.
 
 ## The API
 

@@ -175,6 +175,9 @@ export async function start(env = process.env) {
   });
   config.port = server.address().port;
 
+  // A child's first merges wait until this returns: the last stored policy
+  // applies at once, and a parent that is down does not unblock them.
+  await factory.refreshParentPolicy();
   const timer = setInterval(() => factory.tick(), config.tickMs);
   factory.tick();
   // The agents' read-only copy of the child factories' data.

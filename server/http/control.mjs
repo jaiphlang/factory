@@ -17,6 +17,7 @@ export function status({ config, store, factory, workers, runs, repo, context })
   const conflict = factory.syncProblem() ? factory.conflictIssue() : null;
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
+  const gate = factory.policyGate();
   const body = {
     project: config.project,
     version: config.version ?? "",
@@ -38,7 +39,13 @@ export function status({ config, store, factory, workers, runs, repo, context })
     worker: { restarts: workers.restarts, log: workers.lines.slice(-40), problems: workers.problems(), issue: factory.loadIssue()?.id ?? "" },
     env: store.state.env,
     agent: store.state.agent ?? null,
-    policy: factory.policy,
+    policy: gate.policy,
+    // Where each merge value came from, for a child. Null when this factory
+    // has no parent. Notes name a looser own value that was ignored.
+    policy_sources: gate.sources,
+    policy_notes: gate.notes,
+    policy_held: gate.held,
+    policy_stale: gate.stale,
     // The agent slots in effect, the saved max_agents, and notes for Settings.
     agents: factory.agentSlots(),
     base_branch: factory.baseBranch,

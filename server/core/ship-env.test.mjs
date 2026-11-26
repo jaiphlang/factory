@@ -90,7 +90,7 @@ test("an issue, the dispatch log and status do not keep the value", () => {
     },
     store: { ...store, listIssues: () => [], state: { active: [], pull: { steps: `used ${SECRET}`, head: "abc" } }, dispatches: () => [] },
     factory: {
-      paused: false, policy: {}, agentSlots: () => ({}), baseBranch: "main", check: "", children: () => [],
+      paused: false, policy: {}, policyGate: () => ({ policy: {}, sources: null, notes: {}, held: false, stale: false }), agentSlots: () => ({}), baseBranch: "main", check: "", children: () => [],
       setup: () => [], usage: () => ({}), shipInfo: () => ({ def: "ship", description: "" }), landedWaiting: () => [], lastShip: () => null, laneBusy: () => false, laneHoldStatus: () => null,
       codeStatus: () => null, missingDefs: [], missingDefNote: () => "", waitCounts: () => ({}), waitReason: () => null,
       idleReason: () => null, symptoms: () => [], lastError: `failed ${SECRET}`, lastErrorDetails: SECRET,

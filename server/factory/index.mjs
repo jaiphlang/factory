@@ -31,7 +31,7 @@ import { cronMatches, nextRun, parseCron } from "../core/cron.mjs";
 import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { DEFAULT_WORKER_IMAGE, migratePolicy, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
+import { DEFAULT_WORKER_IMAGE, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
 import { ARCHIVE_EVERY_MS, BATCH_DEF, COMMAND_DEF, TOPICS } from "./topics.mjs";
 
 export { SNAPSHOT_MS } from "./descendants.mjs";
@@ -93,10 +93,16 @@ export class Factory {
     return this.store.state.paused;
   }
 
-  // factory.json (see settings.mjs); ledger values from older factories
-  // count until the first settings write folds them into the file.
+  // factory.json, tightened by the parent's policy when this factory is a
+  // child (parent-policy.mjs). Ledger values from older factories count
+  // until the first settings write folds them into the file.
   get policy() {
-    return { ...this.config.policy, ...migratePolicy(this.store.state.policy) };
+    return this.policyGate().policy;
+  }
+
+  // True when a parent is configured but no policy has been read from it yet.
+  get policyHeld() {
+    return this.policyGate().held;
   }
 
   // The command that must pass before a patch can be reviewed or merged.
@@ -261,6 +267,9 @@ export class Factory {
     if (this.ticking) return;
     this.ticking = true;
     try {
+      // A child refreshes its parent's policy in the background. A miss
+      // keeps the last policy; it does not delay this tick.
+      void this.refreshParentPolicy();
       this.ingestDropFolder();
       this.slots?.setLimit(this.policy.max_parallel_checks);
       await this.reviveWorkers();

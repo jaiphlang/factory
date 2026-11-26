@@ -77,6 +77,8 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, the child's landed snapshot, and the agents' read-only copy. |
 | `siblings.mjs` | A declared sibling's landed snapshot: ask the parent, mount it read-only when it is on this machine, or leave a note. |
 | `remote.mjs` | The client for another factory's API, with its token; not a topic. |
+| `tighten.mjs` | The merge-policy comparison: a child's four gate values apply only when stricter than its parent's. Not a topic. |
+| `parent-policy.mjs` | The parent's last policy, read over its API, and the effective merge settings a child runs with. |
 | `drift.mjs` | The code each half runs: the clone's newer factory code, and whether a ship brought your checkout code this process does not run (a restart is due); Ship pulls and any restart step restarts. |
 | `workflows.mjs` | The workers and the clone's workflows: a fresh agent container after a change, tried again until it starts; workers that cannot load them, started again; the one issue that fixes them. |
 | `dropfolder.mjs` | The drop folder: files dropped into it become issues. |
@@ -99,7 +101,7 @@ Change these deliberately, with their tests.
 - **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
 - **Ledger.** The file formats in [The ledger](ledger.md).
 - **HTTP guards.** Host allowlist, same-origin, JSON-only writes, the token (`server/http/index.mjs`).
-- **Parent to child.** A parent factory calls a child's own API (`POST /api/issues`, `GET /api/issues`, `GET /api/issues/:id`, for the tree `GET /api/factories` and `POST /api/pause`, and for its data `GET /api/issues`, `/api/progress`, `/api/runs` and `/api/children/...`) with the child's token (`server/factory/delegate.mjs`, `server/factory/factories.mjs`, `server/factory/descendants.mjs`). A child that names its parent asks it for `GET /api/factories`; see [the tree of factories](factories.md). What those calls decide is in [the pipeline](pipeline.md#delegating-to-a-child-factory). The token rules are in [Configuration](configuration.md).
+- **Parent to child.** A parent factory calls a child's own API (`POST /api/issues`, `GET /api/issues`, `GET /api/issues/:id`, for the tree `GET /api/factories` and `POST /api/pause`, and for its data `GET /api/issues`, `/api/progress`, `/api/runs` and `/api/children/...`) with the child's token (`server/factory/delegate.mjs`, `server/factory/factories.mjs`, `server/factory/descendants.mjs`). A child that names its parent asks it for `GET /api/factories` (see [the tree of factories](factories.md)) and for `GET /api/status` to read the merge policy it can only tighten ([Configuration](configuration.md)). What those calls decide is in [the pipeline](pipeline.md#delegating-to-a-child-factory). The token rules are in [Configuration](configuration.md).
 
 ## Tests
 

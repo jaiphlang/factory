@@ -361,9 +361,8 @@ export function legacyNotes(config) {
 // repository's own .jaiph/factory/factory.json, else the shipped defaults.
 export function loadBehaviour(config) {
   const inRepo = join(config.cloneDir, ".jaiph", "factory", "factory.json");
-  const file = config.env.FACTORY_CONFIG
-    ? resolve(config.env.FACTORY_CONFIG)
-    : existsSync(inRepo) ? inRepo : join(FACTORY_HOME, "factory.config.json");
+  config.ownFile = Boolean(config.env.FACTORY_CONFIG) || existsSync(inRepo);
+  const file = config.env.FACTORY_CONFIG ? resolve(config.env.FACTORY_CONFIG) : config.ownFile ? inRepo : join(FACTORY_HOME, "factory.config.json");
   config.configFile = file;
   // Settings writes the repository's own file, never FACTORY_CONFIG or the shipped defaults.
   config.settingsWritable = file === inRepo;
@@ -372,14 +371,15 @@ export function loadBehaviour(config) {
   return applied;
 }
 
-// Applies one factory.json to `config`, validating every part. Used to load
-// it and to check a change from the Settings page before it is committed.
+// Applies one factory.json to `config`, validating every part. Used to load it and to check a change from the Settings page before it is committed.
 export function applyBehaviour(config, raw) {
   applyFlowsSetting(config, raw.flows);
   config.base_branch = raw.base_branch ?? config.base_branch;
   config.check = String(raw.check ?? "");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
-  config.policy = validatePolicy({ ...DEFAULTS.policy, ...migratePolicy(raw.policy) });
+  const migrated = migratePolicy(raw.policy);
+  config.policy = validatePolicy({ ...DEFAULTS.policy, ...migrated });
+  config.policySet = config.ownFile === false ? [] : ["risk_threshold", "auto_merge", "auto_merge_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
   config.retention = validateRetention(raw);
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
