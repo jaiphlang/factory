@@ -26,7 +26,7 @@ function readyToShip(status) {
     h("div", { class: "head" },
       h("h2", {}, "Ready to ship"),
       n || pending
-        ? h("button", { class: "ship-landed", "aria-label": label, disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") },
+        ? h("button", { class: "small ship-landed", "aria-label": label, disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") },
             h("span", { class: "ship-rocket", "aria-hidden": "true" }, "🚀"), label)
         : null),
     shipSummary(status),

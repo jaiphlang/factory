@@ -305,17 +305,13 @@ test("the panel says nothing about the running code or the clone", async () => {
 test("the Ship button is dark, 24px padding and 16px type, and splits the rocket from Ship", async () => {
   const node = await panel({ ahead: 1, ahead_issues: [ISSUE] });
   const button = buttonOf(node);
-  assert.doesNotMatch(button.className, /small/);
+  // An ordinary small button on the heading row (owner, 2026-11-26).
+  assert.match(button.className, /small/);
   assert.equal(button.children[0].textContent, "🚀");
   assert.equal(button.children[1].textContent, "Ship");
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
-  assert.doesNotMatch(css, /\.landed-issues \+ \.row button\.ship-landed \{\s*margin-left/);
-  assert.doesNotMatch(css, /button\.ship-landed \{[^}]*background: var\(--surface\)/);
-  assert.match(css, /button\.ship-landed \{[^}]*background: #3a4655/);
-  assert.match(css, /button\.ship-landed \{[^}]*color: #fff/);
-  assert.match(css, /button\.ship-landed \{[^}]*padding: var\(--space-8\) var\(--space-24\)/);
-  assert.match(css, /button\.ship-landed \{[^}]*font-size: 16px/);
-  assert.match(css, /button\.ship-landed \.ship-rocket \{[^}]*font-size: 16px/);
+  assert.doesNotMatch(css, /button\.ship-landed \{/, "no custom fill, padding or font for Ship");
+  assert.match(css, /#ready-to-ship \.head \{[^}]*align-items: baseline/, "the button does not push the heading down");
 });
 
 test("no UI string or doc says merge step or Landed work (the changelog keeps its history)", () => {
