@@ -115,7 +115,7 @@ test("triage records each field it changes, and skips an unchanged one", () => {
     ["priority", "medium", "low", "triage"],
     ["tier", "", "deep", "triage"],
     ["effort", "", "high", "triage"],
-    ["risk", "", 8, "triage"],
+    ["risk", "", "8", "triage"],
     ["after", "", "I-9", "triage"],
   ]);
   assert.equal(issue.history.filter((entry) => entry.field).length, 5);

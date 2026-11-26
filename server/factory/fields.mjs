@@ -16,5 +16,7 @@ export function recordFieldChange(issue, field, to, by) {
   if (String(from) === String(next)) return;
   issue[field] = next;
   const note = `${field} ${from} → ${next}`;
-  (issue.history ??= []).push({ at: new Date().toISOString(), by, field, from, to: next, note });
+  // The entry holds text, as the history log does, so a reloaded ledger
+  // gives back the same entry (a risk is a number on the issue).
+  (issue.history ??= []).push({ at: new Date().toISOString(), by, field, from: String(from), to: String(next), note });
 }

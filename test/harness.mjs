@@ -155,6 +155,30 @@ export async function save(files) {
   });
 }
 
+// Kills, with SIGKILL, every process whose command line names one of `dirs`
+// (a factory's jaiph serve and its runs) and the process group each run
+// leads, also when its serve has died and left it behind. Returns the
+// processes that still name a dir afterwards.
+export function reap(dirs) {
+  const named = () => execFileSync("ps", ["-eo", "pid=,pgid=,args="], { encoding: "utf8" }).split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter((match) => match && Number(match[1]) !== process.pid && dirs.some((dir) => match[3].includes(dir)))
+    .map(([, pid, pgid, args]) => ({ pid: Number(pid), pgid: Number(pgid), args }));
+  const kill = (target) => {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  };
+  for (const { pid, pgid } of named()) {
+    // A run leads its own group; serve shares the test's group, which stays.
+    if (pgid === pid) kill(-pgid);
+    kill(pid);
+  }
+  return named();
+}
+
 // Call once at the top of a test file: starts a factory on a scratch
 // repository before its tests and stops it after them.
 export function useFactory() {

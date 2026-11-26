@@ -31,6 +31,14 @@ test("an equal number and string write nothing", () => {
   assert.equal(issue.risk, 5);
 });
 
+test("a number is recorded as the text the history log reloads", () => {
+  const issue = { risk: 2, history: [] };
+  recordFieldChange(issue, "risk", 4, "triage");
+  assert.equal(issue.risk, 4);
+  assert.equal(issue.history[0].from, "2");
+  assert.equal(issue.history[0].to, "4");
+});
+
 test("a missing history list is created", () => {
   const issue = { after: "I-2" };
   recordFieldChange(issue, "after", "", "waitingFor");

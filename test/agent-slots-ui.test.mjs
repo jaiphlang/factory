@@ -107,9 +107,10 @@ test("Settings shows the split, the FACTORY_MAX_CONCURRENT override and the buil
   assert.doesNotMatch(view.textContent, /FACTORY_MAX_CONCURRENT/);
 });
 
-// The Running now row with the run k1, and its tag (the live chip).
+// The Running now row holding the link to the run k1, and its tag (the live chip).
 function runningRow() {
-  const row = view.all().find((node) => node.className === "item" && node.all().some((child) => child.attrs.href === "#/run/k1"));
+  const row = view.all().find((node) => node.className === "item" && node.all().some((child) => child.tag === "a" && child.attrs.href === "#/run/k1"));
+  assert.ok(row, "a Running now row links to #/run/k1");
   return { row, tag: row.all().find((node) => node.className.startsWith("chip")) };
 }
 

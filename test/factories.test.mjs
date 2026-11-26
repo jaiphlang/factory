@@ -1,6 +1,10 @@
 // The tree of factories end to end: the test factory is the parent of a
 // second, real factory that needs a token. The parent lists it, stops and
 // starts it, and the child shows the parent above itself.
+//
+// The file has a deadline, and on every way out (passed, failed, timed out,
+// thrown while the child starts) it kills both factories' jaiph serve and
+// their runs: one left running keeps the test process alive for ever.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -12,12 +16,25 @@ import { after, test } from "node:test";
 import { start } from "../server/main.mjs";
 import { Worker } from "../server/workers/index.mjs";
 import { loadBehaviour, loadConfig } from "../server/workspace/index.mjs";
-import { api, app, base, newIssue, repo, settings, sleep, useFactory } from "./harness.mjs";
+import { api, app, base, newIssue, reap, repo, settings, sleep, useFactory, waitFor } from "./harness.mjs";
 
 useFactory();
 
 const SECRET = "kid-token-not-for-display";
 const state = mkdtempSync(join(tmpdir(), "factory-e2e-kid-"));
+// Each test, and the whole file, past which it fails instead of waiting.
+const TEST_MS = 120_000;
+const FILE_MS = 300_000;
+const giveUp = (why, ms) => {
+  const timer = setTimeout(() => {
+    console.error(`factories.test.mjs ${why}; killing its factories' processes`);
+    reap([repo, state]);
+    process.exit(1);
+  }, ms);
+  timer.unref();
+  return timer;
+};
+const deadline = giveUp(`did not finish within ${FILE_MS / 1000} s`, FILE_MS);
 let kid;
 let kidUrl;
 let closedUrl;
@@ -49,12 +66,20 @@ async function startKid() {
   assert.equal((await api("/api/settings", { add_child: { id: "kid", url: kidUrl, token: SECRET } })).status, 200);
 }
 
+// Runs after the test factory's own after hook. A child that never finished
+// starting has no handle to stop, so its processes are found by directory.
 after(async () => {
-  await kid?.stop();
+  let timer;
+  await Promise.race([kid?.stop(), new Promise((done) => { timer = setTimeout(done, 15_000); })]);
+  clearTimeout(timer);
+  await waitFor("no jaiph serve or run of either factory to be left", () => reap([repo, state]).length === 0, 10_000);
   rmSync(state, { recursive: true, force: true });
-});
+  // Whatever still holds the process open now would hold it for ever.
+  clearTimeout(deadline);
+  giveUp("still had work open 10 s after its last hook", 10_000);
+}, { timeout: 60_000 });
 
-test("the tree endpoint and start and stop go through the same guards as other writes", async () => {
+test("the tree endpoint and start and stop go through the same guards as other writes", { timeout: TEST_MS }, async () => {
   await withKid();
   assert.equal((await fetch(`${kidUrl}/api/factories`)).status, 401);
   assert.equal((await fetch(`${kidUrl}/api/factories/kid/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 401);
@@ -64,7 +89,7 @@ test("the tree endpoint and start and stop go through the same guards as other w
   assert.equal(kid.factory.paused, false);
 });
 
-test("the parent lists the child with its stage, and the child shows the parent above itself", async () => {
+test("the parent lists the child with its stage, and the child shows the parent above itself", { timeout: TEST_MS }, async () => {
   await withKid();
   const here = await tree();
   assert.equal(here.tree.instance, here.instance);
@@ -84,7 +109,7 @@ test("the parent lists the child with its stage, and the child shows the parent 
   assert.equal(self.id, "kid");
 });
 
-test("stop pauses the child and keeps its data and the parent's delegated issue; start resumes it", async () => {
+test("stop pauses the child and keeps its data and the parent's delegated issue; start resumes it", { timeout: TEST_MS }, async () => {
   await withKid();
   await api("/api/pause", { paused: true });
   const delegated = await newIssue("Work for the kid", "Do it there.");
@@ -121,7 +146,7 @@ test("stop pauses the child and keeps its data and the parent's delegated issue;
   assert.ok(texts.includes("started child kid"));
 });
 
-test("a child that does not answer shows as stopped, and cannot be started", async () => {
+test("a child that does not answer shows as stopped, and cannot be started", { timeout: TEST_MS }, async () => {
   await withKid();
   await api("/api/settings", { add_child: { id: "gone", url: closedUrl, token: "" } });
   try {
@@ -137,7 +162,7 @@ test("a child that does not answer shows as stopped, and cannot be started", asy
   }
 });
 
-test("the parent in factory.json is validated like a child, and its token stays out of the worker", async () => {
+test("the parent in factory.json is validated like a child, and its token stays out of the worker", { timeout: TEST_MS }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-parent-"));
   try {
     const file = join(dir, "factory.json");
