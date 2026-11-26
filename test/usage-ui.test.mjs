@@ -213,6 +213,9 @@ test("Floor Activity shows a link-style Load more when more than 10 events exist
   const link = loadMore();
   assert.ok(link);
   assert.ok(link.className.split(/\s+/).includes("link"));
+  assert.equal(link.className.split(/\s+/).includes("small"), false);
+  assert.equal(link.textContent, "Load more");
+  assert.ok(link.parent.className.split(/\s+/).includes("feed-more"));
   link.dispatchEvent({ type: "click" });
   await pending;
   assert.equal(activityFeed().querySelectorAll("li").length, 20);

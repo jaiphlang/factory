@@ -1392,6 +1392,12 @@ textarea.short {
   padding-left: calc(18px + var(--space-12));
 }
 
+/* Id column (62px) + the feed gap + the row's horizontal padding, so Load more lines up with titles. */
+.feed-more {
+  margin-top: var(--space-12);
+  padding-left: calc(62px + var(--space-12) + var(--space-8));
+}
+
 .feed .pin {
   width: 9px;
   height: 9px;

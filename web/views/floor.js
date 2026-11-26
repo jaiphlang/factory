@@ -92,8 +92,8 @@ export function oneBanner(items) {
 
 const ACTIVITY_PAGE = 10;
 
-// Newest first. Load more sits under the list and is on the first view
-// whenever more events exist than the page shows.
+// Newest first. Load more sits under the list, lined up with titles, and is
+// on the first view whenever more events exist than the page shows.
 function activityFeed(events) {
   if (!events.length) return emptyState("No activity yet.");
   const limit = ui.activityLimit ?? ACTIVITY_PAGE;
@@ -106,7 +106,8 @@ function activityFeed(events) {
           h("span", { class: event.issue ? "feed-meta muted" : "feed-text" },
             event.issue ? `${event.text} · ${event.by} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)]))))),
     events.length > limit
-      ? h("button", { class: "link gap-top", onclick: () => { ui.activityLimit = limit + ACTIVITY_PAGE; hooks.refresh(true); } }, "Load more")
+      ? h("div", { class: "feed-more" },
+          h("button", { class: "link", onclick: () => { ui.activityLimit = limit + ACTIVITY_PAGE; hooks.refresh(true); } }, "Load more"))
       : null,
   ];
 }

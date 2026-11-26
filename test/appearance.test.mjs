@@ -142,3 +142,12 @@ test("Activity rows are tighter than shared list items", () => {
   assert.match(css, /\.item \{[^}]*padding: var\(--space-12\) var\(--space-8\);/);
   assert.match(css, /\.feed > li \{[^}]*padding: var\(--space-8\) 0;/);
 });
+
+test("Floor Activity Load more indents to the title column", () => {
+  const css = read("web/styles.css");
+  assert.match(css, /\.feed > li \{[^}]*grid-template-columns: 18px minmax\(0, 1fr\);[^}]*gap: var\(--space-12\)/);
+  assert.match(css, /\.feed\.activity > li \{[^}]*grid-template-columns: 62px minmax\(0, 1fr\);[^}]*padding: var\(--space-4\) var\(--space-8\)/);
+  assert.match(css, /\.feed-more \{[^}]*padding-left: calc\(62px \+ var\(--space-12\) \+ var\(--space-8\)\)/);
+  assert.match(read("web/views/floor.js"), /class: "feed-more"/);
+  assert.match(read("web/views/floor.js"), /class: "link"/);
+});
