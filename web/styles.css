@@ -2600,8 +2600,12 @@ button .key-hint.off,
   top: var(--space-12);
   right: var(--space-16);
 }
+/* Like an issue's line under its title in the list (.item .sub). */
 #ready-to-ship .ship-lines {
   padding-right: 120px;
+  margin: 2px 0 var(--space-12);
+  font-size: 13px;
+  color: var(--muted);
 }
 /* Ship: a regular button (as Approve) with the dark fill of the New lamp. */
 button.ship-landed {
