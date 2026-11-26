@@ -89,7 +89,7 @@ Environment:
 | `FACTORY_ISOLATION` | `host` or `docker` (or `--isolation`). |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Claude credential, handed to the agent worker. Required under Docker isolation; a stored `claude` login works only with `--isolation host`. See the note below the table. |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | Agent credentials, honoured when set. Handed to the agent worker like the other agent credentials; see the note below the table. |
-| `FACTORY_PORT`, `FACTORY_HOST` | UI address. Default `127.0.0.1:7433`. |
+| `FACTORY_PORT`, `FACTORY_HOST` | UI address. Default `127.0.0.1:7433`. `FACTORY_PORT` can also be set with `--port`. |
 | `FACTORY_TOKEN` | UI and API token; wins over the stored one. `off` runs without a token, on loopback only. See [the UI token](#the-ui-token). |
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |
 | `FACTORY_STATE` | The ledger, the clone, scratch space, the [UI token](#the-ui-token), the run archive, and the last good workflows (`workflows.json`, `last-good/`; see [the pipeline](pipeline.md#when-the-workflows-do-not-load)). Default `<workspace>/.jaiph/factory/state`. |

@@ -41,6 +41,20 @@ jaiph-factory start
 
 Agents run in a Docker container that sees the repository read-only when Docker is running, and on the host otherwise. The factory commits landed work to its own clone; you pull it when you want it.
 
+## Command line
+
+| Command | Flags | Meaning |
+|---|---|---|
+| `init` | `--workspace <repo>` | Repository to adopt (default: the one containing the current directory). |
+| | `--check "<command>"` | Command that must pass before a patch is merged; without it `init` guesses from the project. |
+| | `--force` | Overwrite files that already exist. |
+| `start` | `--workspace <repo>` | Initialised repository to run the factory on. |
+| | `--isolation docker\|host` | `docker`: agents run in a container that sees the repository read-only and can only produce patches (default when Docker is running). `host`: agents run as you, with no sandbox. |
+| | `--port <n>` | UI port; sets `FACTORY_PORT`. |
+| `demo` | `--isolation docker\|host` | As for `start`. |
+| | `--port <n>` | UI port; sets `FACTORY_PORT`. |
+| any | `-h`, `--help` | Print the usage text. |
+
 ## Documentation
 
 | Page | What it owns |
