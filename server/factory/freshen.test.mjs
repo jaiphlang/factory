@@ -1,4 +1,4 @@
-// Waiting patches are kept fresh off the merge lane (freshen.mjs): a patch
+// Waiting patches are kept fresh off the lane (freshen.mjs): a patch
 // that no longer replays is rebased by an agent in an ordinary slot, the
 // lane only takes patches that replay cleanly, and an approval survives a
 // rebase under the same rule as a replay in the lane.
@@ -73,7 +73,7 @@ test("a patch that replays cleanly, is on the head, is rebasing, or failed twice
   assert.equal(needsRebase(fakeFactory(), reviewed({ state: "review" })), false, "a patch a human is reviewing is left alone");
 });
 
-test("a rebase runs the merge step's def in rebase mode, off the lane and without the check", async () => {
+test("a rebase runs the check's def in rebase mode, off the lane and without the check", async () => {
   const factory = fakeFactory();
   const issue = reviewed();
   await startRebase(factory, issue);
@@ -83,6 +83,8 @@ test("a rebase runs the merge step's def in rebase mode, off the lane and withou
   assert.equal(call.args.check_cmd, "true", "the lane runs the check on the tree that lands");
   assert.equal(call.meta.lane, false);
   assert.equal(call.meta.stage, "rebase");
+  assert.equal(call.meta.label, "rebase", "the run stores a key, not words");
+  assert.equal(issue.runs.at(-1).label, "rebase");
   assert.equal(issue.rebasing, "run-9");
   assert.equal(issue.state, "reviewed", "the issue stays reviewed while it is rebased");
   assert.ok(MAX_REBASES >= 1);

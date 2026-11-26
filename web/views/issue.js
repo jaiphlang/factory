@@ -5,7 +5,7 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
-import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, stateChip } from "../lib/format.js";
+import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, shippedChip, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, scoreChips, scoresPanel } from "./parts.js";
@@ -63,7 +63,7 @@ function issueMeta(issue) {
       origin, workflow, severity, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
   }
   return h("div", { class: "row meta" },
-    stateChip(issue.state), workflow,
+    stateChip(issue.state), shippedChip(issue.shipped), workflow,
     issue.kind ? chip(issue.kind) : null,
     riskChip(issue.risk), issue.suggested_risk ? chip(`Suggested risk ${issue.suggested_risk}`) : null, scoreChips(issue), priorityField(issue),
     agent ? chip(agent) : null,
@@ -227,9 +227,9 @@ function decision(issue) {
           nextToggle()));
     }
     case "attention": {
-      const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The merge", approved: "Landing" }[issue.failed_from] ?? "A run";
+      const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The check", approved: "Landing" }[issue.failed_from] ?? "A run";
       // A submitted patch refused before triage never goes to an agent; one
-      // the merge step could not replay or check can go to build, note optional.
+      // the check could not replay or pass can go to build, note optional.
       // One whose dependency closed failed nothing: Retry merges it anyway.
       const submitted = issue.type === "patch";
       const buildable = issue.patch && !(submitted && (issue.failed_from === "queued" || issue.after_closed));

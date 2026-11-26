@@ -62,6 +62,19 @@ test("drift is the clone's commits to the factory's own code, and a restart onto
   assert.deepEqual(codeDrift(factory), []);
 });
 
+test("restart is asked for only once a ship brought factory code this process does not run", () => {
+  const { factory, workspace, cloneDir } = setup();
+  commit(cloneDir, "server/main.mjs", "v2\n");
+  factory.lastShip = () => null;
+  assert.equal(codeStatus(factory).restart, false, "no ship recorded");
+  factory.lastShip = () => ({ commit: "abc1234", at: "2026-11-26T11:42:00Z" });
+  assert.equal(codeStatus(factory).restart, false, "the new code has not shipped: your checkout lacks it");
+  pulled(factory, workspace);
+  assert.equal(codeStatus(factory).restart, true);
+  noteRunningCode(factory);
+  assert.equal(codeStatus(factory).restart, false, "a restart onto it clears it");
+});
+
 test("no drift when the factory does not run from the checkout it works on", () => {
   const { factory, cloneDir } = setup();
   factory.config.home = mkdtempSync(join(tmpdir(), "drift-home-"));
@@ -74,6 +87,6 @@ test("no drift when the factory does not run from the checkout it works on", () 
 test("drift is a notice only: no automatic pull or restart is left", () => {
   const { factory, cloneDir } = setup();
   commit(cloneDir, "server/main.mjs", "v2\n");
-  assert.deepEqual(Object.keys(codeStatus(factory)).sort(), ["behind", "behind_count", "running", "workflows"]);
+  assert.deepEqual(Object.keys(codeStatus(factory)).sort(), ["behind", "behind_count", "restart", "running", "workflows"]);
   assert.deepEqual(Object.keys(drift).filter((name) => typeof drift[name] === "function").sort(), ["codeDrift", "codeStatus", "noteRunningCode"]);
 });

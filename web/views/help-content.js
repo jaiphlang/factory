@@ -2,12 +2,17 @@
 // DOM: { id, title, kind, entries }. An entry has a title and either `lines`
 // (Markdown for prose()), a `value` (a fact) or a `key` (a shortcut).
 
+// The line on the Floor, New to Ship; an issue ends in Done (landed) or
+// Closed (rejected, reverted, split or folded).
 const STAGES = [
+  ["New", "Every request starts here, from the UI, the API, the drop folder, a submitted patch, an import or an audit."],
   ["Triage", "Reads each request against the backlog and rates its risk from 1 to 10. It can plan the request as one issue, split it into several, or fold it into an issue that has not been built yet."],
-  ["Plan review", "A plan waits for you when its risk is above the threshold in Settings; a lower-risk plan goes on by itself. You can approve it, answer questions, or ask for changes."],
+  ["Plan", "A plan waits for you when its risk is above the threshold in Settings; a lower-risk plan goes on by itself. You can approve it, answer questions, or ask for changes."],
   ["Build", "An agent works in a throwaway clone and leaves one git patch, with its confidence in it. The check command runs on it."],
-  ["Review", "The patch is replayed on the newest commit, conflicts are resolved, the check runs again, and a second agent scores its quality and recommends merge, reject, replan, or unsure."],
-  ["Land", "A script, with no agent, commits the reviewed patch to the factory's clone. A landed issue can be undone with a revert commit."],
+  ["Check", "The patch is replayed on the newest code and the full check runs on that tree, one at a time. An agent is called only when the replay conflicts."],
+  ["Review", "A second agent scores the patch's quality and recommends merge, reject, replan, or unsure; you decide when the gates ask."],
+  ["Land", "A script, with no agent, commits the patch to the factory's clone. The issue is Done; it can be undone with a revert commit."],
+  ["Ship", "Ready to ship on the Floor lists what the next ship carries; Ship runs your repository's ship flow."],
 ];
 
 // Only fields that are safe to show: no tokens, no commands, no environment.
@@ -41,7 +46,7 @@ function faqEntries(status) {
       "",
       "- **Build** writes the patch, moves it onto the newest commit, and runs the check command on it.",
       "- **Agent review** starts as soon as a patch is built, several at a time: a second agent recommends merge, reject, or unsure. A rejected patch first goes back to the builder with the reviewer's notes.",
-      "- **Merge** replays the patch on the newest commit and reruns the check, one issue at a time. An agent is called only when the replay conflicts: it resolves them, and the reviewer looks at the combined change.",
+      "- **Check** replays the patch on the newest commit and reruns the check, one issue at a time. An agent is called only when the replay conflicts: it resolves them, and the reviewer looks at the combined change.",
       "- The reviewing agent also marks the key changed files; the Patch panel shows them first, each with its reason.",
       "- **Land** is a script with no agent. It commits the reviewed patch to the factory's clone.",
       "",
@@ -76,7 +81,7 @@ function faqEntries(status) {
       status.clone.path,
       "```",
       "",
-      `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Ship** button on the Floor page. It runs your repository's ${code("ship")} flow: by default a fast-forward of your checkout, only when it is clean and on that branch, plus any steps you add, such as a restart or a deploy. A Ship schedule runs it too; nothing ships by itself after a landing. The clone takes your new commits by itself before each merge.`,
+      `Get the commits with ${code(`git pull <that path> ${status.base_branch}`)}, or the **Ship** button on the Floor page. It runs your repository's ${code("ship")} flow: by default a fast-forward of your checkout, only when it is clean and on that branch, plus any steps you add, such as a restart or a deploy. A Ship schedule runs it too; nothing ships by itself after a landing. The clone takes your new commits by itself before each check.`,
     ]),
     entry("Workflows and skills live in your repository", [
       `The factory runs the workflows in ${code(status.flows)}, which this repository owns (${code("jaiph-factory init")} copies the defaults to ${code(".jaiph/factory/flows")}; the ${code("flows")} setting in factory.json can name another directory). On its first start the factory files a workflow edit that adapts them to the repository.`,

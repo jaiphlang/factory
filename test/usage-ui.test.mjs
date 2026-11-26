@@ -226,67 +226,6 @@ test("Floor Activity shows a link-style Load more when more than 10 events exist
   events = [];
 });
 
-test("Landed work shows a plural-aware chip and the landed issues", async () => {
-  const original = status.clone;
-  const cases = [[0, /Landed work/, /has everything/], [1, /1 commit ahead of your main/, /I-0001\s*First/], [2, /2 commits ahead of your main/, /I-0002\s*Second/]];
-  for (const [ahead, chipText, extra] of cases) {
-    status.clone = { ...original, ahead, ahead_issues: ahead ? [{ id: "I-0001", title: "First" }, { id: "I-0002", title: "Second" }].slice(0, ahead === 1 ? 1 : 2) : [] };
-    forgetSignature();
-    await floorView();
-    const text = view.textContent;
-    assert.match(text, chipText);
-    assert.match(text, extra);
-    if (ahead) assert.equal(view.querySelector("ul").querySelector("a").getAttribute("href"), "#/issue/I-0001");
-    if (!ahead) assert.doesNotMatch(text, /commits? ahead/);
-    else assert.doesNotMatch(text, /git pull/);
-  }
-  status.clone = original;
-});
-
-test("Landed work has one Ship button, subtitled with the ship flow's description, and the code each half runs", async () => {
-  const original = status.clone;
-  status.clone = { ...original, ahead: 1, ahead_issues: [], ship: { def: "ship", description: "Pulls and restarts the factory." } };
-  status.code = { running: "aaaaaaa1111", workflows: "bbbbbbb2222", behind: [{ sha: "c", subject: "x" }], behind_count: 1 };
-  forgetSignature();
-  await floorView();
-  const text = view.textContent;
-  const labels = [...view.querySelectorAll("button")].map((button) => button.textContent);
-  assert.ok(labels.includes("Ship"));
-  assert.ok(!labels.some((label) => /Pull/.test(label)), "one button: no Pull into my checkout, no Pull and restart");
-  const ship = [...view.querySelectorAll("button")].find((button) => button.textContent === "Ship");
-  assert.equal(ship.nextElementSibling.textContent, "Pulls and restarts the factory.");
-  assert.match(text, /Factory code aaaaaaa · workflows bbbbbbb/);
-  assert.match(text, /1 newer.*does not run\. It runs after you ship it and the factory restarts\./);
-  assert.doesNotMatch(text, /by itself/);
-  delete status.code;
-  status.clone = original;
-});
-
-test("Landed work shows the last ship: shipped to a commit with the flow's steps, refused, or failed", async () => {
-  const original = status.clone;
-  const show = async (pull) => {
-    status.clone = { ...original, ahead: 0, ahead_issues: [], pull };
-    forgetSignature();
-    await floorView();
-    return view.textContent;
-  };
-  let text = await show({ at: new Date().toISOString(), ok: true, head: "abc1234def", steps: "restarted the factory" });
-  assert.match(text, /shipped\s*to abc1234 /);
-  assert.match(text, /restarted the factory/);
-  text = await show({ at: new Date().toISOString(), ok: false, refused: true, error: "your checkout has uncommitted changes" });
-  assert.match(text, /ship refused\s*your checkout has uncommitted changes/);
-  const long = `${"git pull failed: ".padEnd(200, "x")}TAIL`;
-  text = await show({ at: new Date().toISOString(), ok: false, refused: true, error: long });
-  assert.match(text, /ship refused\s*git pull failed:/);
-  assert.doesNotMatch(text, /TAIL/, "an inline refusal is two lines, not the stored git reason");
-  assert.ok(view.all().some((node) => node.classList.contains("ship-lines")));
-  text = await show({ at: new Date().toISOString(), ok: false, refused: false, error: "restart: no launcher" });
-  assert.match(text, /ship failed\s*restart: no launcher/);
-  text = await show({ at: new Date().toISOString(), ok: true, error: "", pending: true, by: "human" });
-  assert.doesNotMatch(text, /shipped|refused|failed/);
-  status.clone = original;
-});
-
 test("Settings shows Health: findings, interventions and the idle reason; a banner names the latest", async () => {
   const at = new Date().toISOString();
   status.health = {

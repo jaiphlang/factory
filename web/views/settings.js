@@ -36,7 +36,7 @@ export async function settingsView() {
               agentsField(status.agents, gate, save),
               gate("Builds at the same time",
                 slider(Math.min(Math.max(policy.max_parallel_builds, 1), 10), (value, field) => save({ policy: { max_parallel_builds: value } }, field), { min: 1, max: 10, label: "Builds at the same time" }),
-                status.agents?.builds_warning ? null : "Merging stays one at a time"),
+                status.agents?.builds_warning ? null : "Checks stay one at a time"),
               status.agents?.builds_warning ? h("p", { class: "field-warn", role: "status" }, status.agents?.builds_warning) : null,
               gate("Times a rejected patch goes back to build",
                 select(policy.max_review_fixes, [0, 1, 2, 3, 5].map((n) => [String(n), String(n)]), (value, field) => save({ policy: { max_review_fixes: Number(value) } }, field))),
@@ -57,7 +57,8 @@ export async function settingsView() {
               h("dt", {}, "Agent"), h("dd", {},
                 status.demo ? "deterministic demo agent" : status.agent ? (status.agent.ok ? chip(`answered ${ago(status.agent.at)}`, "ok") : chip("not reachable", "bad")) : "not tested yet", " ",
                 h("button", { class: "small", onclick: () => attempt(() => api("/agent-ping", {}), "Asked the agent to answer") }, "Test")),
-              status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null),
+              status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null,
+              status.code ? [h("dt", {}, "Running code"), h("dd", { class: "mono" }, `${short(status.code.running)} · workflows ${short(status.code.workflows)}`)] : null),
             h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION; SSH workers are experimental")),
           appearancePanel(gate),
           h("section", { class: "panel" }, h("h2", {}, "Where things are"),
@@ -71,6 +72,8 @@ export async function settingsView() {
     ];
   });
 }
+
+const short = (sha) => String(sha).slice(0, 7);
 
 // The agent slots: max_agents as saved, what is in effect, and why the two
 // differ (FACTORY_MAX_CONCURRENT, or a change waiting for a restart).

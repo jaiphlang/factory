@@ -9,7 +9,7 @@
 //   with a script (Repo.replaysCleanly, a throwaway index) and cached per
 //   head and patch, so it runs once per landing;
 // - a patch that conflicts takes an ordinary agent slot as a "rebase": the
-//   merge step's def in rebase mode, off the lane, without the check (the
+//   check's def in rebase mode, off the lane, without the check (the
 //   lane runs it later on the exact tree that lands). Several can run at
 //   once, next to builds and reviews;
 // - the lane only takes patches that replay cleanly (nextToMerge), so a
@@ -23,6 +23,9 @@
 
 import { compareReplay } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
+
+// The label a rebase run stores: a key the UI names "Rebasing".
+export const REBASE = "rebase";
 
 // At most this many rebases run at once, so builds keep their slots.
 export const MAX_REBASES = 2;
@@ -58,15 +61,15 @@ export function waitsForRebase(factory, issue) {
   return Boolean(issue.rebasing) || needsRebase(factory, issue);
 }
 
-// Starts a rebase: the merge step's def in rebase mode, off the lane, with
+// Starts a rebase: the check's def in rebase mode, off the lane, with
 // no check. The issue stays reviewed; `rebasing` holds the run.
 export async function startRebase(factory, issue) {
   const [def, args] = factory.stageCall("merge", issue);
-  const run = await factory.dispatch(def, { ...args, check_cmd: "true", mode: "rebase" }, { issue: issue.id, stage: "rebase", lane: false, label: "rebase (off the lane)" });
+  const run = await factory.dispatch(def, { ...args, check_cmd: "true", mode: "rebase" }, { issue: issue.id, stage: "rebase", lane: false, label: REBASE });
   issue.rebasing = run.run_id;
   delete issue.waiting;
-  issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running", label: "rebase (off the lane)" });
-  factory.store.say(issue, "factory", "comment", `The patch no longer replays on the newest commit (${String(factory.repo.head()).slice(0, 10)}); an agent is rebasing it off the merge lane.`);
+  issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running", label: REBASE });
+  factory.store.say(issue, "factory", "comment", `The patch no longer replays on the newest commit (${String(factory.repo.head()).slice(0, 10)}); an agent is rebasing it before the check.`);
   factory.store.saveIssue(issue);
 }
 
@@ -90,7 +93,7 @@ export function settleRebaseRun(factory, entry, run, status, text) {
   }
   if (status !== "succeeded") {
     issue.rebase_failures = (issue.rebase_failures ?? 0) + 1;
-    factory.store.say(issue, "factory", "comment", `The rebase did not finish (${status}): ${clip(text, 400) || "no details"}. ${issue.rebase_failures >= MAX_REBASE_FAILURES ? "The merge lane resolves the conflicts itself next." : "It is tried again."}`);
+    factory.store.say(issue, "factory", "comment", `The rebase did not finish (${status}): ${clip(text, 400) || "no details"}. ${issue.rebase_failures >= MAX_REBASE_FAILURES ? "The check resolves the conflicts itself next." : "It is tried again."}`);
     factory.store.saveIssue(issue);
     return;
   }
@@ -130,6 +133,6 @@ function rebased(factory, issue, result, run) {
     factory.store.transition(issue, "review", "factory", issue.merge.reasons[0]);
     return;
   }
-  factory.store.say(issue, "factory", "comment", `Rebased onto ${base}; it waits for the merge lane.`);
+  factory.store.say(issue, "factory", "comment", `Rebased onto ${base}; it waits for the check.`);
   factory.store.saveIssue(issue);
 }

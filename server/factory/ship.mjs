@@ -46,7 +46,9 @@ export function queueShip(factory, { by = "human", schedule = "" } = {}) {
 function finish(factory, pull, fields, runId = "") {
   const at = new Date().toISOString();
   const { by = "human", schedule } = pull ?? {};
+  const earlier = ships(factory);
   factory.store.state.pull = { at, by, ...(schedule ? { schedule } : {}), pending: false, head: "", steps: "", refused: false, ...fields };
+  if (fields.ok && fields.head) recordShip(factory, earlier, { commit: fields.head, at, carried: pull?.carrying ?? null });
   factory.store.saveState();
   const note = fields.ok
     ? `shipped to ${fields.head.slice(0, 10)}${fields.steps ? `: ${clip(fields.steps.replace(/\s*\n\s*/g, "; "), 200)}` : ""}`
@@ -84,6 +86,8 @@ export async function driveShip(factory) {
   // Shipping stays queued until the workflows have a def for it; the status says why.
   if (!factory.needsDef(def)) return;
   pull.pending = false;
+  // What this ship carries: the commits your checkout does not have yet.
+  pull.carrying = factory.repo.aheadCommits?.() ?? [];
   factory.store.saveState();
   await factory.dispatch(def, { target: factory.config.workspace, branch: factory.baseBranch }, {
     by: pull.by ?? "human", lane: true, ...(pull.schedule ? { schedule: pull.schedule } : {}),
@@ -108,5 +112,61 @@ function outcome(entry, run, status, text) {
 }
 
 export function settleShip(factory, entry, run, status, text) {
-  finish(factory, { by: entry.by, schedule: entry.schedule }, { def: entry.def, ...outcome(entry, run, status, text) }, entry.run_id);
+  const { carrying } = factory.store.state.pull ?? {};
+  finish(factory, { by: entry.by, schedule: entry.schedule, carrying }, { def: entry.def, ...outcome(entry, run, status, text) }, entry.run_id);
+}
+
+// ---- what shipped -----------------------------------------------------------
+// Shipped is derived, never stored on an issue: each ship records its commit
+// and time, and a landed issue is shipped once its commit is in a ship's
+// commit (git ancestry). The issues it carried are kept for the Floor's line.
+
+const MAX_SHIPS = 200;
+
+function recordShip(factory, earlier, { commit, at, carried }) {
+  const landed = Array.isArray(carried)
+    ? [...carried].reverse().flatMap((sha) => factory.store.listIssues().filter((issue) => issue.commit === sha).map((issue) => issue.id))
+    : null;
+  factory.store.state.ships = [...earlier, { commit, at, ...(landed ? { issues: landed, commits: carried.length } : {}) }].slice(-MAX_SHIPS);
+}
+
+// The recorded ships, oldest first. A ledger from before ships were
+// recorded counts its last successful pull as one.
+export function ships(factory) {
+  const state = factory.store.state;
+  if (state.ships?.length) return state.ships;
+  const pull = state.pull;
+  return pull?.ok && pull.head && !pull.pending ? [{ commit: pull.head, at: pull.at }] : [];
+}
+
+export const lastShip = (factory) => ships(factory).at(-1) ?? null;
+
+// For each landed commit, the first ship that carried it: { commit, at }.
+// Each ship's commits are read from git once.
+export function shippedMarks(factory, issues = factory.store.listIssues()) {
+  factory.shipRanges ??= new Map();
+  const marks = new Map();
+  const commits = new Set(issues.map((issue) => issue.commit).filter(Boolean));
+  let previous = "";
+  for (const ship of ships(factory)) {
+    const key = `${previous}..${ship.commit}`;
+    if (!factory.shipRanges.has(key)) factory.shipRanges.set(key, new Set(factory.repo.commitsBetween?.(previous, ship.commit) ?? []));
+    for (const sha of factory.shipRanges.get(key)) {
+      if (commits.has(sha) && !marks.has(sha)) marks.set(sha, { commit: ship.commit, at: ship.at });
+    }
+    previous = ship.commit;
+  }
+  return marks;
+}
+
+// How many landed issues the next ship carries. With no ship recorded, the
+// landed issues among the commits your checkout does not have.
+export function landedWaiting(factory, issues = factory.store.listIssues()) {
+  const landed = issues.filter((issue) => issue.state === "done" && issue.commit);
+  if (!ships(factory).length) {
+    const ahead = new Set(factory.repo.aheadCommits());
+    return landed.filter((issue) => ahead.has(issue.commit)).length;
+  }
+  const marks = shippedMarks(factory, landed);
+  return landed.filter((issue) => !marks.has(issue.commit)).length;
 }

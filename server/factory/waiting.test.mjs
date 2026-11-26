@@ -55,7 +55,7 @@ test("slot, merge-lane and capacity reasons name the occupying issues", () => {
   });
   assert.deepEqual(waitReason(lane, lane.store.listIssues()[0]), {
     kind: "lane",
-    text: "waiting for the merge lane: I-0182 is merging",
+    text: "waiting for the lane: I-0182 is checking",
   });
 
   const held = fake({ issues: [issue("I-9", "queued")], usage: "holding", why: "Claude is at 93% (limit 90%)" });

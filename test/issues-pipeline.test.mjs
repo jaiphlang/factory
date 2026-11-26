@@ -65,7 +65,7 @@ test("Needs you is the default filter", () => {
 
 test("the list is headed by the pipeline, then tabs in order", async () => {
   await issuesView("");
-  assert.equal(stations().length, 9);
+  assert.equal(stations().length, 8, "New to Ship");
   assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 4", "All 8"]);
   assert.deepEqual(tabs().map((tab) => tab.attrs["aria-selected"]), ["true", "false", "false", "false"]);
 });
@@ -87,20 +87,23 @@ test("the floor and Issues share the same line", () => {
   assert.equal(first.children[3].attrs.href, "#/issues/build");
 });
 
-test("Done and Closed count only the last 7 days; Closed has no label", () => {
-  const [done, closed] = line(issues, status.policy).children.slice(7);
-  const lamp = (node) => node.all((child) => child.className === "lamp")[0].textContent;
-  assert.equal(lamp(done), "1");
-  assert.equal(lamp(closed), "3");
-  assert.equal(closed.all((child) => child.tag === "small").length, 0);
-  assert.equal(closed.attrs.href, "#/issues/closed");
-  assert.equal(closed.all((child) => child.tag === "b")[0]?.textContent ?? "Closed", "Closed");
+test("Done and Closed are off the line; their lists count only the last 7 days", async () => {
+  assert.ok(!line(issues, status.policy).children.some((node) => /\b(done|closed)\b/.test(node.className)));
+  const at = (key) => issuesAt(STATIONS.find((station) => station.key === key), issues);
+  assert.equal(at("done").length, 1);
+  assert.equal(at("closed").length, 3);
+  await issuesView("closed");
+  assert.equal(tabs().at(-1).textContent, "Closed 3");
+  await issuesView("ship");
+  assert.equal(tabs().length, 4, "Ship opens the Floor's Ready to ship, not a list");
 });
 
-test("every station has a unique chord letter inside its label", () => {
-  const letters = STATIONS.map((station) => STATION_KEYS[station.key]);
-  assert.equal(new Set(letters).size, STATIONS.length);
-  for (const station of STATIONS) assert.ok(station.label.toLowerCase().includes(STATION_KEYS[station.key]));
+test("every station with a page has a unique chord letter inside its label", () => {
+  const opened = STATIONS.filter((station) => station.href);
+  const letters = opened.map((station) => STATION_KEYS[station.key]);
+  assert.equal(new Set(letters).size, opened.length);
+  for (const station of opened) assert.ok(station.label.toLowerCase().includes(STATION_KEYS[station.key]));
+  assert.deepEqual(STATIONS.filter((station) => !station.href).map((station) => station.key), ["new"], "the plus opens a new issue");
 });
 
 test("the new-issue plus is white on a dark lamp in both themes", () => {
@@ -152,10 +155,10 @@ test("a reverted issue is listed in Closed, not Done", () => {
   assert.ok(issuesAt(STATIONS.find((s) => s.key === "closed"), issues).some((issue) => issue.state === "reverted"));
 });
 
-test("queued, triaging and needs_info are at Triage, the first station; queued is an empty circle", async () => {
+test("queued, triaging and needs_info are at Triage, after New; queued is an empty circle", async () => {
   const states = ["needs_info", "queued", "triaging"];
   const all = [...issues, ...states.map((state, i) => ({ id: `I-09${i}`, title: state, state, created_at: "9" }))];
-  assert.equal(STATIONS[0].key, "triage");
+  assert.deepEqual(STATIONS.slice(0, 2).map((station) => station.key), ["new", "triage"]);
   const at = (key) => issuesAt(STATIONS.find((s) => s.key === key), all).map((issue) => issue.state);
   for (const state of states) assert.ok(at("triage").includes(state));
   const { positions } = await import("../web/views/parts.js");

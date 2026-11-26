@@ -16,6 +16,8 @@ import { skillsView } from "./skills.js";
 
 export const VIEWS = {
   floor: floorView,
+  // The Ship station: the Floor, at Ready to ship.
+  ship: () => floorView("ship"),
   issues: issuesView,
   issue: issueView,
   schedules: schedulesView,

@@ -3,13 +3,19 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { clock, live, prose, runChip, span, STATE, took } from "../lib/format.js";
+import { clock, live, prose, runChip, runTag, span, STATE, took } from "../lib/format.js";
 import { hooks, ui } from "../lib/state.js";
 
 // Steps of the runs a human opened, by run key.
 export const stepsOf = new Map();
 // Runs whose steps could not be loaded, by run key, with the reason.
 export const stepErrors = new Map();
+
+// A run's label as its one-word tag, explained on hover.
+function runLabel(label) {
+  const tag = runTag(label);
+  return tag ? h("span", { class: "muted", title: tag.title || undefined }, tag.text) : null;
+}
 
 // A run in the timeline. It opens to show its steps, loaded on first use.
 function runCard(run) {
@@ -36,7 +42,7 @@ function runCard(run) {
       });
     }
   } },
-    h("summary", {}, h("strong", { class: "mono" }, run.def), run.label ? h("span", { class: "muted" }, run.label) : null, runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
+    h("summary", {}, h("strong", { class: "mono" }, run.def), runLabel(run.label), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
     h("div", { class: "inner" },
       steps
         ? steps.map((step) => {

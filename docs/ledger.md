@@ -11,7 +11,7 @@ runs.csv               every run started for an issue, and how it ended (append-
 dispatch.csv           every run the factory started, and control events (append-only)
 patches/I-0007.patch   the issue's current patch
 attachments/           images issues refer to, named by a hash of their content
-state.json             pause state, runs in flight, child tokens added in the UI, last readings, and old settings not yet moved into factory.json
+state.json             pause state, runs in flight, child tokens added in the UI, last readings, ships, and old settings not yet moved into factory.json
 search-index.json      which issues hold which words: a cache, safe to delete
 inbox/                 drop folder: a .md or .txt file becomes an issue, a .patch or .diff file a submitted patch
 ```

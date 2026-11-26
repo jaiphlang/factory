@@ -178,7 +178,7 @@ export class Factory {
     const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF;
     // (Host defs include the imports: polling a tracker is not agent work;
     // a command schedule runs on the agent worker but calls no agent.)
-    // A run's label ("merge (check only)") is its note, so the issue's runs keep it.
+    // A run's label ("check-only") is its note, so the issue's runs keep it.
     this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link, note: link.label });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
     return run;

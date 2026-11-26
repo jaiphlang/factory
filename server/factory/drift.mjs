@@ -46,15 +46,19 @@ export function codeDrift(factory) {
 }
 
 // What the status shows: the commit each half runs and the drift. null when
-// it does not run from the checkout it works on.
+// it does not run from the checkout it works on. `restart`: a ship brought
+// factory code to your checkout that this process does not run, because the
+// ship flow does not restart it.
 export function codeStatus(factory) {
   if (!factory.code) return null;
   const behind = codeDrift(factory);
   const fallback = factory.workers.problems?.().find((problem) => problem.commit)?.commit;
+  const ahead = behind.length && factory.lastShip?.() ? new Set(factory.repo.aheadCommits?.() ?? []) : null;
   return {
     running: factory.code.running,
     workflows: fallback || factory.repo.head(),
     behind: behind.slice(0, 10),
     behind_count: behind.length,
+    restart: Boolean(ahead) && behind.some((commit) => !ahead.has(commit.sha)),
   };
 }

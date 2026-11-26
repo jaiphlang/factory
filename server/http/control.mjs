@@ -50,8 +50,13 @@ function status({ config, store, factory, workers, runs, repo, context }) {
       workspace: config.workspace,
       head: repo.head(),
       ahead: repo.ahead(),
-      // The issues those commits landed; commits without an issue are left out.
+      // Every commit ahead, newest first: the issue it landed ({ id, title,
+      // commit }), or the commit itself ({ commit, subject, label }).
       ahead_issues: aheadIssues(repo, issues),
+      // Landed issues the next ship carries, and the last ship
+      // ({ commit, at, issues?, commits? }) or null.
+      landed_waiting: factory.landedWaiting(issues),
+      last_ship: factory.lastShip(),
       needs_sync: repo.needsSync(),
       sync_error: factory.syncProblem(),
       // The open conflict issue resolving it, when the problem is a conflict.
@@ -101,9 +106,22 @@ export function inFlight(active, issues, runs, noteOf = () => "") {
   });
 }
 
+// What made a commit that landed no issue, from the subject the factory
+// gives it (settings.mjs, schedules.mjs, http/files.mjs, git.jh), or "".
+const COMMIT_LABELS = [
+  ["Settings", /^(Change settings|(Add|Change|Rename|Remove) the .+ schedule|Move settings)/],
+  ["Flows", /^(Edit .+ in the factory UI|Keep this repository's .+ workflow file)/],
+  ["Sync", /^Merge .+ into the factory clone/],
+  ["Undo", /^Revert "/],
+];
+export const commitLabel = (subject) => COMMIT_LABELS.find(([, pattern]) => pattern.test(subject))?.[0] ?? "";
+
 export function aheadIssues(repo, issues) {
-  const shas = repo.aheadCommits();
-  return shas.flatMap((sha) => issues.filter((issue) => issue.commit === sha).map((issue) => ({ id: issue.id, title: issue.title })));
+  return repo.aheadLog().flatMap(({ sha, subject }) => {
+    const landed = issues.filter((issue) => issue.commit === sha);
+    if (landed.length) return landed.map((issue) => ({ id: issue.id, title: issue.title, commit: sha }));
+    return [{ commit: sha, subject, label: commitLabel(subject) }];
+  });
 }
 
 function activity({ store }) {

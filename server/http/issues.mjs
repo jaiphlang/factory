@@ -52,6 +52,13 @@ export function issueCard(issue, reason) {
   };
 }
 
+// { shipped: { commit, at } } once a ship carried the issue's commit, else
+// nothing: shipped is derived from the recorded ships, never stored.
+function shippedField(marks, issue) {
+  const mark = issue.commit ? marks?.get(issue.commit) : null;
+  return mark ? { shipped: mark } : {};
+}
+
 function card(store, id) {
   const issue = store.getIssue(id);
   return issue ? issueCard(issue) : null;
@@ -147,7 +154,11 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     return send(200, { results: store.searchIssues(String(url.searchParams.get("q") ?? "").slice(0, 200), SEARCH_LIMIT) });
   }
   if (head === "issues") {
-    if (!id && method === "GET") return send(200, { issues: store.listIssues().map((issue) => issueCard(issue, factory?.waitReason?.(issue))) });
+    if (!id && method === "GET") {
+      const issues = store.listIssues();
+      const marks = factory?.shippedMarks?.(issues);
+      return send(200, { issues: issues.map((issue) => ({ ...issueCard(issue, factory?.waitReason?.(issue)), ...shippedField(marks, issue) })) });
+    }
     if (!id && method === "POST") {
       const text = String(body.body ?? "");
       const priority = body.priority ?? "";
@@ -169,6 +180,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       const payload = {
         ...issue,
         ...(reason?.text ? { waiting: reason.text, ...(reason.kind ? { wait_kind: reason.kind } : {}) } : {}),
+        ...shippedField(factory?.shippedMarks?.([issue]), issue),
         has_patch: store.readPatch(issue.id) !== null,
         base_branch: factory.baseBranch,
         // Each run with what the journal says about it, for the timeline.

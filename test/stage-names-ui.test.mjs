@@ -1,0 +1,262 @@
+// The stage line New to Ship and the Ready to ship panel: one name per
+// stored state, the eight stations in order, the Ship count, the shipped
+// mark, run tags, and the panel's parts in order for each case.
+
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
+class FakeNode {}
+class Text extends FakeNode {
+  constructor(text) { super(); this.text = text; this.parent = null; }
+  get textContent() { return this.text; }
+}
+class Element extends FakeNode {
+  constructor(tag) {
+    super();
+    this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.parent = null; this.value = ""; this.className = ""; this.hidden = false;
+    this.style = { setProperty() {} };
+  }
+  get classList() { return { contains: (name) => this.className.split(/\s+/).includes(name), add() {}, remove() {} }; }
+  get dataset() { return { keep: this.attrs["data-keep"] }; }
+  get id() { return this.attrs.id ?? ""; }
+  get textContent() { return this.children.map((child) => child.textContent).join(""); }
+  set textContent(text) { this.children = []; this.append(new Text(text)); }
+  get nextElementSibling() {
+    const list = this.parent?.children.filter((child) => child instanceof Element) ?? [];
+    return list[list.indexOf(this) + 1] ?? null;
+  }
+  append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  getAttribute(key) { return this.attrs[key] ?? null; }
+  removeAttribute(key) { delete this.attrs[key]; }
+  addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  dispatchEvent(event) {
+    for (const fn of this.listeners[event.type] ?? []) fn(event);
+    this.parent?.dispatchEvent?.(event);
+  }
+  all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
+  matches(selector) {
+    const id = /^#(.+)$/.exec(selector);
+    if (id) return this.attrs.id === id[1];
+    const attr = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(selector);
+    return attr ? (attr[2] === undefined ? attr[1] in this.attrs : this.attrs[attr[1]] === attr[2]) : this.tag === selector;
+  }
+  querySelector(selector) { return this.all().find((node) => node.matches(selector)) ?? null; }
+  querySelectorAll(selector) { return this.all().filter((node) => node.matches(selector)); }
+}
+
+const slots = { view: new Element("main"), toast: new Element("div"), "page-error": new Element("div") };
+const root = new Element("html");
+globalThis.Node = FakeNode;
+globalThis.document = {
+  documentElement: root,
+  createElement: (tag) => new Element(tag),
+  createElementNS: (ns, tag) => new Element(tag),
+  createTextNode: (text) => new Text(text),
+  getElementById: (id) => slots[id] ?? null,
+  activeElement: null,
+};
+globalThis.window = { scrollY: 0, scrollTo() {} };
+globalThis.location = { hash: "#/" };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+
+const status = {
+  counts: {},
+  needs_you: [],
+  in_flight: [],
+  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 50 },
+  budget: { used: 1, limit: 50, exhausted: false },
+  usage: { enabled: false, state: "", probing: false },
+  clone: { workspace: "/repo", path: "/clone", ahead: 0, ahead_issues: [], ship: { def: "ship", description: "Fast-forwards your checkout" } },
+  base_branch: "main",
+  paused: false,
+  setup: [],
+};
+let issues = [];
+
+globalThis.fetch = async (url) => {
+  const body = url === "/api/issues" ? { issues } : url === "/api/activity" ? { events: [] } : url === "/api/status" ? status : {};
+  return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+};
+
+const { floorView } = await import("../web/views/floor.js");
+const { line, issueItem, STATIONS } = await import("../web/views/parts.js");
+const { RUN_LABELS, STATE, runTag, statesAt } = await import("../web/lib/format.js");
+const { STATES } = await import("../server/ledger/index.mjs");
+const { forgetSignature, ui, view } = await import("../web/lib/state.js");
+
+const base = status.clone;
+async function panel(clone = {}, extra = {}) {
+  status.clone = { ...base, ...clone };
+  Object.assign(status, extra);
+  forgetSignature();
+  await floorView();
+  for (const key of Object.keys(extra)) delete status[key];
+  return view.all().find((node) => node.attrs.id === "ready-to-ship");
+}
+// The panel's parts, top to bottom: heading row, rows, button row, status line, empty line.
+const parts = (node) => node.children.map((child) => child.className === "head" ? "head"
+  : child.tag === "ul" ? "rows"
+  : child.className.split(" ").includes("row") ? "button"
+  : child.attrs.role === "status" ? "status"
+  : child.className.includes("muted") ? "empty" : child.tag);
+const chipOf = (node) => node.children[0].all().find((child) => child.className.startsWith("chip"))?.textContent ?? null;
+const rowsOf = (node) => node.querySelector("ul")?.children ?? [];
+// The panel's own words, rows aside: a commit's subject is its author's.
+const noJargon = (node) => assert.doesNotMatch(node.children.filter((child) => child.tag !== "ul").map((child) => child.textContent).join(" "), /clone|this process|drift/i);
+
+const ISSUE = { id: "I-0251", title: "Replay approved patches first", commit: "aaaaaaa1111" };
+const SETTINGS = { commit: "0af603b2222", subject: "Change settings: risk_threshold", label: "Settings" };
+const SYNC = { commit: "5c5c5c53333", subject: "Merge your main into the factory clone, conflicts resolved", label: "Sync" };
+
+test("every stored state has exactly one name, and at most one station", () => {
+  assert.deepEqual(Object.keys(STATE).sort(), [...STATES].sort());
+  for (const state of STATES) assert.equal(STATIONS.filter((station) => station.states.includes(state)).length, state === "attention" ? 0 : 1, state);
+  assert.equal(STATE.merging[0], "Checking");
+  assert.equal(STATE.reviewed[0], "Waiting for the check");
+  for (const station of ["new", "ship"]) assert.deepEqual(statesAt(station), [], `${station} holds no issue`);
+});
+
+test("the Floor shows the eight stations in order, New to Ship, with no Done or Closed", async () => {
+  await panel();
+  const stations = view.all().filter((node) => node.className.split(" ").includes("station"));
+  assert.deepEqual(stations.map((node) => node.all().find((child) => child.tag === "b").textContent), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Ship"]);
+});
+
+test("the Ship station counts the landed issues waiting and opens Ready to ship", () => {
+  const ship = (count) => line([], status.policy, "", count).children.at(-1);
+  assert.equal(ship(3).all().find((node) => node.className === "lamp").textContent, "3");
+  assert.equal(ship(3).attrs.title, "3 landed waiting");
+  assert.equal(ship(3).attrs.href, "#/ship");
+  assert.equal(ship(0).all().find((node) => node.className === "lamp").textContent, "0");
+  ui.status = { clone: { landed_waiting: 2 } };
+  assert.equal(line([], status.policy).children.at(-1).attrs.title, "2 landed waiting", "from the status by default");
+  delete ui.status;
+});
+
+test("a shipped issue shows its mark in a list row; an unshipped landed one does not", () => {
+  const done = { id: "I-0001", title: "One", state: "done", created_at: "1" };
+  const marks = (row) => row.all().filter((node) => node.textContent === "Shipped" && node.className.startsWith("chip"));
+  const shipped = marks(issueItem({ ...done, shipped: { commit: "abc1234def", at: "2026-11-26T11:42:00Z" } }));
+  assert.equal(shipped.length, 1);
+  assert.match(shipped[0].attrs.title, /abc1234/);
+  assert.equal(marks(issueItem(done)).length, 0);
+});
+
+test("run tags are one word with no parentheses, for the keys and the old stored words", () => {
+  for (const label of Object.keys(RUN_LABELS)) {
+    const tag = runTag(label);
+    assert.match(tag.text, /^[A-Z][a-z]+$/, label);
+    assert.ok(tag.title.length > 20 && tag.title.length <= 150, label);
+  }
+  assert.equal(runTag("rebase").text, "Rebasing");
+  assert.equal(runTag("rebase (off the lane)").text, "Rebasing");
+  assert.equal(runTag("check-only").text, "Checking");
+  assert.equal(runTag("merge (check only)").text, "Checking");
+  assert.equal(runTag(undefined), null);
+});
+
+test("an issue commit: heading with its chip, the row, then Ship with the flow's description", async () => {
+  const node = await panel({ ahead: 1, ahead_issues: [ISSUE] });
+  assert.deepEqual(parts(node), ["head", "rows", "button"]);
+  assert.equal(node.children[0].children[0].textContent, "Ready to ship");
+  assert.equal(chipOf(node), "1 to ship");
+  const [row] = rowsOf(node);
+  assert.equal(row.children[0].attrs.href, "#/issue/I-0251");
+  assert.equal(row.textContent, "I-0251Replay approved patches first");
+  const button = node.querySelector("button");
+  assert.equal(button.textContent, "Ship");
+  assert.equal(button.nextElementSibling.textContent, "Fast-forwards your checkout");
+  noJargon(node);
+});
+
+test("a settings commit: its short hash and subject, labelled Settings, and the button under it", async () => {
+  const node = await panel({ ahead: 1, ahead_issues: [SETTINGS] });
+  assert.deepEqual(parts(node), ["head", "rows", "button"]);
+  assert.equal(chipOf(node), "1 to ship");
+  const [row] = rowsOf(node);
+  assert.equal(row.children[0].tag, "span");
+  assert.equal(row.children[0].className, "id");
+  assert.equal(row.textContent, "0af603bChange settings: risk_threshold Settings");
+  noJargon(node);
+});
+
+test("mixed commits: oldest first, and the chip counts the rows", async () => {
+  // The status lists them newest first, as git does.
+  const node = await panel({ ahead: 3, ahead_issues: [SYNC, ISSUE, SETTINGS] });
+  assert.deepEqual(rowsOf(node).map((row) => row.children[0].textContent), ["0af603b", "I-0251", "5c5c5c5"]);
+  assert.equal(chipOf(node), `${rowsOf(node).length} to ship`);
+  assert.match(rowsOf(node)[2].textContent, /Sync$/);
+  noJargon(node);
+});
+
+test("empty: one muted line, no chip and no button", async () => {
+  const node = await panel();
+  assert.deepEqual(parts(node), ["head", "empty"]);
+  assert.equal(chipOf(node), null);
+  assert.equal(node.children[1].textContent, "Nothing to ship. Your checkout has everything that landed.");
+  assert.equal(node.querySelector("button"), null);
+});
+
+test("after a ship: one status line naming what it carried", async () => {
+  const at = new Date();
+  at.setHours(11, 42, 0, 0);
+  const pull = { at: at.toISOString(), ok: true, head: "abc1234def", steps: "restarted the factory" };
+  const node = await panel({ pull, last_ship: { commit: "abc1234def", at: at.toISOString(), issues: ["I-0251", "I-0252"], commits: 3 } });
+  assert.deepEqual(parts(node), ["head", "empty", "status"]);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  assert.equal(node.children[2].textContent, `Shipped I-0251 and 2 more at ${time}.`);
+  assert.equal(node.children[2].attrs.title, "restarted the factory", "the flow's own steps on hover");
+  noJargon(node);
+});
+
+test("a refused ship: why it stopped and the fix, under the rows", async () => {
+  const pull = { at: new Date().toISOString(), ok: false, refused: true, error: "your checkout has uncommitted changes in 2 files" };
+  const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull });
+  assert.deepEqual(parts(node), ["head", "rows", "button", "status"]);
+  assert.equal(node.children[3].textContent, "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
+  noJargon(node);
+  const other = await panel({ pull: { ...pull, error: "your checkout is on 'topic', not 'main'" } });
+  assert.equal(other.children.at(-1).textContent, "Ship stopped: your checkout is on 'topic', not 'main'. Switch to main, then ship again.");
+  const failed = await panel({ pull: { ...pull, refused: false, error: "restart: no launcher" } });
+  assert.equal(failed.children.at(-1).textContent, "Ship failed: restart: no launcher.");
+});
+
+test("running: Shipping… and a button that cannot start a second ship", async () => {
+  const pull = { at: new Date().toISOString(), ok: true, pending: true, by: "human" };
+  const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull });
+  assert.deepEqual(parts(node), ["head", "rows", "button", "status"]);
+  assert.equal(node.children[3].textContent, "Shipping…");
+  assert.ok("disabled" in node.querySelector("button").attrs);
+});
+
+test("new factory code shipped without a restart: one line asks for it; the running commits are in Settings", async () => {
+  const code = { running: "3ca1ce3aaaa", workflows: "fb4b194bbbb", behind: [{ sha: "c", subject: "x" }], behind_count: 1, restart: true };
+  const pull = { at: new Date().toISOString(), ok: true, head: "abc1234def" };
+  const node = await panel({ pull, last_ship: { commit: "abc1234def", at: pull.at } }, { code });
+  assert.deepEqual(parts(node), ["head", "empty", "status"]);
+  assert.equal(node.children[2].textContent, "The factory still runs the code from before the last ship. Restart it to use the new code.");
+  assert.doesNotMatch(view.textContent, /3ca1ce3|Pull/);
+  noJargon(node);
+  const { settingsView } = await import("../web/views/settings.js");
+  Object.assign(status, { code, agents: null, isolation: "host", check: "", context: [], ledger: "/l", drop_folder: "/d", config_file: "/c", worker_image_next: "" });
+  forgetSignature();
+  await settingsView();
+  assert.match(view.textContent, /Running code3ca1ce3 · workflows fb4b194/);
+  delete status.code;
+});
+
+test("the Ship button is pulled into line only above rows", () => {
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.landed-issues \+ \.row button\.small\.ship-landed \{\s*margin-left: calc\(-1/);
+  assert.doesNotMatch(css, /\n\s*button\.small\.ship-landed \{/);
+});
+
+test("no UI string or doc says merge step or Landed work (the changelog keeps its history)", () => {
+  const files = (dir, ext) => readdirSync(new URL(dir, import.meta.url), { recursive: true }).filter((name) => name.endsWith(ext) && !name.includes("vendor") && !name.endsWith(".test.mjs")).map((name) => new URL(`${dir}${name}`, import.meta.url));
+  for (const file of [...files("../web/", ".js"), ...files("../docs/", ".md"), new URL("../README.md", import.meta.url)]) {
+    assert.doesNotMatch(readFileSync(file, "utf8"), /[Mm]erge step|Landed work|Pull into my checkout/, file.pathname);
+  }
+});

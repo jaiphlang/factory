@@ -29,9 +29,9 @@ export function waitingWork(factory, issues, { ready, merge }) {
     } else if (issue.state === "ready") {
       if (ready && !factory.waitingFor(issue)) work.push({ stage: "build", priority: issue.priority, issue });
     } else if (issue.state === "built" && !serves(factory, "review_patch")) {
-      // Workflows from before the separate review: the merge step reviews
+      // Workflows from before the separate review: the check reviews
       // the patch itself (review_merge in "review" mode).
-      factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the merge step reviews this patch");
+      factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the check reviews this patch");
     } else if (issue.state === "built") {
       work.push({ stage: "review", priority: issue.priority, issue });
     } else if (factory.needsRebase?.(issue)) {

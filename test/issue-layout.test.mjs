@@ -153,6 +153,15 @@ test("the issue page shows Suggested risk N only when the field is set", async (
   assert.ok(view.all().some((node) => node.textContent === "Suggested risk 4"));
 });
 
+test("a shipped issue shows its Shipped mark on its page; a landed one not shipped yet does not", async () => {
+  const marks = () => view.all().filter((node) => node.textContent === "Shipped" && node.className.startsWith("chip"));
+  await draw("done", "change", { commit: "abc1234def", base_branch: "main", shipped: { commit: "fed4321abc", at: "2026-11-26T11:42:00Z" } });
+  assert.equal(marks().length, 1);
+  assert.match(marks()[0].attrs.title, /fed4321/);
+  await draw("done", "change", { commit: "abc1234def", base_branch: "main" });
+  assert.equal(marks().length, 0);
+});
+
 test("the decision panel is the first child of the left column", async () => {
   for (const state of ["plan_review", "review", "needs_info", "attention"]) {
     const grid = await draw(state);

@@ -185,7 +185,7 @@ export function settleReview(factory, issue, result, run) {
   factory.scoreReview(issue, result);
   if (factory.sendBack(issue)) return;
   const score = issue.quality ? `, quality ${issue.quality.score ?? "not scored"}` : "";
-  factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"${score}; waiting for the merge step`);
+  factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"${score}; waiting for the check`);
 }
 
 // The files a replay changed only around the hunks, for the history: those

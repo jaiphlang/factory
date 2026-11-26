@@ -159,6 +159,27 @@ export class Repo {
     return (this.tryGit(this.config.cloneDir, "rev-list", `${upstream}..HEAD`) ?? "").split("\n").filter(Boolean);
   }
 
+  // The same commits with their subjects, newest first.
+  aheadLog() {
+    const upstream = this.upstreamHead();
+    if (!upstream) return [];
+    const out = this.tryGit(this.config.cloneDir, "log", "--format=%H%x09%s", `${upstream}..HEAD`) ?? "";
+    return out.split("\n").filter(Boolean).map((line) => {
+      const [sha, ...subject] = line.split("\t");
+      return { sha, subject: subject.join("\t") };
+    });
+  }
+
+  // The commits `to` has and `from` does not, newest first; all of `to`'s
+  // history when `from` is "". Empty when git does not know either, or
+  // either is not a commit hash.
+  commitsBetween(from, to) {
+    const hash = /^[0-9a-f]{7,64}$/;
+    if (!hash.test(to) || (from && !hash.test(from))) return [];
+    const out = this.tryGit(this.config.cloneDir, "rev-list", from ? `${from}..${to}` : to) ?? "";
+    return out.split("\n").filter(Boolean);
+  }
+
   recentCommits(limit = 8) {
     const out = this.tryGit(this.config.cloneDir, "log", `-${limit}`, "--format=%H%x09%an%x09%cI%x09%s") ?? "";
     return out.split("\n").filter(Boolean).map((line) => {

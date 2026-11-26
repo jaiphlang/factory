@@ -37,11 +37,11 @@ function capacityText(factory) {
 
 function laneText(factory) {
   const holder = (factory.store.state.active ?? []).find((entry) => entry.lane);
-  if (!holder?.issue) return "waiting for the merge lane";
+  if (!holder?.issue) return "waiting for the lane";
   const doing = holder.stage === "land" || holder.def === "land" ? "landing"
-    : holder.stage === "merge" || holder.def === "review_merge" ? "merging"
+    : holder.stage === "merge" || holder.def === "review_merge" ? "checking"
     : "using the lane";
-  return `waiting for the merge lane: ${holder.issue} is ${doing}`;
+  return `waiting for the lane: ${holder.issue} is ${doing}`;
 }
 
 // { kind, text } for a waiting issue, or null when it is not waiting.

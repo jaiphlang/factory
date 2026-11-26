@@ -116,7 +116,7 @@ export const LINKS = [
 export const GO_KEYS = { floor: "f", issues: "i", schedules: "s", resources: "r", flows: "l", runs: "u", factories: "a", settings: "e", help: "h" };
 
 // The chord letter of each pipeline station (`f` then the letter); each sits inside its label.
-export const STATION_KEYS = { triage: "t", plan: "p", build: "b", merge: "m", review: "v", land: "l", done: "d", closed: "c" };
+export const STATION_KEYS = { triage: "t", plan: "p", build: "b", check: "c", review: "v", land: "l", ship: "s", done: "d", closed: "o" };
 
 // Splits a label around the first occurrence of `key`: [before, letter, after].
 export function underlineKey(label, key) {

@@ -181,12 +181,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       factory.store.transition(issue, "ready", "human", "changes requested");
       break;
     case "send_to_build":
-      // A submitted patch the merge step could not replay or check: an agent
+      // A submitted patch that failed the check (replay or check command): an agent
       // fixes it as a build, keeping the patch. A note is optional.
       expect("attention");
-      if (issue.type !== "patch" || issue.failed_from !== "reviewed") throw new ActionError(`"send_to_build" is for a submitted patch the merge step could not replay or check; ${issue.id} is not one`);
+      if (issue.type !== "patch" || issue.failed_from !== "reviewed") throw new ActionError(`"send_to_build" is for a submitted patch that failed the check; ${issue.id} is not one`);
       if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because its merge failed; retry to merge it anyway`);
-      issue.feedback = note || `The submitted patch failed the merge step. Fix it, keeping the submitted change:\n\n${issue.error}`;
+      issue.feedback = note || `The submitted patch failed the check. Fix it, keeping the submitted change:\n\n${issue.error}`;
       issue.fresh = false;
       issue.error = "";
       issue.approved_patch_id = "";

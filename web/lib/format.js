@@ -6,27 +6,53 @@ import { highlight } from "./highlight.js";
 
 export { ago, clock, live, span, took, until } from "./time.js";
 
+// Every stored state: its name, its tone, and the station of the line it is
+// at. The one place a state id becomes words; nothing else hard-codes a
+// stage name. Done and the closed states are at no working station.
 export const STATE = {
-  queued: ["Queued", ""],
-  triaging: ["Triaging", "run"],
-  needs_info: ["Needs your answer", "you"],
-  plan_review: ["Approve scope", "plan"],
-  ready: ["Ready to build", ""],
-  building: ["Building", "run"],
-  delegated: ["Delegated", "run"],
-  built: ["Waiting for agent review", ""],
-  reviewing: ["Agent review", "run"],
-  reviewed: ["Waiting to merge", ""],
-  merging: ["Merging", "run"],
-  review: ["Review changes", "you"],
-  approved: ["Approved", ""],
-  landing: ["Landing", "run"],
-  done: ["Done", "ok"],
-  reverted: ["Reverted", ""],
-  rejected: ["Rejected", ""],
-  split: ["Split", ""],
-  attention: ["Needs attention", "bad"],
+  queued: ["Queued", "", "triage"],
+  triaging: ["Triaging", "run", "triage"],
+  needs_info: ["Needs your answer", "you", "triage"],
+  plan_review: ["Approve scope", "plan", "plan"],
+  ready: ["Ready to build", "", "build"],
+  building: ["Building", "run", "build"],
+  delegated: ["Delegated", "run", "build"],
+  built: ["Waiting for agent review", "", "review"],
+  reviewing: ["Agent review", "run", "review"],
+  reviewed: ["Waiting for the check", "", "check"],
+  merging: ["Checking", "run", "check"],
+  review: ["Review changes", "you", "review"],
+  approved: ["Approved", "", "land"],
+  landing: ["Landing", "run", "land"],
+  done: ["Done", "ok", "done"],
+  reverted: ["Reverted", "", "closed"],
+  rejected: ["Rejected", "", "closed"],
+  split: ["Split", "", "closed"],
+  attention: ["Needs attention", "bad", ""],
 };
+
+// The stages of the line, in order: key and name. New is where an issue
+// comes in; Ship is factory-level (what landed and waits for the next ship).
+export const STAGE_NAMES = [["new", "New"], ["triage", "Triage"], ["plan", "Plan"], ["build", "Build"], ["check", "Check"], ["review", "Review"], ["land", "Land"], ["ship", "Ship"]];
+// Where an issue ends: off the line.
+export const END_NAMES = [["done", "Done"], ["closed", "Closed"]];
+
+// The states at a station, from STATE.
+export const statesAt = (station) => Object.keys(STATE).filter((state) => STATE[state][2] === station);
+
+// A run's stored label (a key) as a one-word tag with its explanation.
+// Labels stored before the keys existed show the same words.
+const REBASING = ["Rebasing", "The patch no longer applies to the newest code; an agent is updating it."];
+const CHECKING = ["Checking", "Replaying the patch on the newest code and running the check."];
+export const RUN_LABELS = { rebase: REBASING, "check-only": CHECKING, "rebase (off the lane)": REBASING, "merge (check only)": CHECKING };
+
+// { text, title } for a run's label, or null when it has none.
+export function runTag(label) {
+  if (!label) return null;
+  const [text, title] = RUN_LABELS[label] ?? [String(label), ""];
+  return { text, title };
+}
+
 export const RUN_TONE = { running: "run", succeeded: "ok", failed: "bad", interrupted: "bad", cancelled: "" };
 export const SEVERITY_TONE = { critical: "bad", high: "bad", medium: "you", low: "", info: "" };
 
@@ -44,6 +70,12 @@ export function noFallback(last) {
 export function stateChip(state) {
   const [label, tone] = STATE[state] ?? [state, ""];
   return chip(label, tone, tone === "run");
+}
+
+// The mark of a landed issue a ship carried to your checkout: { commit, at }.
+export function shippedChip(shipped) {
+  if (!shipped?.commit) return null;
+  return h("span", { class: "chip ok", title: `Shipped in ${String(shipped.commit).slice(0, 7)} on ${new Date(shipped.at).toLocaleString()}` }, "Shipped");
 }
 
 export function runChip(status) {
@@ -326,5 +358,5 @@ export function neighbourNeedsYou(needsYou, currentId) {
 }
 
 // The pipeline phase a running def belongs to; other defs keep their own name.
-const PHASES = { triage: "triage", plan: "plan", build: "build", review_patch: "review", review_merge: "merge", land_merge: "merge" };
+const PHASES = { triage: "triage", plan: "plan", build: "build", review_patch: "review", review_merge: "check", land_merge: "land" };
 export const phaseOf = (def) => PHASES[def] ?? def ?? "running";

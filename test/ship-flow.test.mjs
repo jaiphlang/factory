@@ -144,7 +144,7 @@ test("behind the clone: ship fast-forwards your checkout exactly as pull_into do
 
 for (const [name, reason] of [
   ["branch", "your checkout is on 'topic', not 'main'"],
-  ["dirty", "your checkout has uncommitted changes"],
+  ["dirty", "your checkout has uncommitted changes in 1 file"],
   ["ahead", "your main has commits the factory's clone has not taken yet; pull again"],
 ]) {
   test(`ship refuses as pull_into does: ${reason}`, async () => {
@@ -174,6 +174,6 @@ test("a repository's own step runs after a successful pull, and its words are th
 
 test("a refused pull stops the flow: the repository's step never runs", async () => {
   const { shipped, targets } = await result("stepRefused");
-  assert.deepEqual(shipped, { head: "", refused: "your checkout has uncommitted changes", steps: "" });
+  assert.deepEqual(shipped, { head: "", refused: "your checkout has uncommitted changes in 1 file", steps: "" });
   assert.equal(existsSync(`${targets[0]}.marker`), false);
 });

@@ -326,7 +326,7 @@ test("an approval survives a replay that changed nothing, or only the lines arou
   assert.notEqual(landed.patch.id, thirdReview.patch.id);
   assert.equal(landed.patch.change_id, thirdReview.patch.change_id);
   assert.ok(landed.rebased, "an agent rebased it off the merge lane");
-  assert.ok(landed.runs.some((run) => run.label === "rebase (off the lane)"));
+  assert.ok(landed.runs.some((run) => run.label === "rebase"));
   assert.ok(landed.thread.some((entry) => /only surrounding code changed, so your approval stands/.test(entry.text)));
   assert.equal(landed.history.filter((entry) => entry.to === "review").length, 1, "you were not asked again");
   const text = readFileSync(inClone("FACTORY_DEMO.md"), "utf8");

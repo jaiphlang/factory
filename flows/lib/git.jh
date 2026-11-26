@@ -428,7 +428,9 @@ script pull_into_script = '''
     echo "git status failed in your checkout: $changes" >&2; exit 1
   fi
   if [ -n "$changes" ]; then
-    echo "your checkout has uncommitted changes" >&2; exit 1
+    count="$(printf '%s\n' "$changes" | wc -l | tr -d ' ')"
+    if [ "$count" = 1 ]; then files="1 file"; else files="$count files"; fi
+    echo "your checkout has uncommitted changes in $files" >&2; exit 1
   fi
   if ! git -C "$clone" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
     echo "the factory's clone has no branch '$branch'" >&2; exit 1

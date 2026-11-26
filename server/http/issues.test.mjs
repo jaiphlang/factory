@@ -82,3 +82,20 @@ test("a new issue from the UI or the API starts waiting for triage", async () =>
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a shipped issue carries { commit, at } in the list and on its page; an unshipped one has no field", async () => {
+  const issues = [
+    { id: "I-1", title: "Shipped", state: "done", commit: "c1", history: [], thread: [], runs: [] },
+    { id: "I-2", title: "Landed", state: "done", commit: "c2", history: [], thread: [], runs: [] },
+  ];
+  const mark = { commit: "s1", at: "2026-11-26T11:42:00.000Z" };
+  const factory = { shippedMarks: (list) => new Map(list.some((issue) => issue.commit === "c1") ? [["c1", mark]] : []), baseBranch: "main" };
+  const store = { listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), readPatch: () => null };
+  const runs = { keyForRunId: () => "" };
+  const call = (id) => issueRoutes({ store, factory, runs }, { method: "GET", head: "issues", id, send: (_code, body) => body });
+  const list = await call();
+  assert.deepEqual(list.issues[0].shipped, mark);
+  assert.equal("shipped" in list.issues[1], false);
+  assert.deepEqual((await call("I-1")).shipped, mark);
+  assert.equal("shipped" in (await call("I-2")), false);
+});

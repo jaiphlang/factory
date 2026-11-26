@@ -68,7 +68,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `factories.mjs` | The tree of factories: each one's stage, the parent and children around this one, starting and stopping a child. |
 | `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, and the agents' read-only copy. |
 | `remote.mjs` | The client for another factory's API, with its token; not a topic. |
-| `drift.mjs` | The code each half runs: the clone's newer factory code, shown as a notice; Ship pulls and any restart step restarts. |
+| `drift.mjs` | The code each half runs: the clone's newer factory code, and whether a ship brought your checkout code this process does not run (a restart is due); Ship pulls and any restart step restarts. |
 | `workflows.mjs` | The workers and the clone's workflows: a fresh agent container after a change, tried again until it starts; workers that cannot load them, started again; the one issue that fixes them. |
 | `fields.mjs` | Recording a change to priority, after, tier, effort or risk; not a topic. |
 | `intake.mjs` | The drop folder, workflow edits by prompt, the first-start workflow edit. |
@@ -84,7 +84,7 @@ Keyboard: `lib/shortcuts.js` has the pure matching (single keys, two-key chords 
 
 Change these deliberately, with their tests.
 
-- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Its `optional` defs may be missing: `run_command` ([command schedules](schedules.md)), `ask` ([the assistant](assistant.md)), `import_github_issues` and `comment_github_issue` ([import schedules](schedules.md#import-schedules)), `doctor` ([the watchdog](watchdog.md#the-doctor)) and `ship` ([Ship](workflows.md)); when present they keep their parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`, and the optional score fields (`optional_results`) in `server/core/scores.mjs`. A workflow change that breaks the names or parameters is rejected by the merge step and refused at landing, by one check in `flows/lib/contract.jh`.
+- **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters. Its `optional` defs may be missing: `run_command` ([command schedules](schedules.md)), `ask` ([the assistant](assistant.md)), `import_github_issues` and `comment_github_issue` ([import schedules](schedules.md#import-schedules)), `doctor` ([the watchdog](watchdog.md#the-doctor)) and `ship` ([Ship](workflows.md)); when present they keep their parameters. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs`, and the optional score fields (`optional_results`) in `server/core/scores.mjs`. A workflow change that breaks the names or parameters is rejected by the check and refused at landing, by one check in `flows/lib/contract.jh`.
 - **Workflows to control plane.** A build, a merge and a workflow edit each leave `changes.patch` in the run's artifacts. The control plane reads the patch as data (`server/core/patch.mjs`); it does not trust what the def reports about it.
 - **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
 - **Ledger.** The file formats in [The ledger](ledger.md).

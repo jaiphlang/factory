@@ -111,8 +111,8 @@ export function buildCommands() {
   for (const [name, label] of LINKS) {
     if (GO_KEYS[name]) commands.push({ id: `go-${name}`, label: `Go to ${label}`, keys: ["g", GO_KEYS[name]], run: () => { location.hash = `#/${name === "floor" ? "" : name}`; } });
   }
-  for (const station of STATIONS) {
-    commands.push({ id: `flow-${station.key}`, label: `Open ${station.label}`, keys: ["f", STATION_KEYS[station.key]], run: () => { location.hash = `#/issues/${station.key}`; } });
+  for (const station of STATIONS.filter((entry) => entry.href)) {
+    commands.push({ id: `flow-${station.key}`, label: `Open ${station.label}`, keys: ["f", STATION_KEYS[station.key]], run: () => { location.hash = station.href; } });
   }
   for (const [name, label, key] of ACTIONS) {
     commands.push({ id: `issue-${name}`, label, keys: ["a", key], when: () => Boolean(button(name)), run: () => button(name)?.click() });

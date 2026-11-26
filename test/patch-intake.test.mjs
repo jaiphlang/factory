@@ -90,7 +90,7 @@ test("a patch whose base moved is replayed, and a conflict is rebased off the la
   const done = await waitForState(found.id, ["done", "review"], 90000);
   assert.notEqual(done.submitted.base_sha, done.patch.base_sha, "it was replayed on a newer base");
   assert.ok(done.rebased, "an agent rebased it off the merge lane");
-  assert.ok(done.runs.some((run) => run.label === "rebase (off the lane)"));
+  assert.ok(done.runs.some((run) => run.label === "rebase"));
   assert.match(app.store.readPatch(found.id), /^From: Sam Submitter <sam@example\.invalid>$/m, "the replayed patch keeps its author");
   assert.equal(done.runs.some((run) => run.def === "build"), false);
 });

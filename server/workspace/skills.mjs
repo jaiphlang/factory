@@ -17,7 +17,7 @@ import { githubProject, repoPath } from "../core/github.mjs";
 export const STEPS = [
   { id: "triage", label: "Triage", detail: "reads the repository and plans" },
   { id: "build", label: "Build", detail: "writes the patch" },
-  { id: "merge", label: "Review & merge", detail: "resolves conflicts and reviews" },
+  { id: "merge", label: "Review & check", detail: "reviews, and resolves conflicts in the check" },
   { id: "flows", label: "Workflow edits", detail: "changes .jaiph" },
   { id: "audit", label: "Audits", detail: "scheduled, read-only" },
 ];

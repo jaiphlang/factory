@@ -92,7 +92,7 @@ test("the merge the lane offers takes a slot; workflows without review_patch sen
   const legacy = slotFactory(old);
   legacy.factory.defParams = { review_merge: [] };
   assert.deepEqual(waitingWork(legacy.factory, old, { ready: true, merge: null }), []);
-  assert.equal(old[0].state, "reviewed", "the merge step reviews it, as before the separate review");
+  assert.equal(old[0].state, "reviewed", "the check reviews it, as before the separate review");
 });
 
 test("with every slot taken, the issue next in line keeps the waiting note", async () => {

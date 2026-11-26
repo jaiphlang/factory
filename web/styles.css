@@ -898,15 +898,16 @@ table.calibrate .num {
 
 .line {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   position: relative;
 }
 
+/* New to Ship: the rule runs from the first lamp's centre to the last. */
 .line::before {
   content: "";
   position: absolute;
-  left: 5.56%;
-  right: 16.67%;
+  left: 6.25%;
+  right: 6.25%;
   top: 19px;
   border-top: 1px solid var(--line);
 }
@@ -946,8 +947,7 @@ table.calibrate .num {
 }
 
 .station.running .lamp,
-.station.waiting .lamp,
-.station.finished .lamp {
+.station.waiting .lamp {
   color: var(--hue);
   border-color: var(--hue);
   background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
@@ -956,12 +956,6 @@ table.calibrate .num {
 .station.blocked .lamp {
   color: var(--muted);
   border-style: dashed;
-}
-
-.station.closed .lamp {
-  color: var(--muted);
-  border-color: var(--faint);
-  background: color-mix(in oklch, var(--faint) var(--tint), var(--surface));
 }
 
 /* The new-issue button: a dark lamp and a white plus, in both themes. Primary
@@ -983,7 +977,6 @@ table.calibrate .num {
 
 .station.running { --hue: var(--blue); }
 .station.waiting { --hue: var(--amber); }
-.station.finished { --hue: var(--green); }
 
 .station b {
   font-size: 13px;
@@ -2503,13 +2496,10 @@ button .key-hint.off,
   overflow-wrap: anywhere;
 }
 
-/* Ship: pull the button left by its border and padding so its label lines up with the ids above. */
-button.small.ship-landed {
+/* Ship: pull the button left by its border and padding so its label lines up
+   with the ids above. The button is only drawn under the rows. */
+.landed-issues + .row button.small.ship-landed {
   margin-left: calc(-1 * (var(--space-8) + 1px));
-}
-/* What the ship flow's own steps did, one line each. */
-.ship-steps {
-  white-space: pre-line;
 }
 
 /* Priority tag with a menu of the other priorities */

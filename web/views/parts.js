@@ -3,7 +3,7 @@
 import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
-import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, SEVERITY_TONE, STATE, stateChip } from "../lib/format.js";
+import { chip, confidenceChip, END_NAMES, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, SEVERITY_TONE, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks, ui } from "../lib/state.js";
 
@@ -29,19 +29,24 @@ export async function saveSetting(patch, field) {
 export { annotatedPlan } from "./annotate.js";
 export { answerForm } from "./answer-form.js";
 
-// The stations of the line, left to right: a key for the address, a label,
-// the states an issue is in while it is there, and what happens there. A new
-// issue starts at Triage.
-export const STATIONS = [
-  ["triage", "Triage", ["triaging", "needs_info", "queued"], "agent plans, you answer"],
-  ["plan", "Plan", ["plan_review"], "you approve"],
-  ["build", "Build", ["ready", "building", "delegated"], "agent writes a patch"],
-  ["merge", "Merge", ["built", "reviewing", "reviewed", "merging"], "agent reviews, then merged 1 at a time"],
-  ["review", "Review", ["review"], "you decide"],
-  ["land", "Land", ["approved", "landing"], "scripts, 1 at a time"],
-  ["done", "Done", ["done"], "committed"],
-  ["closed", "Closed", ["rejected", "reverted", "split"], ""],
-].map(([key, label, states, caption]) => ({ key, label, states, caption }));
+// The stations, left to right, then where issues end (Done, Closed): a key
+// for the address, the name, the states an issue is in while it is there
+// (STATE in lib/format.js says which), and what happens there. New and Ship
+// hold no issue: New opens a new one, Ship counts what landed and waits.
+const CAPTIONS = {
+  triage: "agent plans, you answer",
+  plan: "you approve",
+  build: "agent writes a patch",
+  check: "replayed on the newest code and checked, 1 at a time",
+  review: "agent reviews, you decide",
+  land: "scripts, 1 at a time",
+  done: "committed",
+};
+export const STATIONS = [...STAGE_NAMES, ...END_NAMES].map(([key, label]) => ({
+  key, label, states: statesAt(key), caption: CAPTIONS[key] ?? "",
+  href: key === "new" ? null : key === "ship" ? "#/ship" : `#/issues/${key}`,
+  onLine: STAGE_NAMES.some(([stage]) => stage === key),
+}));
 
 // Done and Closed only count what changed in the last 7 days.
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
@@ -66,7 +71,7 @@ function ordinal(n) {
 // for you ("yours"), for another issue ("blocked"), or for a slot
 // ("queued", with its place in line). wait_kind from the API wins when set.
 // Turns follow the factory's order within each waiting state: by priority
-// for triage, build, agent review and merge, then oldest first.
+// for triage, build, agent review and check, then oldest first.
 export const lineOrder = (a, b) => takenFirst(a) - takenFirst(b) || String(a.created_at).localeCompare(String(b.created_at));
 const takenFirst = (issue) => (["queued", "ready", "built", "reviewed"].includes(issue.state) ? priorityRank(issue) : 0);
 
@@ -119,7 +124,8 @@ export function issueItem(issue, options) {
       qualityChip(issue.quality, ui.status?.policy),
       scoreGapChip(issue.confidence, issue.quality),
       note ? chip(note) : null,
-      stateChip(issue.state)));
+      stateChip(issue.state),
+      shippedChip(issue.shipped)));
 }
 
 // The priority as a picker, medium unless set. Give it a visible label.
@@ -207,22 +213,21 @@ function stationLabel(station) {
 }
 const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked: "waiting for another issue", queued: "waiting for a slot" };
 
-// The line: the new-issue button, then one station per stage, each a link to
-// the issues there. Under the count, a dot per issue says why it is there;
-// Build shows its slots.
-export function line(issues, policy, active = "") {
+// The line: one station per stage, New to Ship, each a link to the issues
+// there. Under the count, a dot per issue says why it is there. New is the
+// new-issue button; Ship counts the landed issues the next ship carries.
+export function line(issues, policy, active = "", landedWaiting = ui.status?.clone?.landed_waiting ?? 0) {
   const place = positions(issues);
-  return h("div", { class: "line" }, newIssueCell(), STATIONS.map((station) => {
+  return h("div", { class: "line" }, STATIONS.filter((station) => station.onLine).map((station) => {
+    if (station.key === "new") return newIssueCell(station);
+    if (station.key === "ship") return shipCell(station, landedWaiting);
     const here = issuesAt(station, issues);
-    // Done and Closed have no dots; they would only say the same thing many times.
-    const dotted = RECENT_ONLY.includes(station.key) ? [] : here
+    const dotted = here
       .map((issue) => [circleGroup(place.get(issue.id)?.tone, issue), issue])
       .sort((a, b) => a[0] - b[0]).map(([, issue]) => issue);
     const tones = here.map((issue) => legendTone(issue, place.get(issue.id)?.tone));
     // A station whose issues all wait on other issues is idle, and looks it.
     const tone = tones.includes("running") ? "running" : tones.includes("yours") ? "waiting"
-      : station.key === "done" && here.length ? "finished"
-      : station.key === "closed" ? "closed"
       : here.length && tones.every((t) => t === "blocked") ? "blocked" : here.length ? "busy" : "";
     const breakdown = Object.entries(TONE_LABEL).map(([key, label]) => [tones.filter((t) => t === key).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
     const current = station.key === active;
@@ -232,18 +237,27 @@ export function line(issues, policy, active = "") {
         dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
         dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null)];
     const classes = `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`;
-    return h("a", { class: classes, href: current ? "#/issues" : `#/issues/${station.key}`, "aria-current": current ? "true" : false,
+    return h("a", { class: classes, href: current ? "#/issues" : station.href, "aria-current": current ? "true" : false,
       title: breakdown.join(", ") || `Nothing at ${station.label}` }, body);
   }));
 }
 
 // The line starts with the new-issue button: a plus on a dark lamp, not a
 // count. Nothing waits here; a new issue goes straight to Triage.
-function newIssueCell() {
+function newIssueCell(station) {
   return h("div", { class: "station new" },
     h("button", { type: "button", class: "lamp add", "aria-label": "New issue", ...keyAttrs("new-issue", "New issue"),
       onclick: () => hooks.commands.find((command) => command.id === "new-issue")?.run() }, "+"),
-    h("b", {}, "New"),
+    h("b", {}, station.label),
+    h("span", { class: "dots", "aria-hidden": "true" }));
+}
+
+// The line ends at Ship: how many landed issues the next ship carries. It
+// opens the Ready to ship panel on the Floor.
+function shipCell(station, count) {
+  const waiting = `${count} landed waiting`;
+  return h("a", { class: `station ship${count ? " busy" : ""}`, href: station.href, title: count ? waiting : "Nothing landed waits to ship", "aria-label": `Ship: ${waiting}` },
+    h("span", { class: "lamp" }, count), h("b", {}, ...stationLabel(station)),
     h("span", { class: "dots", "aria-hidden": "true" }));
 }
 

@@ -230,7 +230,7 @@ async function startMerge(head, mode) {
 test("a merge whose replay needs no agent, three-way included, is labelled check only on its run", async () => {
   const clean = await startMerge({ 5: "five" }, "rebase");
   assert.equal(clean.link.label, CHECK_ONLY);
-  assert.equal(clean.run.label, "merge (check only)");
+  assert.equal(clean.run.label, "check-only");
   assert.equal(clean.link.lane, true, "it still takes the lane and an agent slot");
 
   const conflict = await startMerge({ 8: "EIGHT" }, "rebase");

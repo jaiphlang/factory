@@ -11,7 +11,7 @@ import { commandButton, keyAttrs } from "./parts.js";
 import { healthBanner } from "./health.js";
 
 // Pages that belong under another entry in the navigation.
-const PARENT = { run: "runs", issue: "issues", skills: "resources" };
+const PARENT = { run: "runs", issue: "issues", skills: "resources", ship: "floor" };
 
 export function pauseControl(paused) {
   return h("button", { class: `small ${paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !paused }), paused ? "Factory resumed" : "Factory paused") },
@@ -70,9 +70,9 @@ export function banners() {
   if (status.clone.sync_conflict) {
     const id = status.clone.sync_conflict;
     out.push(h("div", { class: "banner" }, `Your ${status.base_branch} and the factory's commits change the same lines. An agent resolves it in `,
-      h("a", { href: `#/issue/${id}` }, id), "; merging and landing wait until you approve the resolution."));
+      h("a", { href: `#/issue/${id}` }, id), "; checking and landing wait until you approve the resolution."));
   } else if (status.clone.sync_error) {
-    out.push(h("div", { class: "banner bad" }, `The factory's clone could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Merging and landing wait until this is fixed. `,
+    out.push(h("div", { class: "banner bad" }, `The factory's clone could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
       h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
   for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));

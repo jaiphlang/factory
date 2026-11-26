@@ -1,5 +1,6 @@
-// The four stages the factory drives an issue through, and how each one is
-// called: which def, with which arguments.
+// The stages the factory drives an issue through, and how each one is
+// called: which def, with which arguments. Stage ids (merge for the check)
+// and state ids are stored and stay; stageLabel names them.
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,9 +12,11 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, holdsPatch, inheritMarks } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
-// How Activity and notes name a stage.
+// How Activity and notes name a stage: the one place a stage id becomes
+// words on the server. The merge stage is the check: replay on the newest
+// code and the full check.
 export function stageLabel(stage) {
-  return { review: "agent review", merge: "merge" }[stage] ?? stage;
+  return { review: "agent review", merge: "check" }[stage] ?? stage;
 }
 
 export const STAGES = {
@@ -187,7 +190,7 @@ export function stageCall(factory, stage, issue) {
       plan: factory.forAgent(factory.withRequests(issue, withConfidence(issue.plan || issue.body, issue.confidence)), "review_merge"),
       patch: factory.handoff(issue, "review_merge"),
       check_cmd: issue.type === "flows" ? "true" : factory.check,
-      // Reviewed already (by the reviewing agent or by you): the merge step
+      // Reviewed already (by the reviewing agent or by you): the check
       // calls an agent only when the replay conflicts.
       mode: issue.approved_patch_id || issue.review ? "rebase" : "review",
       tier: issue.tier ?? "",
@@ -224,7 +227,7 @@ export function needsDef(factory, def) {
   return false;
 }
 
-// The reviewed issue the merge step takes next. A patch you approved that only
+// The reviewed issue the check takes next. A patch you approved that only
 // went stale (it still carries approved_patch_id) is replayed before any patch
 // never approved, at every priority; inside each group, by priority, then
 // oldest. A submitted patch skips the build, so it waits for its `after` here;
@@ -248,10 +251,11 @@ export function noteWaiting(factory, issue, active, why = "") {
   factory.store.saveIssue(issue);
 }
 
-// A merge of a reviewed patch calls an agent only when the replay
+// The check of a reviewed patch calls an agent only when the replay
 // conflicts. One that replays cleanly on the clone's head runs scripts and
-// the check alone; it still takes an agent slot, and its run says so.
-export const CHECK_ONLY = "merge (check only)";
+// the check alone; it still takes an agent slot, and its run says so. A
+// run's label is a stable key; the UI turns it into words.
+export const CHECK_ONLY = "check-only";
 
 function mergeLabel(factory, stage, issue, args) {
   if (stage !== "merge" || args.mode !== "rebase") return {};
