@@ -180,14 +180,14 @@ code {
   border-bottom: 1px solid var(--line);
 }
 
-/* Logo and title share the tab centre line. The mark is a 24px block centred
-   in the 32px brand row so it is not an inline strut. The project name hangs
+/* Logo and title share the tab centre line. The mark is a 48px block centred
+   in the 48px brand row so it is not an inline strut. The project name hangs
    under the title without stretching that row, and still counts toward the
    brand's width so a long name ellipsizes instead of running into the tabs. */
 .brand {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: 48px;
   min-height: 0;
   gap: var(--space-8);
   color: var(--navy);
@@ -200,19 +200,20 @@ code {
 
 .brand-text {
   display: grid;
-  grid-template-rows: 32px 0;
+  grid-template-rows: 48px 0;
   min-width: 0;
   min-height: 0;
   line-height: 1.1;
 }
 
 .brand-text strong {
-  line-height: 32px;
+  line-height: 48px;
+  font-size: 20px;
 }
 
 .brand small {
   align-self: start;
-  margin-top: 3px;
+  margin-top: -3px;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 12px;
@@ -223,8 +224,8 @@ code {
 
 .brand-mark {
   display: block;
-  width: 24px;
-  height: 24px;
+  width: 48px;
+  height: 48px;
 }
 
 #nav {
