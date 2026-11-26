@@ -23,7 +23,10 @@ export function conflictIssue(factory) {
 // is ready to land. A failure that is not a conflict holds the lane too;
 // conflictHold is null then, because there is no issue to name.
 export function laneHeld(factory, issues = null) {
-  if (!factory.repo?.needsSync?.() || !factory.syncProblem?.()) return false;
+  // syncProblem first: it reads the stored sync record and calls git only
+  // after a failed sync, while needsSync always calls git. This runs for
+  // every waiting issue on every tick and API read.
+  if (!factory.syncProblem?.() || !factory.repo?.needsSync?.()) return false;
   const list = issues ?? factory.store.listIssues();
   return !list.some((issue) => issue.type === "sync" && issue.state === "approved");
 }
