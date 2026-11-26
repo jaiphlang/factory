@@ -185,7 +185,8 @@ test("an issue lists the issues that wait for it, and reject passes the dependen
     assert.deepEqual(value.dependents, [{ id: b.id, title: "B", state: "queued" }]);
     const body = { action: "reject", text: "no", dependents: { [b.id]: "reject" } };
     await call("POST", "action", body);
-    assert.deepEqual(acted, [[a.id, "reject", body]]);
+    // The route also records who acted (by), since parent attribution landed.
+    assert.deepEqual(acted, [[a.id, "reject", { ...body, by: "human" }]]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
