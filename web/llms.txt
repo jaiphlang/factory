@@ -1,0 +1,84 @@
+# Jaiph Factory
+
+> A software factory for one repository. People and agents file issues; the factory triages, plans, builds, checks, reviews and lands them as commits, one stage at a time, and a person approves what the rules hold back. This file tells an agent how to drive it over HTTP. The full reference is docs/api.md in the factory's repository.
+
+The stages an issue goes through: New, Triage, Plan, Build, Check, Review, Land, then Done or Closed. Landed work reaches the owner's checkout when someone presses Ship.
+
+## Authenticate
+
+- Send the factory token on every call: `authorization: Bearer <token>`. A person finds it in the factory's state directory or in the login link the factory printed at its first start. Never paste the token into an issue, a comment or a commit.
+- Every request must use a `Host` the factory serves (the address you were given) and no foreign `Origin`.
+- Every POST sends `content-type: application/json` and a JSON object.
+- Errors come back as `{"error": "<sentence>"}`. 401 means no or wrong token, 409 means the factory refuses that action in the issue's current state (the sentence says why), 404 an unknown route or id.
+
+```bash
+F=http://127.0.0.1:7433   # the factory you were given
+T="authorization: Bearer $FACTORY_TOKEN"
+J="content-type: application/json"
+```
+
+## Look around
+
+```bash
+curl -H "$T" $F/api/status            # paused, counts, what needs a person (needs_you), what runs (in_flight)
+curl -H "$T" $F/api/issues            # every issue, short form
+curl -H "$T" $F/api/issues/I-0042     # one issue: state, plan, review, runs, history
+curl -H "$T" $F/api/issues/I-0042/patch
+curl -H "$T" "$F/api/search?q=login"
+curl -H "$T" $F/api/activity          # the newest 80 events
+```
+
+## File work
+
+```bash
+curl -X POST -H "$T" -H "$J" $F/api/issues \
+  -d '{"title": "Show the build time on each run", "body": "What and why, in plain words.", "priority": "medium"}'
+```
+
+`priority` is one of `very high`, `high`, `medium`, `low`, `lowest`. Put one change in one issue; triage may split larger requests. A ready-made patch goes in `patch` (text) with an optional `name`.
+
+## Act on an issue
+
+```bash
+curl -X POST -H "$T" -H "$J" $F/api/issues/I-0042/action -d '{"action": "comment", "text": "..."}'
+```
+
+Actions, each allowed only in some states (a 409 says when it is not):
+
+- `comment` (text): a note on the issue.
+- `answer` (text): reply to a builder's question while the issue needs info.
+- `priority` (priority): change the priority.
+- `approve_plan`, optionally with an edited `plan`; `revise_plan` (text): while a plan waits for review.
+- `approve`: while a checked patch waits for a person.
+- `request_changes` (text): send a patch back to build with what to fix. Name the failing test or the exact problem.
+- `send_to_build`: a submitted patch that failed the check goes to an agent to fix.
+- `reject` (text): close the issue. Issues that wait for it are listed on the issue; send `dependents` (`{"I-0043": "triage" | "reject"}`) to choose for each.
+- `retry`: run a failed or interrupted stage again.
+- `reopen`, `cancel`, `undo`: reopen a closed issue, stop the run in flight, revert a landed issue.
+
+## Run the factory
+
+```bash
+curl -X POST -H "$T" -H "$J" $F/api/pause -d '{"paused": true}'   # false to resume
+curl -X POST -H "$T" -H "$J" $F/api/clone/ship -d '{}'           # bring landed work to the owner's checkout
+curl -X POST -H "$T" -H "$J" $F/api/restart -d '{}'              # when the launcher supervises it
+curl -H "$T" "$F/api/stats?hours=24"                             # stage and end-to-end times
+```
+
+## Change the workflows
+
+The factory's own workflows are Jaiph files under the flows directory of its clone. Saving them is a commit through a validated path; it applies to the next run without a restart.
+
+```bash
+curl -H "$T" "$F/api/files?path=flows/lib/agents.jh"
+curl -X POST -H "$T" -H "$J" $F/api/files/save \
+  -d '{"files": [{"path": "flows/lib/agents.jh", "content": "..."}], "message": "Why this change"}'
+curl -H "$T" $F/api/files/saves/<run_id>   # until it is no longer "running"
+```
+
+## Rules for agents
+
+- Approving a patch or a plan is a person's decision unless the owner has told you otherwise.
+- Prefer `request_changes` with the failing test named over rejecting work that is close.
+- Do not commit to the owner's branch while the factory runs. A commit there that conflicts with the factory's work stops all merging until a person approves the resolution. File an issue, or submit a patch through POST /api/issues, instead.
+- The factory checks every patch itself before it lands; you do not need to run its whole test suite.
