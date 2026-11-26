@@ -6,7 +6,7 @@ import { fieldError, h, toast } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners, pauseControl, toggleTheme } from "./chrome.js";
-import { calibrationPanel, healthPanel, usagePanel } from "./floor.js";
+import { calibrationPanel, healthPanel, usagePanel } from "./stats.js";
 import { imageControl, saveSetting, select, slider } from "./parts.js";
 
 export async function settingsView() {

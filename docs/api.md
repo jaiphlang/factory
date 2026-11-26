@@ -1,6 +1,6 @@
 # HTTP API
 
-**Summary.** Every route the control plane serves under `/api`, how to authenticate, and the status codes to expect. This page is a reference, derived from the router in `server/http/` (`index.mjs` is the guard and dispatcher; `control.mjs`, `issues.mjs`, `files.mjs` and `runs.mjs` hold the routes). What a route means is on the page that owns the feature, linked per area; the UI uses nothing else.
+**Summary.** Every route the control plane serves under `/api`, how to authenticate, and the status codes to expect. This page is a reference, derived from the router in `server/http/` (`index.mjs` is the guard and dispatcher; `control.mjs`, `issues.mjs`, `files.mjs`, `runs.mjs` and `stats.mjs` hold the routes). What a route means is on the page that owns the feature, linked per area; the UI uses nothing else.
 
 ## Authentication and guards
 
@@ -26,7 +26,8 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 
 | Route | Request | Answer |
 |---|---|---|
-| `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `auth_mode`, and more. Never the token. |
+| `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `auth_mode`, and more. Never the token. Does not include run or end-to-end stats. |
+| `GET /api/stats` | query `hours` (the Floor sends 24) | `200` run and end-to-end times from the ledger CSVs, never git, cached for a minute. Minutes and counts; the page formats them. [Capacity](capacity.md) |
 | `GET /api/activity` | | `200 {events}`: the newest 80, newest first. A triage settle is one event ([pipeline](pipeline.md#how-triage-cuts-the-work)). |
 | `GET /api/progress` | | `200` this factory's own progress, as [factories](factories.md#reading-the-factories-below) describes. |
 | `POST /api/pause` | `{paused: bool}` | `200 {paused}`. |

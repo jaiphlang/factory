@@ -3,7 +3,7 @@
 import { diagram, isMermaidFence } from "./diagram.js";
 import { h } from "./dom.js";
 
-export { ago, clock, live, span, took, until } from "./time.js";
+export { ago, clock, formatMinutes, live, span, took, until } from "./time.js";
 export { EXCERPT_ROWS, diffView } from "./diff-view.js";
 
 // Every stored state: its name, its tone, and the station of the line it is

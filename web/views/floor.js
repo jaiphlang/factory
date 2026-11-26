@@ -3,15 +3,13 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { NO_FALLBACK, ago, chip, live, noFallback, phaseOf, runTag } from "../lib/format.js";
+import { ago, chip, live, phaseOf, runTag } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { calibrationPanel } from "./calibration.js";
-import { healthPanel } from "./health.js";
 import { issueItem, legend, line } from "./parts.js";
+import { floorStatsPanel, floorStatsTab, usagePanel } from "./stats.js";
 
-// Settings shows Health and the score table; the Floor is at its limit of groups.
-export { calibrationPanel, healthPanel };
+export { usagePanel };
 
 // Ready to ship: the heading with Ship at its top right, one row per commit
 // your checkout does not have, oldest first, then a muted summary line that
@@ -114,9 +112,12 @@ function activityFeed(events) {
 
 // `ship` (#/ship, the Ship station) opens the page at Ready to ship, once.
 export async function floorView(arg = "") {
-  const [status, activity, { issues }] = await Promise.all([api("/status"), api("/activity"), api("/issues")]);
+  const [status, activity, { issues }, stats] = await Promise.all([
+    api("/status"), api("/activity"), api("/issues"),
+    api("/stats?hours=24").catch(() => null),
+  ]);
   ui.status = status;
-  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit], () => {
+  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats], () => {
     const other = [["attention", "need attention"]]
       .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
     return [
@@ -134,7 +135,7 @@ export async function floorView(arg = "") {
               ? h("div", { class: "list" }, status.in_flight.map(runningItem))
               : emptyState(status.idle ? status.idle.text : "Nothing is running.")),
           readyToShip(status),
-          usagePanel(status)))];
+          floorStatsPanel(status, stats)))];
   });
   if (arg !== "ship") ui.shipOpened = false;
   else if (!ui.shipOpened) {
@@ -190,38 +191,3 @@ function runningChip(entry) {
   return node;
 }
 
-// The Usage panel Floor and Settings share: Agent runs, Capacity and Usage rows.
-export function usagePanel(status) {
-  const usage = status.usage;
-  const fallback = !usage.enabled ? chip("check off") : !usage.last ? "not checked yet" : null;
-  return h("section", { class: "panel" }, h("h2", {}, "Usage"),
-    h("dl", { class: "facts" },
-      h("dt", {}, "Agent runs"), h("dd", {}, `${status.budget.used} of ${status.budget.limit} in the last 24 hours`),
-      h("dt", {}, "Capacity"), h("dd", {}, fallback ?? capacityTiers(usage.last)),
-      h("dt", {}, "Usage"), h("dd", {}, fallback ?? usageReadings(usage))));
-}
-
-function capacityTiers(last) {
-  const tiers = Object.entries(last.tiers ?? {});
-  return tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "on hold"}`, agent ? "ok" : "hold"), " "]) : chip("held", "bad");
-}
-
-// Readings, when they were read, a Check again link, and why (once).
-function usageReadings(usage) {
-  const last = usage.last;
-  const claude = last.readings?.claude ?? {};
-  const cursor = last.readings?.cursor;
-  const over = /^Claude is at \d/.test(last.why ?? "");
-  const claudeLine = over ? last.why
-    : claude.error ? `Claude: ${claude.error}`
-    : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}`
-    : "";
-  const cursorLine = cursor?.ok ? "Cursor logged in" : "";
-  const lines = [h("span", { class: over ? "usage-warn" : "" }, claudeLine), cursorLine && " · ", cursorLine].filter((x) => x !== "");
-  const reading = claudeLine || cursorLine ? lines : null;
-  return h("div", { class: "capacity" },
-    h("div", { class: "muted usage-detail" }, reading, reading ? h("br") : null, `read ${ago(last.at)}`, " · ",
-      h("button", { class: "link", disabled: usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
-        usage.probing ? "Checking…" : "Check again")),
-    noFallback(last) ? h("div", { class: "usage-detail usage-warn" }, NO_FALLBACK) : null);
-}

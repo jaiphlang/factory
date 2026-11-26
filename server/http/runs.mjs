@@ -5,6 +5,7 @@
 
 import { HttpError } from "../core/errors.mjs";
 import { graphOf, resolveSource } from "../workspace/index.mjs";
+import { statsRoutes } from "./stats.mjs";
 
 // The issue a run belongs to, when it was started for one: the active
 // entry first, else the issue that lists the run. Omitted when none.
@@ -19,7 +20,10 @@ function withIssue(store, run) {
   return issue ? { ...run, issue } : run;
 }
 
-export async function runRoutes({ config, store, workers, runs, repo }, { method, head, id, sub, rest, url, send, download }) {
+export async function runRoutes(ctx, call) {
+  if (await statsRoutes(ctx, call)) return true;
+  const { config, store, workers, runs, repo } = ctx;
+  const { method, head, id, sub, rest, url, send, download } = call;
   if (head === "runs") {
     // A run of a compressed archived day is unpacked before it is read.
     if (id && id !== "by-id") await runs.ready(id);

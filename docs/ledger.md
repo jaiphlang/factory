@@ -61,7 +61,7 @@ All three are CSV with a header row and RFC 4180 quoting, so a multi-line note i
 
 A field-change row uses the same columns: `from` and `to` are the old and new values as text (a risk of 2 is `"2"`, in memory as after a reload), `note` is `priority medium → low`. Reload recognises it by that arrow in the note, not by the first word alone, so a state note such as auto-merge's `risk 2 is within your threshold…` stays a state change. Older ledgers have no field-change rows.
 
-The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`.
+The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`. The Floor's Run stats and End to end stats (`GET /api/stats`) read these three CSVs, never git, and cache for a minute.
 
 ## The search index
 

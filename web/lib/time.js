@@ -41,6 +41,14 @@ export function took(ms) {
   return `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
 }
 
+// Floor stats: minutes from GET /api/stats, as 4.3m, 12m, 13.3h.
+export function formatMinutes(minutes) {
+  if (minutes == null || !Number.isFinite(minutes)) return "—";
+  if (minutes < 10) return `${minutes.toFixed(1)}m`;
+  if (minutes < 120) return `${Math.round(minutes)}m`;
+  return `${(minutes / 60).toFixed(1)}h`;
+}
+
 let timer = 0;
 let watching = false;
 
