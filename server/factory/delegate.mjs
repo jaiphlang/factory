@@ -106,7 +106,11 @@ export function removeChild(factory, id) {
 export async function delegate(factory, id, childId) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
-  if (!DELEGABLE.includes(issue.state)) throw new ActionError(`only an issue waiting for triage or an answer can be delegated; ${id} is ${issue.state}`);
+  // A part triage assigned to this child is filed from ready, once the part
+  // it waits for has landed (chain.mjs). A human still delegates only from
+  // the waiting states.
+  const assigned = issue.state === "ready" && issue.child && issue.child === childId;
+  if (!DELEGABLE.includes(issue.state) && !assigned) throw new ActionError(`only an issue waiting for triage or an answer can be delegated; ${id} is ${issue.state}`);
   if (holdsPatch(issue)) throw new ActionError(`${id} holds the patch its build made on a guess; answer the question to have it built again here, or reject it`);
   if (issue.type === "flows") throw new ActionError("a workflow edit changes this factory; it cannot be delegated");
   if (issue.type === "sync") throw new ActionError("a sync conflict is in this factory's clone; it cannot be delegated");
@@ -119,6 +123,12 @@ export async function delegate(factory, id, childId) {
 
   const from = issue.state;
   const prior = issue.delegated;
+  // Held after a later part was already filed. Follow that child issue again.
+  if (assigned && prior?.issue && prior.child === child.id) {
+    factory.store.transition(issue, "delegated", "factory", `delegated to ${child.id} as ${prior.issue}`);
+    factory.log(`delegated ${issue.id} to ${child.id} as ${prior.issue}`);
+    return issue;
+  }
   // Claim first, so the tick does not triage the issue while the child answers.
   // The child issue id stays empty until the child answers. `filing` tells the
   // tick this process is still waiting, so it does not recover the claim. A
@@ -240,10 +250,12 @@ function keepError(factory, issue, record, error) {
 }
 
 // The claim never got a child issue id. Send the issue back to where it was.
+// A chain part is filed from ready; queued would triage a plan already made.
 function releaseClaim(factory, issue, why) {
   const from = [...issue.history].reverse().find((entry) => entry.to === "delegated")?.from;
+  const back = from === "ready" && issue.child ? "ready" : DELEGABLE.includes(from) ? from : "queued";
   issue.delegated = null;
-  factory.store.transition(issue, DELEGABLE.includes(from) ? from : "queued", "factory", why);
+  factory.store.transition(issue, back, "factory", why);
 }
 
 // The factory died after claiming the issue and before storing the child id.

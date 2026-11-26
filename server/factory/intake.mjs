@@ -107,6 +107,9 @@ export function triageTasks(factory, result) {
       plan,
       existing: String(task.existing ?? "").trim().toUpperCase(),
       after: String(task.after ?? "").trim().toUpperCase(),
+      // The child factory this part is for, or "". Checked against the
+      // configured children when the plan is applied.
+      child: String(task.child ?? "").trim().toLowerCase(),
       note: "",
     };
   });
@@ -165,6 +168,7 @@ export function settleTriage(factory, issue, result) {
   if (issue.type === "patch") {
     tasks.splice(1);
     tasks[0].existing = "";
+    tasks[0].child = "";
   }
   const taken = new Set();
   for (const task of tasks) {
@@ -182,10 +186,26 @@ export function settleTriage(factory, issue, result) {
 
   if (tasks.length === 1 && !tasks[0].existing) {
     recordFieldChange(issue, "after", factory.dependency(tasks[0].after, issue.id), "triage");
-    applyPlan(factory, issue, tasks[0], "agent", "planned");
+    issue.child = assignChild(factory, tasks[0], untrustedOrigin(issue));
+    applyPlan(factory, issue, tasks[0], "agent", tasks[0].note ? `${tasks[0].note}; planned` : "planned");
     return;
   }
   factory.splitIssue(issue, tasks);
+}
+
+// The child a task named, when this factory has that child. An unknown id
+// is dropped and the part stays here, with a note saying so. Untrusted
+// input stays here too: a child would treat it as trusted.
+function assignChild(factory, task, untrusted = "") {
+  const named = String(task.child ?? "").trim();
+  if (!named) return "";
+  const known = untrusted ? "" : (factory.knownChild?.(named) ?? "");
+  if (known) return known;
+  const note = untrusted
+    ? `${named} is not used: untrusted input stays in this factory, where a human reviews the patch`
+    : `${named} is not a child of this factory, so this part stays here`;
+  task.note = task.note ? `${task.note}; ${note}` : note;
+  return "";
 }
 
 // An issue id this one may wait for, or "".
@@ -235,6 +255,7 @@ export function splitIssue(factory, issue, tasks) {
       summary: task.summary,
       parent: issue.id,
       external: issue.external ? { ...issue.external, reported: "" } : null,
+      child: assignChild(factory, task, untrusted),
       untrusted,
       audited,
     });
@@ -250,7 +271,7 @@ export function splitIssue(factory, issue, tasks) {
   });
 
   issue.children = placed.map((target) => target.id);
-  const lines = tasks.map((task, index) => `- ${placed[index].id}: ${task.title}${task.existing ? " (an existing issue, plan rewritten)" : ""}${placed[index].after ? `, after ${placed[index].after}` : ""}`);
+  const lines = tasks.map((task, index) => `- ${placed[index].id}: ${task.title}${task.existing ? " (an existing issue, plan rewritten)" : ""}${placed[index].child ? ` for ${placed[index].child}` : ""}${placed[index].after ? `, after ${placed[index].after}` : ""}`);
   factory.store.say(issue, "agent", "split", `${issue.summary}\n\n${lines.join("\n")}`.trim());
   factory.store.transition(issue, "split", "agent", `split into ${issue.children.join(", ")}`);
 }
@@ -259,6 +280,19 @@ export function splitIssue(factory, issue, tasks) {
 // build) still waits for, or null. A dependency that will never be done
 // sends the issue to a human.
 export function waitingFor(factory, issue) {
+  // A part for a child is delegated by advanceChains, never built here. A
+  // failed predecessor holds it with a waiting note; it does not go to
+  // Needs attention. `landed` matches chain.mjs: done in the child clone.
+  if (issue.child && (issue.state === "ready" || issue.state === "plan_review")) {
+    const target = issue.after ? factory.store.getIssue(issue.after) : null;
+    // Matches landed() in chain.mjs. Reject after the child reported done
+    // leaves delegated.state "done" and must still count as waiting.
+    const refused = target && ["rejected", "needs_info", "attention", "reverted", "split"].includes(target.state);
+    const landed = Boolean(target && !refused && (target.delegated?.state === "done" || target.state === "done"));
+    if (issue.after && !landed) return target ?? issue;
+    if (issue.state === "ready") return issue;
+    return null;
+  }
   if (!issue.after) return null;
   const target = factory.store.getIssue(issue.after);
   if (target?.state === "done") return null;

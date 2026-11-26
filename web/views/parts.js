@@ -105,6 +105,12 @@ function delegatedLine(issue) {
   return `Delegated to ${record.child} as ${record.issue}${label ? ` · ${label}` : ""}`;
 }
 
+// The child a part is for, before it has been filed there.
+function forChild(issue) {
+  if (!issue.child || (issue.state === "delegated" && issue.delegated?.issue)) return "";
+  return `for ${issue.child}`;
+}
+
 // One issue as a row in a list, with an optional note on its place in line.
 // The options are an object so `list.map(issueItem)` passes nothing by index.
 export function issueItem(issue, options) {
@@ -114,7 +120,7 @@ export function issueItem(issue, options) {
     h("span", { class: "id" }, issue.id),
     h("span", {},
       h("div", { class: "title" }, issue.title),
-      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, issue.parent ? `part of ${issue.parent}` : "", delegatedLine(issue), issue.waiting || (issue.after && issue.state === "ready" && !note ? `waits for ${issue.after}` : ""), stats].filter(Boolean).join(" · "))),
+      h("div", { class: "sub" }, [issue.error || issue.summary || issue.source, issue.parent ? `part of ${issue.parent}` : "", forChild(issue), delegatedLine(issue), !issue.waiting && issue.hold ? issue.hold : "", issue.waiting || (issue.after && issue.state === "ready" && !note ? `waits for ${issue.after}` : ""), stats].filter(Boolean).join(" · "))),
     h("span", { class: "row" },
       issue.type === "flows" ? chip("workflow edit", "agent") : null,
       issue.external ? chip(`${issue.external.type} #${issue.external.id}`) : null,
@@ -179,6 +185,7 @@ export function related(issue) {
   const line = (label, ...content) => h("div", {}, h("span", { class: "muted" }, `${label} `), content);
   const lines = [
     parent ? line("Split from", link(parent)) : null,
+    issue.child && !child ? line("For", issue.child) : null,
     after ? line("Depends on", link(after), " ", stateChip(after.state)) : null,
     blocks.length ? line("Required by", blocks.map((other, index) => [index ? ", " : "", link(other)])) : null,
     child ? line("Delegated to", child.child, " as ", h("span", { class: "mono" }, child.issue), " ", stateChip(child.state || "queued")) : null,

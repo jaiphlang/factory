@@ -100,6 +100,30 @@ test("an API issue can carry an audit source, and no other source adds or remove
   }
 });
 
+test("a split issue lists its parts predecessor first", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-chain-order-"));
+  try {
+    const store = new Store(dir);
+    const parent = store.createIssue({ title: "Span", body: "both" });
+    const later = store.createIssue({ title: "Client", body: "c", parent: parent.id, child: "web" });
+    const earlier = store.createIssue({ title: "API", body: "a", parent: parent.id, child: "api" });
+    later.after = earlier.id;
+    store.saveIssue(later);
+    parent.state = "split";
+    parent.children = [later.id, earlier.id];
+    store.saveIssue(parent);
+    const { value } = await issueRoutes(
+      { store, runs: { keyForRunId: () => null }, factory: { waitReason: () => null, dependentsOf: () => [], baseBranch: "main" } },
+      { method: "GET", head: "issues", id: parent.id, send: (_code, body) => ({ value: body }) },
+    );
+    assert.deepEqual(value.related.children.map((issue) => issue.id), [earlier.id, later.id]);
+    assert.equal(value.related.children[1].after, earlier.id);
+    assert.equal(value.related.children[0].child, "api");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a new issue from the UI or the API starts waiting for triage", async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
   try {

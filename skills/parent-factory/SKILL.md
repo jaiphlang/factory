@@ -56,6 +56,10 @@ for child in index["children"]:
 
 Run it with `python3 - <folder>` and the script on standard input. To follow one issue, read `<dir>/issues/<id>.json`: `plan` is what was agreed, the last `history` entry is where it stands, and `runs` names the runs to look up in `runs.json`.
 
+## Ordering work across children
+
+When a request spans repositories served by different children, plan one task per child. Set `child` to that child's id from the context, and `after` when that child's work must land before this task. Leave `child` empty for work in this repository. Never invent an id. The factory delegates each part only after the part it waits for has landed in that child's clone. You do not delegate; you only name the child and the order. If a part fails or is rejected, including a Reject here after the child reported done, the parts waiting on it stay held.
+
 ## For humans: the API
 
 The same data comes from this factory's API, read-only (anything but `GET` answers 405):

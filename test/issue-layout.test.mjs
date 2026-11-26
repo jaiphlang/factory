@@ -162,6 +162,22 @@ test("a shipped issue shows its Shipped mark on its page; a landed one not shipp
   assert.equal(marks().length, 0);
 });
 
+test("a split issue names the part that blocks its chain", async () => {
+  const grid = await draw("split", "change", {
+    hold: "waiting for I-0002 (rejected)",
+    related: {
+      blocks: [],
+      children: [
+        { id: "I-0002", title: "API", state: "needs_info", created_at: "2", parent: "I-1" },
+        { id: "I-0003", title: "Client", state: "ready", created_at: "3", parent: "I-1", child: "web", waiting: "waiting for I-0002 (rejected)" },
+      ],
+    },
+  });
+  assert.match(grid.textContent, /Split into separate issues/);
+  assert.match(grid.textContent, /waiting for I-0002 \(rejected\)/);
+  assert.match(grid.textContent, /for web/);
+});
+
 test("the decision panel is the first child of the left column", async () => {
   for (const state of ["plan_review", "review", "needs_info", "attention"]) {
     const grid = await draw(state);

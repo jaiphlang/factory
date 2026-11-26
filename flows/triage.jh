@@ -211,14 +211,15 @@ export def run(id, title, body, context) {
     tests.
 
     Decide one of:
-    - "plan": the item is clear and belongs in this repository.
+    - "plan": the item is clear and belongs in this repository, or in a
+      child factory named in the context.
     - "ask": you cannot plan without an answer only the requester has. Ask
       one precise question. When the answer is a choice among a few
       discrete options, also give a form (see below) so the requester can
       answer by clicking.
     - "decline": out of scope, not actionable, harmful, or already done or
-      in progress (name the issue). If the change belongs in a related
-      repository, say which one and what should change there.
+      in progress (name the issue). A change for a child factory named in
+      the context is planned, not declined.
 
     For "plan", cut the work as a good product owner would. Usually it is
     one task. Split only independent changes that are easier to build and
@@ -227,6 +228,11 @@ export def run(id, title, body, context) {
     that task "existing": "<its id>" and a plan covering both. Set "after"
     when a task needs another one done first (a task number like "1", or an
     issue id).
+
+    When the context lists child factories, a request that spans more than
+    one of them is one task per child. Set "child" to that child's id from
+    the context, and "after" when that child's work must land before this
+    task. Leave "child" "" for work in this repository. Never invent an id.
 
     Write each plan in markdown:
     ### Goal
@@ -278,7 +284,8 @@ export def run(id, title, body, context) {
     - tasks: "" unless decision is "plan". Otherwise a JSON array, written as
       one string, of objects with the fields title, kind, risk, tier, effort,
       priority ("" for the issue's), summary, plan, existing ("" for a new
-      issue), and after ("" for none)
+      issue), after ("" for none), and child ("" for this repository, or a
+      child factory id from the context)
     </task>
   """
   returns "{ decision: string, kind: string, risk: string, tier: string, effort: string, priority: string, title: string, summary: string, question: string, form: string, tasks: string }"

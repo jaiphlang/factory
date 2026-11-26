@@ -66,6 +66,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `audits.mjs` | Scheduled audits and filing their findings. |
 | `imports.mjs` | Import schedules: issues in from a tracker, outcomes written back. |
 | `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |
+| `chain.mjs` | Order across children: a part is delegated only after the one it waits for has landed in its child, and a failure holds the rest. |
 | `factories.mjs` | The tree of factories: each one's stage, the parent and children around this one, starting and stopping a child. |
 | `descendants.mjs` | Reading the data of the factories below: this one's progress, a child's or grandchild's issues, progress and runs, the child's landed snapshot, and the agents' read-only copy. |
 | `siblings.mjs` | A declared sibling's landed snapshot: ask the parent, mount it read-only when it is on this machine, or leave a note. |

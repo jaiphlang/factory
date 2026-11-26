@@ -295,6 +295,8 @@ export class Factory {
       const issues = this.store.listIssues().reverse();
       if (host) await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
+      // A part for a child is filed only once the part it waits for has landed there.
+      await this.advanceChains(issues);
       const ready = this.setup().length === 0;
       const wantsAgent = agent && (this.dueSchedules.size > 0 || issues.some((issue) => ["queued", "ready", "built", "reviewed"].includes(issue.state)));
       // The capacity check runs on the host worker; without it only an open gate lets work start.

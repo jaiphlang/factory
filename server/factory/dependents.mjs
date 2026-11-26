@@ -11,8 +11,9 @@ const CHOICES = ["triage", "reject"];
 // Every open issue that waits for `id`, nearest first: A <- B <- C lists B
 // and C. A closed issue stays as it is, so the walk does not go through it.
 // A landing is never cut off: it writes to the clone and ends on its own.
+// A part for a child factory is left out: its chain holds it (chain.mjs).
 export function dependentsOf(factory, id) {
-  const open = factory.store.listIssues().filter((issue) => !CLOSED_STATES.includes(issue.state) && issue.state !== "landing");
+  const open = factory.store.listIssues().filter((issue) => !CLOSED_STATES.includes(issue.state) && issue.state !== "landing" && !issue.child);
   const found = [];
   const seen = new Set([id]);
   for (let index = -1; index < found.length; index++) {

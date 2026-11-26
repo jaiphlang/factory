@@ -271,6 +271,7 @@ function decision(issue) {
       return h("section", { class: "panel decision" },
         h("h2", {}, folded.length === children.length ? "Folded into other work" : "Split into separate issues"),
         h("p", {}, "Each issue has its own scope approval."),
+        issue.hold ? h("p", { class: "muted" }, issue.hold) : null,
         h("div", { class: "list" }, children.map(issueItem)));
     }
     case "rejected":

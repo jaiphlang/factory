@@ -41,6 +41,8 @@ export function issueCard(issue, reason) {
       check: issue.patch.check,
     },
     ...(wait?.text ? { waiting: wait.text, ...(wait.kind ? { wait_kind: wait.kind } : {}) } : {}),
+    ...(issue.child ? { child: issue.child } : {}),
+    ...(issue.hold ? { hold: issue.hold } : {}),
     recommendation: issue.review?.recommendation ?? "",
     error: issue.state === "attention"
       ? String(issue.error ?? "").split("\n")[0].slice(0, 200)
@@ -57,6 +59,24 @@ export function issueCard(issue, reason) {
 function shippedField(marks, issue) {
   const mark = issue.commit ? marks?.get(issue.commit) : null;
   return mark ? { shipped: mark } : {};
+}
+
+// Parts of one split, predecessor first, so the list is the chain.
+function chainOrder(cards) {
+  const ids = new Set(cards.map((card) => card.id));
+  const follow = new Map();
+  for (const card of cards) if (ids.has(card.after)) follow.set(card.after, card);
+  const ordered = [];
+  const seen = new Set();
+  const walk = (card) => {
+    if (!card || seen.has(card.id)) return;
+    seen.add(card.id);
+    ordered.push(card);
+    walk(follow.get(card.id));
+  };
+  for (const card of cards) if (!ids.has(card.after)) walk(card);
+  for (const card of cards) walk(card);
+  return ordered;
 }
 
 function card(store, id) {
@@ -205,7 +225,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
         related: {
           parent: issue.parent ? card(store, issue.parent) : null,
           after: issue.after ? card(store, issue.after) : null,
-          children: (issue.children ?? []).map((child) => card(store, child)).filter(Boolean),
+          children: chainOrder((issue.children ?? []).map((child) => card(store, child)).filter(Boolean)),
           blocks: store.listIssues().filter((other) => other.after === issue.id && other.id !== issue.id).map(issueCard),
         },
       };

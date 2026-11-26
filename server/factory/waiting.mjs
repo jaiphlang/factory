@@ -5,6 +5,7 @@
 
 import { conflictHold, conflictHoldText } from "./conflicts.mjs";
 import { waitsForRebase } from "./freshen.mjs";
+import { chainWait } from "./chain.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 const WAIT_STATES = ["queued", "ready", "built", "reviewed"];
@@ -62,6 +63,9 @@ export function waitReason(factory, issue) {
   if (String(issue.waiting ?? "").startsWith(WORKFLOWS_WAIT)) return { kind: "", text: issue.waiting };
   const conflict = conflictWait(factory, issue);
   if (conflict) return conflict;
+  // A part for a child waits on the part before it, not on a slot. The
+  // sentence is the same blocked note as below.
+  if (issue?.child && (issue.state === "ready" || issue.state === "plan_review")) return chainWait(factory, issue);
   if (!WAIT_STATES.includes(issue.state)) return null;
   const target = blocker(factory, issue);
   if (target) return { kind: "blocked", text: `waiting for ${target.id} (${target.state})` };

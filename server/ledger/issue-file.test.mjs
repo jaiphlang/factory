@@ -11,7 +11,7 @@ const issue = {
   submitted: { file: "fix.patch", base_sha: "0123456789abcdef", author: "Sam Submitter", email: "sam@example.invalid" },
   confidence: { score: 5, reason: "requirements", note: "Guessed the module.", assumptions: ["the parser"] }, quality: { score: null, note: "", agreement: "" },
   review: { recommendation: "merge", summary: "Two\nlines", notes: "" }, merge: { auto: false, reasons: ["risk 10 is above your threshold of 3"] },
-  external: null, parent: "I-0003", children: [], after: "I-0006", delegated: { child: "web", issue: "I-0042", state: "building", error: "" }, untrusted: "", audited: "I-0002", upstream: "",
+  external: null, parent: "I-0003", children: [], after: "I-0006", child: "api", hold: "", delegated: { child: "web", issue: "I-0042", state: "building", error: "" }, untrusted: "", audited: "I-0002", upstream: "",
   form: [{ id: "module", label: "Which module?", type: "radio", options: ["parser", "cli"], required: true, default: "" }], created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
   body: "Steps:\n\n---\n\n# A heading in the request\n<!-- factory:section plan -->\nnot a real section",
   plan: "### Goal\nFix it.", question: "", feedback: "", error: "",
@@ -37,12 +37,14 @@ test("the file reads as Markdown: a title, then the request", () => {
 });
 
 test("a file written before tier, effort, delegation and forms existed still loads", () => {
-  const old = serializeIssue(issue).replace(/^(tier|effort|delegated|form|requests_from): .*\n/gm, "");
+  const old = serializeIssue(issue).replace(/^(tier|effort|delegated|form|requests_from|child|hold): .*\n/gm, "");
   const back = parseIssue(old);
   assert.equal(back.tier, undefined);
   assert.equal(back.delegated, undefined);
   assert.equal(back.form, undefined);
   assert.equal(back.requests_from, undefined);
+  assert.equal(back.child, undefined);
+  assert.equal(back.hold, undefined);
   assert.equal(back.title, issue.title);
 });
 

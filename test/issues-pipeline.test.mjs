@@ -150,6 +150,17 @@ test("a delegated row names the child and the child's state", () => {
   assert.match(row.textContent, /Delegated to web as I-0042 · Building/);
 });
 
+test("a held chain part names its child and why it waits", () => {
+  const row = issueItem({
+    id: "I-0003", title: "Client", state: "ready", created_at: "3",
+    child: "web", parent: "I-0001", after: "I-0002",
+    waiting: "waiting for I-0002 (rejected)",
+  });
+  assert.match(row.textContent, /part of I-0001/);
+  assert.match(row.textContent, /for web/);
+  assert.match(row.textContent, /waiting for I-0002 \(rejected\)/);
+});
+
 test("a reverted issue is listed in Closed, not Done", () => {
   assert.ok(!issuesAt(STATIONS.find((s) => s.key === "done"), issues).some((issue) => issue.state === "reverted"));
   assert.ok(issuesAt(STATIONS.find((s) => s.key === "closed"), issues).some((issue) => issue.state === "reverted"));
