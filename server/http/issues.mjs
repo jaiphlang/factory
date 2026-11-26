@@ -23,7 +23,6 @@ export function issueCard(issue, reason) {
     title: issue.title,
     state: issue.state,
     source: issue.source,
-    severity: issue.severity,
     kind: issue.kind,
     priority: issue.priority,
     risk: issue.risk,
@@ -233,6 +232,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
         delete payload.waiting;
         delete payload.wait_kind;
       }
+      delete payload.severity;
       return send(200, payload);
     }
     if (sub === "patch" && method === "GET") {

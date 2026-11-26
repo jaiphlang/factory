@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -29,6 +29,45 @@ test("the constructor does not migrate a proposed issue", () => {
   const store = new Store(dir);
   const issue = store.createIssue({ title: "Waiting to be accepted", state: "proposed", by: "factory" });
   assert.equal(new Store(dir).getIssue(issue.id).state, "proposed");
+});
+
+function plantSeverity(dir, id, severity) {
+  const path = join(dir, "issues", `${id}.md`);
+  writeFileSync(path, readFileSync(path, "utf8").replace(/\npriority: /, `\nseverity: ${JSON.stringify(severity)}\npriority: `));
+}
+
+test("an old severity header is dropped; open default-priority issues remap once", () => {
+  const dir = ledger();
+  const store = new Store(dir);
+  const open = store.createIssue({ title: "Old finding" });
+  const closed = store.createIssue({ title: "Closed finding", state: "done" });
+  const set = store.createIssue({ title: "Already high", priority: "high" });
+  const unknown = store.createIssue({ title: "Unknown severity" });
+  plantSeverity(dir, open.id, "high");
+  plantSeverity(dir, closed.id, "critical");
+  plantSeverity(dir, set.id, "critical");
+  plantSeverity(dir, unknown.id, "urgent");
+
+  const loaded = new Store(dir);
+  const remapped = loaded.getIssue(open.id);
+  assert.equal("severity" in remapped, false);
+  assert.equal(remapped.priority, "high");
+  const change = remapped.history.find((entry) => entry.field === "priority");
+  assert.equal(change.note, "priority medium → high");
+  assert.equal(change.by, "factory");
+  assert.equal(/\nseverity: /.test(readFileSync(join(dir, "issues", `${open.id}.md`), "utf8")), false);
+
+  assert.equal(loaded.getIssue(closed.id).priority, "medium");
+  assert.equal(loaded.getIssue(closed.id).history.some((entry) => entry.field === "priority"), false);
+  assert.equal("severity" in loaded.getIssue(closed.id), false);
+  assert.equal(loaded.getIssue(set.id).priority, "high");
+  assert.equal(loaded.getIssue(set.id).history.some((entry) => entry.field === "priority"), false);
+  assert.equal(loaded.getIssue(unknown.id).priority, "medium");
+  assert.equal(loaded.getIssue(unknown.id).history.some((entry) => entry.field === "priority"), false);
+
+  const again = new Store(dir);
+  assert.equal(again.getIssue(open.id).history.filter((entry) => entry.field === "priority").length, 1);
+  assert.equal(again.getIssue(open.id).priority, "high");
 });
 
 test("a field-change history row reloads with its field, and older rows have none", () => {

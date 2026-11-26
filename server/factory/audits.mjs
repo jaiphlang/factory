@@ -1,5 +1,6 @@
 // Scheduled audits: read-only runs whose findings become issues for triage.
 
+import { priorityFromSeverity } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 
 export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health", "chaos_check"];
@@ -51,7 +52,7 @@ export function fileFinding(factory, finding, source, runId) {
     title: finding.title,
     body,
     source: `audit:${source}`,
-    severity: finding.severity,
+    priority: priorityFromSeverity(finding.severity),
     fingerprint,
     by: "factory",
   });

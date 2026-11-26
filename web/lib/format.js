@@ -60,7 +60,6 @@ export function runTag(label, def) {
 }
 
 export const RUN_TONE = { running: "run", succeeded: "ok", failed: "bad", interrupted: "bad", cancelled: "" };
-export const SEVERITY_TONE = { critical: "bad", high: "bad", medium: "you", low: "", info: "" };
 
 export function chip(text, tone = "", live = false) {
   return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, text);

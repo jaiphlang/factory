@@ -9,7 +9,7 @@
 - **HTTP:** (all routes: [HTTP API](api.md#issues)) `curl -X POST localhost:7433/api/issues -H 'content-type: application/json' -H "authorization: Bearer $FACTORY_TOKEN" -d '{"title":"…","body":"…"}'`. Either `title` or `body` is enough; without a title the first line of the body is used until triage plans one. With neither the answer is 400 `a message is required`. Optional `suggested_risk` is an integer 1-10; omit it or send `null` when unset. Any other value is 400 `suggested_risk must be an integer from 1 to 10`. Triage reads it as a hint; see [the pipeline](pipeline.md#priority). Optional `source` of `api` is kept. `audit:<name>` (letters, digits, `_`, `-`) is kept and only adds the human gate on the patch; any other value is stored as `human` and cannot remove a gate.
 - **Files:** drop a `.md` or `.txt` file into the drop folder shown on the Settings page. The first line is the title. A `.patch` or `.diff` file is a submitted patch.
 - **Patches over HTTP:** send `patch` (the file's text) and optionally `name` (its file name) and `body` (a note) to `POST /api/issues`. A request body may be 15 MB. The token rule is the one for every write: with a token configured the call needs it, without one it does not. A file that cannot be read as a patch is answered 400 with the reason.
-- **Audits:** on their schedule, or **Run now**.
+- **Audits:** on their schedule, or **Run now**. Factory-filed and audit issues get a [priority](pipeline.md#priority) from their urgency: a repeating failure is high; a finding maps info and low to low, medium to medium, high and critical to high.
 
 ## Submitted patches
 

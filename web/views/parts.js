@@ -3,7 +3,7 @@
 import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
-import { chip, confidenceChip, END_NAMES, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, SEVERITY_TONE, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
+import { chip, confidenceChip, END_NAMES, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks, ui } from "../lib/state.js";
 
@@ -124,7 +124,6 @@ export function issueItem(issue, options) {
     h("span", { class: "row" },
       issue.type === "flows" ? chip("workflow edit", "agent") : null,
       issue.external ? chip(`${issue.external.type} #${issue.external.id}`) : null,
-      issue.severity ? chip(issue.severity, SEVERITY_TONE[issue.severity]) : null,
       priorityChip(issue.priority),
       riskChip(issue.risk),
       confidenceChip(issue.confidence, ui.status?.policy),

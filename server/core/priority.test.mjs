@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { byPriority, isPriority, normalizePriority, PRIORITIES } from "./priority.mjs";
+import { byPriority, isPriority, normalizePriority, PRIORITIES, priorityFromSeverity } from "./priority.mjs";
 
 test("a missing or unknown priority is medium", () => {
   assert.deepEqual([undefined, "", "urgent", "low", "high"].map(normalizePriority), ["medium", "medium", "medium", "low", "high"]);
@@ -15,6 +15,13 @@ test("all five priorities are valid and anything else is not", () => {
 test("very high comes first and lowest last", () => {
   const issues = ["lowest", "low", "very high", "high", "medium"].map((priority, i) => ({ id: `I-${i}`, priority }));
   assert.deepEqual(byPriority(issues).map((issue) => issue.priority), ["very high", "high", "medium", "low", "lowest"]);
+});
+
+test("audit severity maps onto priority; unknown labels map to nothing", () => {
+  assert.deepEqual(
+    ["info", "low", "medium", "high", "critical", "INFO", "", "urgent"].map(priorityFromSeverity),
+    ["low", "low", "medium", "high", "high", "low", "", ""],
+  );
 });
 
 test("high comes before medium before low, oldest first within one priority", () => {

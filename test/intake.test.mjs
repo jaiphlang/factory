@@ -155,7 +155,9 @@ test("scheduled audits file findings once, for triage, and a rejected one stays 
   const findings = (await api("/api/issues")).json.issues.filter((issue) => issue.source.startsWith("audit:"));
   assert.deepEqual(findings.map((issue) => issue.state), ["queued", "queued"], "findings wait for triage, not for a human");
   const finding = findings.find((issue) => issue.source === "audit:security");
-  assert.equal(finding.severity, "high");
+  assert.equal(finding.priority, "high");
+  assert.equal("severity" in finding, false);
+  assert.equal("severity" in (await api(`/api/issues/${finding.id}`)).json, false);
   assert.match(finding.title, /Quote the branch name/);
   assert.equal((await runAudit("security")).filed, 0, "the same root cause is not filed twice");
   assert.equal((await act(finding.id, "accept")).status, 409, "there is nothing to accept");

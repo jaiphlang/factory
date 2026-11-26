@@ -35,6 +35,18 @@ test("a delegated card names the child and shows a network error", () => {
   assert.equal(JSON.stringify(card).includes("more"), false);
 });
 
+test("list and detail payloads have no severity", async () => {
+  const issue = {
+    id: "I-1", title: "Finding", state: "queued", severity: "high", history: [], thread: [], runs: [],
+  };
+  assert.equal("severity" in issueCard(issue), false);
+  const { value } = await issueRoutes(
+    { store: { getIssue: () => issue, readPatch: () => null, listIssues: () => [issue] }, runs: { keyForRunId: () => null }, factory: { waitReason: () => null, dependentsOf: () => [], baseBranch: "main" } },
+    { method: "GET", head: "issues", id: "I-1", send: (_code, body) => ({ value: body }) },
+  );
+  assert.equal("severity" in value, false);
+});
+
 test("a new issue takes the priority chosen in the form, medium when none, and refuses an unknown one", async () => {
   const made = [];
   const store = { createIssue: (fields) => { made.push(fields); return { id: "I-0001", ...fields }; } };

@@ -66,6 +66,8 @@ test("a repeating tick error opens exactly one issue, updates it, and closes it 
   const issues = f.store.listIssues();
   assert.equal(issues.length, 1);
   assert.match(issues[0].body, /KEY_ONE/);
+  assert.equal(issues[0].priority, "high");
+  assert.equal("severity" in issues[0], false);
   clearTickError(f);
   assert.equal(f.lastError, "");
   assert.equal(f.store.listIssues()[0].state, "rejected");

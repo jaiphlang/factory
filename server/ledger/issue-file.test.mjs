@@ -5,7 +5,7 @@ import { parseIssue, serializeIssue } from "./issue-file.mjs";
 
 const issue = {
   id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, suggested_risk: 4, tier: "deep", effort: "high",
-  severity: "", fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, requests_from: 1, failed_from: "", after_closed: "", limit_retries: 0, interruptions: 1, interventions: 1,
+  fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, requests_from: 1, failed_from: "", after_closed: "", limit_retries: 0, interruptions: 1, interventions: 1,
   approved_patch_id: "", approved_change_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
   submitted: { file: "fix.patch", base_sha: "0123456789abcdef", author: "Sam Submitter", email: "sam@example.invalid" },
@@ -70,6 +70,13 @@ test("an old issue file with a risk label loads as a number", () => {
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: "high" })).risk, 10);
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: "low" })).risk, 2);
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: 4 })).risk, 4);
+});
+
+test("serializeIssue does not write severity; an old header still parses the key", () => {
+  assert.equal(/\nseverity: /.test(serializeIssue(issue)), false);
+  const old = serializeIssue(issue).replace(/\npriority: /, "\nseverity: \"high\"\npriority: ");
+  assert.equal(parseIssue(old).severity, "high");
+  assert.equal(/\nseverity: /.test(serializeIssue({ ...issue, severity: "high" })), false);
 });
 
 test("a file written before suggested_risk existed still loads; a set one round-trips", () => {

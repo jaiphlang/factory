@@ -18,6 +18,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renam
 import { join } from "node:path";
 
 import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
+import { DEFAULT_PRIORITY, priorityFromSeverity } from "../core/priority.mjs";
 import { csvLine, parseCsv } from "../core/csv.mjs";
 import { CURRENT_SCHEMA, assertLedgerOpen, inspectLedger, refuseNewer, versionPath, writeVersion } from "./guard.mjs";
 import { openingFields, parseIssue, serializeIssue } from "./issue-file.mjs";
@@ -156,6 +157,22 @@ export class Store {
       else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status, ...(label ? { label } : {}) });
     }
     for (const issue of this.issues.values()) this.markLogged(issue);
+    // Older files stored a severity. It is ignored; an open issue still at
+    // the default medium priority takes the mapped one once, then the key
+    // is dropped from memory (and from the file when that remap writes).
+    const closed = new Set(["done", "reverted", "rejected", "split"]);
+    for (const issue of this.issues.values()) {
+      const mapped = priorityFromSeverity(issue.severity);
+      if (mapped && issue.priority === DEFAULT_PRIORITY && mapped !== issue.priority && !closed.has(issue.state)) {
+        issue.history.push({
+          at: new Date().toISOString(), by: "factory", field: "priority",
+          from: issue.priority, to: mapped, note: `priority ${issue.priority} → ${mapped}`,
+        });
+        issue.priority = mapped;
+        this.saveIssue(issue);
+      }
+      delete issue.severity;
+    }
 
     const stateFile = join(dir, "state.json");
     this.state = { ...DEFAULT_STATE, ...(existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : {}) };
@@ -184,7 +201,7 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", severity = "", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", note = "" }) {
+  createIssue({ title, body = "", source = "human", state = "queued", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", note = "" }) {
     const id = this.nextId();
     const now = new Date().toISOString();
     const issue = {
@@ -194,7 +211,6 @@ export class Store {
       title: String(title).replace(/\s+/g, " ").trim().slice(0, 200) || "Untitled",
       body: String(body),
       source,
-      severity,
       fingerprint,
       state,
       kind,

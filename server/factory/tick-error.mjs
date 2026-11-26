@@ -36,7 +36,7 @@ export function recordTickError(factory, raw, now = Date.now()) {
     return;
   }
   const issue = factory.store.createIssue({
-    title: `Ticks keep failing: ${info.sentence}`.slice(0, 120), body, source: "factory", by: "factory", fingerprint, severity: "high",
+    title: `Ticks keep failing: ${info.sentence}`.slice(0, 120), body, source: "factory", by: "factory", fingerprint, priority: "high",
   });
   factory.log(`the same tick error for ${Math.round(REPEAT_MS / 60000)}+ minutes; opened ${issue.id}`);
 }
