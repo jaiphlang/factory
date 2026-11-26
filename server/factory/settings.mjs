@@ -139,6 +139,7 @@ export function settingsSaved(factory, entry, ok) {
     try {
       applyBehaviour({ ...factory.config }, JSON.parse(readFileSync(factory.config.configFile, "utf8")));
       loadBehaviour(factory.config);
+      factory.store.secretValues = factory.config.shipSecrets;
       // New related repositories are checked out, removed ones dropped.
       if (JSON.stringify(factory.config.context) !== JSON.stringify(context)) factory.onContextChange?.();
       // The running workers keep their image; Settings offers the restart.

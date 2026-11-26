@@ -14,6 +14,9 @@
 // that cannot load the clone's workflows serves the last good ones
 // (fallback.mjs), and one that cannot start at all does not stop the factory.
 
+import { mkdirSync } from "node:fs";
+
+import { shipGrantMap, shipRunsDir } from "../core/ship-env.mjs";
 import { AGENT_SECRETS } from "./commands.mjs";
 import { runDocker, stopContainer, stopOrphans } from "./containers.mjs";
 import { cloneFlows, flowsTree } from "./fallback.mjs";
@@ -41,12 +44,47 @@ export class Workers {
     // Agent containers replaced while they had runs in flight. Each keeps
     // serving those runs (worker.runs) until they settle, then stops.
     this.retired = [];
+    // The ship run, when ship_env has a value: a local serve that alone
+    // holds those credentials. Null until the first such ship.
+    this.ship = null;
+    this.shipRuns = new Set();
     // Runs one docker command; a stand-in in tests (containers.mjs).
     this.runDocker = runDocker;
   }
 
   for(def) {
     return HOST_DEFS.includes(def) ? this.host : this.agent;
+  }
+
+  // Starts `def`. A ship_env value is granted only on the ship worker, which
+  // is started on the first ship that needs it. Every other def uses the
+  // ordinary worker, which does not have the values.
+  async invoke(def, args, key) {
+    const worker = await this.prepare(def);
+    const run = await worker.invoke(def, args, key);
+    if (worker === this.ship) this.shipRuns.add(run.run_id);
+    return run;
+  }
+
+  async prepare(def) {
+    if (def !== "ship") return this.for(def);
+    const grants = shipGrantMap(this.config.shipEnv, this.config.env);
+    if (!Object.values(grants).some(Boolean)) return this.for(def);
+    const same = this.ship && JSON.stringify(this.ship.shipGrants) === JSON.stringify(grants);
+    if (this.ship && !same) {
+      await this.ship.stop();
+      this.ship = null;
+      this.shipRuns.clear();
+    }
+    if (!this.ship) {
+      this.ship = new Worker(this.config, "host", this.log);
+      this.ship.shipGrants = grants;
+    }
+    if (!this.ship.running) {
+      mkdirSync(shipRunsDir(this.config.stateDir), { recursive: true });
+      await this.ship.start();
+    }
+    return this.ship;
   }
 
   // The names of the agent credentials the agent workers get.
@@ -57,6 +95,7 @@ export class Workers {
   // The worker serving an active run: an agent run started before the
   // workflows changed stays on the container that started it.
   byRun(entry) {
+    if (entry?.run_id && this.shipRuns.has(entry.run_id)) return this.ship;
     if (entry?.role === "host") return this.host;
     return this.retired.find((worker) => worker.runs.has(entry?.run_id)) ?? this.agent;
   }
@@ -209,13 +248,15 @@ export class Workers {
   }
 
   async stop() {
-    await Promise.all(this.docker ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop())] : [this.host.stop()]);
+    const ship = this.ship ? [this.ship.stop()] : [];
+    await Promise.all(this.docker ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop()), ...ship] : [this.host.stop(), ...ship]);
   }
 
   get restarting() { return this.host.restarting || (this.docker && this.agent.restarting); }
   get restarts() { return this.host.restarts + (this.docker ? this.agent.restarts : 0); }
 
   get lines() {
-    return this.docker ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20)] : this.host.lines;
+    const ship = this.ship?.lines.slice(-20) ?? [];
+    return this.docker ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20), ...ship] : [...this.host.lines, ...ship];
   }
 }

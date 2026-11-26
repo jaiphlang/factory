@@ -91,7 +91,7 @@ archive/index.csv                              run_id, key, def, source, status,
 
 ## What is not in the ledger
 
-- **Run output** is Jaiph's journal under `.jaiph/runs`, written by the workers; older runs are in [the run archive](#the-run-archive).
+- **Run output** is Jaiph's journal under `.jaiph/runs`, written by the workers; older runs are in [the run archive](#the-run-archive). A ship run's journal is under `state/ship-runs` instead ([configuration](configuration.md)).
 - **Workflows, skills and behaviour** are versioned files under `.jaiph/factory`.
 - **Derived data** is not stored: the next issue id, which audit finding or tracker issue an issue came from, and the activity feed are all computed from the files above. The search index is the one exception, a cache that is rebuilt when it is missing.
 

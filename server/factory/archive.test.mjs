@@ -5,10 +5,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { shipRunsDir } from "../core/ship-env.mjs";
 import { RunsReader } from "../workspace/index.mjs";
 import { archiveRuns, keptRunIds, shrinkArchive } from "./archive.mjs";
 
@@ -83,4 +84,28 @@ test("deleting is announced in Activity, and happens only with run_archive_delet
   const deleting = fake(runs, { retention: { days: 14, maxBytes: 1, allowDelete: true } });
   assert.deepEqual((await shrinkArchive(deleting)).map((step) => step.kind), ["delete"]);
   assert.match(deleting.logged[0].note, /^deleted the archived runs of 2026-01-01: .*run_archive_delete is on$/);
+});
+
+test("the archive pass redacts ship runs and removes those past the retention age", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-ship-archive-"));
+  const secret = "ship-secret-9f3a2c1b";
+  const runsDir = join(dir, "runs");
+  const runs = new RunsReader(runsDir, { archiveDir: join(dir, "archive"), cacheDir: join(dir, "open") });
+  const old = join(shipRunsDir(dir), "2026-01-01", "10-00-00-factory.jh");
+  const kept = join(shipRunsDir(dir), "2026-11-20", "10-00-00-factory.jh");
+  for (const run of [old, kept]) {
+    mkdirSync(run, { recursive: true });
+    writeFileSync(join(run, "run.json"), JSON.stringify({ status: "succeeded" }));
+    writeFileSync(join(run, "run_summary.jsonl"), `token ${secret}\n`);
+  }
+  const when = new Date(Date.now() - 30 * DAY);
+  for (const file of [old, join(old, "run.json"), join(old, "run_summary.jsonl")]) utimesSync(file, when, when);
+  const factory = fake(runs, { retention: { days: 14, maxBytes: null, allowDelete: false } });
+  factory.config.stateDir = dir;
+  factory.config.shipSecrets = [secret];
+  await archiveRuns(factory);
+  assert.equal(existsSync(old), false);
+  const journal = readFileSync(join(kept, "run_summary.jsonl"), "utf8");
+  assert.equal(journal.includes(secret), false);
+  assert.match(journal, /\[redacted\]/);
 });

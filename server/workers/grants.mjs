@@ -5,8 +5,8 @@
 // grant its new key needs, and the grant only takes effect once you pull it
 // and restart. Until then the worker grants such keys empty, so it still
 // starts; an empty grant never hands a host value to a flow. Landing a
-// workflow change still refuses such a key (validate in flows/host.jh): it
-// loads the workflows with only the keys in `grants` of contract.json.
+// workflow change still refuses a key that is neither in `grants` of
+// contract.json nor in factory.json `ship_env` (validate in flows/host.jh).
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

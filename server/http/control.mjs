@@ -7,16 +7,17 @@ import { join } from "node:path";
 
 import { calibrationOf } from "../core/calibration.mjs";
 import { HttpError } from "../core/errors.mjs";
+import { redactTree } from "../core/ship-env.mjs";
 import { HUMAN_STATES } from "../ledger/index.mjs";
 import { health } from "./health.mjs";
 import { issueCard } from "./issues.mjs";
 
-function status({ config, store, factory, workers, runs, repo, context }) {
+export function status({ config, store, factory, workers, runs, repo, context }) {
   const issues = store.listIssues();
   const conflict = factory.syncProblem() ? factory.conflictIssue() : null;
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
-  return {
+  const body = {
     project: config.project,
     version: config.version ?? "",
     paused: factory.paused,
@@ -102,6 +103,7 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     ledger: store.dir,
     drop_folder: join(store.dir, "inbox"),
   };
+  return redactTree(body, config.shipSecrets ?? store.secretValues ?? []);
 }
 
 // Running entries with their run key and, for issue runs, the issue title;
@@ -150,7 +152,7 @@ export function activityEvents({ store }) {
     else if (entry.kind === "watchdog") events.push({ at: entry.at, by: entry.by, text: entry.note, ...(entry.issue ? { issue: entry.issue, title: store.getIssue(entry.issue)?.title } : {}) });
     else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id });
   }
-  return events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 80);
+  return redactTree(events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 80), store.secretValues ?? []);
 }
 
 // Settings kept in factory.json.

@@ -6,6 +6,7 @@ import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
+import { redactRun } from "../core/ship-env.mjs";
 import { dockerCommand, localCommand } from "./commands.mjs";
 import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recordGood } from "./fallback.mjs";
 
@@ -71,7 +72,8 @@ export class Worker {
   }
 
   remember(text) {
-    for (const line of text.split("\n")) {
+    const clean = redactRun(text, this.config.shipSecrets ?? []);
+    for (const line of clean.split("\n")) {
       if (!line.trim()) continue;
       this.lines.push(line);
       if (this.lines.length > 200) this.lines.shift();
@@ -171,9 +173,10 @@ export class Worker {
       let resolved = false;
       child.stderr.setEncoding("utf8");
       child.stderr.on("data", (chunk) => {
-        this.remember(chunk);
-        if (!resolved) attempt.push(...chunk.split("\n"));
-        else this.watchReload(chunk);
+        const clean = redactRun(chunk, this.config.shipSecrets ?? []);
+        this.remember(clean);
+        if (!resolved) attempt.push(...clean.split("\n"));
+        else this.watchReload(clean);
         const match = /listening on (http:\/\/[^\s]+?)\s/.exec(chunk);
         if (match && !resolved) {
           resolved = true;

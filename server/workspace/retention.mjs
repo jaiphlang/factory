@@ -5,6 +5,9 @@
 // finished marker (running, or never finished), or its id is in `keep` (a
 // run in flight, a run of an open issue, the last run of each schedule).
 
+// config.mjs installs ship_env through this re-export: that file is at the import cap.
+export { installShipEnv, writeShipEnvNames } from "../core/ship-env.mjs";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const GB = 1024 ** 3;
 

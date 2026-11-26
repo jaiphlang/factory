@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
-import { RETENTION_DEFAULTS, validateRetention } from "./retention.mjs";
+import { RETENTION_DEFAULTS, installShipEnv, validateRetention, writeShipEnvNames } from "./retention.mjs";
 import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
 
 export { announceToken, createToken, readToken, tokenFile, validateRetention };
@@ -364,10 +364,11 @@ export function loadBehaviour(config) {
     ? resolve(config.env.FACTORY_CONFIG)
     : existsSync(inRepo) ? inRepo : join(FACTORY_HOME, "factory.config.json");
   config.configFile = file;
-  // The Settings and Schedules pages write the repository's own file, never
-  // FACTORY_CONFIG or the shipped defaults.
+  // Settings writes the repository's own file, never FACTORY_CONFIG or the shipped defaults.
   config.settingsWritable = file === inRepo;
-  return applyBehaviour(config, readJson(file));
+  const applied = applyBehaviour(config, readJson(file));
+  writeShipEnvNames(config.stateDir, applied.shipEnv);
+  return applied;
 }
 
 // Applies one factory.json to `config`, validating every part. Used to load
@@ -392,5 +393,6 @@ export function applyBehaviour(config, raw) {
   if (raw.project && !config.env.FACTORY_PROJECT) config.project = raw.project;
   const ids = config.schedules.map((schedule) => schedule.id);
   if (new Set(ids).size !== ids.length) throw new Error("schedule ids must be unique");
+  installShipEnv(config, raw);
   return config;
 }

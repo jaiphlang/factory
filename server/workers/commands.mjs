@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
+import { applyShipGrants, shipRunsDir } from "../core/ship-env.mjs";
 import { labelArgs } from "./containers.mjs";
 import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
 
@@ -27,12 +28,14 @@ function freePort() {
 // The worker does not receive this factory's token, a child factory's, or the parent's.
 // A token_env value is stripped here. A token added in Settings is not in
 // the environment at all; it stays in the ledger.
-function workerEnv(config, extra = {}) {
+function workerEnv(config, extra = {}, retain = []) {
   const env = { ...config.env, ...extra };
   delete env.FACTORY_TOKEN;
   // What a worker starts is not supervised by our launcher.
   delete env.FACTORY_SUPERVISED;
   for (const child of [...(config.children ?? []), config.parent].filter(Boolean)) if (child.token_env) delete env[child.token_env];
+  // ship_env values stay off every worker except the one run that forwards them.
+  for (const key of config.shipEnv ?? []) if (!retain.includes(key)) delete env[key];
   return env;
 }
 
@@ -47,16 +50,22 @@ export const PROMPT_RETRY_DELAYS = "15000,60000";
 // a worker serves as its last resort (worker.mjs), live in this installation.
 export function localCommand(worker, root, flows = join(root, worker.config.flowsRel)) {
   const { config } = worker;
+  const grants = worker.shipGrants ?? null;
+  // ship_env names never reach a worker that runs agents. A ship run retains
+  // only the names it was granted. Other agent credentials stay.
+  const listed = new Set(config.shipEnv ?? []);
+  const retain = [...Object.keys(grants ?? {}), ...(worker.role === "host" ? [] : AGENT_SECRETS.filter((key) => !listed.has(key)))];
   const [command, ...prefix] = config.jaiph;
   const env = workerEnv(config, {
     JAIPH_SERVE_TOKEN: worker.token,
-    JAIPH_RUNS_DIR: config.runsDir,
+    JAIPH_RUNS_DIR: grants ? shipRunsDir(config.stateDir) : config.runsDir,
     JAIPH_SERVE_MAX_CONCURRENT: String(config.maxConcurrent),
     JAIPH_SERVE_EXPOSE_DOCS: "false",
     JAIPH_PROMPT_RETRY_DELAYS: PROMPT_RETRY_DELAYS,
-  });
+  }, retain);
+  if (grants) for (const [key, value] of Object.entries(grants)) env[key] = value ?? "";
   // Agent credentials stay off the host worker: it only runs scripts.
-  if (worker.role === "host") for (const key of AGENT_SECRETS) delete env[key];
+  if (worker.role === "host") for (const key of AGENT_SECRETS) if (!grants || !(key in grants)) delete env[key];
   if (config.demo && worker.role === "all") {
     // The cursor backend's custom-command mode pipes each prompt to a
     // program and reads its answer: a deterministic stand-in agent.
@@ -83,6 +92,7 @@ export function localCommand(worker, root, flows = join(root, worker.config.flow
   ];
   // Keys newer workflows declare that this installation does not grant yet.
   for (const key of missingGrants(flows, grantedKeys(args))) args.push("--env", `${key}=`);
+  applyShipGrants(args, grants);
   args.push(join(flows, "factory.jh"));
   return { command, args, env, cwd: config.cloneDir };
 }
@@ -105,7 +115,8 @@ export async function dockerCommand(worker, root) {
   const { config } = worker;
   worker.port = await freePort();
   worker.container = `jaiph-factory-${randomBytes(4).toString("hex")}`;
-  const env = workerEnv(config, { JAIPH_SERVE_TOKEN: worker.token });
+  const listed = new Set(config.shipEnv ?? []);
+  const env = workerEnv(config, { JAIPH_SERVE_TOKEN: worker.token }, AGENT_SECRETS.filter((key) => !listed.has(key)));
   const pass = ["JAIPH_SERVE_TOKEN"];
   for (const key of [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"]) if (env[key]) pass.push(key);
   const uid = typeof process.getuid === "function" ? `${process.getuid()}:${process.getgid()}` : "10001:10001";

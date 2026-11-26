@@ -165,7 +165,13 @@ export class Store {
     this.state = { ...DEFAULT_STATE, ...(existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : {}) };
   }
 
+  // Set by bindSecrets from ship_env: strips those values from issues, state and activity.
+  scrub(value) {
+    return this.redact && this.secretValues?.length ? this.redact(value, this.secretValues) : value;
+  }
+
   saveState() {
+    this.scrub(this.state);
     writeAtomic(join(this.dir, "state.json"), `${JSON.stringify(this.state, null, 2)}\n`);
   }
 
@@ -269,6 +275,7 @@ export class Store {
   // is new to the logs. The issue is saved even when the index is not: the
   // next search reads the file again.
   saveIssue(issue) {
+    this.scrub(issue);
     issue.updated_at = new Date().toISOString();
     const file = join(this.dir, "issues", `${issue.id}.md`);
     writeAtomic(file, serializeIssue(issue));
@@ -351,6 +358,7 @@ export class Store {
   // ---- dispatch log (activity feed and the daily run budget) -------------
 
   logDispatch(entry) {
+    if (entry.note) entry.note = this.scrub(entry.note);
     const record = Object.fromEntries(DISPATCH.map((column) => [column, entry[column] === undefined || entry[column] === null ? "" : String(entry[column])]));
     this.dispatch.append(record);
     this.dispatched.push(record);

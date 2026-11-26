@@ -3,12 +3,47 @@
 // how long runs are kept.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { DEFAULT_WORKER_IMAGE, applyBehaviour, legacyNotes, loadConfig, resolveMaxAgents, resolveWorkerImage, savedWorkerImage, validateRetention, validateWorkerImage } from "./config.mjs";
+import { DEFAULT_WORKER_IMAGE, applyBehaviour, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, savedWorkerImage, validateRetention, validateWorkerImage } from "./config.mjs";
+
+test("ship_env is a list of variable names and defaults to none", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "factory-config-"));
+  try {
+    const config = loadConfig({ FACTORY_WORKSPACE: workspace, DEPLOY_TOKEN: "ship-secret-9f3a2c1b" });
+    assert.throws(() => applyBehaviour(config, { ship_env: "DEPLOY_TOKEN" }), /ship_env must be a list of environment variable names/);
+    assert.throws(() => applyBehaviour(config, { ship_env: ["bad-name"] }), /ship_env must be a list of environment variable names/);
+    assert.throws(() => applyBehaviour(config, { ship_env: ["DEPLOY_TOKEN", "DEPLOY_TOKEN"] }), /ship_env names must be unique/);
+    const loaded = applyBehaviour(config, { ship_env: ["DEPLOY_TOKEN", "UNSET_NAME"] });
+    assert.deepEqual(loaded.shipEnv, ["DEPLOY_TOKEN", "UNSET_NAME"]);
+    assert.deepEqual(loaded.shipSecrets, ["ship-secret-9f3a2c1b"]);
+    assert.deepEqual(applyBehaviour(config, {}).shipEnv, []);
+    assert.deepEqual(config.shipSecrets, []);
+    assert.equal(existsSync(join(config.stateDir, "ship-env-names")), false, "checking a draft does not publish the names");
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test("loading factory.json records ship_env names for the load check", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "factory-ship-names-"));
+  try {
+    const config = loadConfig({ FACTORY_WORKSPACE: workspace, DEPLOY_TOKEN: "s3cr" });
+    mkdirSync(join(config.cloneDir, ".jaiph", "factory"), { recursive: true });
+    writeFileSync(join(config.cloneDir, ".jaiph", "factory", "factory.json"), JSON.stringify({ ship_env: ["DEPLOY_TOKEN", "CURSOR_API_KEY"] }));
+    loadBehaviour(config);
+    const file = join(config.stateDir, "ship-env-names");
+    assert.equal(readFileSync(file, "utf8"), "DEPLOY_TOKEN\nCURSOR_API_KEY\n");
+    assert.equal(readFileSync(file, "utf8").includes("s3cr"), false);
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(config.shipSecrets, ["s3cr"]);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
 
 test("a worker image is one reference: name, registry, port, tag or digest", () => {
   for (const image of [

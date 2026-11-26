@@ -5,6 +5,8 @@
 // the start path. One pass at a time: a day is never compressed while a
 // run moves into it.
 
+import { shipRunsDir } from "../core/ship-env.mjs";
+import { retainShipRuns } from "../core/ship-runs.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 export const ARCHIVE_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -36,12 +38,29 @@ function say(factory, note) {
   factory.log(note);
 }
 
+// Redacts ship journals and removes those past the retention age. Quiet when
+// nothing is old enough to remove.
+function retainShip(factory, now) {
+  if (!factory.config?.stateDir) return;
+  const days = factory.config.retention?.days ?? 14;
+  try {
+    const { removed } = retainShipRuns(shipRunsDir(factory.config.stateDir), { values: factory.config.shipSecrets ?? [], now, days });
+    if (removed) factory.log(`removed ${removed} ship run${removed === 1 ? "" : "s"} older than ${days} days`);
+  } catch (error) {
+    factory.log(`could not retain ship runs: ${error.message}`);
+  }
+}
+
 // Moves the runs past the retention time. { count, bytes, note }, or null
 // when there is no archive or the pass failed.
 export function archiveRuns(factory, now = Date.now()) {
   const archive = factory.runs.archive;
-  if (!archive) return Promise.resolve(null);
+  if (!archive) {
+    retainShip(factory, now);
+    return Promise.resolve(null);
+  }
   return serial(factory, async () => {
+    retainShip(factory, now);
     try {
       await archive.clearCache();
       const moved = await archive.move({ now, days: factory.config.retention.days, keep: keptRunIds(factory) });

@@ -173,7 +173,7 @@ export class Factory {
     if (!this.needsDef(def)) throw new ActionError(this.missingDefNote(def));
     if (this.defParams[def]?.includes("readings") && !("readings" in args)) args = { ...args, readings: this.readingsArg() };
     const key = `${def}:${link.issue ?? link.schedule ?? "manual"}:${Date.now()}`;
-    const run = await (on ?? this.workers.for(def)).invoke(def, args, key);
+    const run = await (on ? on.invoke(def, args, key) : this.workers.invoke(def, args, key));
     if (on) this.workers.track(on, run.run_id);
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);

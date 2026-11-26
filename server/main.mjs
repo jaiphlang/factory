@@ -49,6 +49,7 @@ export async function start(env = process.env) {
   // Shared with every check the workflows run, through the scratch mount.
   const slots = new CheckSlots(join(config.scratchDir, ".check-slots"));
   const factory = new Factory({ config, store, workers, runs, repo, slots, log });
+  factory.bindSecrets();
   const context = new ContextRepos(config, log);
   const landed = new LandedTree(config, log);
   context.landed = landed;

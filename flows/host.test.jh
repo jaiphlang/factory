@@ -80,3 +80,56 @@ test "an installation that does not list its grants skips the check" {
   const out = outcome("/nonexistent", "30", "-", "")
   expect_contain out "loaded"
 }
+
+# A clone whose factory.json lists ship_env, plus the names file the factory
+# writes beside the clone, and a small contract. Prints the clone path.
+script scratch_ship_env = python3'''
+  import json
+  import os
+  import tempfile
+
+  root = tempfile.mkdtemp(prefix="factory-ship-env-")
+  clone = os.path.join(root, "clone")
+  os.makedirs(os.path.join(clone, ".jaiph", "factory"))
+  with open(os.path.join(clone, ".jaiph", "factory", "factory.json"), "w", encoding="utf-8") as handle:
+      json.dump({"ship_env": ["DEPLOY_TOKEN", "bad-name", "CURSOR_API_KEY", 3]}, handle)
+  with open(os.path.join(root, "ship-env-names"), "w", encoding="utf-8") as handle:
+      handle.write("FROM_FILE\nCURSOR_API_KEY\n")
+  with open(os.path.join(clone, "contract.json"), "w", encoding="utf-8") as handle:
+      json.dump({"grants": ["FACTORY_JAIPH", "FACTORY_CONTRACT"]}, handle)
+  print(clone, end="")
+'''
+
+script token_state = python3'''
+  import sys
+  text, needle = sys.argv[1], sys.argv[2]
+  print("absent" if needle not in text.split() else "present", end="")
+'''
+
+script drop_state = '''
+  rm -rf "$(dirname "$1")"
+'''
+
+# Grants from a scratch factory.json and names file, then whether a flow that
+# uses a listed name loads and one that uses any other name is refused.
+def ship_env_load() {
+  const clone = scratch_ship_env()
+  const contract = "${clone}/contract.json"
+  const grants = host.granted_env(clone, contract)
+  const bad = token_state(grants, "bad-name")
+  const loaded = load("DEPLOY_TOKEN", grants)
+  const refused = load("OTHER_TOKEN", grants)
+  drop_state(clone)
+  return "${grants}\n${bad}\n${loaded}\n${refused}"
+}
+
+test "the load check grants ship_env names and still refuses any other key" {
+  const out = ship_env_load()
+  expect_contain out "DEPLOY_TOKEN"
+  expect_contain out "CURSOR_API_KEY"
+  expect_contain out "FROM_FILE"
+  expect_contain out "FACTORY_JAIPH"
+  expect_contain out "absent"
+  expect_contain out "loaded"
+  expect_contain out "factory.jh uses OTHER_TOKEN, which this installation does not grant"
+}

@@ -24,28 +24,64 @@ script flow_tests use FACTORY_JAIPH = python3'''
   print("tests pass", end="")
 '''
 
-# The env keys both workers grant the workflows: "grants" in the control
-# plane's contract file, space-separated, or "-" when the installation is
-# older than that list.
-script granted_env use FACTORY_CONTRACT = python3'''
+# The env keys the load check grants, space-separated, or "-" when the
+# installation is older than that list. The contract's "grants", plus every
+# ship_env name in factory.json and in the names file the factory writes
+# beside the clone. Values stay empty: loading only needs the names.
+# $1 is a clone directory and $2 a contract file, for tests; both empty
+# means the worker's workspace and FACTORY_CONTRACT.
+export script granted_env use FACTORY_CONTRACT = python3'''
   import json
   import os
+  import re
+  import sys
 
-  try:
-      with open(os.environ["FACTORY_CONTRACT"], encoding="utf-8") as handle:
-          grants = json.load(handle).get("grants")
-  except (KeyError, OSError, ValueError):
-      grants = None
-  print(" ".join(grants) if isinstance(grants, list) else "-", end="")
+  NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*$")
+  given = sys.argv[1:]
+  workspace = os.path.realpath(given[0]) if given[:1] and given[0] else os.path.realpath(os.environ.get("JAIPH_WORKSPACE") or os.getcwd())
+  contract_path = given[1] if len(given) > 1 else os.environ.get("FACTORY_CONTRACT", "")
+
+  def read_json(path):
+      try:
+          with open(path, encoding="utf-8") as handle:
+              return json.load(handle)
+      except (OSError, ValueError):
+          return None
+
+  raw = read_json(contract_path)
+  grants = raw.get("grants") if isinstance(raw, dict) else None
+  if not isinstance(grants, list) or not all(isinstance(key, str) for key in grants):
+      print("-", end="")
+  else:
+      names = list(grants)
+
+      def add(key):
+          if isinstance(key, str) and NAME.match(key) and key not in names:
+              names.append(key)
+
+      factory = read_json(os.path.join(workspace, ".jaiph", "factory", "factory.json"))
+      ship = factory.get("ship_env") if isinstance(factory, dict) else None
+      if isinstance(ship, list):
+          for key in ship:
+              add(key)
+      try:
+          with open(os.path.join(os.path.dirname(workspace), "ship-env-names"), encoding="utf-8") as handle:
+              listed = handle.read().split()
+      except OSError:
+          listed = []
+      for key in listed:
+          add(key)
+      print(" ".join(names), end="")
 '''
 
 # Loads the workflows in $1 the way the workers will: `jaiph serve` on port 0
 # with the same entry file and env keys ($3; "-" skips the check), stopped
-# once its module graph is ready. Values are granted empty: loading only
-# needs the keys, and no secret reaches the check. A serve that is not ready
-# within $2 seconds is killed with everything it started. $4 is the jaiph
-# command; empty means FACTORY_JAIPH. On failure the first line is one
-# sentence for a human, and the deduplicated output follows.
+# once its module graph is ready. $3 is the contract's grants plus ship_env
+# names. Values are granted empty: loading only needs the keys, and no secret
+# reaches the check. A serve that is not ready within $2 seconds is killed
+# with everything it started. $4 is the jaiph command; empty means
+# FACTORY_JAIPH. On failure the first line is one sentence for a human, and
+# the deduplicated output follows.
 export script load_workflows use FACTORY_JAIPH = python3'''
   import os
   import re

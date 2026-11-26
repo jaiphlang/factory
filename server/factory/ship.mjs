@@ -11,10 +11,24 @@
 // for it. Only the tick starts lane runs: two at once would both write to
 // the clone.
 
+import { retainShipRuns } from "../core/ship-runs.mjs";
+import { redactInPlace, redactRun, shipRunsDir } from "../core/ship-env.mjs";
 import { clip } from "../core/text.mjs";
 import { CLONE_WRITERS } from "./clone.mjs";
 
 export const SHIP_DEF = "ship";
+
+// Strips ship_env values from the ledger and from the factory log. Called
+// once the factory exists; settings reload replaces store.secretValues.
+export function bindSecrets(factory) {
+  factory.store.redact = redactInPlace;
+  factory.store.secretValues = factory.config.shipSecrets ?? [];
+  const bare = factory.log;
+  factory.log = (message) => {
+    const values = factory.config.shipSecrets ?? [];
+    bare(values.length ? redactRun(message, values) : message);
+  };
+}
 // The def that ships when the workflows have no ship def.
 const FALLBACK_DEF = "pull_into";
 
@@ -56,6 +70,14 @@ function finish(factory, pull, fields, runId = "") {
   factory.store.logDispatch({ at, kind: "ship", by, note });
   factory.log(note);
   if (schedule) factory.settleScheduled({ schedule, run_id: runId }, fields.ok ? "succeeded" : fields.refused ? "refused" : "failed", note);
+  // The journal is already on disk. Redact it now; retention deletes it later.
+  if (factory.config?.stateDir) {
+    try {
+      retainShipRuns(shipRunsDir(factory.config.stateDir), { values: factory.config.shipSecrets ?? [] });
+    } catch (error) {
+      factory.log(`could not redact ship runs: ${error.message}`);
+    }
+  }
 }
 
 export async function driveShip(factory) {
@@ -96,7 +118,12 @@ export async function driveShip(factory) {
 
 // What the run says. pull_into fails when it refuses; the ship flow returns
 // its refusal, so a failed ship run is a failed step or flow.
-function outcome(entry, run, status, text) {
+function hidden(factory, text) {
+  return redactRun(text, factory.config?.shipSecrets ?? []);
+}
+
+function outcome(factory, entry, run, status, text) {
+  text = hidden(factory, text);
   if (status !== "succeeded") {
     const refused = entry.def === FALLBACK_DEF && status === "failed";
     return { ok: false, refused, error: clip(text, 1500) || `${entry.def} ${status}` };
@@ -105,15 +132,15 @@ function outcome(entry, run, status, text) {
   try {
     result = JSON.parse(run.result_text);
   } catch {
-    return { ok: false, error: `the ${entry.def} run returned no JSON result: ${clip(String(run.result_text ?? ""), 300)}` };
+    return { ok: false, error: `the ${entry.def} run returned no JSON result: ${clip(hidden(factory, String(run.result_text ?? "")), 300)}` };
   }
-  if (result?.refused) return { ok: false, refused: true, error: clip(String(result.refused), 1500) };
-  return { ok: true, error: "", head: String(result?.head ?? ""), steps: clip(String(result?.steps ?? "").trim(), 1500) };
+  if (result?.refused) return { ok: false, refused: true, error: clip(hidden(factory, String(result.refused)), 1500) };
+  return { ok: true, error: "", head: hidden(factory, String(result?.head ?? "")), steps: clip(hidden(factory, String(result?.steps ?? "").trim()), 1500) };
 }
 
 export function settleShip(factory, entry, run, status, text) {
   const { carrying } = factory.store.state.pull ?? {};
-  finish(factory, { by: entry.by, schedule: entry.schedule, carrying }, { def: entry.def, ...outcome(entry, run, status, text) }, entry.run_id);
+  finish(factory, { by: entry.by, schedule: entry.schedule, carrying }, { def: entry.def, ...outcome(factory, entry, run, status, text) }, entry.run_id);
 }
 
 // ---- what shipped -----------------------------------------------------------

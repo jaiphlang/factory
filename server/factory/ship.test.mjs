@@ -3,8 +3,12 @@
 // outcome the Floor, Activity and the schedule show.
 
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { shipRunsDir } from "../core/ship-env.mjs";
 import { driveShip, queueShip, settleShip, shipInfo } from "./ship.mjs";
 
 function fakeFactory({ defs = { pull_into: ["target", "branch"] }, descriptions = {} } = {}) {
@@ -142,6 +146,45 @@ test("a ship run that fails is a failure, not a refusal: a step or the flow brok
   assert.equal(failed.store.dispatches[0].note, "ship failed: restart: the launcher is not running");
   const garbled = settled("ship", "succeeded", "not json");
   assert.match(garbled.store.state.pull.error, /returned no JSON result/);
+});
+
+test("a ship outcome does not keep a short ship_env value, and the ship journal is redacted", () => {
+  const short = "s3cr";
+  const secret = "ship-secret-9f3a2c1b";
+  const state = mkdtempSync(join(tmpdir(), "factory-ship-settle-"));
+  const run = join(shipRunsDir(state), "2026-11-20", "10-00-00-factory.jh");
+  mkdirSync(run, { recursive: true });
+  writeFileSync(join(run, "run.json"), JSON.stringify({ status: "succeeded" }));
+  writeFileSync(join(run, "run_summary.jsonl"), `pushed ${short} with ${secret}\n`);
+  const factory = fakeFactory({ defs: SERVED });
+  factory.config.stateDir = state;
+  factory.config.shipSecrets = [short, secret];
+  const logged = [];
+  factory.log = (line) => logged.push(line);
+  settleShip(factory, { def: "ship", run_id: "r1", by: "human" }, {
+    result_text: JSON.stringify({ head: "abc1234def", refused: "", steps: `pushed ${short}` }),
+  }, "succeeded", `stderr ${secret}`);
+  const dumped = JSON.stringify({ pull: factory.store.state.pull, notes: factory.store.dispatches, logged });
+  assert.equal(dumped.includes(short), false);
+  assert.equal(dumped.includes(secret), false);
+  const journal = readFileSync(join(run, "run_summary.jsonl"), "utf8");
+  assert.equal(journal.includes(short), false);
+  assert.equal(journal.includes(secret), false);
+});
+
+test("a ship outcome does not keep a ship_env value in status, Activity or the log", () => {
+  const secret = "ship-secret-9f3a2c1b";
+  const factory = fakeFactory({ defs: SERVED });
+  factory.config.shipSecrets = [secret];
+  const logged = [];
+  factory.log = (line) => logged.push(line);
+  settleShip(factory, { def: "ship", run_id: "r1", by: "human" }, {
+    result_text: JSON.stringify({ head: "abc1234def", refused: "", steps: `pushed ${secret}` }),
+  }, "succeeded", `stderr ${secret}`);
+  const dumped = JSON.stringify({ pull: factory.store.state.pull, notes: factory.store.dispatches, logged });
+  assert.equal(dumped.includes(secret), false);
+  assert.match(factory.store.state.pull.steps, /\[redacted\]/);
+  assert.match(logged[0], /\[redacted\]/);
 });
 
 test("a Ship schedule records the outcome as its last run", () => {
