@@ -13,36 +13,48 @@ import { issueItem, legend, line } from "./parts.js";
 // Settings shows Health and the score table; the Floor is at its limit of groups.
 export { calibrationPanel, healthPanel };
 
-// Ready to ship: what the next ship carries, one row per commit your
-// checkout does not have, oldest first; last shipped under the heading;
-// the Ship button, which runs the repository's ship flow; and shipping
-// or stop/fail under the button.
+// Ready to ship: a muted line under the heading, Ship at the top right of
+// that heading, then one row per commit your checkout does not have,
+// oldest first. The count lives only in the line.
 function readyToShip(status) {
   const clone = status.clone;
   const rows = [...(clone.ahead_issues ?? [])].reverse();
   const pending = Boolean(clone.pull?.pending);
   const n = rows.length;
+  const label = pending ? "Shipping…" : "Ship";
   return h("section", { class: "panel", id: "ready-to-ship" },
     h("div", { class: "head" },
       h("h2", {}, "Ready to ship"),
-      n ? chip(n === 1 ? "1 commit ahead" : `${n} commits ahead`, "you") : null,
-      lastShipped(status)),
-    n
-      ? [h("ul", { class: "landed-issues" }, rows.map(shipRow)),
-          h("div", { class: "row gap-top" },
-            h("button", { class: "ship-landed", "aria-label": "Ship", disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") },
-              h("span", { class: "ship-rocket", "aria-hidden": "true" }, "🚀"), "Ship"))]
-      : h("p", { class: "muted tight" }, "Nothing to ship. Your checkout has everything that landed."),
-    shipStatus(status));
+      n || pending
+        ? h("button", { class: "ship-landed", "aria-label": label, disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") },
+            h("span", { class: "ship-rocket", "aria-hidden": "true" }, "🚀"), label)
+        : null),
+    shipSummary(status),
+    n ? h("ul", { class: "landed-issues" }, rows.map(shipRow)) : null);
 }
 
-// Last successful ship, under the heading whenever it exists.
-function lastShipped(status) {
-  const last = status.clone.last_ship;
+// One muted line: how many wait, then last shipped, a stop/fail, or a
+// conflict wait. A ship in progress leaves this text as it is. Steps from
+// a successful ship stay as hover text.
+function shipSummary(status) {
+  const clone = status.clone;
+  const pull = clone.pull;
+  const n = (clone.ahead_issues ?? []).length;
+  const last = clone.last_ship;
+  const first = n === 0 ? "Nothing to ship." : `${n} commit${n === 1 ? "" : "s"} ahead.`;
+  const rest = summaryRest(status, n, last, pull);
+  const hover = pull?.ok && !pull?.pending && pull?.steps ? { title: pull.steps } : {};
+  return h("p", { class: "muted tight ship-lines", role: "status", ...hover }, first, rest ? [" ", rest] : null);
+}
+
+function summaryRest(status, n, last, pull) {
+  if (pull?.pending && pull.waiting) {
+    return `Waiting for ${pull.waiting} to resolve the conflict with your ${status.base_branch}; shipping goes on by itself after it lands.`;
+  }
+  if (pull && pull.ok === false && !pull.pending) return stopped(pull, status.base_branch);
+  if (n === 0) return "Your checkout has everything that landed.";
   if (!last) return null;
-  const pull = status.clone.pull;
-  return h("p", { class: "muted caption", ...(pull?.ok && !pull?.pending && pull?.steps ? { title: pull.steps } : {}) },
-    "Last shipped ", live(last.at, "ago") || "earlier", ` (${String(last.commit).slice(0, 7)})`);
+  return ["Last shipped ", live(last.at, "ago") || "earlier", ` (${String(last.commit).slice(0, 7)})`];
 }
 
 // An issue commit: its id and title. Any other commit: its short hash and
@@ -58,18 +70,6 @@ const INLINE_CHARS = 140;
 function twoLines(text) {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
   return flat.length > INLINE_CHARS ? `${flat.slice(0, INLINE_CHARS - 1)}…` : flat;
-}
-
-// Shipping or why the last ship stopped, under the button. Last shipped
-// sits under the heading, not here.
-function shipStatus(status) {
-  const pull = status.clone.pull;
-  const line = (text, extra = {}) => h("p", { class: "tight gap-top ship-lines", role: "status", ...extra }, text);
-  if (pull?.pending) {
-    return line(pull.waiting ? `Waiting for ${pull.waiting} to resolve the conflict with your ${status.base_branch}; shipping goes on by itself after it lands.` : "Shipping…");
-  }
-  if (pull && pull.ok === false) return line(stopped(pull, status.base_branch));
-  return null;
 }
 
 // Why a ship stopped, in plain words with the fix.
