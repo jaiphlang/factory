@@ -174,7 +174,7 @@ code {
   align-items: center;
   gap: var(--space-24);
   padding: 0 var(--space-32);
-  min-height: 52px;
+  min-height: 64px;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
@@ -186,7 +186,7 @@ code {
 .brand {
   display: flex;
   align-items: center;
-  height: 22px;
+  height: 32px;
   min-height: 0;
   gap: var(--space-8);
   color: var(--navy);
@@ -199,14 +199,14 @@ code {
 
 .brand-text {
   display: grid;
-  grid-template-rows: 22px 0;
+  grid-template-rows: 32px 0;
   min-width: 0;
   min-height: 0;
   line-height: 1.1;
 }
 
 .brand-text strong {
-  line-height: 22px;
+  line-height: 32px;
 }
 
 .brand small {
@@ -221,12 +221,13 @@ code {
 }
 
 .brand-mark {
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
 }
 
 #nav {
   display: flex;
+  align-items: center;
   gap: 2px;
   flex: 1;
   min-width: 0;
@@ -259,6 +260,7 @@ code {
 
 .nav-key {
   font-weight: 700;
+  font-size: inherit;
   text-decoration: underline;
 }
 
@@ -272,7 +274,7 @@ body[data-chord="f"] .panel:has(> .line) {
 body[data-chord="g"] #nav .nav-key,
 body[data-chord="f"] .line .nav-key {
   color: var(--blue);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .count {
@@ -292,6 +294,11 @@ body[data-chord="f"] .line .nav-key {
   align-items: center;
   gap: var(--space-8);
   white-space: nowrap;
+}
+
+.top-side button.small {
+  min-height: 40px;
+  padding: var(--space-8) var(--space-16);
 }
 
 /* ---- page ------------------------------------------------------------------- */

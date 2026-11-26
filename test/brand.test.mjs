@@ -29,14 +29,15 @@ test("the header brand shows the same icon", () => {
 test("the logo and title share the tab centre line; the project name hangs under the title", () => {
   const css = readFileSync(new URL("styles.css", web), "utf8");
   assert.match(css, /\.top \{[^}]*align-items: center/);
-  assert.match(css, /\.top \{[^}]*min-height: 52px/);
+  assert.match(css, /\.top \{[^}]*min-height: 64px/);
   assert.match(css, /\.brand \{[^}]*align-items: center/);
-  assert.match(css, /\.brand \{[^}]*height: 22px/);
+  assert.match(css, /\.brand \{[^}]*height: 32px/);
   assert.match(css, /\.brand \{[^}]*min-height: 0/);
   assert.doesNotMatch(css, /\.brand \{[^}]*align-items: flex-start/);
-  assert.match(css, /\.brand-text \{[^}]*grid-template-rows: 22px 0/);
+  assert.match(css, /\.brand-text \{[^}]*grid-template-rows: 32px 0/);
   assert.match(css, /\.brand small \{[^}]*align-self: start/);
   assert.match(css, /\.brand small \{[^}]*max-width: 22ch/);
   assert.match(css, /\.brand small \{[^}]*text-overflow: ellipsis/);
+  assert.doesNotMatch(css.match(/\.nav-key \{[^}]*\}/)[0], /font-size: (?!inherit)/);
   assert.match(html, /<strong>Jaiph Factory<\/strong>\s*<small id="project"><\/small>/);
 });
