@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const command = args[0] && !args[0].startsWith("-") ? args.shift() : "start";
-const COMMANDS = ["init", "start", "demo"];
+const COMMANDS = ["init", "start", "demo", "restart", "stop"];
 
 function flag(name) {
   const index = args.indexOf(name);
@@ -54,9 +54,11 @@ function repositoryRoot(path) {
 
 if (args.includes("-h") || args.includes("--help") || !COMMANDS.includes(command)) {
   console.log(`Usage:
-  jaiph-factory init  [--workspace <repo>] [--check "<command>"] [--force]
-  jaiph-factory start [--workspace <repo>] [--isolation docker|host] [--port <n>]
-  jaiph-factory demo  [--isolation docker|host] [--port <n>]
+  jaiph-factory init    [--workspace <repo>] [--check "<command>"] [--force]
+  jaiph-factory start   [--workspace <repo>] [--isolation docker|host] [--port <n>]
+  jaiph-factory demo    [--isolation docker|host] [--port <n>]
+  jaiph-factory restart [--workspace <repo>]
+  jaiph-factory stop    [--workspace <repo>]
 
 init    Adopt the factory in a git repository (default: the one containing
         the current directory). Copies the default workflows into
@@ -73,6 +75,10 @@ start   Run the factory on an initialised repository. The Claude credential
         --isolation host.
 demo    Create a scratch repository and run the factory with a deterministic
         stand-in agent. No key, no cost.
+restart  Ask the factory running for this repository to restart. Prints
+         "restart requested" and returns at once; exits 1 when none is running.
+stop     Ask that factory and its launcher to stop. Prints "stop requested"
+         and returns at once; exits 1 when none is running.
 
 --isolation docker  agents run in a container that sees the repository
                     read-only and can only produce patches (default when
@@ -82,7 +88,7 @@ demo    Create a scratch repository and run the factory with a deterministic
 }
 
 const {
-  DEFAULT_WORKER_IMAGE, RESTART_EXIT, createToken, initRepository, openUpdate, readToken, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile,
+  DEFAULT_WORKER_IMAGE, RESTART_EXIT, childEnv, clearRestartMarker, createToken, initRepository, noteChildEnv, openLauncher, openUpdate, readToken, requestLauncher, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile, writeRestartMarker,
 } = await import(join(home, "server", "workspace", "index.mjs"));
 const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
 
@@ -118,6 +124,26 @@ Next:
   3. jaiph-factory start
      The factory then proposes one issue: adapt the default workflows to this
      repository. Accept it to have an agent do that; you review its patch.`);
+  process.exit(0);
+}
+
+if (command === "restart" || command === "stop") {
+  const workspace = repositoryRoot(flag("--workspace") ?? process.env.FACTORY_WORKSPACE ?? ".");
+  if (args.length) fail(`unexpected argument: ${args[0]}`);
+  let commit = "";
+  if (command === "restart") {
+    try {
+      commit = git(workspace, "rev-parse", "HEAD");
+    } catch {
+      commit = "";
+    }
+  }
+  const result = await requestLauncher(stateDirOf(process.env, workspace), command, { commit });
+  if (!result.ok) {
+    console.error(`jaiph-factory: ${result.message}`);
+    process.exit(1);
+  }
+  console.log(result.message);
   process.exit(0);
 }
 
@@ -163,12 +189,38 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
   let child = null;
   let stopping = false;
   let watching = false;
+  let releaseLock = () => {};
+  const stateDir = stateDirOf(process.env, process.env.FACTORY_WORKSPACE);
+  // A signal would hit whatever pid is in the file. The socket answers only
+  // for the token this process wrote, and the command returns at once.
+  const opened = await openLauncher({
+    stateDir,
+    script: fileURLToPath(import.meta.url),
+    onRequest(op, commit) {
+      if (op === "stop") {
+        stopping = true;
+        if (!child || child.exitCode !== null) process.exit(0);
+        else child.kill("SIGTERM");
+        return;
+      }
+      if (op !== "restart") return;
+      if (commit) writeRestartMarker(stateDir, commit);
+      if (child && child.exitCode === null && !child.signalCode) child.kill("SIGUSR1");
+    },
+  });
+  if (opened.already) fail("a factory is already running");
+  releaseLock = opened.release;
+  // The child uses SIGUSR1 to restart. This process must not die from it.
+  process.on("SIGUSR1", () => {});
   // A ship and a restart can bring a new version of this file. The child
   // reads it afresh; this supervising part cannot, so after a change it starts a
   // fresh launcher (with the settings resolved above, which live in the
-  // environment) and only passes its exit on. An update is the exception:
-  // the new tag is on disk before it is healthy, and this process keeps
-  // supervising so it can check out the previous tag and restore the backup.
+  // environment) and only passes its exit on. The lock is released first:
+  // the new launcher would otherwise see this process still holding it,
+  // exit as already running, and take this process with it. An update is
+  // the exception: the new tag is on disk before it is healthy, and this
+  // process keeps supervising so it can check out the previous tag and
+  // restore the backup.
   const self = fileURLToPath(import.meta.url);
   const digest = () => {
     try {
@@ -201,9 +253,13 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
     const fresh = now !== null && now !== mine;
     const handOver = fresh && !update.watch;
     if (handOver) console.error("jaiph-factory: the launcher changed; handing over to the new one");
+    // Release before the new launcher binds. After that, this process must
+    // not delete the lock the new one writes.
+    if (handOver) releaseLock();
+    else noteChildEnv(stateDir, childEnv(process.env, "1"));
     watching = Boolean(update.watch);
     child = spawn(process.execPath, [self, "start"], {
-      env: { ...process.env, FACTORY_SUPERVISED: handOver ? "" : "1" },
+      env: childEnv(process.env, handOver ? "" : "1"),
       stdio: "inherit",
     });
     child.on("exit", onExit);
@@ -243,7 +299,21 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
 
   const { start } = await import(join(home, "server", "main.mjs"));
   try {
-    const { stop } = await start();
+    let queued = false;
+    let runRestart = () => { queued = true; };
+    process.on("SIGUSR1", () => runRestart());
+    const { stop, restart, factory } = await start();
+    let asked = false;
+    runRestart = () => {
+      if (asked) return;
+      asked = true;
+      factory.prepareRestart("cli").then(() => restart()).catch((error) => {
+        asked = false;
+        clearRestartMarker(factory.config.stateDir);
+        console.error(`jaiph-factory: ${error.message}`);
+      });
+    };
+    if (queued) runRestart();
     let stopping = 0;
     for (const signal of ["SIGINT", "SIGTERM"]) {
       process.on(signal, async () => {

@@ -15,9 +15,11 @@ export {
 } from "./config.mjs";
 export { Files, checkPath } from "./files.mjs";
 export { graphOf, resolveSource } from "./graph.mjs";
-// Release-update rollback lives in update.mjs and passes through init.mjs:
-// this file is at the import cap.
-export { detectCheck, initRepository, openUpdate, releaseTag, rollbackBackupName, settleUpdate } from "./init.mjs";
+// Release-update rollback and the launcher lock live in their own files and
+// pass through init.mjs: this file is at the import cap.
+export {
+  childEnv, classifyLauncher, clearRestartMarker, detectCheck, envStamp, forgetLauncher, initRepository, noteChildEnv, openLauncher, openUpdate, processCommand, recordPath, releaseTag, requestLauncher, rollbackBackupName, settleUpdate, socketPathFor, takeRestartMarker, writeRestartMarker,
+} from "./init.mjs";
 export { Repo, sha256 } from "./repo.mjs";
 export { RunsReader } from "./runs.mjs";
 export { STEPS, Skills } from "./skills.mjs";

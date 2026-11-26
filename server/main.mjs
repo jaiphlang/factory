@@ -11,7 +11,7 @@ import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, openLedger } from "./boot.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, tokenFile,
+  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -45,6 +45,10 @@ export async function start(env = process.env) {
   // before any worker starts; a newer one refuses. Legacy ledger settings
   // still move into factory.json after the workers start.
   const store = await openLedger({ stateDir: config.stateDir, factoryVersion: config.version, cloneDir: config.cloneDir });
+  // A restart asked for by `jaiph-factory restart` leaves the commit it
+  // shipped to. An ordinary restart leaves no marker and nothing extra.
+  const shipped = takeRestartMarker(config.stateDir);
+  if (shipped) store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "factory", note: `restarted after ship to ${shipped}` });
   const workers = new Workers(config, log);
   const runs = new RunsReader(config.runsDir, { archiveDir: config.archiveDir, cacheDir: config.archiveCacheDir, log });
   const files = new Files(config);
@@ -193,5 +197,5 @@ export async function start(env = process.env) {
     server.closeAllConnections?.();
     await unwind();
   };
-  return { config, store, factory, workers, runs, repo, files, skills, context, server, stop };
+  return { config, store, factory, workers, runs, repo, files, skills, context, server, stop, restart };
 }

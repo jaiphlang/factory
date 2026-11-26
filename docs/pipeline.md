@@ -19,6 +19,8 @@
         └─────────────────────────────┘
 ```
 
+Ship fast-forwards your checkout and then runs the steps that repository's ship flow adds. Nothing in the engine restarts the factory. For this factory's own repository the [example ship flow](workflows.md#shipping) pulls and then restarts; the new process shows "restarted after ship to <commit>" in Activity ([where the work lands](checking-and-landing.md#where-the-work-lands)).
+
 **One run per unit of work.** Each stage is one exported def in `.jaiph/factory/flows/factory.jh`, called over [`jaiph serve`](https://jaiph.org/how-to/serve). A def takes strings and returns one JSON object. It knows nothing about issue states or schedules, so each one also works by hand with `jaiph run` or as an MCP tool. The factory's own code can expect a def the clone's workflows do not have yet, so before calling one it checks the defs the workers serve (`needsDef` in `server/factory/stages.mjs`). A missing def is never a tick error: a stage waits on its issue with one note ("waiting for the workflows to have the build def, …") and adds no history, anything else that needs it is skipped while the rest of the tick goes on, and `missing_defs` in `/api/status` and a banner name it in one sentence. A missing `review_patch` is the exception: the check reviews the patch, as before the separate review. All of it resumes once the defs are read again after the workflows change.
 
 | Def | Agent? | What it does |
