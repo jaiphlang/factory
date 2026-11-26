@@ -57,6 +57,49 @@ function runCard(run) {
       href ? h("p", { class: "tight" }, h("a", { href }, "Open the run")) : null));
 }
 
+// A small tag for one field value; "after" links to the issue it waits for.
+function tag(text, id) {
+  return h("span", { class: "chip" }, id ? [text, h("a", { href: `#/issue/${id}` }, id)] : text);
+}
+
+function fieldTag(field, value) {
+  const text = String(value ?? "");
+  if (field === "after") return text ? tag("After ", text) : tag("No dependency");
+  if (field === "risk") return tag(text ? `risk ${text}` : "no risk");
+  return tag(text ? `${field} ${text}` : `no ${field}`);
+}
+
+// The tags for the field changes triage made just before a state change.
+function groupedTags(fields) {
+  const last = Object.fromEntries(fields.map((entry) => [entry.field, entry.to]));
+  const tags = [];
+  if ("risk" in last) tags.push(fieldTag("risk", last.risk));
+  if ("priority" in last) tags.push(tag(`priority ${last.priority}`));
+  if ("tier" in last || "effort" in last) tags.push(tag([last.tier, last.effort].filter(Boolean).join(".") || "no tier"));
+  if (last.after) tags.push(fieldTag("after", last.after));
+  return tags;
+}
+
+// Field changes by triage that sit directly before a state change fold into
+// it; the rest stay as entries of their own.
+function foldFields(items) {
+  const out = [];
+  let pending = [];
+  const flush = () => { out.push(...pending); pending = []; };
+  for (const item of items) {
+    if (item.kind === "field" && item.entry.by === "triage") { pending.push(item); continue; }
+    if (item.kind === "state" && pending.length) {
+      out.push({ ...item, fields: pending.map((p) => p.entry) });
+      pending = [];
+      continue;
+    }
+    flush();
+    out.push(item);
+  }
+  flush();
+  return out;
+}
+
 // State changes, messages and runs, oldest first.
 export function timeline(issue) {
   const entries = [
@@ -64,7 +107,7 @@ export function timeline(issue) {
     ...issue.thread.map((entry, index) => ({ at: entry.at, order: index, kind: "message", entry })),
     ...issue.runs.map((entry, index) => ({ at: entry.started_at, order: index, kind: "run", entry })),
   ].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
-  return h("ul", { class: "feed" }, entries.map(({ kind, entry }) => {
+  return h("ul", { class: "feed" }, foldFields(entries).map(({ kind, entry, fields }) => {
     if (kind === "run") return h("li", {}, h("span", { class: "pin run" }), h("div", {}, h("time", {}, clock(entry.started_at)), runCard(entry)));
     if (kind === "message") {
       return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
@@ -72,13 +115,15 @@ export function timeline(issue) {
           h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${entry.by} · ${entry.kind}`), prose(entry.text))));
     }
     if (kind === "field") {
-      const line = h("span", {});
-      line.textContent = `${entry.field} ${entry.from} → ${entry.to} (${entry.by})`;
       return h("li", {}, h("span", { class: "pin" }),
-        h("div", { class: "what" }, line, h("span", { class: "muted" }, " · "), h("time", {}, clock(entry.at))));
+        h("div", { class: "what" }, fieldTag(entry.field, entry.from), " -> ", fieldTag(entry.field, entry.to),
+          h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at))));
     }
     const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
+    const tags = fields ? groupedTags(fields) : [];
+    const note = fields ? entry.note?.replace(/\s*\(risk [^)]*\)\s*$/, "") : entry.note;
     return h("li", {}, h("span", { class: `pin ${tone}` }),
-      h("div", { class: "what" }, h("strong", {}, label), entry.note ? ` · ${entry.note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at))));
+      h("div", { class: "what" }, h("strong", {}, label), note ? ` · ${note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at)),
+        tags.length ? h("div", { class: "tags" }, tags) : null));
   }));
 }

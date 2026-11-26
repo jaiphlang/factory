@@ -2534,3 +2534,10 @@ button .key-hint.off,
 .priority-menu[hidden] {
   display: none;
 }
+
+.feed .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
