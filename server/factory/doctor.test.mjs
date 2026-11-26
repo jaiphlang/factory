@@ -24,6 +24,9 @@ function fakeFactory({ interventions = 0, defs = true } = {}) {
     cancelled: [],
     restarts: 0,
     busy: false,
+    running: true,
+    answers: true,
+    async health() { return this.answers ? { ok: true } : null; },
     async getRun(id) { return results.get(id) ?? null; },
     async cancel(id) { this.cancelled.push(id); results.set(id, { run_id: id, status: "cancelled", result_text: "cancelled" }); },
     async restart() { this.restarts += 1; },
@@ -51,7 +54,7 @@ function fakeFactory({ interventions = 0, defs = true } = {}) {
   const factory = {
     store, issue, issues, results, worker, policy: { stall_minutes: 10 }, paused: false, lastError: "", flowsChanged: false, errorRun: null,
     defParams: defs ? { doctor: ["symptom", "run_id", "run_def", "issue", "tail", "readings"] } : { build: [] },
-    workers: { byRun: () => worker, current: () => [], up: () => true, restarting: false },
+    workers: { byRun: () => worker, for: () => worker, current: () => [], up: () => true, restarting: false },
     log() {}, setup: () => [], idleReason: () => null, laneBusy: () => false, repo: { needsSync: () => false }, syncProblem: () => "",
     budget: () => ({ exhausted: false }),
     needsDef: (def) => def in factory.defParams,
@@ -139,8 +142,10 @@ test("cancel_run, open_issue and restart_worker are carried out by the control p
   assert.equal(file.issue.state, "attention");
   assert.match(file.issue.history.at(-1).note, new RegExp(`cancelled build run build-ru and filed ${filed[0].id}, so it waits for you`));
 
+  // A worker that does not answer at all restarts, as a whole (doctor-worker.test.mjs has the rest).
   const restart = fakeFactory();
   await pass(restart, stalled);
+  restart.worker.answers = false;
   await finish(restart, { action: "restart_worker", diagnosis: "The worker no longer answers.", details: "" });
   assert.equal(restart.worker.restarts, 1);
   assert.deepEqual(restart.worker.cancelled, []);

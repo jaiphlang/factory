@@ -64,14 +64,17 @@ export class Workers {
   // A fresh agent container for changed workflows. Runs in flight (`running`)
   // finish on the old one, which retire() stops once they all settle. When
   // the fresh one cannot start at all, the old one keeps serving what it has
-  // and this throws, so the caller tries again later.
-  async refreshAgent(running) {
+  // and this throws, so the caller tries again later. `quiet`: the caller
+  // reports that failure itself, and the old one is not marked as unable to
+  // load the workflows (the doctor's restart_worker, in doctor.mjs).
+  async refreshAgent(running, { quiet = false } = {}) {
     const fresh = new Worker(this.config, "agent", this.agent.log);
     const old = this.agent;
     try {
       await fresh.start();
     } catch (error) {
       if (!old.running) throw error;
+      if (quiet) throw new Error(fresh.error || error.message);
       const failed = { error: fresh.error, tree: flowsTree(this.config) };
       if (old.fallback) old.fallback = { ...old.fallback, ...failed, failed: cloneFlows(this.config).commit };
       else old.reloadFailed = failed;
@@ -82,6 +85,13 @@ export class Workers {
     old.runs = new Set(running);
     this.retired.push(old);
     if (running.length === 0) await this.stopRetired(old, "replaced with no runs in flight");
+  }
+
+  // A run started on `worker` itself (the doctor, on the container of the
+  // run it treats): a retired container serves it too, and stops only once
+  // it settles.
+  track(worker, runId) {
+    if (this.retired.includes(worker)) worker.runs.add(runId);
   }
 
   // Stops the replaced containers whose runs have all settled. One that

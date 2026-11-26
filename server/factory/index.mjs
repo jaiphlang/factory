@@ -163,15 +163,18 @@ export class Factory {
   }
 
   // An agent def that takes `readings` gets the last capacity readings, so
-  // it picks its agent in agents.jh (see usage.mjs).
-  async dispatch(def, args, link) {
+  // it picks its agent in agents.jh (see usage.mjs). `on`: the worker to
+  // run it on, instead of the one new runs of `def` go to (the doctor runs
+  // on the container of the run it treats).
+  async dispatch(def, args, link, on = null) {
     const role = this.workers.roleOf(def);
-    if (!this.workers.up(role)) throw new ActionError(`The ${this.workers.for(def).label} cannot run ${def} now: it is down, or serves the shipped workflows for the host defs only.`);
+    if (on ? !on.running : !this.workers.up(role)) throw new ActionError(`The ${(on ?? this.workers.for(def)).label} cannot run ${def} now: it is down, or serves the shipped workflows for the host defs only.`);
     // The tick checks with needsDef first; this catches the rest, in one sentence.
     if (!this.needsDef(def)) throw new ActionError(this.missingDefNote(def));
     if (this.defParams[def]?.includes("readings") && !("readings" in args)) args = { ...args, readings: this.readingsArg() };
     const key = `${def}:${link.issue ?? link.schedule ?? "manual"}:${Date.now()}`;
-    const run = await this.workers.for(def).invoke(def, args, key);
+    const run = await (on ?? this.workers.for(def)).invoke(def, args, key);
+    if (on) this.workers.track(on, run.run_id);
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.

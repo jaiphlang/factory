@@ -80,9 +80,28 @@ export async function applyFlowChanges(factory, now = Date.now()) {
     factory.log(`the agent worker could not start on the changed workflows (try ${attempts}); trying again in ${refreshDelay(attempts) / 60000} min: ${error.message}`);
     return;
   }
+  await workflowsApplied(factory);
+}
+
+// The agent container started on the clone's workflows as they are now,
+// so a change waiting for one is applied: the request ends and the defs
+// are read again.
+async function workflowsApplied(factory) {
   factory.flowsChanged = false;
   factory.refresh = null;
   await readDefs(factory);
+}
+
+// A fresh agent container for new work while `running` finish on the old
+// one, for a reason other than changed workflows (the doctor's
+// restart_worker). A failure throws and is the caller's to report: the
+// workflows did not fail to load. Changed workflows not applied yet are
+// what the fresh container loads, so they count as applied, as in
+// applyFlowChanges, instead of starting another container on the next tick.
+export async function freshAgent(factory, running) {
+  const pending = factory.flowsChanged;
+  await factory.workers.refreshAgent(running, { quiet: true });
+  if (pending) await workflowsApplied(factory);
 }
 
 // Called every tick: goes back to the clone's workflows when they changed,

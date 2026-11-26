@@ -20,7 +20,8 @@ package.json, DEMO_RELATED makes it list the related repositories it was
 offered, DEMO_TOUCH_JAIPH makes it touch .jaiph (which the factory
 refuses), DEMO_FORGET_EARLIER makes it drop the work for earlier change
 requests, and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_HANG makes it
-hang for ten minutes or until its run is gone (for the watchdog's doctor to kill), DEMO_TRICKLE makes
+hold (for the watchdog's doctor to kill): it writes <task directory>.hang with its run id, then waits
+until <task directory>.release appears (which it removes), its run is gone, or ten minutes pass, DEMO_TRICKLE makes
 it print a line every tenth of a second for five minutes or until its run is gone (a busy agent the
 watchdog must leave alone), DEMO_LARGE makes it
 write a 2.2 MB file (a patch too large to show), and DEMO_UI_PANEL makes it add a panel
@@ -69,6 +70,22 @@ def append_work(note):
     target = os.path.join(directory("Task directory"), name)
     with open(target, "a", encoding="utf-8") as handle:
         handle.write(f"- {note}\n")
+
+
+def hold():
+    """DEMO_HANG: holds until the release file appears, the parent is gone, or ten minutes pass."""
+    import time
+    task = directory("Task directory").rstrip("/")
+    release = f"{task}.release"
+    write(f"{task}.hang", os.environ.get("JAIPH_RUN_ID", ""))
+    parent = os.getppid()
+    deadline = time.monotonic() + 600
+    while not os.path.exists(release):
+        # A hold ends early if its run is gone, so no test leaves one behind.
+        if os.getppid() != parent or time.monotonic() > deadline:
+            sys.exit(1)
+        time.sleep(0.05)
+    os.remove(release)
 
 
 def section(start, end):
@@ -306,11 +323,13 @@ elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
                 sys.exit(1)
             print(f"Working, step {step}.", flush=True)
             time.sleep(0.1)
-    if "DEMO_SLOW" in title() or "DEMO_HANG" in title():
+    if "DEMO_HANG" in title():
+        hold()
+    elif "DEMO_SLOW" in title():
         import time
         parent = os.getppid()
-        # A hang ends early if its run is gone, so no test leaves one behind.
-        for _ in range(600 if "DEMO_HANG" in title() else 20):
+        # A slow build ends early if its run is gone.
+        for _ in range(20):
             if os.getppid() != parent:
                 sys.exit(1)
             time.sleep(1)

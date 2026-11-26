@@ -7,7 +7,10 @@
 //   killed, cleaned   the run is cancelled and its stage starts again
 //   cancel_run        the run is cancelled and the issue waits in attention
 //   open_issue        the same, and one issue is filed with the diagnosis
-//   restart_worker    the worker restarts; its runs go back in line
+//   restart_worker    the run is cancelled and its stage starts again;
+//                     new work goes to a fresh agent container and the
+//                     worker's other runs finish where they are; a worker
+//                     that does not answer restarts, its runs back in line
 //   none              the run is left alone
 //
 // Nothing that kills is done to a run that is printing (liveness.mjs): one
@@ -114,15 +117,20 @@ export async function consultDoctor(factory, now = Date.now(), windowMs = OUTPUT
       await stopRun(factory, entry, "watchdog");
       continue;
     }
-    if (factory.budget().exhausted || !factory.workers.up("agent")) return;
+    // The doctor runs on the container that runs the run, so it sees the
+    // run's processes: a replaced one, when the run started there.
+    const home = factory.workers.byRun(entry);
+    const on = home?.running && home !== factory.workers.for(DOCTOR_DEF) ? home : null;
+    if (factory.budget().exhausted || (!on && !factory.workers.up("agent"))) return;
     let run;
     try {
       const args = { symptom: symptom.text, run_id: entry.run_id, run_def: entry.def, issue: issue.id, tail: (symptom.tail ?? []).join("\n") };
-      run = await factory.dispatch(DOCTOR_DEF, args, { doctor_for: entry.run_id, by: "watchdog" });
+      run = await factory.dispatch(DOCTOR_DEF, args, { doctor_for: entry.run_id, by: "watchdog" }, on);
     } catch (error) {
       if (!(error instanceof WorkerBusy)) factory.log(`doctor: could not start for ${runName(entry)}: ${error.message}`);
       return;
     }
+    if (!home?.running) say(factory, issue, `The doctor found no running container for ${runName(entry)}, so it works on the newest agent container, where that run's processes may not show.`);
     intervene(factory, issue, entry.stage, why);
     factory.store.saveIssue(issue);
     entry.doctor_run = run.run_id;
@@ -191,23 +199,64 @@ export async function settleDoctor(factory, entry, run, status, text) {
     await stopRun(factory, target, "doctor");
     return;
   }
-  const worker = factory.workers.byRun(target);
   if (action === "restart_worker") {
-    say(factory, issue, `The doctor restarted the ${worker.label} for ${runName(target)}, so its runs go back in line: ${clause(finding.diagnosis)}.`);
-    await worker.restart().catch((error) => factory.log(`doctor: the ${worker.label} did not restart: ${error.message}`));
+    await restartWorker(factory, issue, target, finding);
     return;
   }
   say(factory, issue, `The doctor looked at ${runName(target)} and left it running: ${clause(finding.diagnosis)}.`);
 }
 
+// restart_worker. A worker that still answers keeps its other runs: the
+// hung run is cancelled, and its stage starts again once it settles
+// (afterDoctor). An agent container that takes new runs is replaced by a
+// fresh one for new work; the other runs finish on the old one, which
+// stops when the last of them settles (retire in server/workers). A
+// replaced container already takes no new work, and a local worker cannot
+// be replaced, so there only the run is cancelled. A worker that does not
+// answer at all restarts, and its runs go back in line as interrupted.
+async function restartWorker(factory, issue, target, finding) {
+  const { workers } = factory;
+  const worker = workers.byRun(target);
+  if (!worker.running || !(await worker.health())) {
+    say(factory, issue, `The doctor restarted the ${worker.label} for ${runName(target)}, so its runs go back in line: ${clause(finding.diagnosis)}.`);
+    await worker.restart().catch((error) => factory.log(`doctor: the ${worker.label} did not restart: ${error.message}`));
+    return;
+  }
+  finding.worker = "kept";
+  if (workers.docker && worker === workers.agent) {
+    const running = factory.store.state.active.filter((entry) => entry.role !== "host" && workers.byRun(entry) === worker).map((entry) => entry.run_id);
+    try {
+      await stopRun(factory, target, "doctor");
+      await factory.freshAgent(running);
+      finding.worker = "fresh";
+      factory.log(`doctor: a fresh agent container takes new work; ${running.length} run(s) finish on the old one`);
+    } catch (error) {
+      finding.worker = "failed";
+      factory.log(`doctor: no fresh agent container could start, so the old one goes on serving: ${error.message}`);
+    }
+  } else {
+    await stopRun(factory, target, "doctor");
+  }
+  factory.store.saveState();
+}
+
+// What afterDoctor says the doctor did for restart_worker.
+const RESTARTED = {
+  fresh: (name) => `cancelled ${name} and moved new work to a fresh agent container`,
+  failed: (name) => `cancelled ${name} and kept the agent container, since no fresh one could start`,
+  kept: (name) => `cancelled ${name} and left the worker's other runs going`,
+};
+
 // A run the doctor had cancelled, settled: killed and cleaned start its
-// stage again; cancel_run and open_issue leave the issue to a human.
+// stage again, as does restart_worker; cancel_run and open_issue leave the
+// issue to a human.
 export function afterDoctor(factory, issue, entry) {
   const { action, diagnosis, details, filed } = entry.doctor ?? { action: "cancel_run", diagnosis: "", details: "" };
   const { from } = STAGES[entry.stage];
   const name = runName(entry);
-  if (action === "killed" || action === "cleaned") {
-    const did = action === "killed" ? `killed a hung process of ${name}` : `cleaned the scratch clone of ${name}`;
+  if (["killed", "cleaned", "restart_worker"].includes(action)) {
+    const did = action === "killed" ? `killed a hung process of ${name}`
+      : action === "cleaned" ? `cleaned the scratch clone of ${name}` : RESTARTED[entry.doctor.worker ?? "kept"](name);
     factory.store.transition(issue, from, "doctor", `The doctor ${did}, so the ${stageLabel(entry.stage)} starts again (fix ${issue.interventions ?? 1} of ${MAX_INTERVENTIONS}): ${clause(diagnosis)}.`);
     return;
   }

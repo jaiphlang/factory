@@ -2,18 +2,20 @@
 // kill ends it so its stage starts again, an orphaned issue in flight goes
 // back in line with a history note, and the third repeated failure goes to
 // attention instead; a build whose agent keeps printing is left alone.
-// Time is a fake clock the test moves; only the doctor's demo run, and the
-// demo agent's next line, wait for the real one.
+// Time is a fake clock the test moves. The hung build holds on a signal
+// file the test releases, and the test waits on the factory's ticks, not
+// on time; only the demo agent's next line in the trickle test waits for
+// the real clock.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { RunsReader } from "../server/workspace/index.mjs";
 import { ORPHAN_GRACE_MS, symptoms, watch } from "../server/factory/watchdog.mjs";
-import { act, api, app, newIssue, sleep, useFactory, waitFor, waitForState } from "./harness.mjs";
+import { act, api, app, newIssue, useFactory, waitFor, waitForState } from "./harness.mjs";
 
 useFactory();
 
@@ -85,28 +87,68 @@ test("a build whose journal stops moving is flagged once, with its journal's tai
   assert.equal(building.state, "building", "a flag is not a fix");
 });
 
-test("the doctor kills a hung build's process, the run ends and the build starts again", async () => {
-  const { id } = await newIssue("DEMO_HANG Hangs until the doctor comes");
-  try {
-    await waitForState(id, ["building"]);
-    const entry = await waitFor("the build to be in flight", async () => app.store.state.active.find((item) => item.issue === id && item.stage === "build"));
-    const key = await waitFor("its journal", async () => app.runs.keyForRunId(entry.run_id));
-    await waitFor("its agent to be at work", async () => app.runs.journal(key, "")?.events?.some((event) => event.type === "PROMPT_START"));
-    await sleep(500);
+// Resolves with `probe`'s first truthy value, looked at after each tick of
+// the factory (`looks`, called by the tick the DEMO_HANG test wraps). It has
+// no deadline and no sleep of its own: a slow machine makes the test
+// slower, never wrong; the test's own timeout only stops a hung suite.
+const looks = new Set();
+function afterTicks(probe) {
+  return new Promise((resolve, reject) => {
+    const look = () => {
+      try {
+        const value = probe();
+        if (!value) return;
+        looks.delete(look);
+        resolve(value);
+      } catch (error) {
+        looks.delete(look);
+        reject(error);
+      }
+    };
+    looks.add(look);
+  });
+}
 
-    // As the watchdog would see it a minute past stall_minutes from now,
-    // with no new event and nothing printed.
-    const later = Date.now() + (app.factory.policy.stall_minutes + 1) * MINUTE;
-    await app.factory.watch(later);
-    await app.factory.consultDoctor(later);
+test("the doctor kills a hung build's process, the run ends and the build starts again", { timeout: 10 * MINUTE }, async () => {
+  const { tick, watch: watchdog, consultDoctor } = Object.getPrototypeOf(app.factory);
+  app.factory.tick = async function () {
+    await tick.call(this);
+    for (const look of [...looks]) look();
+  };
+  const { id } = await newIssue("DEMO_HANG Hangs until the doctor comes");
+  // The demo agent writes <clone>.hang with its run id while it holds, and
+  // goes on when the test writes <clone>.release.
+  const clone = join(app.config.scratchDir, `build-${id}`);
+  const holds = (runId) => existsSync(`${clone}.hang`) && readFileSync(`${clone}.hang`, "utf8") === runId;
+  const issueOf = () => app.store.getIssue(id);
+  // A wait for the build fails at once when the issue needs attention.
+  const buildOf = (other) => {
+    if (issueOf().state === "attention") assert.fail(`${id} needs attention: ${issueOf().error}`);
+    return app.store.state.active.find((item) => item.issue === id && item.stage === "build" && item.run_id !== other);
+  };
+  try {
+    const entry = await afterTicks(() => buildOf(null));
+    await afterTicks(() => buildOf(null) && holds(entry.run_id));
+
+    // Only the test's fake clock reaches the watchdog and the doctor from
+    // here: as they would see it a minute past stall_minutes from now, with
+    // no new event and nothing printed. Paused meanwhile, the factory moves
+    // no issue between stages, so no other issue looks orphaned, and the
+    // doctor is shown only this run, so no other run takes its slot.
+    app.factory.watch = async () => {};
+    app.factory.consultDoctor = async () => {};
+    app.factory.setPaused(true);
+    const time = clock(Date.now(), (wall, mono) => watchdog.call(app.factory, wall, mono), app.factory.clock.mono());
+    await time.advance((app.factory.policy.stall_minutes + 1) * MINUTE);
+    app.factory.setPaused(false);
+    app.factory.symptoms = () => symptoms(app.factory).filter((symptom) => symptom.run_id === entry.run_id);
+    await consultDoctor.call(app.factory, time.now.wall);
+    delete app.factory.symptoms;
     assert.ok(app.store.state.active.some((item) => item.def === "doctor" && item.doctor_for === entry.run_id), "the doctor is called");
 
     // Any outcome ends the wait: a doctor that cannot see the run's
     // processes cancels it, and the match below names the outcome.
-    const issue = await waitFor("the doctor's finding", async () => {
-      const current = app.store.getIssue(id);
-      return current.history.some((row) => row.by === "doctor") ? current : null;
-    }, 30_000);
+    const issue = await afterTicks(() => issueOf().history.some((row) => row.by === "doctor") && issueOf());
     const note = issue.history.find((row) => row.by === "doctor");
     assert.match(note.note, /^The doctor killed a hung process of build run \w+, so the build starts again \(fix 1 of 2\): the run's agent waits on a process that never returns\.$/);
     assert.equal(note.to, "ready");
@@ -114,15 +156,33 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     const activity = (await api("/api/activity")).json.events;
     assert.ok(activity.some((event) => event.issue === id && event.text === note.note), "the same sentence is in Activity");
 
-    await waitFor("its build to start again", async () => app.store.state.active.find((item) => item.issue === id && item.stage === "build" && item.run_id !== entry.run_id));
+    // The build starts again and holds; released, it is built. Paused, the
+    // factory settles it and starts nothing after it.
+    const again = await afterTicks(() => buildOf(entry.run_id));
+    await afterTicks(() => buildOf(null) && holds(again.run_id));
+    app.factory.setPaused(true);
+    writeFileSync(`${clone}.release`, "");
+    assert.equal((await afterTicks(() => issueOf().state !== "building" && issueOf())).state, "built");
+    assert.equal((await act(id, "reject")).status, 200);
   } finally {
     // No hung demo build outlives the test, whatever it ended on.
-    await act(id, "cancel");
-    for (const item of app.store.state.active.filter((other) => other.issue === id)) {
-      await app.factory.workers.byRun(item).cancel(item.run_id).catch(() => {});
+    if (issueOf().state !== "rejected") {
+      await act(id, "cancel");
+      for (const item of app.store.state.active.filter((other) => other.issue === id)) {
+        await app.factory.workers.byRun(item).cancel(item.run_id).catch(() => {});
+      }
+      writeFileSync(`${clone}.release`, "");
+      await afterTicks(() => !app.store.state.active.some((item) => item.issue === id));
+      await act(id, "reject");
     }
-    await waitForState(id, ["attention"], 20_000).catch(() => {});
-    await act(id, "reject");
+    looks.clear();
+    delete app.factory.tick;
+    delete app.factory.watch;
+    delete app.factory.consultDoctor;
+    delete app.factory.symptoms;
+    app.factory.setPaused(false);
+    rmSync(`${clone}.hang`, { force: true });
+    rmSync(`${clone}.release`, { force: true });
   }
 });
 
