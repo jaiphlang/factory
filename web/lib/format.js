@@ -293,8 +293,9 @@ function fileView(file, note, key, load, rawUrl, excerpt = false) {
   return view;
 }
 
-// Risk 1-10 on one scale shared with priority: grey at 1, neutral at 5, red
-// at 10. The class scale-N picks the step; styles.css defines the colours.
+// Risk 1-10 on one scale shared with priority: the plain chip at 1, stronger
+// text and border through 5, the status red at 10. The class scale-N picks
+// the step; styles.css defines the colours.
 function riskScaleChip(risk, text) {
   const level = Math.min(Math.max(Math.round(Number(risk)) || 10, 1), 10);
   return h("span", { class: `chip risk scale-${level}` }, text);
@@ -350,9 +351,9 @@ export function priorityRank(issue) {
   return rank === -1 ? PRIORITIES.indexOf("medium") : rank;
 }
 
-// A badge on the risk scale: lowest is step 1 (grey), medium 5 (neutral),
-// very high 10 (red); low and high sit between. A missing or unknown
-// priority is medium.
+// A badge on the risk scale: lowest is step 1 (plain chip), medium 5
+// (stronger text and border), very high 10 (red); low and high sit between.
+// A missing or unknown priority is medium.
 const PRIORITY_STEP = { "very high": 10, high: 8, medium: 5, low: 3, lowest: 1 };
 export function priorityChip(priority) {
   const key = priority in PRIORITY_STEP ? priority : "medium";

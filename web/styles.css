@@ -15,12 +15,8 @@
   --bg-to: #fefefe;
   --bg-angle: 135deg;
   --surface: #f5f6f7;
-  /* Risk and priority scale anchors: grey at the low end, black on white in
-     the middle, the status red at the top (see .scale-N). */
-  --scale-low: oklch(50% 0 0);
-  --scale-mid: oklch(15% 0 0);
-  --scale-high: var(--red);
-  --scale-bg: oklch(100% 0 0);
+  /* Risk and priority chips: scale-1 is the plain chip, text and border
+     strengthen through scale-5, then they drift to .chip.bad at 10. */
   --sunken: #eceef0;
   --line: #d3d7dc;
   --text: #353a40;
@@ -65,10 +61,6 @@
   --bg-to: #1c2733;
   --bg-angle: 135deg;
   --surface: #242a32;
-  --scale-low: oklch(68% 0 0);
-  --scale-mid: oklch(96% 0 0);
-  --scale-high: var(--red);
-  --scale-bg: oklch(10% 0 0);
   --sunken: #1f242b;
   --line: #373e47;
   --text: #b4bdc7;
@@ -494,6 +486,7 @@ body[data-chord="f"] .line .nav-key {
 .chip.run,
 .chip.ok,
 .chip.bad,
+.chip.risk.scale-10,
 .chip.green,
 .chip.yellow,
 .chip.hold,
@@ -504,30 +497,40 @@ body[data-chord="f"] .line .nav-key {
 }
 
 /* One colour scale for risk (1-10) and priority (5 levels, mapped to steps
-   in web/lib/format.js): scale-1 is grey, scale-5 black on white (white on
-   black in the dark theme), scale-10 the status red; the steps between are
-   interpolated from the anchors above. */
-.scale-1 { --scale-fg: color-mix(in oklab, var(--scale-mid) 0%, var(--scale-low)); }
-.scale-2 { --scale-fg: color-mix(in oklab, var(--scale-mid) 25%, var(--scale-low)); }
-.scale-3 { --scale-fg: color-mix(in oklab, var(--scale-mid) 50%, var(--scale-low)); }
-.scale-4 { --scale-fg: color-mix(in oklab, var(--scale-mid) 75%, var(--scale-low)); }
-.scale-5 { --scale-fg: color-mix(in oklab, var(--scale-mid) 100%, var(--scale-low)); }
-.scale-6 { --scale-fg: color-mix(in oklab, var(--scale-high) 20%, var(--scale-mid)); }
-.scale-7 { --scale-fg: color-mix(in oklab, var(--scale-high) 40%, var(--scale-mid)); }
-.scale-8 { --scale-fg: color-mix(in oklab, var(--scale-high) 60%, var(--scale-mid)); }
-.scale-9 { --scale-fg: color-mix(in oklab, var(--scale-high) 80%, var(--scale-mid)); }
-.scale-10 { --scale-fg: color-mix(in oklab, var(--scale-high) 100%, var(--scale-mid)); }
-.chip.risk {
-  color: var(--scale-fg);
-  border-color: color-mix(in oklab, var(--scale-fg) 35%, var(--line));
-  background: color-mix(in oklab, var(--scale-fg) var(--tint), var(--scale-bg));
+   in web/lib/format.js): scale-1 is the untinted chip; through scale-5 the
+   fill stays that plain background while text and border strengthen; then
+   scale-6 to scale-10 drift to the status red. Scale-10 is .chip.bad. */
+.chip.risk.scale-2 { --scale-mix: 25%; }
+.chip.risk.scale-3 { --scale-mix: 50%; }
+.chip.risk.scale-4 { --scale-mix: 75%; }
+.chip.risk.scale-5 { --scale-mix: 100%; }
+.chip.risk.scale-2,
+.chip.risk.scale-3,
+.chip.risk.scale-4,
+.chip.risk.scale-5 {
+  color: color-mix(in oklab, var(--text) var(--scale-mix), var(--muted));
+  border-color: color-mix(in oklch, color-mix(in oklab, var(--text) var(--scale-mix), var(--muted)) 35%, var(--line));
+  background: var(--sunken);
+}
+.chip.risk.scale-6 { --scale-mix: 20%; }
+.chip.risk.scale-7 { --scale-mix: 40%; }
+.chip.risk.scale-8 { --scale-mix: 60%; }
+.chip.risk.scale-9 { --scale-mix: 80%; }
+.chip.risk.scale-6,
+.chip.risk.scale-7,
+.chip.risk.scale-8,
+.chip.risk.scale-9 {
+  color: color-mix(in oklab, var(--red) var(--scale-mix), var(--text));
+  border-color: color-mix(in oklab, color-mix(in oklch, var(--red) 35%, var(--line)) var(--scale-mix), color-mix(in oklch, var(--text) 35%, var(--line)));
+  background: color-mix(in oklab, color-mix(in oklch, var(--red) var(--tint), var(--surface)) var(--scale-mix), var(--sunken));
 }
 
 .you { --hue: var(--amber); }
 .plan { --hue: var(--purple); }
 .run { --hue: var(--blue); }
 .ok { --hue: var(--green); }
-.bad { --hue: var(--red); }
+.bad,
+.chip.risk.scale-10 { --hue: var(--red); }
 .green { --hue: var(--green); }
 .yellow { --hue: var(--yellow); }
 .hold { --hue: var(--amber); }

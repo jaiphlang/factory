@@ -1,4 +1,4 @@
-// The risk chip: its label, and a scale class from grey (1) to red (10).
+// The risk chip: its label, and a scale class from the plain chip (1) to red (10).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -36,7 +36,7 @@ test("suggested risk uses the same scale, labelled as the suggestion", () => {
   assert.equal(suggestedRiskChip(""), null);
 });
 
-test("priority chips sit on the risk scale: lowest grey (1), medium neutral (5), very high red (10)", async () => {
+test("priority chips sit on the risk scale: lowest 1, low 3, medium 5, high 8, very high 10", async () => {
   const { priorityChip } = await import("../web/lib/format.js");
   const cases = [["lowest", 1, "Lowest"], ["low", 3, "Low"], ["medium", 5, "Medium"], ["high", 8, "High"], ["very high", 10, "Very high"], ["unknown", 5, "Unknown"]];
   for (const [priority, step, text] of cases) {
