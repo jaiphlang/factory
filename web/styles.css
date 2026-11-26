@@ -188,9 +188,10 @@ code {
   border-bottom: 1px solid var(--line);
 }
 
-/* Logo and title share the tab centre line. The project name hangs under the
-   title without stretching that row, and still counts toward the brand's width
-   so a long name ellipsizes instead of running into the tabs. */
+/* Logo and title share the tab centre line. The mark is a 24px block centred
+   in the 32px brand row so it is not an inline strut. The project name hangs
+   under the title without stretching that row, and still counts toward the
+   brand's width so a long name ellipsizes instead of running into the tabs. */
 .brand {
   display: flex;
   align-items: center;
@@ -229,8 +230,9 @@ code {
 }
 
 .brand-mark {
-  width: 32px;
-  height: 32px;
+  display: block;
+  width: 24px;
+  height: 24px;
 }
 
 #nav {
