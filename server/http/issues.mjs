@@ -120,6 +120,16 @@ function readSuggestedRisk(body) {
   return body.suggested_risk;
 }
 
+// The source an API client may set. "api" stays api. An audit source is kept,
+// and it can only add the human gate. Anything else is stored as a human
+// issue, so a client cannot pick a source that removes a gate.
+function intakeSource(source) {
+  const value = String(source ?? "");
+  if (value === "api") return "api";
+  if (/^audit:[A-Za-z0-9_-]{1,80}$/.test(value)) return value;
+  return "human";
+}
+
 // Files a submitted patch; a patch that cannot be read is refused with why.
 function submitted(factory, fields) {
   try {
@@ -164,13 +174,13 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       const priority = body.priority ?? "";
       if (priority !== "" && !isPriority(priority)) throw new HttpError(400, `priority must be one of ${PRIORITIES.join(", ")}`);
       const suggested_risk = readSuggestedRisk(body);
-      const source = body.source === "api" ? "api" : "human";
+      const source = intakeSource(body.source);
       // A ready-made patch: its own subject is the title, and the message,
       // when there is one, goes along as a note for triage.
       if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim() }));
       const title = String(body.title ?? "").trim() || provisionalTitle(text);
       if (!title) throw new HttpError(400, "a message is required");
-      const issue = store.createIssue({ title, body: text, source: body.source === "api" ? "api" : "human", priority, suggested_risk });
+      const issue = store.createIssue({ title, body: text, source, priority, suggested_risk });
       return send(201, issue);
     }
     const issue = store.getIssue(id);

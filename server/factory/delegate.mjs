@@ -8,6 +8,7 @@
 import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { validateChildren } from "../workspace/index.mjs";
+import { auditOrigin } from "./audits.mjs";
 import { holdsPatch } from "./intake.mjs";
 import { allChildren, failure, isSelf, request, tokenOf } from "./remote.mjs";
 
@@ -32,6 +33,36 @@ function filingOf(factory) {
 // find the child issue when this factory died before storing its id.
 function markerFor(factory, issue) {
   return `_Delegated by ${factory.config.project} as ${issue.id}._`;
+}
+
+// What the child must store. An ordinary issue is filed as "api". An audit
+// finding is filed as that audit's source, which can only add the child's
+// human gate. The mark is the one `auditOrigin` already uses.
+function sourceForChild(factory, issue) {
+  const origin = auditOrigin(issue);
+  if (!origin) return "api";
+  const filed = origin === issue.id ? issue : factory.store.getIssue(origin);
+  if (filed && auditOrigin(filed) === filed.id) return String(filed.source);
+  return `audit:${origin}`;
+}
+
+function markReason(id, childId) {
+  return `${id} is an audit finding. ${childId} cannot record that, so the patch could merge there with no human. Build it in this factory`;
+}
+
+// The child accepted the filing and then dropped the audit source. Close that
+// issue so the finding is not built there. A child that cannot close it is
+// still refused: this factory does not follow an unmarked issue.
+async function discardUnmarked(factory, child, created) {
+  if (!created?.id) return;
+  try {
+    await request(factory, child, "POST", `/issues/${encodeURIComponent(created.id)}/action`, {
+      action: "reject",
+      text: "Filed without the audit mark, so it is not built.",
+    });
+  } catch {
+    // The refusal on this issue stands either way.
+  }
 }
 
 // The children as the API shows them: never the token, only whether one is set.
@@ -100,26 +131,36 @@ export async function delegate(factory, id, childId) {
     issue.delegated = claim;
     factory.store.transition(issue, "delegated", "human", `delegating to ${child.id}`);
     let created;
+    const source = sourceForChild(factory, issue);
     try {
       const body = `${issue.body}\n\n${markerFor(factory, issue)}`;
-      created = await request(factory, child, "POST", "/issues", { title: issue.title, body, source: "api" });
+      created = await request(factory, child, "POST", "/issues", { title: issue.title, body, source });
       if (!created?.id) throw failure(`child "${child.id}" did not return an issue id`);
+      // The child answered, so a missing or rewritten source is a drop, not
+      // a lost response. Never file again without the mark.
+      if (source !== "api" && created.source !== source) {
+        await discardUnmarked(factory, child, created);
+        throw failure(markReason(issue.id, child.id), 400);
+      }
     } catch (error) {
       // Only our claim is undone. A human may have moved the issue.
       // No status, or a 5xx: the child may have filed the issue and the
       // answer was lost. Keep the claim so the next tick can find it.
-      // A 4xx refused the filing; send the issue back.
+      // A 4xx refused the filing; send the issue back. An audit finding
+      // whose child rejected or dropped the mark comes back with that reason.
+      const auditRefusal = source !== "api" && error.status >= 400 && error.status < 500 && error.status !== 401;
+      const message = auditRefusal ? markReason(issue.id, child.id) : error.message;
       if (issue.delegated === claim) {
         if (!error.status || error.status >= 500) {
           claim.error = error.message;
           factory.store.saveIssue(issue);
         } else {
           issue.delegated = prior;
-          if (issue.state === "delegated") factory.store.transition(issue, from, "factory", `could not delegate to ${child.id}`);
+          if (issue.state === "delegated") factory.store.transition(issue, from, "factory", auditRefusal ? message : `could not delegate to ${child.id}`);
           else factory.store.saveIssue(issue);
         }
       }
-      throw new ActionError(error.message);
+      throw new ActionError(message);
     }
     const record = { child: child.id, issue: String(created.id), state: String(created.state ?? ""), error: "" };
     issue.delegated = record;
@@ -221,6 +262,8 @@ async function recoverClaim(factory, issue) {
   const cards = listed?.issues;
   if (!Array.isArray(cards)) return keepError(factory, issue, record, `child "${child.id}" did not return its issues; the delegation is unfinished`);
   const marker = markerFor(factory, issue);
+  const wanted = sourceForChild(factory, issue);
+  let dropped = false;
   for (const card of cards) {
     if (card?.title !== issue.title || !card.id) continue;
     let remote;
@@ -230,6 +273,14 @@ async function recoverClaim(factory, issue) {
       return keepError(factory, issue, record, error.message);
     }
     if (!String(remote?.body ?? "").includes(marker)) continue;
+    // A child that stored the issue and dropped the audit source is not
+    // followed. Keep looking in case another card still has the mark.
+    if (wanted !== "api" && remote.source !== wanted) {
+      dropped = true;
+      await discardUnmarked(factory, child, remote);
+      if (!stillDelegated(issue, record)) return;
+      continue;
+    }
     if (!stillDelegated(issue, record)) return;
     record.issue = String(remote.id);
     record.state = String(remote.state ?? "");
@@ -239,7 +290,7 @@ async function recoverClaim(factory, issue) {
     return pollOne(factory, issue);
   }
   if (!stillDelegated(issue, record)) return;
-  releaseClaim(factory, issue, `delegation to ${child.id} did not finish; try again`);
+  releaseClaim(factory, issue, dropped ? markReason(issue.id, child.id) : `delegation to ${child.id} did not finish; try again`);
 }
 
 // Follows every delegated issue on its child. Called on each tick, including

@@ -8,14 +8,17 @@ import { after, before, test } from "node:test";
 import { ActionError } from "../core/errors.mjs";
 import { Store } from "../ledger/index.mjs";
 import { addChild, children, delegate, pollDelegated, removeChild } from "./delegate.mjs";
+import { mergeDecision } from "./gates.mjs";
 
 // A stand-in child factory: it files issues and reports the state the test sets.
-const child = { issues: new Map(), requests: [], down: false, holdPost: null };
+// `dropAudit` is an older child that stores an audit source as "human".
+// `rejectAudit` is one that refuses the field and files nothing.
+const child = { issues: new Map(), requests: [], down: false, holdPost: null, dropAudit: false, rejectAudit: false, loseAnswer: false, next: 0 };
 const server = createServer((request, response) => {
   let body = "";
   request.on("data", (chunk) => (body += chunk));
   request.on("end", () => {
-    child.requests.push({ method: request.method, url: request.url, auth: request.headers.authorization ?? "" });
+    child.requests.push({ method: request.method, url: request.url, auth: request.headers.authorization ?? "", body });
     response.setHeader("content-type", "application/json");
     if (child.down) return request.socket.destroy();
     if (request.headers.authorization !== "Bearer child-secret") {
@@ -24,14 +27,39 @@ const server = createServer((request, response) => {
     }
     if (request.method === "POST" && request.url === "/api/issues") {
       const file = () => {
-        const id = `I-${String(child.issues.size + 1).padStart(4, "0")}`;
-        child.issues.set(id, { id, state: "queued", ...JSON.parse(body) });
+        const parsed = JSON.parse(body);
+        if (child.rejectAudit && String(parsed.source ?? "").startsWith("audit:")) {
+          response.statusCode = 400;
+          return response.end(JSON.stringify({ error: "unknown source" }));
+        }
+        // The child filed the issue and the answer never came back.
+        if (child.loseAnswer) {
+          const id = `I-${String(++child.next).padStart(4, "0")}`;
+          const stored = { id, state: "queued", ...parsed };
+          if (child.dropAudit && String(parsed.source ?? "").startsWith("audit:")) stored.source = "human";
+          child.issues.set(id, stored);
+          return request.socket.destroy();
+        }
+        const id = `I-${String(++child.next).padStart(4, "0")}`;
+        const stored = { id, state: "queued", ...parsed };
+        if (child.dropAudit && String(parsed.source ?? "").startsWith("audit:")) stored.source = "human";
+        child.issues.set(id, stored);
         response.statusCode = 201;
-        response.end(JSON.stringify(child.issues.get(id)));
+        response.end(JSON.stringify(stored));
       };
       // The accept is open and the issue is not listed yet.
       if (child.holdPost) return child.holdPost.then(file, () => request.socket.destroy());
       return file();
+    }
+    const action = request.url.match(/^\/api\/issues\/([^/]+)\/action$/);
+    if (request.method === "POST" && action) {
+      const issue = child.issues.get(decodeURIComponent(action[1]));
+      if (!issue) {
+        response.statusCode = 404;
+        return response.end(JSON.stringify({ error: "no such issue" }));
+      }
+      if (JSON.parse(body).action === "reject") child.issues.delete(issue.id);
+      return response.end(JSON.stringify({ ...issue, state: "rejected" }));
     }
     if (request.method === "GET" && request.url === "/api/issues") {
       const issues = [...child.issues.values()].map(({ id, title, state }) => ({ id, title, state }));
@@ -78,6 +106,7 @@ test("delegating a waiting issue files it on the child with the token", async ()
   assert.deepEqual(issue.delegated, { child: "web", issue: "I-0001", state: "queued", error: "" });
   const filed = child.issues.get("I-0001");
   assert.equal(filed.title, "Add a button");
+  assert.equal(filed.source, "api");
   assert.match(filed.body, /^Make it blue\.\n\n_Delegated by parent as I-\d+\._$/);
   assert.equal(child.requests.at(-1).auth, "Bearer child-secret");
 });
@@ -96,6 +125,74 @@ test("an untrusted issue is refused before anything is posted or claimed", async
   const trusted = factory.store.createIssue({ title: "Trusted outside", body: "x", external: { ...external, trusted: true } });
   await delegate(factory, trusted.id, "web");
   assert.equal(trusted.state, "delegated");
+  assert.equal(child.issues.get(trusted.delegated.issue).source, "api");
+});
+
+const AUTO = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [] };
+const MARK = /is an audit finding\. web cannot record that, so the patch could merge there with no human\. Build it in this factory/;
+
+function childDecision(filed) {
+  return mergeDecision(
+    { policy: AUTO },
+    { id: filed.id, type: "change", source: filed.source, risk: 1, external: null, untrusted: "", audited: "", review: { recommendation: "merge" }, patch: { check: "passed" } },
+    { lines: 4, paths: ["src/a.js"] },
+  );
+}
+
+test("delegating an audit finding files it with the audit source, and the child still waits for a human", async () => {
+  const finding = factory.store.createIssue({ title: "Quote the branch", body: "The name is interpolated.", source: "audit:security_audit" });
+  await delegate(factory, finding.id, "web");
+  const filed = child.issues.get(finding.delegated.issue);
+  assert.equal(filed.source, "audit:security_audit");
+  assert.match(filed.body, new RegExp(`_Delegated by parent as ${finding.id}._`));
+  const decision = childDecision(filed);
+  assert.equal(decision.auto, false);
+  assert.match(decision.reasons.join(" "), /it was filed by the security_audit audit, and audit findings need a human to approve the patch/);
+
+  const derived = factory.store.createIssue({ title: "Part of the finding", body: "Split from it.", source: "human", audited: finding.id });
+  await delegate(factory, derived.id, "web");
+  const part = child.issues.get(derived.delegated.issue);
+  assert.equal(part.source, "audit:security_audit");
+  assert.equal(childDecision(part).auto, false);
+
+  const orphan = factory.store.createIssue({ title: "Origin is gone", body: "Still marked.", source: "human", audited: "I-9999" });
+  await delegate(factory, orphan.id, "web");
+  const kept = child.issues.get(orphan.delegated.issue);
+  assert.equal(kept.source, "audit:I-9999");
+  assert.equal(childDecision(kept).auto, false);
+});
+
+test("a child that drops or rejects the audit mark is refused, and no unmarked issue is left", async () => {
+  const posts = () => child.requests.filter((entry) => entry.method === "POST" && entry.url === "/api/issues");
+  const finding = () => factory.store.createIssue({ title: `Audit ${child.next}`, body: "finding", source: "audit:security_audit" });
+
+  child.dropAudit = true;
+  try {
+    const issue = finding();
+    const before = posts().length;
+    await assert.rejects(delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && MARK.test(error.message));
+    assert.equal(issue.state, "queued");
+    assert.equal(issue.delegated, null);
+    assert.match(issue.history.at(-1).note, MARK);
+    const sent = posts().slice(before);
+    assert.equal(sent.length, 1);
+    assert.equal(JSON.parse(sent[0].body).source, "audit:security_audit");
+    assert.equal([...child.issues.values()].some((item) => item.title === issue.title), false);
+  } finally {
+    child.dropAudit = false;
+  }
+
+  child.rejectAudit = true;
+  try {
+    const issue = finding();
+    const before = child.issues.size;
+    await assert.rejects(delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && MARK.test(error.message));
+    assert.equal(issue.state, "queued");
+    assert.match(issue.history.at(-1).note, MARK);
+    assert.equal(child.issues.size, before);
+  } finally {
+    child.rejectAudit = false;
+  }
 });
 
 test("an issue holding the patch its build asked about is refused before anything is posted", async () => {
@@ -291,6 +388,51 @@ test("a restart before the child issue id is saved finds that issue and follows 
   assert.equal(issue.delegated.issue, "I-found");
   assert.equal(issue.state, "review");
   assert.equal(issue.summary, "Recovered.");
+});
+
+test("a restart follows an audit finding only when the child kept the mark", async () => {
+  const kept = factory.store.createIssue({ title: "Recover finding", body: "x", source: "audit:security_audit" });
+  kept.delegated = { child: "web", issue: "", state: "", error: "" };
+  factory.store.transition(kept, "delegated", "human", "delegating to web");
+  child.issues.set("I-marked", {
+    id: "I-marked", title: kept.title, state: "queued", source: "audit:security_audit",
+    body: `${kept.body}\n\n_Delegated by parent as ${kept.id}._`,
+  });
+  await pollDelegated(factory);
+  assert.equal(kept.state, "delegated");
+  assert.equal(kept.delegated.issue, "I-marked");
+
+  const dropped = factory.store.createIssue({ title: "Dropped finding", body: "y", source: "audit:docs_parity" });
+  dropped.delegated = { child: "web", issue: "", state: "", error: "" };
+  factory.store.transition(dropped, "delegated", "human", "delegating to web");
+  child.issues.set("I-bare", {
+    id: "I-bare", title: dropped.title, state: "queued", source: "human",
+    body: `${dropped.body}\n\n_Delegated by parent as ${dropped.id}._`,
+  });
+  await pollDelegated(factory);
+  assert.equal(dropped.state, "queued");
+  assert.equal(dropped.delegated, null);
+  assert.match(dropped.history.at(-1).note, MARK);
+  assert.equal(child.issues.has("I-bare"), false);
+});
+
+test("a lost answer that dropped the audit mark is not recovered as an unmarked issue", async () => {
+  const issue = factory.store.createIssue({ title: "Lost audit answer", body: "y", source: "audit:security_audit" });
+  child.loseAnswer = true;
+  child.dropAudit = true;
+  try {
+    await assert.rejects(delegate(factory, issue.id, "web"), /cannot reach child "web"/);
+  } finally {
+    child.loseAnswer = false;
+    child.dropAudit = false;
+  }
+  assert.equal(issue.state, "delegated");
+  assert.equal(issue.delegated.issue, "");
+  await pollDelegated(factory);
+  assert.equal(issue.state, "queued");
+  assert.equal(issue.delegated, null);
+  assert.match(issue.history.at(-1).note, MARK);
+  assert.equal([...child.issues.values()].some((item) => item.title === issue.title), false);
 });
 
 test("a delegation the child never filed returns to waiting", async () => {

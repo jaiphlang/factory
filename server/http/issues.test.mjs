@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Store } from "../ledger/index.mjs";
+import { mergeDecision } from "../factory/gates.mjs";
 import { issueCard, issueRoutes } from "./issues.mjs";
 
 test("the issue payload carries a waiting reason and its kind", async () => {
@@ -65,6 +66,35 @@ test("a new issue takes suggested_risk 1-10 or null, stores it, and refuses anyt
     for (const bad of [0, 11, 4.5, "7", "high", true, []]) {
       await assert.rejects(() => call({ body: "Fix it", suggested_risk: bad }), /suggested_risk must be an integer from 1 to 10/);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an API issue can carry an audit source, and no other source adds or removes a gate", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-audit-source-"));
+  try {
+    const store = new Store(dir);
+    const call = (body) => issueRoutes({ store }, { method: "POST", head: "issues", body, send: (code, value) => ({ code, value }) });
+    const audit = await call({ title: "Finding", body: "Fix it", source: "audit:security_audit" });
+    assert.equal(audit.code, 201);
+    assert.equal(audit.value.source, "audit:security_audit");
+    const decision = mergeDecision(
+      { policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [] } },
+      { ...audit.value, type: "change", risk: 1, external: null, untrusted: "", audited: "", review: { recommendation: "merge" }, patch: { check: "passed" } },
+      { lines: 4, paths: ["src/a.js"] },
+    );
+    assert.equal(decision.auto, false);
+    assert.match(decision.reasons.join(" "), /filed by the security_audit audit/);
+    assert.equal((await call({ body: "Fix it", source: "api" })).value.source, "api");
+    assert.equal((await call({ body: "Fix it", source: "human" })).value.source, "human");
+    for (const source of ["init", "factory", "audit:", "audit:has space", "audit:security_audit\nmore"]) {
+      assert.equal((await call({ body: "Fix it", source })).value.source, "human", source);
+    }
+    const planted = await call({ body: "Fix it", source: "api", untrusted: "I-0009", audited: "" });
+    assert.equal(planted.value.untrusted, "");
+    assert.equal(planted.value.audited, "");
+    assert.equal(planted.value.source, "api");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
