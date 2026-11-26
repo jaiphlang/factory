@@ -2593,6 +2593,18 @@ button .key-hint.off,
   align-items: baseline;
   flex-direction: row;
 }
+/* Ship: dark fill like the New lamp, normal size, wider sides. */
+button.ship-landed {
+  color: #fff;
+  background: #3a4655;
+  border-color: #3a4655;
+  padding-left: var(--space-16);
+  padding-right: var(--space-16);
+}
+button.ship-landed:hover {
+  background: #3a4655;
+  filter: brightness(1.15);
+}
 button.ship-landed .ship-rocket {
   line-height: 1;
 }
