@@ -2,9 +2,10 @@
 // settings below apply only when they are stricter than its parent's; a
 // looser value is ignored. Nothing else in the policy is compared here.
 
+import { adoptPolicyKeys } from "../core/policy-keys.mjs";
 import { foldPath } from "../core/patch.mjs";
 
-export const GATE_KEYS = ["risk_threshold", "auto_merge_max_lines", "sensitive_paths", "auto_merge"];
+export const GATE_KEYS = ["risk_threshold", "auto_land_max_lines", "sensitive_paths", "auto_land"];
 
 // Shown when a child has a parent but has never read a policy from it.
 // The same sentence is the merge gate's reason and the Settings note.
@@ -16,12 +17,13 @@ const setOf = (keys) => (keys instanceof Set ? keys : new Set(keys ?? []));
 // A bad answer is ignored so the last good policy stays in force.
 export function readParentPolicy(policy) {
   if (!policy || typeof policy !== "object" || Array.isArray(policy)) return null;
-  const { risk_threshold, auto_merge, auto_merge_max_lines, sensitive_paths } = policy;
+  const adopted = adoptPolicyKeys(policy).policy;
+  const { risk_threshold, auto_land, auto_land_max_lines, sensitive_paths } = adopted;
   if (!Number.isInteger(risk_threshold) || risk_threshold < 0 || risk_threshold > 10) return null;
-  if (auto_merge !== "low" && auto_merge !== "off") return null;
-  if (!Number.isInteger(auto_merge_max_lines) || auto_merge_max_lines < 1) return null;
+  if (auto_land !== "low" && auto_land !== "off") return null;
+  if (!Number.isInteger(auto_land_max_lines) || auto_land_max_lines < 1) return null;
   if (!Array.isArray(sensitive_paths) || sensitive_paths.some((entry) => typeof entry !== "string" || !entry)) return null;
-  return { risk_threshold, auto_merge, auto_merge_max_lines, sensitive_paths: [...sensitive_paths] };
+  return { risk_threshold, auto_land, auto_land_max_lines, sensitive_paths: [...sensitive_paths] };
 }
 
 function numberNote(child, parent) {
@@ -37,9 +39,9 @@ function lower(key, parent, own, keys) {
 
 // "off" is stricter than "low". Anything else is not a value this gate stores.
 function merging(parent, own, keys) {
-  if (!keys.has("auto_merge") || own.auto_merge === parent.auto_merge) return { value: parent.auto_merge, source: "parent", note: "" };
-  if (own.auto_merge === "off") return { value: "off", source: "own", note: "" };
-  return { value: parent.auto_merge, source: "parent", note: "low is ignored; the parent keeps merging off" };
+  if (!keys.has("auto_land") || own.auto_land === parent.auto_land) return { value: parent.auto_land, source: "parent", note: "" };
+  if (own.auto_land === "off") return { value: "off", source: "own", note: "" };
+  return { value: parent.auto_land, source: "parent", note: "low is ignored; the parent keeps merging off" };
 }
 
 function unionPaths(parent, child) {
@@ -98,15 +100,15 @@ export function tightenPolicy(parent, own, ownKeys) {
   if (!parent) {
     return pack({
       risk_threshold: { value: own.risk_threshold, source: keys.has("risk_threshold") ? "own" : "parent", note: "" },
-      auto_merge_max_lines: { value: own.auto_merge_max_lines, source: keys.has("auto_merge_max_lines") ? "own" : "parent", note: "" },
+      auto_land_max_lines: { value: own.auto_land_max_lines, source: keys.has("auto_land_max_lines") ? "own" : "parent", note: "" },
       sensitive_paths: { value: [...(own.sensitive_paths ?? [])], source: keys.has("sensitive_paths") ? "own" : "parent", note: "" },
-      auto_merge: { value: "off", source: "parent", note: PARENT_UNREAD },
+      auto_land: { value: "off", source: "parent", note: PARENT_UNREAD },
     }, true);
   }
   return pack({
     risk_threshold: lower("risk_threshold", parent, own, keys),
-    auto_merge_max_lines: lower("auto_merge_max_lines", parent, own, keys),
+    auto_land_max_lines: lower("auto_land_max_lines", parent, own, keys),
     sensitive_paths: paths(parent, own, keys),
-    auto_merge: merging(parent, own, keys),
+    auto_land: merging(parent, own, keys),
   });
 }

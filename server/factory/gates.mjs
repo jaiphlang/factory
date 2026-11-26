@@ -23,7 +23,7 @@ export function mergeDecision(factory, issue, facts) {
   if (issue.type === "flows") return { auto: false, reasons: ["workflow edits always need a human: these files define the factory's gates"] };
   if (facts.malformed) return { auto: false, reasons: [`the patch is malformed: ${facts.malformed}`] };
   if (factory.policyHeld) reasons.push(PARENT_UNREAD);
-  else if (policy.auto_merge === "off") reasons.push("automatic merging is turned off");
+  else if (policy.auto_land === "off") reasons.push("automatic merging is turned off");
   const risk = normalizeRisk(issue.risk);
   if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);
   if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, who is not in the import schedule's trusted_authors`);
@@ -33,7 +33,7 @@ export function mergeDecision(factory, issue, facts) {
   else if (audited) reasons.push(`it includes input from ${audited}, which an audit filed, and audit findings need a human to approve the patch`);
   if (issue.review.recommendation !== "merge") reasons.push(recommendationReason(issue.review.recommendation));
   if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
-  if (facts.lines > policy.auto_merge_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_merge_max_lines}`);
+  if (facts.lines > policy.auto_land_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_land_max_lines}`);
   if (issue.patch.oversize) reasons.push(`the patch is ${megabytes(issue.patch.oversize.bytes)}, too large to review on the page (largest: ${issue.patch.oversize.largest[0]?.path ?? "?"})`);
   const sensitive = sensitivePaths(facts.paths, policy.sensitive_paths);
   if (sensitive.length) reasons.push(`it touches ${sensitive.slice(0, 5).join(", ")}${sensitive.length > 5 ? ", …" : ""}`);

@@ -11,7 +11,7 @@ import { act, api, app, inClone, newIssue, setPolicy, useFactory, waitFor, waitF
 useFactory();
 
 test("approved patches that went stale are checked once as a batch and land in order, outside the agent budget", async () => {
-  assert.equal((await setPolicy({ auto_merge: "off" })).status, 200);
+  assert.equal((await setPolicy({ auto_land: "off" })).status, 200);
   const issues = [];
   for (const n of [1, 2, 3]) issues.push(await newIssue(`Batch DEMO_FILE_${n}`));
   for (const { id } of issues) await waitForState(id, ["review"], 120000);
@@ -59,5 +59,5 @@ test("approved patches that went stale are checked once as a batch and land in o
   for (const { id } of more) await waitForState(id, ["done"], 120000);
   await waitFor("the lane to settle", async () => !app.factory.laneBusy());
   assert.equal(app.store.dispatches().filter((entry) => entry.def === "check_batch").length, 1, "no new batch");
-  await setPolicy({ auto_merge: "low", check_batch: 5 });
+  await setPolicy({ auto_land: "low", check_batch: 5 });
 });

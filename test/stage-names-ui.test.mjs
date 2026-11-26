@@ -66,7 +66,7 @@ const status = {
   counts: {},
   needs_you: [],
   in_flight: [],
-  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 50 },
+  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 50 },
   budget: { used: 1, limit: 50, exhausted: false },
   usage: { enabled: false, state: "", probing: false },
   clone: { workspace: "/repo", path: "/clone", ahead: 0, ahead_issues: [], ship: { def: "ship", description: "Fast-forwards your checkout" } },

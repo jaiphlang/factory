@@ -10,11 +10,11 @@
 import { readFileSync } from "node:fs";
 
 import { ActionError } from "../core/errors.mjs";
-import { POLICY_KEYS, applyBehaviour, loadBehaviour, migratePolicy } from "../workspace/index.mjs";
+import { POLICY_KEYS, adoptPolicyKeys, applyBehaviour, loadBehaviour, migratePolicy } from "../workspace/index.mjs";
 
 const FILE = ".jaiph/factory/factory.json";
-const NUMBERS = ["max_agents", "max_parallel_builds", "max_parallel_checks", "check_batch", "max_runs_per_day", "auto_merge_max_lines", "max_review_fixes", "risk_threshold", "min_confidence", "min_quality", "rebuild_below_quality", "stall_minutes", "pause_grace_minutes"];
-const CHOICES = ["auto_merge"];
+const NUMBERS = ["max_agents", "max_parallel_builds", "max_parallel_checks", "check_batch", "max_runs_per_day", "auto_land_max_lines", "max_review_fixes", "risk_threshold", "min_confidence", "min_quality", "rebuild_below_quality", "stall_minutes", "pause_grace_minutes"];
+const CHOICES = ["auto_land"];
 
 // Ledger values from older factories that the file does not have yet.
 function legacy(factory) {
@@ -54,6 +54,9 @@ export async function writeSettings(factory, change, message, check) {
     if (saved.enabled !== undefined) schedule.enabled = saved.enabled;
   }
   change(raw);
+  // The page writes the new names. A file that still has an old one keeps
+  // that value under the new name, and the old name is not written back.
+  if (raw.policy && typeof raw.policy === "object" && !Array.isArray(raw.policy)) raw.policy = adoptPolicyKeys(raw.policy).policy;
   let applied;
   try {
     applied = applyBehaviour({ ...factory.config }, raw);

@@ -90,7 +90,7 @@ test("settling a review stores the highlights and leaves the merge decision alon
     const facts = { id: "p1", paths: ["a.js", "b.js"], lines: 4, insertions: 2, deletions: 2 };
     const moves = [];
     const factory = {
-      policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
+      policy: { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
       takePatch: (issue) => { issue.patch = { check: "passed" }; return facts; },
       refusesPaths: () => false,
       store: { transition: (_issue, state) => moves.push(state) },
@@ -113,7 +113,7 @@ test("settling a review stores the highlights and leaves the merge decision alon
 test("a review result without verdict_reason stores an empty reason", () => {
   const facts = { id: "p1", paths: ["a.js"], lines: 2, insertions: 1, deletions: 1 };
   const factory = {
-    policy: { risk_threshold: 3, auto_merge: "off", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
+    policy: { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
     takePatch: (issue) => { issue.patch = { check: "passed" }; return facts; },
     refusesPaths: () => false,
     store: { transition() {} },

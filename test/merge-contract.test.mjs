@@ -28,7 +28,7 @@ const broken = {
 function settle(issue) {
   const moves = [];
   const factory = {
-    policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, rebuild_below_quality: 5 },
+    policy: { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, rebuild_below_quality: 5 },
     takePatch: (target, _run, result) => { target.patch = { check: result.check }; return { id: "p1", paths: ["flows/factory.jh"], lines: 2 }; },
     refusesPaths: () => false,
     store: { transition: (_issue, state, _by, note) => moves.push({ state, note }), say() {} },

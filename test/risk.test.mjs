@@ -8,7 +8,7 @@ import { mergeDecision } from "../server/factory/gates.mjs";
 import { createFlowEdit, planGate, triageTasks } from "../server/factory/intake.mjs";
 import { migratePolicy, validatePolicy } from "../server/workspace/index.mjs";
 
-const factory = (risk_threshold) => ({ policy: { risk_threshold, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [] } });
+const factory = (risk_threshold) => ({ policy: { risk_threshold, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } });
 
 test("risk labels from older files map to numbers and anything unknown is 10", () => {
   assert.deepEqual(["low", "medium", "high", "Low"].map(normalizeRisk), [2, 5, 10, 2]);
@@ -48,7 +48,7 @@ test("plan_approval in an old config becomes a threshold, and the threshold is v
   assert.equal(migratePolicy({ plan_approval: "never", risk_threshold: 6 }).risk_threshold, 6);
   assert.equal("plan_approval" in migratePolicy({ plan_approval: "never" }), false);
   assert.equal("proposals" in migratePolicy({ proposals: "auto" }), false, "an older proposals setting is ignored");
-  const policy = { auto_merge: "low", auto_merge_max_lines: 1, max_agents: 4, max_parallel_builds: 1, max_parallel_checks: 2, check_batch: 5, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
+  const policy = { auto_land: "low", auto_land_max_lines: 1, max_agents: 4, max_parallel_builds: 1, max_parallel_checks: 2, check_batch: 5, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_threshold: 90, usage_gate: true, sensitive_paths: [] };
   for (const bad of [-1, 11, 2.5, "3"]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: bad }), /risk_threshold/);
   assert.doesNotThrow(() => validatePolicy({ ...policy, risk_threshold: 0 }));
   for (const bad of [0, -1, 2.5, "4", undefined]) assert.throws(() => validatePolicy({ ...policy, risk_threshold: 3, max_agents: bad }), /max_agents/);
@@ -80,7 +80,7 @@ test("a workflow edit is rated 10, so only a threshold of 10 lets its plan throu
 });
 
 test("the score thresholds are whole numbers from 0 to 10, and rebuilding stays at or below the minimum quality", () => {
-  const policy = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 1, max_agents: 4, max_parallel_builds: 1, max_parallel_checks: 2, check_batch: 5, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_gate: true, sensitive_paths: [] };
+  const policy = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 1, max_agents: 4, max_parallel_builds: 1, max_parallel_checks: 2, check_batch: 5, max_runs_per_day: 1, max_review_fixes: 0, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5, stall_minutes: 10, pause_grace_minutes: 5, usage_gate: true, sensitive_paths: [] };
   for (const key of ["min_confidence", "min_quality", "rebuild_below_quality"]) {
     for (const bad of [-1, 11, 2.5, "7", undefined]) assert.throws(() => validatePolicy({ ...policy, [key]: bad }), new RegExp(key));
   }

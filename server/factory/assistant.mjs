@@ -41,7 +41,7 @@ function settingsBlock(factory) {
     `Isolation: ${config.isolation}`,
     `Paused: ${factory.paused ? "yes" : "no"}`,
     `Check command: ${factory.check || "(not set)"}`,
-    `Merging without you: ${policy.auto_merge === "low" ? `on, up to risk ${policy.risk_threshold}, at most ${policy.auto_merge_max_lines} lines` : "off"}`,
+    `Landing without you: ${policy.auto_land === "low" ? `on, up to risk ${policy.risk_threshold}, at most ${policy.auto_land_max_lines} lines` : "off"}`,
     `Sensitive paths (besides the built-in ones): ${policy.sensitive_paths.join(", ") || "none"}`,
     `Parallel builds: ${policy.max_parallel_builds}`,
     `Agent runs per day: ${policy.max_runs_per_day} (${budget.used} used in the last 24 hours)`,

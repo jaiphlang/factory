@@ -70,7 +70,7 @@ test("pull_env becomes ship_env and the dropped policy keys go, without touching
   assert.throws(() => rewriteFactoryKeys({ pull_env: "DEPLOY_TOKEN" }), /pull_env must be a list of environment variable names to become ship_env/);
 });
 
-test("key renames become one commit and an Activity note, and a second start changes nothing", async () => {
+test("key renames become a commit and an Activity note, and a second start changes nothing", async () => {
   const state = fresh();
   const { clone, file } = initClone(state, original);
   const edited = JSON.parse(original);
@@ -88,12 +88,13 @@ test("key renames become one commit and an Activity note, and a second start cha
   assert.equal("build_floor_percent" in saved.policy, false);
   assert.equal("max_drift_minutes" in saved.policy, false);
   assert.equal(saved.policy.auto_update, false);
-  assert.equal(saved.policy.auto_merge, "low");
+  assert.equal(saved.policy.auto_land, "low");
+  assert.equal("auto_merge" in saved.policy, false);
   assert.equal(saved.project, "kept");
   assert.equal(saved.note, "local", "an uncommitted edit of factory.json is kept");
-  assert.equal(git(clone, "rev-list", "--count", "HEAD"), "2");
+  assert.equal(git(clone, "rev-list", "--count", "HEAD"), "3");
   assert.equal(git(clone, "log", "-1", "--format=%an %ae"), "Jaiph Factory no-reply@jaiph.org");
-  assert.equal(git(clone, "log", "-1", "--format=%s"), `Rewrite factory.json: ${summary}`);
+  assert.match(git(clone, "log", "--format=%s"), new RegExp(`Rewrite factory.json: ${summary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   assert.equal(git(clone, "show", "--name-only", "--format=", "HEAD"), ".jaiph/factory/factory.json");
   assert.match(git(clone, "status", "--porcelain"), /DIRTY\.md/);
   assert.match(git(clone, "diff", "--cached", "--name-only"), /STAGED\.md/);
@@ -130,6 +131,8 @@ test("the rewritten ship_env is what a start reads from factory.json", async () 
 test("a factory.json that already has the new keys is not committed", async () => {
   const state = fresh();
   const { next } = rewriteFactoryKeys(JSON.parse(original));
+  next.policy.auto_land = next.policy.auto_merge;
+  delete next.policy.auto_merge;
   const { clone } = initClone(state, `${JSON.stringify(next, null, 2)}\n`);
   const head = git(clone, "rev-parse", "HEAD");
   await migrate(state, clone);

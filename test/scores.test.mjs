@@ -75,7 +75,7 @@ test("high scores never bypass the sensitive paths or the line limit", async () 
   assert.match(held.merge.reasons[0], /it touches package\.json/);
   await act(sensitive.id, "reject");
 
-  assert.equal((await setPolicy({ auto_merge_max_lines: 1 })).status, 200);
+  assert.equal((await setPolicy({ auto_land_max_lines: 1 })).status, 200);
   try {
     // NEEDS_REPAIR: the check fails once and the repair adds a second line.
     const { id } = await newIssue("NEEDS_REPAIR Record two lines with high scores");
@@ -85,7 +85,7 @@ test("high scores never bypass the sensitive paths or the line limit", async () 
     assert.deepEqual(long.merge.reasons, ["2 changed lines is over the limit of 1"]);
     await act(id, "reject");
   } finally {
-    await setPolicy({ auto_merge_max_lines: 200 });
+    await setPolicy({ auto_land_max_lines: 200 });
   }
 });
 

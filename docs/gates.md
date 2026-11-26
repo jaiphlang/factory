@@ -17,14 +17,14 @@
 
 Only when **all** of these hold. The control plane computes them from the patch text; none is an agent's claim except the recommendation, which can only say no.
 
-- landing without you is on (`policy.auto_merge: "low"`),
+- landing without you is on (`policy.auto_land: "low"`),
 - triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10; a suggested risk is a hint only),
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
 - it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a low risk score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,
 - the reviewing agent recommends merge,
 - the builder's confidence is at least `policy.min_confidence` and the reviewer's quality at least `policy.min_quality` (default 7 each), when the workflows score them; a missing score waits for you. Settings has a table per score band so you can set the thresholds from data ([Scores](scores.md#calibration)),
 - the check command passes on the patch replayed on the newest commit,
-- the patch changes at most `policy.auto_merge_max_lines` lines (default 200),
+- the patch changes at most `policy.auto_land_max_lines` lines (default 200),
 - it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`. Paths match in any letter case and Unicode form (`.GITHUB/` counts as `.github/`), because the clone may live on a case-insensitive filesystem.
 
 Anything else waits for you, with the reasons shown on the issue. A patch over 2 MB (usually a vendored or generated file) also always waits: the issue page names its largest files and shows the diff only after **Show anyway**. One over 64 MB is refused. So is a patch that is not one git writes, such as text after the mail's `-- ` signature line, a second mail, a diff header without `a/` and `b/` prefixes, a `---`, `+++`, rename or copy line naming another path than its `diff --git` header, or a mail header that makes `git am` decode the body: `git am` could apply parts the gates never read. The issue goes to **Needs attention** with the line that broke the rule. Builds write the patch with no signature, notes, cover letter, attachment or extra headers, and with `a/` and `b/` prefixes, whatever the clone's git config says. Landing refuses a patch file that holds more than one mail. The review card leads with the agent's recommendation and a one-to-three-sentence reason for it (`verdict_reason`; reviews stored without one show none). A reject recommendation keeps Approve inactive until you check Ignore recommended rejection.

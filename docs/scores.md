@@ -52,7 +52,7 @@ flowchart TD
 - **Low quality builds again.** Below `rebuild_below_quality` the patch goes back to build with the reviewer's note and notes, like a rejected patch, up to `policy.max_review_fixes` rounds shared with rejections; then it waits for you.
 - **A wrong plan goes back to triage.** A reviewer that recommends `replan` sends the issue to triage with its notes (triage reads them), in the same rounds; after them, or for a submitted patch, it waits for you, and Approve is still offered.
 - **Below a minimum waits for you.** Confidence below `min_confidence` or quality below `min_quality` adds one reason each to the list on the issue, in plain words: "quality 6 is below your minimum of 7: No test for the empty case." (the first line of the note).
-- **Scores never bypass a gate.** Risk, the line limit, sensitive paths, untrusted input, the check command and `auto_merge` are checked as before (`server/factory/gates.mjs`); high scores remove none of their reasons. The routing is in `server/factory/verdicts.mjs`.
+- **Scores never bypass a gate.** Risk, the line limit, sensitive paths, untrusted input, the check command and `auto_land` are checked as before (`server/factory/gates.mjs`); high scores remove none of their reasons. The routing is in `server/factory/verdicts.mjs`.
 
 ## Calibration
 

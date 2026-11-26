@@ -11,7 +11,7 @@ import { Factory } from "./index.mjs";
 import { splitIssue } from "./intake.mjs";
 import { referencedIssues } from "./stages.mjs";
 
-const POLICY = { risk_threshold: 3, auto_merge: "off", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
+const POLICY = { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
 
 // One file's diff from its hunks, each [header, body].
 const diff = (file, ...hunks) => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n${hunks.map(([header, body]) => `${header}\n${body}`).join("")}`;
@@ -56,7 +56,7 @@ async function approvedThenReplayed(built, replayed, merge = {}, approved = () =
   factory.settleReview(issue, { recommendation: "merge", summary: "s" }, { run_id: "r2" });
   issue.state = "merging";
   factory.settleMerge(issue, { base_sha: "b1", check: "passed", conflicts: "none", recommendation: "merge" }, { run_id: "r3" });
-  assert.equal(issue.state, "review", "auto_merge is off: you decide");
+  assert.equal(issue.state, "review", "auto_land is off: you decide");
   await act(factory, issue.id, "approve");
   assert.equal(issue.state, "approved");
   approved(issue);
@@ -134,7 +134,7 @@ test("an unchanged replay keeps the approval as before", async () => {
   assert.equal(last(issue), "replayed on the new base unchanged; your approval stands");
 });
 
-const AUTO_POLICY = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [] };
+const AUTO_POLICY = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] };
 const SMALL = { lines: 4, paths: ["src/a.js"] };
 const AUDIT_REASON = /it was filed by the security_audit audit, and audit findings need a human to approve the patch/;
 

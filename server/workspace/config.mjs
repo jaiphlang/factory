@@ -17,10 +17,11 @@ import { fileURLToPath } from "node:url";
 
 import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
-import { RETENTION_DEFAULTS, installShipEnv, validateRetention, writeShipEnvNames } from "./retention.mjs";
+import { RETENTION_DEFAULTS, adoptPolicyKeys, installShipEnv, migratePolicy, policyKeyNote, validateRetention, writeShipEnvNames } from "./retention.mjs";
 import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
 
 export { announceToken, createToken, readToken, tokenFile, validateRetention };
+export { adoptPolicyKeys, migratePolicy };
 // The check slots live in scratch (scratchDir below); re-exported here so the
 // package's index stays within the import cap.
 export { CheckSlots, checkCpus } from "./check-slots.mjs";
@@ -36,7 +37,7 @@ function readVersion() {
   }
 }
 
-export const AUTO_MERGE = ["low", "off"];
+export const AUTO_LAND = ["low", "off"];
 export const ISOLATION = ["host", "docker"];
 export const DEFAULT_WORKER_IMAGE = "jaiph-factory/worker:latest";
 
@@ -47,8 +48,8 @@ const DEFAULTS = {
   docs_paths: "README.md docs/",
   policy: {
     risk_threshold: 3,
-    auto_merge: "low",
-    auto_merge_max_lines: 200,
+    auto_land: "low",
+    auto_land_max_lines: 200,
     sensitive_paths: [],
     usage_gate: true,
     // Agent runs at once, shared by every stage (FACTORY_MAX_CONCURRENT over it).
@@ -88,8 +89,8 @@ export function validatePolicy(policy) {
   if (!Number.isInteger(policy.risk_threshold) || policy.risk_threshold < 0 || policy.risk_threshold > 10) {
     throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
   }
-  oneOf(policy.auto_merge, AUTO_MERGE, "policy.auto_merge");
-  for (const key of ["max_agents", "max_parallel_builds", "max_parallel_checks", "check_batch", "max_runs_per_day", "auto_merge_max_lines", "stall_minutes"]) {
+  oneOf(policy.auto_land, AUTO_LAND, "policy.auto_land");
+  for (const key of ["max_agents", "max_parallel_builds", "max_parallel_checks", "check_batch", "max_runs_per_day", "auto_land_max_lines", "stall_minutes"]) {
     if (!Number.isInteger(policy[key]) || policy[key] < 1) {
       throw new Error(`policy.${key} must be a positive integer`);
     }
@@ -112,19 +113,6 @@ export function validatePolicy(policy) {
     throw new Error("policy.sensitive_paths must be a list of path prefixes");
   }
   return policy;
-}
-
-// Older files set plan_approval; it becomes the threshold it stood for.
-const LEGACY_APPROVAL = { always: 0, risky: 3, never: 10 };
-
-// usage_threshold moved into the workflows (agents.jh) and is ignored.
-// proposals chose which audit findings skipped acceptance; every new issue
-// now goes to triage, so it is ignored too, as is build_floor_percent (max_agents).
-// Nothing ships by itself any more: auto_update and max_drift_minutes are ignored.
-export function migratePolicy(policy = {}) {
-  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, build_floor_percent: _floor, auto_update: _auto, max_drift_minutes: _drift, ...rest } = policy;
-  if (rest.risk_threshold === undefined && legacy in LEGACY_APPROVAL) rest.risk_threshold = LEGACY_APPROVAL[legacy];
-  return rest;
 }
 
 // A schedule runs one action on its cron: `def`, a def of the served
@@ -348,9 +336,11 @@ export function applyFlowsSetting(config, value = DEFAULT_FLOWS) {
   return config;
 }
 
-// One start log line per setting factory.json has that is no longer read.
+// One start log line per old factory.json setting: a name still read under
+// its new key, and a key this factory no longer reads.
 export function legacyNotes(config) {
   return [
+    config.legacyPolicyNote || "",
     config.legacyBuildFloor ? "factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/capacity.md)" : "",
     config.legacyConnectors ? "factory.json lists connectors, which this factory no longer reads: add an import schedule instead (docs/schedules.md)" : "",
   ].filter(Boolean);
@@ -377,9 +367,10 @@ export function applyBehaviour(config, raw) {
   config.check = String(raw.check ?? "");
   config.build_check = oneOf(String(raw.build_check ?? "affected").trim(), ["affected", "full"], "build_check");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
+  config.legacyPolicyNote = policyKeyNote(raw.policy);
   const migrated = migratePolicy(raw.policy);
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migrated });
-  config.policySet = config.ownFile === false ? [] : ["risk_threshold", "auto_merge", "auto_merge_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
+  config.policySet = config.ownFile === false ? [] : ["risk_threshold", "auto_land", "auto_land_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
   config.retention = validateRetention(raw);
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);

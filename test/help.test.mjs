@@ -37,7 +37,7 @@ globalThis.location = { hash: "#/help" };
 const status = {
   version: "1.2.3", project: "demo", base_branch: "main", isolation: "docker", flows: ".jaiph/factory/flows",
   clone: { path: "/state/clone" }, ledger: "/state/ledger",
-  policy: { auto_merge: "low", risk_threshold: 3, auto_merge_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: 80, max_review_fixes: 2, min_confidence: 7, min_quality: 6, rebuild_below_quality: 4, usage_gate: true, sensitive_paths: [] },
+  policy: { auto_land: "low", risk_threshold: 3, auto_land_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: 80, max_review_fixes: 2, min_confidence: 7, min_quality: 6, rebuild_below_quality: 4, usage_gate: true, sensitive_paths: [] },
   usage: { last: { tiers: { quick: "claude:haiku", deep: null } } },
   // Present in the payload; the page must never show them.
   token: "s3cret-token", worker: { log: ["ANTHROPIC_API_KEY=sk-leak"] },

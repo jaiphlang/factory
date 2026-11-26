@@ -76,7 +76,7 @@ const status = {
     { def: "build", issue: "I-0001", title: "Add a banner", key: issueKey, run_id: "r-issue", started_at: started },
     { def: "import_github_issues", schedule: "github", key: schedKey, run_id: "r-sched", started_at: started },
   ],
-  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
+  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
   budget: { used: 0, limit: 80, exhausted: false },
   usage: { enabled: false },
   clone: { workspace: "/repo", path: "/clone", ahead: 0 },

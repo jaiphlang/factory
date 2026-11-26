@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { RunsReader } from "../workspace/index.mjs";
 import { Factory } from "./index.mjs";
 
-const POLICY = { risk_threshold: 3, auto_merge: "off", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
+const POLICY = { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
 const patchOf = (file) => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`;
 
 function seedRun(runsDir, { time, source, def, runId, patch = "" }) {

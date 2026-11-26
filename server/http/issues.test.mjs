@@ -92,7 +92,7 @@ test("an API issue can carry an audit source, and no other source adds or remove
     assert.equal(audit.code, 201);
     assert.equal(audit.value.source, "audit:security_audit");
     const decision = mergeDecision(
-      { policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [] } },
+      { policy: { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } },
       { ...audit.value, type: "change", risk: 1, external: null, untrusted: "", audited: "", review: { recommendation: "merge" }, patch: { check: "passed" } },
       { lines: 4, paths: ["src/a.js"] },
     );

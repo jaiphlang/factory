@@ -26,7 +26,7 @@ The request needs a "factory root", which does not exist yet. The cheapest root 
 
 ## Settings split
 
-Factory-wide, as they are now: `policy.risk_threshold`, `auto_merge`, `usage_gate`, `max_parallel_builds`, `max_runs_per_day`, `max_review_fixes`, `children`, `parent`, `worker_image`, `project`, the UI settings, and the agents and tiers in `agents.jh`.
+Factory-wide, as they are now: `policy.risk_threshold`, `auto_land`, `usage_gate`, `max_parallel_builds`, `max_runs_per_day`, `max_review_fixes`, `children`, `parent`, `worker_image`, `project`, the UI settings, and the agents and tiers in `agents.jh`.
 
 Per repository, falling back to the factory value:
 
@@ -36,7 +36,7 @@ Per repository, falling back to the factory value:
 | `docs_paths` | Layouts differ. |
 | `context` | Related repositories differ. A sibling in the same factory can be named by id (see below). |
 | `policy.sensitive_paths` | Paths are relative to a repository. They are **added** to the factory's list, never replace it, so a repository cannot narrow a gate. |
-| `policy.auto_merge_max_lines` | May be lowered per repository, never raised above the factory value. |
+| `policy.auto_land_max_lines` | May be lowered per repository, never raised above the factory value. |
 | Sandbox mounts | Which sibling repositories an agent may read. Read-only and declared, never inferred. |
 | `flows` | Whether a repository's own flows are used at all (see below). |
 

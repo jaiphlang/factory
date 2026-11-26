@@ -188,7 +188,7 @@ export async function start(env = process.env) {
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);
   if (config.context.length) log(`related repositories (read-only): ${config.context.map((entry) => entry.name).join(", ")}`);
-  log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}, ${config.schedules.length} schedule(s), risk threshold ${factory.policy.risk_threshold}, auto-merge "${factory.policy.auto_merge}"${config.demo ? ", DEMO agent" : ""}`);
+  log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}, ${config.schedules.length} schedule(s), risk threshold ${factory.policy.risk_threshold}, auto-land "${factory.policy.auto_land}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
   announceToken(config, address(), log);
 

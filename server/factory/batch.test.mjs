@@ -36,7 +36,7 @@ function batchFactory(issues, { size = 5, fixes = 2, replays = () => true, repla
     head: "h0",
     check: "npm test",
     config: {},
-    policy: { check_batch: size, max_review_fixes: fixes, risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], rebuild_below_quality: 5, min_confidence: 7, min_quality: 7 },
+    policy: { check_batch: size, max_review_fixes: fixes, risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], rebuild_below_quality: 5, min_confidence: 7, min_quality: 7 },
     repo: { head: () => factory.head, treeOf: (commit) => trees.get(commit) ?? "" },
     store: {
       state: { active: [] },

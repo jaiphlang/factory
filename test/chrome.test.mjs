@@ -84,7 +84,7 @@ const status = {
   needs_you: [],
   in_flight: [],
   policy: {
-    max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200,
+    max_parallel_builds: 1, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200,
     usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80, sensitive_paths: [],
     min_confidence: 7, min_quality: 7, rebuild_below_quality: 5,
   },
@@ -324,7 +324,7 @@ test("moving a score slider and Save sends all three scores; an invalid pair is 
 });
 
 test("a child Settings names where each merge value comes from and notes a looser one", async () => {
-  status.policy_sources = { risk_threshold: "parent", auto_merge: "own", auto_merge_max_lines: "parent", sensitive_paths: "own" };
+  status.policy_sources = { risk_threshold: "parent", auto_land: "own", auto_land_max_lines: "parent", sensitive_paths: "own" };
   status.policy_notes = { risk_threshold: "8 is above the parent's 3, so 3 applies" };
   status.policy_held = false;
   status.policy_stale = true;
@@ -354,10 +354,10 @@ test("a child Settings names where each merge value comes from and notes a loose
 });
 
 test("Settings says nothing merges when the parent policy has not been read", async () => {
-  status.policy_sources = { risk_threshold: "own", auto_merge: "parent", auto_merge_max_lines: "own", sensitive_paths: "own" };
-  status.policy_notes = { auto_merge: "the parent's policy has not been read; nothing merges until it has" };
+  status.policy_sources = { risk_threshold: "own", auto_land: "parent", auto_land_max_lines: "own", sensitive_paths: "own" };
+  status.policy_notes = { auto_land: "the parent's policy has not been read; nothing merges until it has" };
   status.policy_held = true;
-  status.policy = { ...status.policy, auto_merge: "off" };
+  status.policy = { ...status.policy, auto_land: "off" };
   forgetSignature();
   try {
     await settingsView();
@@ -370,7 +370,7 @@ test("Settings says nothing merges when the parent policy has not been read", as
     delete status.policy_sources;
     delete status.policy_notes;
     delete status.policy_held;
-    status.policy = { ...status.policy, auto_merge: "low" };
+    status.policy = { ...status.policy, auto_land: "low" };
     forgetSignature();
   }
 });

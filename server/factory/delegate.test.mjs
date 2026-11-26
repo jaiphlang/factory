@@ -128,7 +128,7 @@ test("an untrusted issue is refused before anything is posted or claimed", async
   assert.equal(child.issues.get(trusted.delegated.issue).source, "api");
 });
 
-const AUTO = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [] };
+const AUTO = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] };
 const MARK = /is an audit finding\. web cannot record that, so the patch could merge there with no human\. Build it in this factory/;
 
 function childDecision(filed) {

@@ -204,6 +204,27 @@ test("max_parallel_checks is two by default, and factory.json may only set a pos
   }
 });
 
+test("an old policy name is read as the new one, once, and the new name wins when both are set", () => {
+  const old = applyBehaviour(config(), { policy: { auto_merge: "off", auto_merge_max_lines: 40, merge_batch: 2 } });
+  assert.equal(old.policy.auto_land, "off");
+  assert.equal(old.policy.auto_land_max_lines, 40);
+  assert.equal(old.policy.check_batch, 2);
+  assert.equal("auto_merge" in old.policy, false);
+  assert.equal("merge_batch" in old.policy, false);
+  assert.deepEqual(legacyNotes(old), [
+    "factory.json sets policy.auto_merge, read as policy.auto_land; policy.auto_merge_max_lines, read as policy.auto_land_max_lines; policy.merge_batch, read as policy.check_batch; still read this release",
+  ]);
+  assert.deepEqual(legacyNotes(old), legacyNotes(old), "the note is one line, not one per look");
+  const both = applyBehaviour(config(), {
+    policy: { auto_merge: "off", auto_land: "low", auto_merge_max_lines: 40, auto_land_max_lines: 80, merge_batch: 2, check_batch: 3 },
+  });
+  assert.equal(both.policy.auto_land, "low");
+  assert.equal(both.policy.auto_land_max_lines, 80);
+  assert.equal(both.policy.check_batch, 3);
+  assert.deepEqual(legacyNotes(both), []);
+  assert.throws(() => applyBehaviour(config(), { policy: { auto_merge: "always" } }), /policy\.auto_land must be one of/);
+});
+
 test("check_batch is five by default, 1 turns batching off, and factory.json may only set a positive integer", () => {
   assert.equal(applyBehaviour(config(), {}).policy.check_batch, 5);
   assert.equal(applyBehaviour(config(), { policy: { check_batch: 1 } }).policy.check_batch, 1);

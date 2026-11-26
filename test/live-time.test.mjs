@@ -85,7 +85,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 const status = {
   counts: {}, needs_you: [], paused: false, setup: [], last_error: null,
   in_flight: [{ def: "build", issue: "I-0001", title: "Add a banner", key: KEY, run_id: "r1", started_at: START }],
-  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
+  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
   budget: { used: 0, limit: 80, exhausted: false },
   usage: { enabled: false, state: "ok" },
   clone: { workspace: "/repo", path: "/clone", ahead: 0 },

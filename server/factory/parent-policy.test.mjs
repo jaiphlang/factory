@@ -72,14 +72,14 @@ test("a child with no factory.json of its own gets the parent's values, and each
   assert.equal(config.ownFile, false);
   assert.deepEqual(config.policySet, [], "the shipped defaults are not this factory's own values");
   config.parent = { url: "http://127.0.0.1:9", token_env: "TOP_TOKEN", token: "" };
-  const parent = { risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 50, sensitive_paths: ["secrets/"] };
+  const parent = { risk_threshold: 5, auto_land: "low", auto_land_max_lines: 50, sensitive_paths: ["secrets/"] };
   const gate = policyGate(factoryFor(config, parent));
   assert.equal(gate.policy.risk_threshold, 5, "the engine default of 3 is stricter and still does not apply");
-  assert.equal(gate.policy.auto_merge, "low");
-  assert.equal(gate.policy.auto_merge_max_lines, 50);
+  assert.equal(gate.policy.auto_land, "low");
+  assert.equal(gate.policy.auto_land_max_lines, 50);
   assert.deepEqual(gate.policy.sensitive_paths, ["secrets/"]);
   assert.deepEqual(gate.sources, {
-    risk_threshold: "parent", auto_merge_max_lines: "parent", sensitive_paths: "parent", auto_merge: "parent",
+    risk_threshold: "parent", auto_land_max_lines: "parent", sensitive_paths: "parent", auto_land: "parent",
   });
   assert.equal(gate.policy.max_agents, config.policy.max_agents, "only the merge settings come from the parent");
 });
@@ -90,20 +90,20 @@ test("a factory.json value applies only when it is stricter, and a looser one is
   const file = join(config.cloneDir, ".jaiph", "factory", "factory.json");
   mkdirSync(join(config.cloneDir, ".jaiph", "factory"), { recursive: true });
   writeFileSync(file, JSON.stringify({
-    policy: { risk_threshold: 1, auto_merge_max_lines: 800, auto_merge: "off", sensitive_paths: ["deploy/"] },
+    policy: { risk_threshold: 1, auto_land_max_lines: 800, auto_land: "off", sensitive_paths: ["deploy/"] },
   }));
   loadBehaviour(config);
-  assert.deepEqual(config.policySet.sort(), ["auto_merge", "auto_merge_max_lines", "risk_threshold", "sensitive_paths"].sort());
+  assert.deepEqual(config.policySet.sort(), ["auto_land", "auto_land_max_lines", "risk_threshold", "sensitive_paths"].sort());
   config.parent = { url: "http://127.0.0.1:9", token_env: "", token: "" };
-  const parent = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: ["secrets/"] };
+  const parent = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: ["secrets/"] };
   const gate = policyGate(factoryFor(config, parent));
   assert.equal(gate.policy.risk_threshold, 1);
   assert.equal(gate.sources.risk_threshold, "own");
-  assert.equal(gate.policy.auto_merge_max_lines, 200);
-  assert.equal(gate.sources.auto_merge_max_lines, "parent");
-  assert.match(gate.notes.auto_merge_max_lines, /800 is above the parent's 200/);
-  assert.equal(gate.policy.auto_merge, "off");
-  assert.equal(gate.sources.auto_merge, "own");
+  assert.equal(gate.policy.auto_land_max_lines, 200);
+  assert.equal(gate.sources.auto_land_max_lines, "parent");
+  assert.match(gate.notes.auto_land_max_lines, /800 is above the parent's 200/);
+  assert.equal(gate.policy.auto_land, "off");
+  assert.equal(gate.sources.auto_land, "own");
   assert.deepEqual(gate.policy.sensitive_paths, ["secrets/", "deploy/"]);
   assert.equal(gate.sources.sensitive_paths, "own");
 });
@@ -115,25 +115,25 @@ test("a factory with no parent keeps its own policy and reports no sources", () 
   assert.equal(gate.sources, null);
   assert.equal(gate.held, false);
   assert.equal(gate.policy.risk_threshold, config.policy.risk_threshold);
-  assert.equal(gate.policy.auto_merge, config.policy.auto_merge);
+  assert.equal(gate.policy.auto_land, config.policy.auto_land);
 });
 
 test("a child that has never read the parent's policy merges nothing", () => {
   const config = loadConfig({ FACTORY_WORKSPACE: workspace() });
   loadBehaviour(config);
   config.parent = { url: "http://127.0.0.1:9", token_env: "", token: "" };
-  config.policySet = ["auto_merge", "risk_threshold"];
-  config.policy = { ...config.policy, auto_merge: "low", risk_threshold: 10 };
+  config.policySet = ["auto_land", "risk_threshold"];
+  config.policy = { ...config.policy, auto_land: "low", risk_threshold: 10 };
   const gate = policyGate(factoryFor(config));
   assert.equal(gate.held, true);
-  assert.equal(gate.policy.auto_merge, "off");
+  assert.equal(gate.policy.auto_land, "off");
   const decision = mergeDecision({ policy: gate.policy, policyHeld: true, config }, ready, { lines: 1, paths: ["src/a.js"] });
   assert.equal(decision.auto, false);
   assert.match(decision.reasons.join("\n"), /parent's policy has not been read/);
 });
 
 test("the child reads the parent's policy with its token and keeps the last one when the parent does not answer", async () => {
-  const parent = { risk_threshold: 4, auto_merge: "low", auto_merge_max_lines: 100, sensitive_paths: ["secrets/"] };
+  const parent = { risk_threshold: 4, auto_land: "low", auto_land_max_lines: 100, sensitive_paths: ["secrets/"] };
   const remote = await listen("top-secret", parent);
   const config = loadConfig({ FACTORY_WORKSPACE: workspace() });
   loadBehaviour(config);
@@ -162,7 +162,7 @@ test("the child reads the parent's policy with its token and keeps the last one 
   assert.equal(factory.store.state.parent_policy.risk_threshold, 4);
   gate = policyGate(factory);
   assert.equal(gate.policy.risk_threshold, 4, "the last policy still applies");
-  assert.equal(gate.policy.auto_merge, "low");
+  assert.equal(gate.policy.auto_land, "low");
   assert.equal(gate.stale, true);
   assert.equal(JSON.stringify(factory.store.state).includes("top-secret"), false);
 

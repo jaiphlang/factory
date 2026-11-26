@@ -12,7 +12,7 @@ function fakeFactory({ issues = [], used = 0, limit = 80, usageState = "open", d
   const runs = new Map();
   const factory = {
     config: { project: "demo", version: "1.0.0", isolation: "docker" },
-    policy: { auto_merge: "low", risk_threshold: 3, auto_merge_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: limit, max_review_fixes: 2, usage_gate: true, sensitive_paths: ["secrets/"] },
+    policy: { auto_land: "low", risk_threshold: 3, auto_land_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: limit, max_review_fixes: 2, usage_gate: true, sensitive_paths: ["secrets/"] },
     check: "DEPLOY_TOKEN=tok-12345 npm test",
     baseBranch: "main",
     paused: false,

@@ -66,7 +66,7 @@ const agents = { max: 2, saved: 4, text: "2 agents, shared by priority, then sta
 const status = {
   counts: {}, needs_you: [], paused: false, setup: [], last_error: null, demo: true, check: "npm test", context: [], project: "demo",
   in_flight: [{ def: "review_merge", issue: "I-0007", title: "Fix the footer", label: "check-only", started_at: new Date().toISOString(), key: "k1" }],
-  policy: { max_parallel_builds: 3, max_agents: 4, risk_threshold: 5, auto_merge: "low", auto_merge_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
+  policy: { max_parallel_builds: 3, max_agents: 4, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
   agents,
   budget: { used: 1, limit: 80, exhausted: false },
   usage: { enabled: false },

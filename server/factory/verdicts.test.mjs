@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { Factory } from "./index.mjs";
 
-const POLICY = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
+const POLICY = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
 
 function factoryWith(facts = {}) {
   const store = {

@@ -44,8 +44,8 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
 test("a build moves its work onto commits that landed while it ran", async () => {
   const { id } = await newIssue("DEMO_SLOW Record while the clone moves");
   await waitForState(id, ["building"]);
-  const before = (await api("/api/status")).json.policy.auto_merge_max_lines;
-  assert.equal((await setPolicy({ auto_merge_max_lines: before + 1 })).status, 200);
+  const before = (await api("/api/status")).json.policy.auto_land_max_lines;
+  assert.equal((await setPolicy({ auto_land_max_lines: before + 1 })).status, 200);
   const moved = cloneGit("rev-parse", "HEAD");
   try {
     const built = await waitFor("the built patch", async () => {
@@ -54,7 +54,7 @@ test("a build moves its work onto commits that landed while it ran", async () =>
     });
     assert.equal(built.patch.base_sha, moved, "the patch is written against the newest commit, not the one the build started on");
   } finally {
-    await setPolicy({ auto_merge_max_lines: before });
+    await setPolicy({ auto_land_max_lines: before });
   }
   await waitForState(id, ["done"]);
 });
@@ -219,13 +219,13 @@ test("the reviewing agent rejects a rebuild that drops an earlier change request
 });
 
 test("with automatic merging off, every patch waits for a human", async () => {
-  await setPolicy({ auto_merge: "off" });
+  await setPolicy({ auto_land: "off" });
   const { id } = await newIssue("Small but reviewed");
   const waiting = await waitForState(id, ["review"]);
   assert.match(waiting.merge.reasons.join(";"), /turned off/);
   await act(id, "reject");
-  await setPolicy({ auto_merge: "low" });
-  assert.equal((await setPolicy({ auto_merge: "always" })).status, 409);
+  await setPolicy({ auto_land: "low" });
+  assert.equal((await setPolicy({ auto_land: "always" })).status, 409);
 });
 
 test("guardrails send large patches and sensitive paths to a human", async () => {
@@ -234,12 +234,12 @@ test("guardrails send large patches and sensitive paths to a human", async () =>
   assert.match(held.merge.reasons.join(";"), /package\.json \(a dependency manifest or lockfile\)/);
   await act(sensitive.id, "reject");
 
-  await setPolicy({ auto_merge_max_lines: 1 });
+  await setPolicy({ auto_land_max_lines: 1 });
   const big = await newIssue("NEEDS_REPAIR two lines");
   const tooBig = await waitForState(big.id, ["review"]);
   assert.match(tooBig.merge.reasons.join(";"), /2 changed lines is over the limit of 1/);
   await act(big.id, "reject");
-  await setPolicy({ auto_merge_max_lines: 200 });
+  await setPolicy({ auto_land_max_lines: 200 });
 
 });
 
@@ -300,7 +300,7 @@ test("a failing check is repaired by the agent before the Check step", async () 
 });
 
 test("an approval survives a replay that changed nothing, or only the lines around it", async () => {
-  await setPolicy({ auto_merge: "off" });
+  await setPolicy({ auto_land: "off" });
   const first = await newIssue("Parallel one");
   const second = await newIssue("Parallel two DEMO_OTHER_FILE");
   const third = await newIssue("Parallel three");
@@ -333,7 +333,7 @@ test("an approval survives a replay that changed nothing, or only the lines arou
   assert.match(text, /built: Parallel one/);
   assert.match(text, /built: Parallel three/);
   assert.doesNotMatch(text, /<<<<<<<|>>>>>>>/);
-  await setPolicy({ auto_merge: "low" });
+  await setPolicy({ auto_land: "low" });
 });
 
 test("a landed issue can be undone with a revert commit", async () => {

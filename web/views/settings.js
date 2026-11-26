@@ -85,7 +85,7 @@ export function agentsField(agents, gate, save) {
     [agents.text, agents.note ? h("br") : null, agents.note]);
 }
 
-// Auto-merge, risk, size and the three score thresholds in one panel.
+// Landing without you, risk, size and the three score thresholds in one panel.
 // The scores save together with one button: rebuilding below a quality is
 // only valid up to the minimum quality, so a pair of changes that is valid
 // together saves whichever order you set it in. Risk still saves on change.
@@ -94,7 +94,7 @@ function mergePanel(policy, gate, save, status) {
   const origin = status.policy_sources ? status : null;
   const sourceOf = (key) => {
     if (!origin?.policy_sources) return "";
-    if (origin.policy_held && key !== "auto_merge") return "";
+    if (origin.policy_held && key !== "auto_land") return "";
     const source = origin.policy_sources[key];
     return source ? ` · ${source}` : "";
   };
@@ -112,19 +112,19 @@ function mergePanel(policy, gate, save, status) {
       form.querySelector('[name="rebuild_below_quality"]'));
   };
   const lines = [50, 100, 200, 400, 800];
-  if (!lines.includes(policy.auto_merge_max_lines)) lines.push(policy.auto_merge_max_lines);
+  if (!lines.includes(policy.auto_land_max_lines)) lines.push(policy.auto_land_max_lines);
   lines.sort((a, b) => a - b);
   const paths = policy.sensitive_paths ?? [];
   return h("section", { class: "panel" }, h("h2", {}, "Landing without you"),
     origin?.policy_stale ? h("p", { class: "field-warn", role: "status" }, "Parent did not answer; its last policy still applies") : null,
-    marked("auto_merge", "Landing without you",
-      select(policy.auto_merge, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]], (value, field) => save({ policy: { auto_merge: value } }, field)),
+    marked("auto_land", "Landing without you",
+      select(policy.auto_land, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]], (value, field) => save({ policy: { auto_land: value } }, field)),
       ["A patch lands without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
     marked("risk_threshold", "Highest risk accepted without you (1-10)",
       slider(policy.risk_threshold, (value, field) => save({ policy: { risk_threshold: value } }, field)),
       "Plans and patches above it wait for you. 0 reviews everything; 10 reviews nothing."),
-    marked("auto_merge_max_lines", "Largest patch landed without you (changed lines)",
-      select(policy.auto_merge_max_lines, lines.map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_merge_max_lines: Number(value) } }, field))),
+    marked("auto_land_max_lines", "Largest patch landed without you (changed lines)",
+      select(policy.auto_land_max_lines, lines.map((n) => [String(n), String(n)]), (value, field) => save({ policy: { auto_land_max_lines: Number(value) } }, field))),
     origin && !origin.policy_held ? marked("sensitive_paths", "Sensitive paths",
       h("p", { class: "mono" }, paths.length ? paths.join(", ") : "none")) : null,
     h("form", { onsubmit: submit },

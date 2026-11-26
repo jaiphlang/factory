@@ -30,7 +30,7 @@ test("a workflow edit may change the workflows directory, an ordinary issue may 
 function factoryWith(flowsRel) {
   return {
     config: { flowsRel },
-    policy: { auto_merge: "low", risk_threshold: 3, auto_merge_max_lines: 200, sensitive_paths: [] },
+    policy: { auto_land: "low", risk_threshold: 3, auto_land_max_lines: 200, sensitive_paths: [] },
   };
 }
 
