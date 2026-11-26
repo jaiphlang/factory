@@ -345,3 +345,17 @@ test("a run waiting for a check slot is not stalled; its silence counts from the
   assert.equal(symptoms(factory)[0]?.type, "stalled", "silent stall_minutes after the wait: flagged as usual");
   slots.release(waiter);
 });
+
+test("the watchdog reads the dispatched run's journal, not a newer nested run with its id", async () => {
+  const runs = journal("run-5", [step(0), beat(3, 183), beat(6, 363), beat(9, 543), beat(12, 723)]);
+  // The agent's own `jaiph run`, under the same id, writes events now.
+  const nested = join(runs.dir, "2026-11-24", "10-12-00-main.jh");
+  mkdirSync(nested, { recursive: true });
+  writeFileSync(join(nested, "run_summary.jsonl"), [{ type: "RUN_START", def: "main", source: "main.jh", ts: at(12), run_id: "run-5" }, step(12)].map((line) => `${JSON.stringify(line)}\n`).join(""));
+  for (const key of [undefined, "2026-11-24~10-00-00-factory.jh"]) {
+    const entry = { run_id: "run-5", def: "build", issue: "I-0005", stage: "build", started_at: at(0), ...(key ? { key } : {}) };
+    const factory = fakeFactory({ issues: [issue("I-0005", "building")], runs: new RunsReader(runs.dir), active: [entry] });
+    await watch(factory, T0 + 12.5 * 60000);
+    assert.equal(symptoms(factory)[0]?.type, "stalled", key ? "by the directory kept on the entry" : "by the lookup by id");
+  }
+});

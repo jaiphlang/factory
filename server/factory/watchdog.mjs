@@ -27,6 +27,7 @@ import { explainError } from "../core/explain.mjs";
 import { clip } from "../core/text.mjs";
 import { forgetOutput, lastOutput, lastWait } from "./liveness.mjs";
 import { describePause, inGrace, notePause, pausedWithin, resumedAt } from "./pause.mjs";
+import { runKey } from "./run-dir.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 import { REPEAT_MS } from "./tick-error.mjs";
 
@@ -193,7 +194,7 @@ function runs(factory, state, symptoms, now) {
   const resumed = resumedAt(pauses, now);
   for (const entry of factory.store.state.active) {
     const cached = state.journals.get(entry.run_id) ?? { stamp: "", activity: null };
-    const key = factory.runs.keyForRunId(entry.run_id);
+    const key = runKey(factory, entry.run_id, entry);
     const journal = key ? factory.runs.journal(key, cached.stamp) : null;
     if (journal?.events) state.journals.set(entry.run_id, { stamp: journal.stamp, activity: journalActivity(journal.events) });
     const activity = state.journals.get(entry.run_id)?.activity ?? null;

@@ -12,6 +12,8 @@ import { join, sep } from "node:path";
 import { Archive } from "./archive.mjs";
 
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
+// The file the workers serve: the source of every run the factory dispatches.
+export const SERVED_ENTRY = "factory.jh";
 const HEARTBEAT_STALE_MS = 90_000;
 const OUTPUT_LIMIT = 400_000;
 const STEP_CAPTURE = /^\d{6}-.+\.(out|err)$/;
@@ -35,7 +37,7 @@ export class RunsReader {
     this.dir = dir;
     this.archive = archive ? new Archive({ runsDir: dir, ...archive }, archive) : null;
     this.cache = new Map(); // key -> { stamp, summary }
-    this.byRunId = new Map(); // run uuid -> key
+    this.byRunId = new Map(); // run uuid -> Set of keys
   }
 
   // Keys look like "2026-11-14~14-09-28-factory.jh": the two directory
@@ -126,7 +128,8 @@ export class RunsReader {
       ...(archived ? { archived: true } : {}),
     };
     this.cache.set(key, { stamp, summary });
-    this.byRunId.set(start.run_id, key);
+    if (!this.byRunId.has(start.run_id)) this.byRunId.set(start.run_id, new Set());
+    this.byRunId.get(start.run_id).add(key);
     return summary;
   }
 
@@ -151,16 +154,42 @@ export class RunsReader {
     return { runs, total: keys.length, limit, offset };
   }
 
-  // Finds a run by its uuid. New runs appear within a second or two of
-  // being started, so recent directories are scanned first.
-  keyForRunId(runId) {
-    if (this.byRunId.has(runId)) return this.byRunId.get(runId);
-    for (const key of this.keys().slice(0, 400)) {
-      if (this.cache.has(key)) continue;
-      this.summarize(key);
-      if (this.byRunId.has(runId)) return this.byRunId.get(runId);
-    }
-    return this.archive?.keyFor(runId) ?? null;
+  // The key of a run directory a worker reported (run_dir in run.json, as
+  // the worker sees it: "/runs/2026-11-14/14-09-28-factory.jh" in the
+  // agent container), or null.
+  keyOfDir(path) {
+    const [date, name] = String(path ?? "").split(/[\\/]+/).filter(Boolean).slice(-2);
+    return date && name && this.parse(`${date}~${name}`) ? `${date}~${name}` : null;
+  }
+
+  // Finds the run the factory dispatched by its uuid. `key`, the directory
+  // its worker reported, is taken when it holds that run. Otherwise every
+  // directory with the id counts: an agent's nested `jaiph run` inherits the
+  // id and writes its own journal, later and from another entry. The rule:
+  // the served entry's run of `def` (of any def when none is given), else
+  // the earliest RUN_START. New runs appear within a second or two of being
+  // started: the 400 newest directories not read yet are read when the
+  // ones known do not settle it.
+  keyForRunId(runId, { key = null, def = "" } = {}) {
+    // A directory's run id never changes: a summary read before will do.
+    if (key && (this.cache.get(key)?.summary ?? this.summarize(key))?.run_id === runId) return key;
+    const best = () => this.dispatched(runId, def);
+    const known = best();
+    if (known && known.source === SERVED_ENTRY && (!def || known.def === def)) return known.key;
+    for (const each of this.keys().slice(0, 400)) if (!this.cache.has(each)) this.summarize(each);
+    return best()?.key ?? null;
+  }
+
+  // Of the runs known to carry `runId`, here and in the archive, the one
+  // keyForRunId's rule picks; null when there is none.
+  dispatched(runId, def) {
+    const live = [...(this.byRunId.get(runId) ?? [])].map((key) => this.cache.get(key)?.summary).filter((run) => run?.run_id === runId);
+    const keys = new Set(live.map((run) => run.key));
+    const runs = [...live, ...(this.archive?.runsFor(runId) ?? []).filter((row) => !keys.has(row.key))];
+    const served = runs.filter((run) => run.source === SERVED_ENTRY && (!def || run.def === def));
+    const time = (run) => Date.parse(run.started_at) || Infinity;
+    const order = (a, b) => time(a) - time(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    return (served.length ? served : runs).sort(order)[0] ?? null;
   }
 
   // A run's journal events, for the watchdog, which reads every run in

@@ -215,7 +215,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
         base_branch: factory.baseBranch,
         // Each run with what the journal says about it, for the timeline.
         runs: issue.runs.map((run) => {
-          const key = runs.keyForRunId(run.run_id);
+          const key = runs.keyForRunId(run.run_id, { def: run.def });
           return { ...run, key, summary: key ? runs.summarize(key) : null };
         }),
         cancellable: ACTIVE_STATES.includes(issue.state),

@@ -97,6 +97,15 @@ Start ([server/boot.mjs](../server/boot.mjs)) checks the schema before the worke
 
 Opening the ledger any other way refuses an older schema and does not change it. A ledger path that is not named `ledger` keeps `version.json` inside that directory, with the same fields. Folding old ledger settings into `factory.json` is still a settings save after the workers start, not one of these migrations. The shipped-workflows notice is not a migration ([Updating](updating.md)).
 
+## Finding a run by its id
+
+An agent's `jaiph run` inside a run can write a journal under that run's id, beside it in the runs directory. So the factory reads the run it dispatched, never just the newest directory with the id:
+
+- **The kept directory.** Once the worker reports a run's directory (`run_dir`), it is kept on the run's entry in `state.json` as `key`, such as `2026-11-14~14-09-28-factory.jh`. Settling (the patch it reads), the watchdog and the doctor read that directory. An entry without it falls back to the lookup by id.
+- **The lookup by id** (`RunsReader.keyForRunId`), used there and by the run views and the API: of the directories here and in the archive that carry the id, the one whose `RUN_START` source is `factory.jh` and whose def is the dispatched def (any def when it is not known), else the one with the earliest `RUN_START`.
+- **Agents** are told by the build prompt to try a workflow with `jaiph test`, or with `env -u JAIPH_RUN_ID JAIPH_RUNS_DIR=$(mktemp -d) jaiph run ...`, never a plain `jaiph run`.
+- **What jaiph would need.** A prompt's agent inherits `JAIPH_RUNS_DIR` and `JAIPH_RUN_ID` from its run, and the factory cannot change them: both are reserved, so `--env` grants and a prompt's `use` keys cannot set them. For the factory to point an agent's own runs at a scratch directory with no inherited id, jaiph would need a setting for the environment of prompt subprocesses, such as an `agent.runs_dir` config key that also leaves `JAIPH_RUN_ID` unset.
+
 ## What is not in the ledger
 
 - **Run output** is Jaiph's journal under `.jaiph/runs`, written by the workers; older runs are in [the run archive](#the-run-archive). A ship run's journal is under `state/ship-runs` instead ([configuration](configuration.md)).

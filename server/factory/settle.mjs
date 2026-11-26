@@ -11,7 +11,7 @@ import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, compareReplay, filesMoved, forbidden
 import { clip, megabytes } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { isImportDef } from "./imports.mjs";
-import { isShipDef } from "./ship.mjs";
+import { isShipDef, noteRunDir, runKey } from "./run-dir.mjs";
 import { STAGES, stageLabel } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
@@ -59,10 +59,11 @@ export function failIssue(factory, issue, stage, message) {
 }
 
 // Reads the patch a run produced and snapshots it into the ledger. The
-// runs directory is writable by later agent runs; the ledger is not. A
-// batch check writes one patch per issue (`artifact`, <id>.patch).
+// runs directory is writable by later agent runs; the ledger is not. The directory is
+// the one the worker reported (`run.key`, from the active entry), else the dispatched
+// run by its id (run-dir.mjs). A batch check writes one patch per issue (`artifact`, <id>.patch).
 export function takePatch(factory, issue, run, result, stage, artifact = "changes.patch") {
-  const key = factory.runs.keyForRunId(run.run_id);
+  const key = runKey(factory, run.run_id, run);
   const found = key ? factory.runs.artifactFile(key, artifact) : null;
   if (!found) throw new Error(`the run finished without writing its ${artifact} artifact`);
   if (found.size > PATCH_MAX_BYTES) {
@@ -311,10 +312,12 @@ export async function settle(factory, entry) {
     factory.log(`${worker.label} did not answer for ${entry.run_id}: ${error.message}`);
     return;
   }
+  noteRunDir(factory, entry, run);
   if (run && run.status === "running") return;
   // A run the doctor is treating ends with its finding (doctor.mjs).
   if (entry.doctor_run && factory.store.state.active.some((item) => item.run_id === entry.doctor_run)) return;
   factory.store.removeActive(entry.run_id);
+  if (run) run.key = entry.key ?? null;
   const status = run ? run.status : "interrupted";
   const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
 

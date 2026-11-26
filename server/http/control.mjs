@@ -112,7 +112,7 @@ export function inFlight(active, issues, runs, noteOf = () => "") {
   return active.map((entry) => {
     const title = entry.issue ? issues.find((issue) => issue.id === entry.issue)?.title : undefined;
     const note = noteOf(entry);
-    return { ...entry, ...(title ? { title } : {}), ...(note ? { note } : {}), key: runs.keyForRunId(entry.run_id) };
+    return { ...entry, ...(title ? { title } : {}), ...(note ? { note } : {}), key: runs.keyForRunId(entry.run_id, { key: entry.key, def: entry.def }) };
   });
 }
 

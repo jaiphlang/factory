@@ -30,7 +30,8 @@ export async function runRoutes({ config, store, workers, runs, repo }, { method
       return send(200, { ...list, runs: list.runs.map((run) => withIssue(store, run)) });
     }
     if (id === "by-id" && sub && method === "GET") {
-      const key = runs.keyForRunId(sub);
+      const active = store.state.active.find((entry) => entry.run_id === sub);
+      const key = runs.keyForRunId(sub, { key: active?.key, def: active?.def });
       if (!key) throw new HttpError(404, "run not on disk yet");
       return send(200, { key });
     }

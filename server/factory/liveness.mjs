@@ -13,6 +13,8 @@
 // anything in the window before (OUTPUT_WINDOW_MS, two minutes) is left
 // alone, whatever else looks wrong.
 
+import { runKey } from "./run-dir.mjs";
+
 export const OUTPUT_WINDOW_MS = 2 * 60000;
 
 // Each run's last look, { bytes, at }, by run id.
@@ -23,7 +25,7 @@ const waitsOf = (factory) => (factory.slotWaits ??= new Map());
 // The note of run `runId` while its check waits for a slot ("waiting for a
 // check slot: 2 of 2 in use by I-0001, I-0002"), else "".
 export function checkWait(factory, runId, now = Date.now()) {
-  const key = factory.slots ? factory.runs.keyForRunId(runId) : null;
+  const key = factory.slots ? runKey(factory, runId) : null;
   const note = key ? factory.slots.waitNote(key, now) : "";
   if (note) waitsOf(factory).set(runId, now);
   return note;
@@ -40,7 +42,7 @@ export function lastOutput(factory, runId, now) {
   checkWait(factory, runId, now);
   const waited = lastWait(factory, runId);
   const seen = seenOf(factory);
-  const key = factory.runs.keyForRunId(runId);
+  const key = runKey(factory, runId);
   const output = key && factory.runs.output ? factory.runs.output(key) : null;
   const last = seen.get(runId);
   if (!output) return last || waited !== null ? Math.max(last?.at ?? -Infinity, waited ?? -Infinity) : null;

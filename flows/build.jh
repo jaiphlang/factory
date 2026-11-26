@@ -34,6 +34,10 @@ const builder_rules = """
   - Do not change .jaiph/; a patch that does is refused. Do not change CI,
     release tooling, lockfiles or dependencies unless the plan says so.
   - Do not add secrets, and do not read or print environment variables.
+  - Try a workflow with jaiph test, or with
+    env -u JAIPH_RUN_ID JAIPH_RUNS_DIR=$(mktemp -d) jaiph run ...
+    Never a plain jaiph run: it writes into the factory's runs directory
+    under this task's run id.
 """
 
 # What a builder does when its patch changes the web UI, around the UI text

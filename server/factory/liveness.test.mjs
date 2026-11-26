@@ -51,3 +51,16 @@ test("output counts as printed at its file time, then when its size changes", ()
   write("000003-prompt__prompt.out", "three\n", 60);
   assert.equal(lastOutput(factory, "run-1", T0 + 10 * MINUTE), T0 + 10 * MINUTE, "a file time ahead of the clock counts as now");
 });
+
+test("what a nested run under the same id prints does not count for the dispatched run, which the doctor asks about", () => {
+  const { runs, write } = run();
+  write("000003-prompt__prompt.out", "one\n", 1);
+  const nested = join(runs.dir, "2026-11-24", "10-30-00-main.jh");
+  mkdirSync(nested, { recursive: true });
+  writeFileSync(join(nested, "run_summary.jsonl"), `${JSON.stringify({ type: "RUN_START", def: "main", source: "main.jh", ts: "2026-11-24T10:30:00Z", run_id: "run-1" })}\n`);
+  writeFileSync(join(nested, "000002-script__test.out"), "busy\n");
+  utimesSync(join(nested, "000002-script__test.out"), (T0 + 30 * MINUTE) / 1000, (T0 + 30 * MINUTE) / 1000);
+  const factory = { runs, store: { state: { active: [{ run_id: "run-1", def: "build" }] } } };
+  assert.equal(lastOutput(factory, "run-1", T0 + 31 * MINUTE), T0 + MINUTE);
+  assert.equal(printedSince(factory, "run-1", T0 + 29 * MINUTE, T0 + 31 * MINUTE), false);
+});

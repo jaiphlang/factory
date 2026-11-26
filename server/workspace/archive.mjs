@@ -268,12 +268,19 @@ export class Archive {
     }
     if (stamp === this.index.stamp) return this.index;
     const rows = parseCsv(readFileSync(this.indexFile, "utf8"));
-    this.index = { stamp, byRunId: new Map(rows.map((row) => [row.run_id, row])), byKey: new Map(rows.map((row) => [row.key, row])) };
+    const byRunId = new Map();
+    for (const row of rows) {
+      if (!byRunId.has(row.run_id)) byRunId.set(row.run_id, []);
+      byRunId.get(row.run_id).push(row);
+    }
+    this.index = { stamp, byRunId, byKey: new Map(rows.map((row) => [row.key, row])) };
     return this.index;
   }
 
-  keyFor(runId) {
-    return this.rows().byRunId.get(runId)?.key ?? null;
+  // Every archived run that carries `runId`: an agent's nested `jaiph run`
+  // can share it (RunsReader.keyForRunId picks one).
+  runsFor(runId) {
+    return this.rows().byRunId.get(runId) ?? [];
   }
 
   // What the index says of an archived run, for a compressed one.
