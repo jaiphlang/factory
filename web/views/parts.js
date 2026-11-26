@@ -204,14 +204,27 @@ export function select(value, options, onchange) {
 }
 
 // A slider (0-10 by default) that shows its value while it moves. Pass
-// onchange to save when released; omit it for a named form field (`name`, `keep`).
+// onchange to save: it runs once, SAVE_DELAY_MS after the last move, or at
+// once when the slider loses focus. Omit it for a named form field (`name`, `keep`).
+const SAVE_DELAY_MS = 600;
 export function slider(value, onchange, { min = 0, max = 10, label = "Risk threshold", name, keep } = {}) {
   const shown = h("output", { class: "mono" }, String(value));
+  let timer = null;
+  let pending = null;
+  const flush = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (!pending) return;
+    const input = pending;
+    pending = null;
+    onchange(Number(input.value), input);
+  };
   return h("div", { class: "row" },
     h("input", { type: "range", name, min: String(min), max: String(max), step: "1", value: String(value), "aria-label": label,
       "data-keep": keep,
       oninput: (event) => { shown.textContent = event.target.value; },
-      onchange: onchange ? (event) => onchange(Number(event.target.value), event.target) : undefined }),
+      onchange: onchange ? (event) => { pending = event.target; clearTimeout(timer); timer = setTimeout(flush, SAVE_DELAY_MS); } : undefined,
+      onblur: onchange ? flush : undefined }),
     shown);
 }
 

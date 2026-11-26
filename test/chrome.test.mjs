@@ -137,6 +137,7 @@ globalThis.fetch = async (url, opts = {}) => {
 
 const { banners, renderChrome } = await import("../web/views/chrome.js");
 const { settingsView } = await import("../web/views/settings.js");
+const { slider } = await import("../web/views/parts.js");
 const { forgetSignature, hooks, ui, view } = await import("../web/lib/state.js");
 const { h } = await import("../web/lib/dom.js");
 
@@ -395,6 +396,7 @@ test("a per-machine field shows its source, Save to and Reset, and a machine sav
     const builds = field.querySelector('[aria-label="Builds at the same time"]');
     builds.value = "4";
     builds.dispatchEvent({ type: "change", target: builds });
+    builds.dispatchEvent({ type: "blur", target: builds });
     await flush();
     await flush();
     assert.deepEqual(writes, [{ url: "/api/settings", body: { policy: { max_parallel_builds: 4 }, where: "machine" } }]);
@@ -414,6 +416,7 @@ test("the risk slider still saves on change", async () => {
   const risk = rangesIn(mergePanel())[0];
   risk.value = "8";
   risk.dispatchEvent({ type: "change", target: risk });
+  risk.dispatchEvent({ type: "blur", target: risk });
   await flush();
   await flush();
   assert.deepEqual(writes, [{ url: "/api/settings", body: { policy: { risk_threshold: 8 } } }]);
@@ -613,4 +616,24 @@ test("Settings shows the remote worker host and accepts its host key after a con
     delete status.worker_remote;
     status.isolation = "docker";
   }
+});
+
+test("a Settings slider saves once after the last move, or at once on blur", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const calls = [];
+  const range = slider(5, (value) => calls.push(value)).querySelector("input");
+  const move = (value) => { range.value = String(value); range.dispatchEvent({ type: "change", target: range }); };
+  move(6); move(7); move(8);
+  t.mock.timers.tick(599);
+  assert.deepEqual(calls, [], "nothing saved before the delay");
+  t.mock.timers.tick(1);
+  assert.deepEqual(calls, [8], "rapid moves save once, with the final value");
+  move(3);
+  t.mock.timers.tick(600);
+  assert.deepEqual(calls, [8, 3], "a single move saves after the delay");
+  move(9);
+  range.dispatchEvent({ type: "blur", target: range });
+  assert.deepEqual(calls, [8, 3, 9], "blur saves at once");
+  t.mock.timers.tick(600);
+  assert.deepEqual(calls, [8, 3, 9], "and the timer does not save again");
 });
