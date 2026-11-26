@@ -72,6 +72,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [HTTP API](docs/api.md) | Every route, how to authenticate, and the status codes. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
+| [Updating the factory](docs/updating.md) | The release manifest `upgrade.json`: what it holds, how it is read, and when an automatic update is allowed. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |
 | [Decision: several repositories](docs/multi-repository.md) | Experimental, not built: how one factory could serve several repositories. |

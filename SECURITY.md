@@ -21,6 +21,10 @@ SSH workers are experimental and not offered. Isolation is `docker` or `host`.
 - **A prompt-injected agent can still write a bad patch.** The guardrails, the reviewing agent, and your review are the defence; none is a proof.
 - **The container shares the host kernel.**
 
+## Updates
+
+Whether an update may proceed is decided from the release's [upgrade manifest](docs/updating.md). A missing, malformed or unattested file refuses the update.
+
 ## The UI token
 
 `jaiph-factory init` (and `demo`) stores a random token in the state directory, never in `factory.json` or the repository. Every API call needs it. The bind stays loopback (`127.0.0.1`) unless `FACTORY_HOST` says otherwise.
