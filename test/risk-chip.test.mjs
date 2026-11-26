@@ -1,4 +1,4 @@
-// The risk chip: its label, and a saturation that moves from gray (1) to red (10).
+// The risk chip: its label, and a scale class from grey (1) to red (10).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -17,24 +17,24 @@ globalThis.document = { createElement: () => new Element(), createTextNode: (tex
 
 const { riskChip } = await import("../web/lib/format.js");
 
-test("the chip reads Risk: X and its colour differs between 1 and 10", () => {
+test("the chip reads Risk: X", () => {
   const low = riskChip(1);
   const high = riskChip(10);
   assert.equal(low.textContent, "Risk: 1");
   assert.equal(high.textContent, "Risk: 10");
-  assert.notEqual(low.attrs.style, high.attrs.style);
-  assert.notEqual(riskChip(5).attrs.style, low.attrs.style);
-  assert.match(low.attrs.style, /--risk-sat: 0\.000/);
-  assert.match(high.attrs.style, /--risk-sat: 1\.000/);
   assert.equal(riskChip(""), null);
 });
 
-test("priority chips use the risk saturation for 10, 5 and 1", async () => {
+test("risk chips carry their scale step as a class, 1 to 10", () => {
+  for (let n = 1; n <= 10; n++) assert.equal(riskChip(n).className, `chip risk scale-${n}`);
+});
+
+test("priority chips sit on the risk scale: lowest grey (1), medium neutral (5), very high red (10)", async () => {
   const { priorityChip } = await import("../web/lib/format.js");
-  for (const [priority, risk, text] of [["high", 10, "High"], ["medium", 5, "Medium"], ["low", 1, "Low"]]) {
+  const cases = [["lowest", 1, "Lowest"], ["low", 3, "Low"], ["medium", 5, "Medium"], ["high", 8, "High"], ["very high", 10, "Very high"], ["unknown", 5, "Unknown"]];
+  for (const [priority, step, text] of cases) {
     const chip = priorityChip(priority);
-    assert.equal(chip.attrs.style, riskChip(risk).attrs.style);
-    assert.equal(chip.className, "chip risk");
-    assert.equal(chip.textContent, `${text} priority`);
+    assert.equal(chip.className, `chip risk scale-${step}`);
+    if (priority !== "unknown") assert.equal(chip.textContent, `${text} priority`);
   }
 });

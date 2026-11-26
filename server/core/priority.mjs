@@ -1,8 +1,9 @@
 // An issue's priority decides which waiting issue is triaged or built
-// first: high, then medium, then low. Anything missing or unknown is
-// medium, so issue files written before priorities existed need no change.
+// first: very high, high, medium, low, then lowest. Anything missing or
+// unknown is medium, so issue files written before priorities existed need
+// no change.
 
-export const PRIORITIES = ["high", "medium", "low"];
+export const PRIORITIES = ["very high", "high", "medium", "low", "lowest"];
 export const DEFAULT_PRIORITY = "medium";
 
 export const isPriority = (value) => PRIORITIES.includes(value);

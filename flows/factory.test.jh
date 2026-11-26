@@ -54,6 +54,12 @@ test "triage passes a priority it sets and keeps the issue's for anything else" 
   expect_contain out "\"priority\": \"high\""
 }
 
+test "triage names the two new priorities" {
+  mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"Very high\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
+  const out = triage_flow.run("T-9", "t", "b", "")
+  expect_contain out "\"priority\": \"very high\""
+}
+
 test "triage leaves the priority empty when it does not name one" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"urgent\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
   const out = triage_flow.run("T-8", "t", "b", "")

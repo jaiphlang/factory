@@ -293,11 +293,11 @@ function fileView(file, note, key, load, rawUrl, excerpt = false) {
   return view;
 }
 
-// Risk 1-10: the red status chip with its saturation scaled. --risk-sat is
-// 0 at 1 (grey) and 1 at 10 (the full red chip); styles.css applies it.
+// Risk 1-10 on one scale shared with priority: grey at 1, neutral at 5, red
+// at 10. The class scale-N picks the step; styles.css defines the colours.
 function riskScaleChip(risk, text) {
   const level = Math.min(Math.max(Math.round(Number(risk)) || 10, 1), 10);
-  return h("span", { class: "chip risk", style: `--risk-sat: ${((level - 1) / 9).toFixed(3)}` }, text);
+  return h("span", { class: `chip risk scale-${level}` }, text);
 }
 
 export function riskChip(risk) {
@@ -336,19 +336,20 @@ export function scoreGapChip(confidence, quality) {
 }
 
 // Priorities, first taken first; the server's order (server/core/priority.mjs).
-export const PRIORITIES = ["high", "medium", "low"];
+export const PRIORITIES = ["very high", "high", "medium", "low", "lowest"];
 // A missing or unknown priority is medium.
 export function priorityRank(issue) {
   const rank = PRIORITIES.indexOf(issue.priority);
-  return rank === -1 ? 1 : rank;
+  return rank === -1 ? PRIORITIES.indexOf("medium") : rank;
 }
 
-// A badge colored like the risk chip: low is risk 1, medium 5, high 10.
-// A missing or unknown priority is medium.
-const PRIORITY_RISK = { high: 10, medium: 5, low: 1 };
+// A badge on the risk scale: lowest is step 1 (grey), medium 5 (neutral),
+// very high 10 (red); low and high sit between. A missing or unknown
+// priority is medium.
+const PRIORITY_STEP = { "very high": 10, high: 8, medium: 5, low: 3, lowest: 1 };
 export function priorityChip(priority) {
-  const key = priority in PRIORITY_RISK ? priority : "medium";
-  return riskScaleChip(PRIORITY_RISK[key], `${key[0].toUpperCase()}${key.slice(1)} priority`);
+  const key = priority in PRIORITY_STEP ? priority : "medium";
+  return riskScaleChip(PRIORITY_STEP[key], `${key[0].toUpperCase()}${key.slice(1)} priority`);
 }
 
 // The id of the first issue waiting for the human other than `currentId`, or null.

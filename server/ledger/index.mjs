@@ -195,7 +195,7 @@ export class Store {
       fingerprint,
       state,
       kind,
-      priority: normalizePriority(priority), // "high", "medium" or "low": which waiting issue is taken first
+      priority: normalizePriority(priority), // "very high", "high", "medium", "low" or "lowest": which waiting issue is taken first
       risk: risk === "" ? "" : normalizeRisk(risk),
       suggested_risk: isSuggestedRisk(suggested_risk) ? suggested_risk : "", // requester's optional 1-10 hint; triage rates risk itself
       tier, // chosen by triage: "quick", "deep" or "" (deep); agents.jh maps it to agents

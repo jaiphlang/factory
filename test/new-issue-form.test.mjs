@@ -255,7 +255,7 @@ test("the form has a labelled Priority picker, medium by default, and sends what
   assert.equal(picker.tag, "select");
   assert.ok(form.querySelectorAll("label").some((node) => node.attrs.for === "priority" && node.textContent === "Priority"));
   const options = picker.children.map((node) => [node.value, node.textContent, "selected" in node.attrs]);
-  assert.deepEqual(options, [["high", "High", false], ["medium", "Medium", true], ["low", "Low", false]]);
+  assert.deepEqual(options, [["very high", "Very high", false], ["high", "High", false], ["medium", "Medium", true], ["low", "Low", false], ["lowest", "Lowest", false]]);
   form.querySelector("#body").value = "hello";
   picker.value = "high";
   form.reset = () => {};

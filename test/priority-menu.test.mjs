@@ -56,7 +56,7 @@ test("the priority tag opens a menu that omits the current priority", () => {
   trigger.listeners.click[0]();
   assert.equal(menu.hidden, false);
   assert.equal(trigger.attrs["aria-expanded"], "true");
-  assert.deepEqual(items.map((node) => node.textContent), ["Change to High priority", "Change to Medium priority"]);
+  assert.deepEqual(items.map((node) => node.textContent), ["Change to Very high priority", "Change to High priority", "Change to Medium priority", "Change to Lowest priority"]);
   assert.equal(document.activeElement, items[0]);
   const chipOf = trigger.all().find((node) => /\bchip\b/.test(node.className));
   assert.ok(chipOf.all().some((node) => node.className === "caret"));
@@ -69,8 +69,8 @@ test("the priority tag opens a menu that omits the current priority", () => {
 test("choosing an option sends the priority action and closes the menu", async () => {
   const { trigger, menu, items } = open({ id: "I-2", state: "ready" });
   trigger.listeners.click[0]();
-  assert.deepEqual(items.map((node) => node.textContent), ["Change to High priority", "Change to Low priority"]);
-  items[1].listeners.click[0]();
+  assert.deepEqual(items.map((node) => node.textContent), ["Change to Very high priority", "Change to High priority", "Change to Low priority", "Change to Lowest priority"]);
+  items[2].listeners.click[0]();
   assert.equal(menu.hidden, true);
   await new Promise((done) => setTimeout(done, 10));
   assert.deepEqual(posts.at(-1), { url: "/api/issues/I-2/action", body: { action: "priority", priority: "low" } });

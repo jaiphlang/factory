@@ -15,7 +15,12 @@
   --bg-to: #fefefe;
   --bg-angle: 135deg;
   --surface: #f5f6f7;
-  --risk-bg-l: 1;
+  /* Risk and priority scale anchors: grey at the low end, black on white in
+     the middle, the status red at the top (see .scale-N). */
+  --scale-low: oklch(50% 0 0);
+  --scale-mid: oklch(15% 0 0);
+  --scale-high: var(--red);
+  --scale-bg: oklch(100% 0 0);
   --sunken: #eceef0;
   --line: #d3d7dc;
   --text: #353a40;
@@ -60,7 +65,10 @@
   --bg-to: #1c2733;
   --bg-angle: 135deg;
   --surface: #242a32;
-  --risk-bg-l: 0.34;
+  --scale-low: oklch(68% 0 0);
+  --scale-mid: oklch(96% 0 0);
+  --scale-high: var(--red);
+  --scale-bg: oklch(10% 0 0);
   --sunken: #1f242b;
   --line: #373e47;
   --text: #b4bdc7;
@@ -493,16 +501,24 @@ body[data-chord="f"] .line .nav-key {
   background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
 }
 
-/* Risk is the red status chip with its saturation (oklch chroma) scaled by
-   --risk-sat: 1 is grey, 10 the full red, and the hue never changes. The
-   fill also gets brighter as the risk drops: at 1 it reaches --risk-bg-l
-   (white in the light theme). */
+/* One colour scale for risk (1-10) and priority (5 levels, mapped to steps
+   in web/lib/format.js): scale-1 is grey, scale-5 black on white (white on
+   black in the dark theme), scale-10 the status red; the steps between are
+   interpolated from the anchors above. */
+.scale-1 { --scale-fg: color-mix(in oklab, var(--scale-mid) 0%, var(--scale-low)); }
+.scale-2 { --scale-fg: color-mix(in oklab, var(--scale-mid) 25%, var(--scale-low)); }
+.scale-3 { --scale-fg: color-mix(in oklab, var(--scale-mid) 50%, var(--scale-low)); }
+.scale-4 { --scale-fg: color-mix(in oklab, var(--scale-mid) 75%, var(--scale-low)); }
+.scale-5 { --scale-fg: color-mix(in oklab, var(--scale-mid) 100%, var(--scale-low)); }
+.scale-6 { --scale-fg: color-mix(in oklab, var(--scale-high) 20%, var(--scale-mid)); }
+.scale-7 { --scale-fg: color-mix(in oklab, var(--scale-high) 40%, var(--scale-mid)); }
+.scale-8 { --scale-fg: color-mix(in oklab, var(--scale-high) 60%, var(--scale-mid)); }
+.scale-9 { --scale-fg: color-mix(in oklab, var(--scale-high) 80%, var(--scale-mid)); }
+.scale-10 { --scale-fg: color-mix(in oklab, var(--scale-high) 100%, var(--scale-mid)); }
 .chip.risk {
-  --risk-red: oklch(from var(--red) l calc(c * var(--risk-sat, 1)) h);
-  --risk-fill: color-mix(in oklab, var(--risk-red) var(--tint), var(--surface));
-  color: var(--risk-red);
-  border-color: color-mix(in oklab, var(--risk-red) 35%, var(--line));
-  background: oklch(from var(--risk-fill) calc(l + (var(--risk-bg-l) - l) * (1 - var(--risk-sat, 1))) c h);
+  color: var(--scale-fg);
+  border-color: color-mix(in oklab, var(--scale-fg) 35%, var(--line));
+  background: color-mix(in oklab, var(--scale-fg) var(--tint), var(--scale-bg));
 }
 
 .you { --hue: var(--amber); }

@@ -39,9 +39,11 @@ test("a new issue takes the priority chosen in the form, medium when none, and r
   const store = { createIssue: (fields) => { made.push(fields); return { id: "I-0001", ...fields }; } };
   const call = (body) => issueRoutes({ store }, { method: "POST", head: "issues", body, send: (code, value) => ({ code, value }) });
   assert.equal((await call({ body: "Fix it", priority: "high" })).code, 201);
+  assert.equal((await call({ body: "Fix it", priority: "very high" })).code, 201);
+  assert.equal((await call({ body: "Fix it", priority: "lowest" })).code, 201);
   await call({ body: "Fix it" });
-  assert.deepEqual(made.map((fields) => fields.priority), ["high", ""]);
-  await assert.rejects(() => call({ body: "Fix it", priority: "urgent" }), /priority must be one of high, medium, low/);
+  assert.deepEqual(made.map((fields) => fields.priority), ["high", "very high", "lowest", ""]);
+  await assert.rejects(() => call({ body: "Fix it", priority: "urgent" }), /priority must be one of very high, high, medium, low, lowest/);
   assert.equal(issueCard({ id: "I-1", priority: "low" }).priority, "low");
 });
 

@@ -51,10 +51,12 @@ const model_rubric = """
 
 const priority_rubric = """
   The context starts with the issue's current priority: the requester's
-  choice, or medium. Keep it by answering "". Give "low", "medium" or
-  "high" only to change it, for example high for a broken build or a
-  security fix, low for a nice-to-have, and say why in the summary.
-  Priority decides only which waiting issue is built first.
+  choice, or medium. Keep it by answering "". Give "lowest", "low",
+  "medium", "high" or "very high" only to change it, for example high for
+  a broken build or a security fix, low for a nice-to-have, and say why in
+  the summary. Rarely needed: lowest and very high are for the extremes,
+  so almost always answer "" or one of the middle three. Priority decides
+  only which waiting issue is built first.
 """
 
 const diagrams = """
@@ -110,9 +112,11 @@ def normalize_risk(risk) {
 # A priority triage did not set, or one it cannot name, keeps the issue's.
 export def normalize_priority(priority) {
   return match priority {
+    /^(lowest|LOWEST|Lowest)$/ => "lowest"
     /^(low|LOW|Low)$/ => "low"
     /^(medium|MEDIUM|Medium)$/ => "medium"
     /^(high|HIGH|High)$/ => "high"
+    /^(very high|VERY HIGH|Very high|Very High)$/ => "very high"
     _ => ""
   }
 }
@@ -242,8 +246,8 @@ export def run(id, title, body, context) {
     - risk: an integer from 1 to 10, written as a string (the highest of the tasks)
     - tier: "quick" or "deep" (for the hardest task)
     - effort: "low", "medium", or "high" (for the hardest task)
-    - priority: "low", "medium" or "high" to change the priority, or "" to
-      keep it (see priority)
+    - priority: "lowest", "low", "medium", "high" or "very high" to change
+      the priority, or "" to keep it (see priority)
     - title: an imperative title under 72 characters
     - summary: one or two sentences a human reads in the inbox; for several
       tasks, say how you cut the work and why

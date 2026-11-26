@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { byPriority, normalizePriority } from "./priority.mjs";
+import { byPriority, isPriority, normalizePriority, PRIORITIES } from "./priority.mjs";
 
 test("a missing or unknown priority is medium", () => {
   assert.deepEqual([undefined, "", "urgent", "low", "high"].map(normalizePriority), ["medium", "medium", "medium", "low", "high"]);
+});
+
+test("all five priorities are valid and anything else is not", () => {
+  assert.deepEqual(PRIORITIES, ["very high", "high", "medium", "low", "lowest"]);
+  assert.deepEqual(["lowest", "low", "medium", "high", "very high", "Very High", "veryhigh", "urgent"].map(isPriority), [true, true, true, true, true, false, false, false]);
+});
+
+test("very high comes first and lowest last", () => {
+  const issues = ["lowest", "low", "very high", "high", "medium"].map((priority, i) => ({ id: `I-${i}`, priority }));
+  assert.deepEqual(byPriority(issues).map((issue) => issue.priority), ["very high", "high", "medium", "low", "lowest"]);
 });
 
 test("high comes before medium before low, oldest first within one priority", () => {

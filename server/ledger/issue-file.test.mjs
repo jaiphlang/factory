@@ -50,6 +50,8 @@ test("a file written before priorities existed loads as medium; a set one round-
   const old = serializeIssue(issue).replace(/^priority: .*\n/m, "");
   assert.equal(parseIssue(old).priority, "medium");
   assert.equal(parseIssue(serializeIssue({ ...issue, priority: "low" })).priority, "low");
+  assert.equal(parseIssue(serializeIssue({ ...issue, priority: "very high" })).priority, "very high");
+  assert.equal(parseIssue(serializeIssue({ ...issue, priority: "lowest" })).priority, "lowest");
   assert.match(serializeIssue(issue), /\npriority: "high"\n/);
 });
 
