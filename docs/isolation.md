@@ -29,9 +29,11 @@ A [command schedule](schedules.md#where-a-command-runs) runs where the agents ru
 
 **Agent containers are stopped when no longer needed.** Each container is labelled with the factory's state directory and the process that started it. After a workflow change a fresh container takes new runs; the old one is stopped with `docker stop` once its last run settles, never while a run uses it. A stop that fails is logged and tried again on the next tick. At start, the factory stops every running `jaiph-factory-*` container that carries its own state directory and another process's label: one an earlier factory process left up. A container with no label, or with another state directory (a child factory has its own), is left alone. Stop those once by hand (`docker ps --filter name=jaiph-factory-`, then `docker stop <name>`). Each stop is logged with the container's name and why.
 
-The CPUs and memory of the Docker VM (Docker Desktop, Colima and the like) bound everything the factory runs in Docker mode: every agent, and every check those agents run, share them. Give it at least 8 CPUs and 24 GB for 4 agents (`max_agents` in [configuration](configuration.md)).
-
 In Docker mode the scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
+
+## Agent credentials
+
+`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CURSOR_API_KEY` and `OPENAI_API_KEY` are the agent credentials. Under Docker isolation they are removed from the environment of the host worker that runs scripts, and only the agent worker receives them. Under host isolation one worker runs both scripts and agents, so it holds all four. [Command schedules](schedules.md#where-a-command-runs) get none of them in either mode.
 
 What Docker mode does not do:
 
@@ -43,11 +45,15 @@ The container shares the host kernel. [Decision: Firecracker](firecracker.md) we
 
 ## The worker image
 
-The image agents run in is, in order: the Worker image saved in Settings (`worker_image` in [factory.json](configuration.md)), else `FACTORY_WORKER_IMAGE`, else `jaiph-factory/worker:latest`. It is chosen when the factory starts. A change saved in Settings does not touch the running factory or its runs: Settings shows the image in use until a restart, with a Restart button (see [restart](operations.md#restart-the-factory)). To change it: [Operating the factory](operations.md#change-the-worker-image).
+The image agents run in is, in order: the Worker image saved in Settings (`worker_image` in [factory.json](configuration.md)), else `FACTORY_WORKER_IMAGE`, else `jaiph-factory/worker:latest`. It is chosen when the factory starts. A change saved in Settings does not touch the running factory or its runs: Settings shows the image in use until a restart, with a Restart button (see [restarting](running.md#restarting)). To change it: [Operating the factory](operations.md#change-the-worker-image).
 
 When the default image `jaiph-factory/worker:latest` is missing, or [docker/Dockerfile](../docker/Dockerfile) changed, the launcher first tries the image this version's release published, pinned by digest, and uses it only when its attestation verifies and it was built from the same Dockerfile; otherwise it builds the image here ([releases](releases.md#the-worker-image-of-a-release)). It is the Jaiph runtime image plus Node. The bases are pinned in the Dockerfile to a version tag and the digest of their multi-arch index (`jaiph-runtime:0.16.0@sha256:…`, `node:22.23.5-bookworm-slim@sha256:…`), so a floating upstream tag cannot change the image. To bump, change tag and digest together; the Jaiph version in the runtime must match the one on the host. Set `JAIPH_RUNTIME` to build from another runtime image.
 
 To add the toolchain your check command needs, build your own image and name it in Settings or `FACTORY_WORKER_IMAGE`. Such an image is never built or pulled for you: when it is not on the machine, the factory does not start, says which image is missing, and does not fall back to the default. Restart refuses to go ahead while it is missing.
+
+## Sizing Docker
+
+The CPUs and memory of the Docker VM (Docker Desktop, Colima and the like) bound everything the factory runs in Docker mode: every agent, and every check those agents run, share them. Give it at least 8 CPUs and 24 GB for 4 agents (`max_agents` in [configuration](configuration.md)).
 
 ## A remote agent worker over ssh (experimental)
 

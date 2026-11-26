@@ -83,6 +83,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [HTTP API](docs/api.md) | Every route, how to authenticate, and the status codes. |
 | [CI and releases](docs/releases.md) | The checks on every pull request, cutting a release, the worker image a release pins by digest, npm. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
+| [Running the factory](docs/running.md) | Appearance in this browser, and restarting: a Ship step, or Restart in Settings. |
 | [Updating the factory](docs/updating.md) | Versions, backups, what an update does to the ledger, factory.json and the workflows, the upgrade.json manifest, and how to roll back. |
 | [Operating the factory](docs/operations.md) | How to run it under a supervisor, add a child, change the worker image, restart. |
 | [Appearance](docs/appearance.md) | Theme and background, kept in this browser. |

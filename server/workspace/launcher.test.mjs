@@ -140,7 +140,8 @@ test("the ship example is documentation, not the flow the factory runs", () => {
   assert.match(example, /git\.pull_into/);
   assert.doesNotMatch(readFileSync(join(home, "flows", "ship.jh"), "utf8"), /jaiph-factory/);
   assert.match(readFileSync(join(home, "docs", "workflows.md"), "utf8"), /examples\/ship\.jh/);
-  assert.match(readFileSync(join(home, "docs", "configuration.md"), "utf8"), /launcher\.json/);
+  assert.match(readFileSync(join(home, "docs", "running.md"), "utf8"), /launcher\.json/);
+  assert.match(readFileSync(join(home, "docs", "running.md"), "utf8"), /after_pull/);
   assert.match(readFileSync(join(home, "docs", "pipeline.md"), "utf8"), /restarted after ship to/);
   assert.match(readFileSync(join(home, "docs", "architecture.md"), "utf8"), /releases launcher\.json/);
 });

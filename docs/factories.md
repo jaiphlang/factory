@@ -52,7 +52,9 @@ The only write through the child proxy is `POST /api/children/<id>/issues/<issue
 
 ## The parent
 
-A factory shows the tree above itself only when its `factory.json` names its `parent`: the parent's `url` and, if the parent has a token, `token_env`, the name of the environment variable that holds it. The rules are those of a child (see [Configuration](configuration.md)). The parent is only read: to draw the tree, and for the merge policy a child can only tighten ([Configuration](configuration.md)). It is never started or stopped from below. A parent that does not answer is shown as Stopped above this factory.
+A factory shows the tree above itself only when its `factory.json` names its `parent`: the parent's `url` and, if the parent has a token, `token_env`, the name of the environment variable that holds it. The rules are those of a child (see [Configuration](configuration.md)). The parent is only read: to draw the tree, and for the merge policy a child can only tighten. It is never started or stopped from below. A parent that does not answer is shown as Stopped above this factory.
+
+A child's merge policy only tightens its parent's. With `parent` set, the child reads the parent's policy from `GET /api/status` on the parent's `url`, with the parent's token, and keeps the last policy it read in the ledger. `risk_threshold`, `auto_land`, `auto_land_max_lines` and `sensitive_paths` then default to the parent's. A value in this factory's own `factory.json` applies only when it is stricter: a lower threshold or line limit, extra sensitive paths (the lists are joined, and a path the parent lists cannot be dropped), or `auto_land` `off` rather than `low`. A looser value stays in the file and is ignored; Settings names it and shows `parent` or `own` on each of the four. Other policy keys stay this factory's. If the parent does not answer, that last policy still applies. Until one has been read, nothing merges by itself. A child with no `factory.json` of its own takes the parent's four values. No `parent` leaves this factory unchanged. Compared in [tighten.mjs](../server/factory/tighten.mjs).
 
 ## The API
 
