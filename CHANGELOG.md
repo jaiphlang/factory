@@ -15,6 +15,7 @@ A release takes its notes from the heading `## [x.y.z]` for that version.
 - Running steps and runs show live elapsed time, including Running now on the Floor and the issue working box.
 - The line on the Floor is New, Triage, Plan, Build, Check, Review, Land and Ship; the merge step is now called Check (Merging is Checking), and runs are tagged Rebasing or Checking. Stored state ids and API fields are unchanged.
 - Landed work is now Ready to ship: one row per commit your checkout lacks (factory commits such as Settings saves included), the Ship button, and one status line. Issues show a Shipped mark once a ship carries their commit; the running commits moved to Settings.
+- Scores on an issue sit in the reviewer's write-up (summary, then Scores, then the rest), not a separate panel.
 
 ## [0.1.0] - 2026-11-25
 

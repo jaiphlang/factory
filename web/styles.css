@@ -1127,11 +1127,25 @@ table.calibrate .num {
   margin-top: var(--space-16);
 }
 
-.decision .why h3 {
+.decision .why h3,
+.scores h3 {
   margin-bottom: var(--space-4);
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+}
+
+.scores {
+  margin-top: var(--space-8);
+}
+
+.scores ul {
+  margin: 0;
+  padding-left: var(--space-16);
+}
+
+.scores li ul {
+  margin-top: var(--space-4);
 }
 
 /* The plan on its approval card. Desktop always keeps a 240px right

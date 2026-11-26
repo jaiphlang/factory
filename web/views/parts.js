@@ -332,20 +332,28 @@ export function imageControl(gate) {
   return gate("Background image", h("div", { class: "row" }, file, remove), "Replaces the gradient; kept in this browser only");
 }
 
-// The scores' full notes on the issue page: the builder's confidence with its
-// assumptions, and the reviewer's quality. A chip's hover shows the same note.
-function part(title, value) {
+// One bullet per score that exists; the builder's guesses nest under confidence.
+function scoreLine(title, value) {
   if (!value) return null;
-  const score = value.score != null && Number.isFinite(Number(value.score)) ? `${value.score}/10` : "not scored";
-  return h("div", {},
-    h("h3", {}, `${title}: ${score}`),
-    value.note ? prose(value.note) : null,
-    value.assumptions?.length ? h("ul", {}, value.assumptions.map((line) => h("li", {}, line))) : null);
+  const amount = value.score != null && Number.isFinite(Number(value.score)) ? `${value.score}/10` : "not scored";
+  const note = String(value.note ?? "").trim();
+  const guesses = value.assumptions?.length
+    ? h("ul", {}, value.assumptions.map((line) => h("li", {}, line)))
+    : null;
+  return h("li", {}, note ? `${title}: ${amount} - ${note}` : `${title}: ${amount}`, guesses);
 }
 
-export function scoresPanel(issue) {
-  const parts = [part("Confidence", issue.confidence), part("Quality", issue.quality)].filter(Boolean);
-  return parts.length ? h("section", { class: "panel" }, h("h2", {}, "Scores"), ...parts) : null;
+function scoresOf(issue) {
+  const items = [scoreLine("Confidence", issue.confidence), scoreLine("Quality", issue.quality)].filter(Boolean);
+  return items.length ? h("div", { class: "scores" }, h("h3", {}, "Scores"), h("ul", {}, items)) : null;
+}
+
+// Bold summary, then Scores, then the rest. The merge card and the Patch
+// panel both use this, so the order lives in one place.
+export function reviewBlock(issue) {
+  const review = issue.review ?? {};
+  const parts = [review.summary ? prose(review.summary) : null, scoresOf(issue), review.notes ? prose(review.notes) : null].filter(Boolean);
+  return parts.length ? parts : null;
 }
 
 export function scoreChips(issue) {

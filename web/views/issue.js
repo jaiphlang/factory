@@ -8,7 +8,7 @@ import { emptyState, failureText, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, prose, riskChip, SEVERITY_TONE, shippedChip, stateChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, scoreChips, scoresPanel } from "./parts.js";
+import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
 import { stepErrors, stepsOf, timeline } from "./timeline.js";
 
 const NEXT_KEY = "jaiph-next-after-approve";
@@ -213,7 +213,7 @@ function decision(issue) {
         rec ? h("header", { class: "rec" },
           chip(`Recommended: ${rec}`, recTone),
           review.verdict_reason ? h("p", { class: "verdict-reason" }, review.verdict_reason) : null,
-          prose(review.summary), review.notes ? prose(review.notes) : null,
+          reviewBlock(issue),
           rec === "replan" ? h("p", { class: "muted" }, "The reviewer found the plan wrong, and the factory will not send this issue back again by itself. Approve keeps the patch as built; a note sends it back to triage.") : null,
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
         issue.merge?.reasons?.length ? h("div", { class: "why" },
@@ -340,6 +340,7 @@ export async function issueView(id) {
   ui.issueIds = ((await api("/issues")).issues ?? []).map((entry) => entry.id);
   paint([issue, patch?.length, shown, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused, ui.status.children], () => {
     const facts = issue.patch;
+    const copy = issue.state === "review" ? null : reviewBlock(issue);
     const comment = () => attempt(() => api(`/issues/${issue.id}/action`, { action: "comment", text: view.querySelector("#note-comment").value })
       .then(() => { view.querySelector("#note-comment").value = ""; }), "Note added");
     return [
@@ -362,11 +363,10 @@ export async function issueView(id) {
               chip(`check ${facts.check || "not run"}`, facts.check === "passed" ? "ok" : "you"),
               issue.review ? chip(`agent: ${issue.review.recommendation}`, issue.review.recommendation === "merge" ? "ok" : "you") : chip("not reviewed yet"),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`)),
-            issue.review && issue.state !== "review" ? h("div", { class: "after" }, prose(issue.review.summary)) : null,
+            copy ? h("div", { class: "after" }, copy) : null,
             large && !shown ? largePatch(issue, large) : null,
             patch !== null ? diffView(patch, { key: `${issue.id}:${facts.id}`, load: (path) => api(`/issues/${issue.id}/file?path=${encodeURIComponent(path)}`),
               rawUrl: (path, side) => `/api/issues/${issue.id}/raw?path=${encodeURIComponent(path)}&side=${side}`, highlights: issue.review?.highlights }) : null) : null,
-          scoresPanel(issue),
           issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
           h("section", { class: "panel" }, h("h2", {}, issue.type === "flows" ? "Instruction" : "Request"),
             issue.body ? prose(issue.body) : emptyState("No details given."))),
