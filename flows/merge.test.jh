@@ -1,0 +1,16 @@
+#
+# The rule the rebase agents get about running tests.
+#
+import "./merge.jh" as merge_flow
+
+def rule() {
+  return merge_flow.rebase_rule()
+}
+
+test "the rebase rule limits tests to touched files and leaves the full suite to Check" {
+  const out = rule()
+  expect_contain out "when the replay applied cleanly, run no tests"
+  expect_contain out "run only the tests for the files you touched while resolving"
+  expect_contain out "never npm test as a whole"
+  expect_contain out "Check runs the full suite afterwards."
+}

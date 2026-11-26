@@ -65,6 +65,14 @@ const resolver_role = """
   - Do not change anything under .jaiph/ unless the patch itself does.
 """
 
+# One sentence for the agents that work on a rebase: the full suite runs once,
+# in Check, on the tree that lands.
+const rebase_test_rule = "Testing: when the replay applied cleanly, run no tests; when you resolved conflicts, run only the tests for the files you touched while resolving, never npm test as a whole; Check runs the full suite afterwards."
+
+export def rebase_rule() {
+  return rebase_test_rule
+}
+
 def normalize(recommendation) {
   return match recommendation {
     /^merge$/ => "merge"
@@ -103,6 +111,8 @@ def resolve_conflicts(id, title, plan, dir, patch, model, effort) {
     current code. Keep both sides' intent: the newer code that landed
     first, and this task's change. Remove every conflict marker. Do not
     add anything the patch did not contain.
+
+    ${rebase_test_rule}
     </task>
   """
   git.conflicts_gone(dir) catch (err) {
@@ -312,9 +322,14 @@ export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
     }
   }
 
+  const rule = match mode {
+    "rebase" => "- ${rebase_test_rule}"
+    _ => ""
+  }
   const facts = """
     - check command result on this exact tree: ${check}
     - conflicts while replaying on the current commit: ${conflicts}
+    ${rule}
   """
   const verdict = review(id, title, plan, dir, "${out}/changes.patch", facts, model, effort)
   common.assert_untouched(before, "The merge step")
