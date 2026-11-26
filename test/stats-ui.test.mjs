@@ -1,5 +1,7 @@
 // Floor bottom tabs: Usage, Run stats, End to end stats. The choice is
-// kept in this browser. Inactive titles are grey and smaller than the heading.
+// kept in this browser. The selected title is the heading with a brand
+// underline; inactive titles are grey and smaller. Both stats tables share
+// one style: lined-up numbers, a muted Outcomes column, and 4.5:1 outliers.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -89,7 +91,10 @@ const status = {
 };
 const stats = {
   hours: 24,
-  runs: [{ stage: "build", n: 2, min: 10, q1: 10, median: 12, q3: 14, max: 14, failed: 1, interrupted: 0, cancelled: 0 }],
+  runs: [
+    { stage: "build", n: 2, min: 10, q1: 10, median: 12, q3: 14, max: 14, failed: 1, interrupted: 0, cancelled: 0 },
+    { stage: "check", n: 4, min: 1, q1: 2, median: 4, q3: 10, max: 30, failed: 0, interrupted: 1, cancelled: 0 },
+  ],
   e2e: {
     landed: 2,
     buckets: [1, 0, 0, 0, 1, 0],
@@ -116,7 +121,13 @@ const { forgetSignature, hooks, view } = await import("../web/lib/state.js");
 const rows = (node) => node.querySelectorAll("dt").map((dt) => [dt.textContent, dt.nextElementSibling.textContent]);
 const heading = () => view.querySelectorAll("h2").find((node) => ["Usage", "Run stats", "End to end stats"].includes(node.textContent));
 const tabButtons = () => view.querySelectorAll("button").filter((button) => ["Usage", "Run stats", "End to end stats"].includes(button.textContent));
+const statsTable = () => view.querySelectorAll("table").find((node) => node.className === "stats-table");
 const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../web/styles.css"), "utf8");
+const rule = (selector) => {
+  const match = css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]+)\\}`));
+  assert.ok(match, `missing ${selector}`);
+  return match[1];
+};
 
 test("Floor Usage tab keeps Agent runs, Capacity and Usage", async () => {
   forgetSignature();
@@ -169,6 +180,9 @@ test("an inactive title is grey and smaller than the active heading", async () =
   assert.ok(buttonSize < headingSize, `${buttonSize}px should be smaller than the heading ${headingSize}px`);
   assert.match(css, /button\.stats-tab \{[^}]*color: var\(--muted\)/s);
   assert.doesNotMatch(css, /\.stats-tabs button\[aria-selected/);
+  assert.match(rule(".stats-tabs"), /border-bottom: 1px solid var\(--line\)/);
+  assert.match(rule(".stats-tabs h2"), /border-bottom: 2px solid var\(--brand\)/);
+  assert.match(rule(".stats-tabs button.stats-tab:focus-visible"), /outline: 2px solid var\(--blue\)/);
 });
 
 test("Settings keeps today's Usage panel and has no stats tabs", async () => {
@@ -179,4 +193,122 @@ test("Settings keeps today's Usage panel and has no stats tabs", async () => {
   assert.ok(view.querySelectorAll("h2").some((node) => node.textContent === "Usage"));
   assert.doesNotMatch(view.textContent, /Run stats/);
   assert.doesNotMatch(view.textContent, /End to end stats/);
+});
+
+test("Run stats and End to end stats share the table style, a muted Outcomes column, and outlier marks", async () => {
+  delete stored["jaiph-floor-stats"];
+  let pending;
+  const previous = hooks.refresh;
+  hooks.refresh = () => { pending = floorView(); };
+  forgetSignature();
+  await floorView();
+  tabButtons().find((button) => button.textContent === "Run stats").dispatchEvent({ type: "click" });
+  await pending;
+  const run = statsTable();
+  assert.ok(run);
+  const runHeads = run.querySelectorAll("th").map((th) => [th.textContent, th.className]);
+  assert.deepEqual(runHeads, [
+    ["Stage", ""], ["n", "num"], ["Min", "num"], ["Q1", "num"],
+    ["Median", "num"], ["Q3", "num"], ["Max", "num"], ["Outcomes", "outcomes"],
+  ]);
+  const runCells = run.querySelectorAll("td");
+  assert.ok(runCells.some((td) => td.className.split(/\s+/).includes("outcomes") && /1 failed/.test(td.textContent)));
+  assert.ok(runCells.some((td) => td.className.split(/\s+/).includes("stat-high")));
+  assert.ok(runCells.some((td) => td.className.split(/\s+/).includes("stat-hot")));
+  tabButtons().find((button) => button.textContent === "End to end stats").dispatchEvent({ type: "click" });
+  await pending;
+  hooks.refresh = previous;
+  const e2e = statsTable();
+  assert.ok(e2e);
+  assert.equal(e2e.querySelectorAll("th").some((th) => th.className === "outcomes"), false);
+  assert.ok(e2e.querySelectorAll("th").every((th) => th.textContent === "Wait" || th.className === "num"));
+  assert.ok(e2e.querySelectorAll("td").some((td) => td.className.split(/\s+/).includes("stat-high")));
+  assert.match(rule(".stats-table th,\n.stats-table td"), /padding: var\(--space-8\) var\(--space-12\)/);
+  assert.match(rule(".stats-table th"), /background: var\(--sunken\)/);
+  assert.match(rule(".stats-table .num"), /text-align: right/);
+  assert.match(rule(".stats-table .num"), /font-variant-numeric: tabular-nums/);
+  assert.match(rule(".stats-table .outcomes"), /padding-left: var\(--space-16\)/);
+  assert.match(rule(".stats-table + p"), /color: color-mix\(in oklab, var\(--muted\) 70%, var\(--navy\)\)/);
+});
+
+const lin = (c) => (c <= 0.040449936 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const gam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function hexToOklab(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = lin(((n >> 16) & 255) / 255), g = lin(((n >> 8) & 255) / 255), b = lin((n & 255) / 255);
+  const l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
+  const m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
+  const s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
+  const l_ = Math.cbrt(l), m_ = Math.cbrt(m), s_ = Math.cbrt(s);
+  return {
+    L: 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+    a: 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+    b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+  };
+}
+function oklchToOklab(L, C, H) {
+  const h = (H * Math.PI) / 180;
+  return { L, a: C * Math.cos(h), b: C * Math.sin(h) };
+}
+function mixOklab(A, B, t) {
+  return { L: A.L * t + B.L * (1 - t), a: A.a * t + B.a * (1 - t), b: A.b * t + B.b * (1 - t) };
+}
+function oklabToRgb({ L, a, b }) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ ** 3, m = m_ ** 3, s = s_ ** 3;
+  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+  const clamp = (x) => Math.min(1, Math.max(0, gam(x)));
+  return { r: clamp(r), g: clamp(g), b: clamp(bl) };
+}
+function contrast(fg, bg) {
+  const lum = (c) => {
+    const { r, g, b } = oklabToRgb(c);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const L1 = lum(fg), L2 = lum(bg);
+  return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+}
+function tokens(block) {
+  const out = {};
+  for (const [, name, value] of block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) out[name] = value.trim();
+  return out;
+}
+function themeVars(kind) {
+  const root = tokens(css.match(/:root \{([^}]+)\}/)[1]);
+  if (kind !== "dark") return root;
+  return { ...root, ...tokens(css.match(/\[data-theme="dark"\] \{([^}]+)\}/)[1]) };
+}
+function resolve(expr, vars) {
+  const raw = String(expr).trim();
+  if (raw.startsWith("var(--")) return resolve(vars[raw.slice(6, -1)], vars);
+  const mix = raw.match(/^color-mix\(in oklab,\s*(.+)\s+(\d+)%,\s*(.+)\)$/);
+  if (mix) return mixOklab(resolve(mix[1], vars), resolve(mix[3], vars), Number(mix[2]) / 100);
+  const hex = raw.match(/^#([0-9a-f]{6})$/i);
+  if (hex) return hexToOklab(raw);
+  const lch = raw.match(/^oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)$/);
+  if (lch) return oklchToOklab(Number(lch[1]) / 100, Number(lch[2]), Number(lch[3]));
+  throw new Error(`unparsed ${raw}`);
+}
+
+test("outlier yellow and red keep their hue, add weight, and meet 4.5:1 in both themes", () => {
+  const yellowRule = rule(".stats-table .stat-high");
+  const redRule = rule(".stats-table .stat-hot");
+  assert.match(yellowRule, /font-weight: 650/);
+  assert.match(redRule, /font-weight: 650/);
+  const yellow = yellowRule.match(/color: ([^;]+);/)[1];
+  const red = redRule.match(/color: ([^;]+);/)[1];
+  assert.match(yellow, /var\(--yellow\)/);
+  assert.match(red, /var\(--red\)/);
+  for (const kind of ["light", "dark"]) {
+    const vars = themeVars(kind);
+    const surface = resolve(vars.surface, vars);
+    for (const [name, expr] of [["yellow", yellow], ["red", red]]) {
+      const ratio = contrast(resolve(expr, vars), surface);
+      assert.ok(ratio >= 4.5, `${kind} ${name} is ${ratio.toFixed(3)}:1`);
+    }
+  }
 });

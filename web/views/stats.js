@@ -93,7 +93,7 @@ function runTable(rows) {
         h("th", {}, "Stage"), h("th", { class: "num" }, "n"),
         h("th", { class: "num" }, "Min"), h("th", { class: "num" }, "Q1"),
         h("th", { class: "num" }, "Median"), h("th", { class: "num" }, "Q3"),
-        h("th", { class: "num" }, "Max"), h("th", {}, "Outcomes"))),
+        h("th", { class: "num" }, "Max"), h("th", { class: "outcomes" }, "Outcomes"))),
       h("tbody", {}, rows.map((row) => {
         const opts = { kind: "run", median: row.median };
         return h("tr", {},
@@ -102,7 +102,7 @@ function runTable(rows) {
           statCell(row.min, opts), statCell(row.q1, opts),
           statCell(row.median, { ...opts, column: "median" }),
           statCell(row.q3, opts), statCell(row.max, opts),
-          h("td", {}, outcomesOf(row)));
+          h("td", { class: "outcomes" }, outcomesOf(row)));
       }))),
     h("p", { class: "muted tight gap-top" }, "Yellow is above twice this stage's median; red is above five times."),
   ];

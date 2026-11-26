@@ -987,22 +987,27 @@ table.calibrate .num {
   border-bottom-color: var(--brand);
 }
 
-/* Floor stats: the active title is the panel heading; the others are grey and smaller. */
+/* Floor stats: the active title is the panel heading, with the same brand
+   underline as .tabs; the others stay grey and smaller. */
 .stats-tabs {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-16);
-  margin-bottom: var(--space-12);
+  align-items: stretch;
+  gap: 2px;
+  margin-bottom: var(--space-16);
+  border-bottom: 1px solid var(--line);
 }
 
 .stats-tabs h2 {
   margin-bottom: 0;
+  padding: var(--space-8) var(--space-12);
+  border-bottom: 2px solid var(--brand);
 }
 
 .stats-tabs button.stats-tab {
   min-height: var(--space-24);
-  padding: 0;
+  padding: var(--space-8) var(--space-12);
   border: 0;
+  border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
   color: var(--muted);
@@ -1015,22 +1020,49 @@ table.calibrate .num {
   color: var(--text);
 }
 
+.stats-tabs button.stats-tab:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
 .stats-table th,
 .stats-table td {
-  padding: var(--space-4) var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  vertical-align: middle;
+}
+
+.stats-table th {
+  color: var(--navy);
+  font-weight: 650;
+  background: var(--sunken);
 }
 
 .stats-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  width: 1%;
 }
 
+/* Yellow and red mixed with navy so they keep their hue and meet 4.5:1. */
 .stats-table .stat-high {
-  color: var(--yellow);
+  color: color-mix(in oklab, var(--yellow) 70%, var(--navy));
+  font-weight: 650;
 }
 
 .stats-table .stat-hot {
-  color: var(--red);
+  color: color-mix(in oklab, var(--red) 70%, var(--navy));
+  font-weight: 650;
+}
+
+.stats-table .outcomes {
+  color: color-mix(in oklab, var(--muted) 70%, var(--navy));
+  padding-left: var(--space-16);
+}
+
+.stats-table + p {
+  margin-top: var(--space-16);
+  color: color-mix(in oklab, var(--muted) 70%, var(--navy));
 }
 
 /* ---- the line (floor) --------------------------------------------------------------- */
