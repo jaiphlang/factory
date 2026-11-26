@@ -31,6 +31,24 @@ Jaiph Factory is a versatile orchestration layer on top of agentic development, 
 - **Names.** The work item is an *issue* everywhere: UI, API, code, ledger. The workflows say "task" only when they talk to an agent about its job.
 - **Leave unrelated files alone.** Report an unrelated failing test instead of fixing it.
 
+## UI text
+
+These rules reach the builder and the reviewing agent from `ui_text_rules` in [flows/lib/common.jh](flows/lib/common.jh); this section repeats them word for word, and a test keeps the two the same. When a patch changes UI text or layout, read the whole panel or view it touches, fix what now reads wrong, and list each changed panel's final text in your answer. For a patch that touches `web/`, the reviewing agent quotes that text and blocks on a contradiction or an internal term ([workflows](docs/workflows.md#ui-text)).
+
+UI text rules:
+- Write for the person using the factory, not about its code.
+- No internal terms (clone, process, drift, tick, lane, def, sha) unless
+  the screen is about exactly that.
+- One message per situation. When a new state replaces an old one,
+  remove the old text.
+- Order: what it is, its state, the action, then details. Ids and
+  versions go in a details element or in Settings.
+- A status or error line says what happened and what to do next, in one
+  or two sentences.
+- Stage names: New, Triage, Plan, Build, Check, Review, Land, Ship, Done,
+  Closed.
+- Repeated elements line up in one column with their rows.
+
 ## Security invariants
 
 Do not weaken these without the user asking for it.

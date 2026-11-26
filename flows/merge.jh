@@ -126,6 +126,24 @@ def check_rebased(id, dir, check_cmd) {
   return "passed"
 }
 
+# The UI text check for the reviewer, around the UI text rules ($2), when
+# the patch in file $1 changes anything under web/; nothing otherwise, so a
+# patch without UI changes is reviewed as before.
+export script ui_text_review = '''
+  grep -q '^diff --git a/web/' "$1" || exit 0
+  printf '%s\n' "<ui_text_review>" \
+    "This patch changes files under web/, the screens people use. Read each" \
+    "changed panel or view whole in the changed tree, not only the changed" \
+    "lines, and check it against these rules." \
+    "" "$2" "" \
+    "Two messages on one panel that contradict each other, old text that the" \
+    "new state should have removed, or an internal term in visible text is a" \
+    "blocking finding: recommend \"reject\" and name it in notes. Whatever" \
+    "you recommend, quote in notes the visible text of each changed panel," \
+    "top to bottom, under a line \"Panel text (<file>):\"." \
+    "</ui_text_review>"
+'''
+
 def review(id, title, plan, dir, patch_file, facts, model, effort) {
   config {
     agent.model = "${model}"
@@ -134,6 +152,8 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
   const skills = common.skills_index("merge")
   const related = common.context_index()
   const style = common.writing_style()
+  const ui_rules = common.ui_text_rules()
+  const ui_check = ui_text_review(patch_file, ui_rules)
   const required = contract.contract_script("list")
   const verdict = prompt """
     <role>
@@ -163,6 +183,8 @@ def review(id, title, plan, dir, patch_file, facts, model, effort) {
 
     Facts established by the factory, not by the author:
     ${facts}
+
+    ${ui_check}
 
     Respond with JSON fields:
     - recommendation: "merge", "reject", "replan", or "unsure"

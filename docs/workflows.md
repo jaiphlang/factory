@@ -62,6 +62,10 @@ The **Flows** page browses the whole `.jaiph` directory. Files open in an editor
 
 **Upgrading the factory does not change your copies.** When a newer factory ships a changed workflow file, the Flows page says so and lets you load the shipped version into the editor to review and save. Nothing is overwritten for you. **Keep mine** records the shipped versions as seen and leaves your copies as they are; the notice comes back only when a shipped file changes again.
 
+## UI text
+
+**The build and review prompts carry one set of UI text rules.** `ui_text_rules` in `flows/lib/common.jh` holds them, and [AGENT.md](../AGENT.md#ui-text) repeats them word for word. The builder reads the whole panel or view its patch touches and ends its answer with each changed panel's final text. When the patch changes a file under `web/`, the reviewing agent (`review_patch`, and `review_merge` when an agent reviews) checks each changed view against the rules and quotes the visible text of each changed panel in its notes. A contradiction or an internal term in that text is a blocking finding, so it recommends reject. A patch without `web/` changes gets no UI text check. In the demo, a title with `DEMO_UI_PANEL` builds a panel under `web/`, and `DEMO_UI_INTERNAL` adds a line the check blocks.
+
 ## Skills
 
 A skill is a folder under `.jaiph/factory/skills` with a `SKILL.md` (a name, a one-line "when to use this", and instructions) plus any supporting files. On the **Skills** page you write one, or import a folder from a GitHub repository: it is fetched for you to read first and added only when you confirm. The repository is an `owner/repo` under the rules of [import schedules](schedules.md#import-schedules), and a path holding `.` or `..` is refused, so a token only reaches that repository's paths. Owner and repo match in any case, and a renamed repository is followed to the name GitHub's record of it gives; a file address or redirect to another owner or repository is refused before the token is sent.

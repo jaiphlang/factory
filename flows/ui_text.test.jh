@@ -1,0 +1,61 @@
+#
+# The UI text rules: one wording, given to the builder and, for a patch that
+# changes web/, to the reviewing agent as a blocking check.
+#
+import "./lib/common.jh" as common
+import "./build.jh" as build_flow
+import "./merge.jh" as merge_flow
+
+# Writes a one-file patch that adds the line $2 to the file $1 and prints
+# the patch's file name.
+script fixture_patch = '''
+  file="$(mktemp)"
+  printf '%s\n' "diff --git a/$1 b/$1" "--- a/$1" "+++ b/$1" "@@ -1 +1,2 @@" " // panel" "+$2" > "$file"
+  printf '%s' "$file"
+'''
+
+# Bash scripts run from a def, not from a test block. The prompts that use
+# these blocks are covered end to end with the demo agent
+# (test/ui-text-review.test.mjs).
+def rules() {
+  return common.ui_text_rules()
+}
+
+def builder_task() {
+  const text = common.ui_text_rules()
+  return build_flow.ui_text_task(text)
+}
+
+def review_block(path, line) {
+  const text = common.ui_text_rules()
+  const patch = fixture_patch(path, line)
+  return merge_flow.ui_text_review(patch, text)
+}
+
+test "the rules name the audience, the internal terms and the stage names" {
+  const out = rules()
+  expect_contain out "Write for the person using the factory"
+  expect_contain out "(clone, process, drift, tick, lane, def, sha)"
+  expect_contain out "Stage names: New, Triage, Plan, Build, Check, Review, Land, Ship, Done,"
+}
+
+test "the builder's UI task carries the rules and asks for each panel's final text" {
+  const out = builder_task()
+  expect_contain out "<ui_text>"
+  expect_contain out "Write for the person using the factory"
+  expect_contain out "whole panel or view it touches"
+  expect_contain out "Panel text (<file>):"
+}
+
+test "a review of a web/ patch blocks on contradictions and internal terms and quotes the panel" {
+  const out = review_block("web/views/ship.js", "The clone has code this process does not run.")
+  expect_contain out "<ui_text_review>"
+  expect_contain out "Write for the person using the factory"
+  expect_contain out "blocking finding: recommend \"reject\""
+  expect_contain out "Panel text (<file>):"
+}
+
+test "a review of a patch without web/ changes gets no UI text check" {
+  const out = review_block("server/core/ledger.mjs", "const drift = 1;")
+  expect_not_contain out "<ui_text_review>"
+}

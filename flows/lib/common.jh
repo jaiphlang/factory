@@ -35,6 +35,27 @@ export script writing_style = '''
   TEXT
 '''
 
+# How text in the web UI is written. Interpolated into the build and review
+# prompts, and AGENT.md repeats it word for word, so the rules have one
+# wording.
+export script ui_text_rules = '''
+  cat <<'TEXT'
+  UI text rules:
+  - Write for the person using the factory, not about its code.
+  - No internal terms (clone, process, drift, tick, lane, def, sha) unless
+    the screen is about exactly that.
+  - One message per situation. When a new state replaces an old one,
+    remove the old text.
+  - Order: what it is, its state, the action, then details. Ids and
+    versions go in a details element or in Settings.
+  - A status or error line says what happened and what to do next, in one
+    or two sentences.
+  - Stage names: New, Triage, Plan, Build, Check, Review, Land, Ship, Done,
+    Closed.
+  - Repeated elements line up in one column with their rows.
+  TEXT
+'''
+
 # Builds one JSON object from alternating key/value arguments.
 # Every factory def returns its result through this, so the control plane
 # parses one shape and never scrapes prose.

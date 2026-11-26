@@ -36,6 +36,20 @@ const builder_rules = """
   - Do not add secrets, and do not read or print environment variables.
 """
 
+# What a builder does when its patch changes the web UI, around the UI text
+# rules ($1). The builder lists the final text so the reviewer and a human
+# read the panel as it will be shown.
+export script ui_text_task = '''
+  printf '%s\n' "<ui_text>" \
+    "When your patch changes UI text or layout (files under web/), read the" \
+    "whole panel or view it touches, not only the lines you change. Fix" \
+    "anything there that now reads wrong or contradicts your change." \
+    "" "$1" "" \
+    "End your answer with each changed panel's final visible text, top to" \
+    "bottom, under a line \"Panel text (<file>):\"." \
+    "</ui_text>"
+'''
+
 # Assembles a patch-producing def's JSON result from the
 # "base|files|insertions|deletions" record that git.write_patch prints.
 export script patch_result = python3'''
@@ -137,6 +151,8 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   const related = common.context_index()
   const effort_line = common.effort_note(effort)
   const rubric = common.confidence_rubric()
+  const ui_rules = common.ui_text_rules()
+  const ui_text = ui_text_task(ui_rules)
   const scores = "${out}/confidence.json"
   const required = contract.contract_script("list")
   log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
@@ -195,6 +211,8 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
     You do not need to run the whole check command yourself: when you
     finish, the factory runs it and sends any failure back to you.
       ${check_cmd}
+
+    ${ui_text}
 
     ${rubric}
     </task>

@@ -23,7 +23,8 @@ requests, and DEMO_SLOW makes the build take 20 seconds (to cancel it), DEMO_HAN
 hang for ten minutes or until its run is gone (for the watchdog's doctor to kill), DEMO_TRICKLE makes
 it print a line every tenth of a second for five minutes or until its run is gone (a busy agent the
 watchdog must leave alone), DEMO_LARGE makes it
-write a 2.2 MB file (a patch too large to show). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
+write a 2.2 MB file (a patch too large to show), and DEMO_UI_PANEL makes it add a panel
+under web/ (DEMO_UI_INTERNAL adds a line with internal terms to it). In a flow-edit instruction, DEMO_FLOW_OUTSIDE touches a file
 outside .jaiph, DEMO_FLOW_BREAK breaks the def contract and DEMO_FLOW_UNGRANTED
 makes a script use an env key the workers do not grant. A change request
 containing DEMO_REQUIRE:<word> makes the build record "requested <word>",
@@ -38,7 +39,9 @@ task title says otherwise. DEMO_CONFIDENCE_5 sets the builder's confidence
 (any 1-10), DEMO_GUESS makes the builder guess about the requirements
 (confidence 4) until triage has an answer, DEMO_BAD_SCORE makes its score
 malformed, DEMO_QUALITY_4 sets the reviewer's quality (any 1-10), and
-DEMO_REPLAN makes the reviewer say the plan is wrong.
+DEMO_REPLAN makes the reviewer say the plan is wrong. When the review
+prompt carries the UI text check, the reviewer quotes each changed panel's
+text and rejects one with an internal term.
 """
 import json
 import os
@@ -102,6 +105,32 @@ def unmet_requests():
 def title():
     match = re.search(r"<title>(.*?)</title>", prompt, re.S) or re.search(r"Title:\s*(.+)", prompt)
     return match.group(1).strip() if match else "Untitled"
+
+
+INTERNAL = re.compile(r"\b(clone|process|drift|tick|lane|def|sha)\b", re.I)
+
+
+def demo_panel():
+    """The panel a DEMO_UI_PANEL build writes, and its visible text."""
+    lines = ["Ready to ship", "Nothing to ship. Your checkout has everything that landed."]
+    if "DEMO_UI_INTERNAL" in title():
+        lines.append("The clone has factory code this process does not run.")
+    code = "".join(f"  h(\"p\", {{}}, {json.dumps(line)}),\n" for line in lines)
+    return f"export const panel = () => [\n{code}];\n", lines
+
+
+def panel_review(patch):
+    """The demo's UI text check: each changed web/ file's visible text, and the internal terms in it."""
+    panels, terms = [], []
+    for chunk in re.split(r"^diff --git ", patch, flags=re.M)[1:]:
+        path = chunk.split()[0][2:]
+        if not path.startswith("web/"):
+            continue
+        shown = [text for line in chunk.splitlines() if line.startswith("+") and not line.startswith("+++")
+                 for text in re.findall(r'"([^"]*[A-Za-z][^"]*)"\)', line)]
+        panels.append(f"Panel text ({path}):\n" + "\n".join(shown))
+        terms += [f"Internal term \"{match}\" in {path}: {text}" for text in shown for match in INTERNAL.findall(text)]
+    return panels, terms
 
 
 def marked(name):
@@ -209,6 +238,13 @@ elif "- recommendation:" in prompt:  # review & merge step
         notes = "\n".join(f"An earlier change request is no longer met: DEMO_REQUIRE:{word}" for word in unmet)
         print(json.dumps({"recommendation": "reject", "verdict_reason": "The patch drops what an earlier change request asked for.",
                           "summary": "Appends a line to FACTORY_DEMO.md.", "notes": notes, "highlights": "[]"}))
+    elif "<ui_text_review>" in prompt:
+        with open(re.search(r"git patch in the file (\S+)\.$", prompt, re.M).group(1), encoding="utf-8") as handle:
+            panels, terms = panel_review(handle.read())
+        verdict = {"recommendation": "reject", "verdict_reason": "A changed panel shows an internal term."} if terms else {
+            "recommendation": "merge", "verdict_reason": "The changed panel follows the UI text rules."}
+        print(json.dumps({**verdict, "summary": "Adds a demo panel under web/.", "notes": "\n".join(terms + panels),
+                          "highlights": "[]", **quality()}))
     elif "DEMO_REVIEW_REJECT" in prompt:
         print(json.dumps({"recommendation": "reject", "verdict_reason": "The demo asked for a rejected review.", "summary": "Appends a line to FACTORY_DEMO.md.",
                           "notes": "The demo asked for a rejected review.", "highlights": "[]", **quality()}))
@@ -280,6 +316,11 @@ elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
             time.sleep(1)
     append_work(f"built: {title()}")
     keep_requests()
+    if "DEMO_UI_PANEL" in title():
+        code, lines = demo_panel()
+        write(os.path.join(directory("Task directory"), "web", "views", "demo-panel.js"), code)
+        if "<ui_text>" in prompt:
+            print("Panel text (web/views/demo-panel.js):\n" + "\n".join(lines))
     if "DEMO_LARGE" in title():
         write(os.path.join(directory("Task directory"), "vendor", "large.js"), "// vendored\n" + "x" * 2_200_000 + "\n")
     offered = re.findall(r"^- ([a-z0-9_-]+): .*\n  Read \S+SKILL\.md", prompt, re.M)
