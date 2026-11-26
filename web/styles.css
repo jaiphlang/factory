@@ -2585,27 +2585,15 @@ button .key-hint.off,
   overflow-wrap: anywhere;
 }
 
-/* Summary sits tight under the heading; Ship stays on the heading row. */
+/* Summary sits tight under the heading; Ship stays on the heading row as an
+   ordinary small button. Baseline alignment keeps the heading where it is
+   in the other panels, whatever the button's height. */
 #ready-to-ship .head {
   margin-bottom: 0;
-  align-items: center;
+  align-items: baseline;
   flex-direction: row;
 }
-
-/* Ship: dark fill like the New lamp, larger than panel buttons. */
-button.ship-landed {
-  color: #fff;
-  background: #3a4655;
-  border-color: #3a4655;
-  padding: var(--space-8) var(--space-24);
-  font-size: 16px;
-}
-button.ship-landed:hover {
-  background: #3a4655;
-  filter: brightness(1.15);
-}
 button.ship-landed .ship-rocket {
-  font-size: 16px;
   line-height: 1;
 }
 
