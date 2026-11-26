@@ -15,6 +15,8 @@ Every request passes these checks, in this order, before any route runs:
 
 `GET /healthz` answers `200 {status: "ok"}` and needs no token, only a valid `Host`.
 
+`GET /llms.txt` is a short guide for an agent driving the factory over this API: how to authenticate, the common calls with `curl`, the issue actions and the rules an agent follows. Like the UI files it needs no token; it holds no data. `test/llms.test.mjs` keeps it true to the router and this page.
+
 Errors are `{error: "<sentence>"}`. Besides the codes above and those listed per route: `404` for an unknown endpoint (or a method a route does not take), `409` when the factory refuses the action in its current state, `400` for a rejected file or skill, `500` for a bug. In the tables, "token" means the rule above applies; reads need it as much as writes.
 
 ```bash
