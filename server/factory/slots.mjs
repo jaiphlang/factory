@@ -20,9 +20,13 @@ export function queueSchedules(factory, due) {
 
 // Everything that could take an agent slot now, oldest first. An issue
 // waiting for another (`after`) is not waiting for a slot and is left out.
-// `toCheck` is the one reviewed issue the lane would take next, or null; with
-// others that replay cleanly on the head it may be checked in a batch
-// (batchToMerge in batch.mjs), never with one waiting for or in a rebase.
+// `built` is the agent-review queue: only a patch whose check has passed
+// sits there. `toCheck` is the one issue the lane would check next (state
+// `reviewed`: just built, or the base moved), or null; with others that
+// replay cleanly on the head it may be checked in a batch (batchToMerge in
+// batch.mjs), never with one waiting for or in a rebase. The rotation is
+// unchanged. The review stage therefore holds checked patches, and the
+// check stage holds patches straight from the build.
 export function waitingWork(factory, issues, { ready, toCheck }) {
   const work = [];
   for (const issue of issues) {

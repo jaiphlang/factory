@@ -136,12 +136,17 @@ export function settleBuild(factory, issue, result, run) {
   issue.merge = null;
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
+  // The switch exempts only the patch already in review. This build
+  // replaces it: a send-back or a failed check is checked, then reviewed.
+  delete issue.review_before_check;
   factory.scoreBuild(issue, result);
   issue.key_changes = takeKeyChanges(null, result, factory.store.readPatch?.(issue.id) ?? "", "build");
   if (factory.refusesPaths(issue, facts, "build")) return;
   if (factory.askAfterBuild(issue)) return;
   const score = issue.confidence ? `; confidence ${issue.confidence.score ?? "not scored"}` : "";
-  factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; check ${result.check}${score}`);
+  // The check is next, before any agent review, so the reviewer reads the
+  // replay that will land. `reviewed` is that queue (Waiting for the check).
+  factory.store.transition(issue, "reviewed", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; check ${result.check}${score}; waiting for the check`);
 }
 
 // The files the reviewing agent marked as key, for display only: at most 5,
@@ -173,7 +178,7 @@ export function reviewHighlights(raw, paths) {
 
 // The review record a result becomes. Exported so check-settle.mjs can record
 // one after a replay. It is not a stage of its own.
-export function reviewFrom(result, paths, run) {
+export function reviewFrom(result, paths, run, patch = {}) {
   return {
     recommendation: String(result.recommendation ?? "unsure"),
     verdict_reason: String(result.verdict_reason ?? "").trim(),
@@ -182,18 +187,37 @@ export function reviewFrom(result, paths, run) {
     conflicts: String(result.conflicts ?? "none"),
     highlights: reviewHighlights(result.highlights, paths),
     run_id: run.run_id,
+    // The change this review judged (core/patch.mjs). A later replay that
+    // still matches it keeps the review; a missing one is judged again.
+    change_id: patch.change_id ?? "",
+    patch_id: patch.id ?? "",
   };
 }
 
-// The agent review, run on the commit the patch was built on, outside the
-// lane. The patch itself is unchanged; the check replays it.
+// The agent review of the checked patch. Its recommendation, notes and
+// scores are what the gates and the human review see. A review that finished
+// before the check (an issue in flight when this order switched) is kept
+// and the check runs next; it is not reviewed a second time. The next build
+// drops that exemption (settleBuild).
 export function settleReview(factory, issue, result, run) {
-  issue.review = reviewFrom(result, issue.patch?.paths ?? [], run);
+  const patch = issue.patch ?? {};
+  issue.review = reviewFrom(result, patch.paths ?? [], run, { id: patch.id, change_id: patch.change_id });
   issue.key_changes = takeKeyChanges(issue.key_changes, result, factory.store.readPatch?.(issue.id) ?? "", "review");
   factory.scoreReview(issue, result);
+  if (patch.stage !== "merged") {
+    issue.review_before_check = true;
+    const score = issue.quality ? `, quality ${issue.quality.score ?? "not scored"}` : "";
+    factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"${score}; the check runs next, and this review is not repeated`);
+    return;
+  }
   if (factory.sendBack(issue)) return;
-  const score = issue.quality ? `, quality ${issue.quality.score ?? "not scored"}` : "";
-  factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"${score}; waiting for the check`);
+  factory.landOrReview(issue, {
+    id: patch.id ?? "",
+    change: patch.change_id ?? "",
+    paths: patch.paths ?? [],
+    lines: (patch.insertions ?? 0) + (patch.deletions ?? 0),
+    malformed: "",
+  });
 }
 
 // Whether a landed patch changes the served workflows: a workflow edit, or a

@@ -27,14 +27,15 @@ const { diffView } = await import("../web/lib/format.js");
 const { checkCited } = await import("../server/core/key-changes.mjs");
 const { mergeDecision } = await import("../server/factory/gates.mjs");
 const { reviewHighlights, settleBuild, settleReview } = await import("../server/factory/settle.mjs");
-const { settleMerge } = await import("../server/factory/check-settle.mjs");
+const { landOrReview, settleMerge } = await import("../server/factory/check-settle.mjs");
 const { stageCall } = await import("../server/factory/stages.mjs");
 const { scoreReview, sendBack } = await import("../server/factory/verdicts.mjs");
-// The topics settleMerge calls as methods of the factory.
+// The topics the check and the review call as methods of the factory.
 const wire = (factory) => Object.assign(factory, {
   mergeDecision: (issue, seen) => mergeDecision(factory, issue, seen),
   scoreReview: (issue, result) => scoreReview(factory, issue, result),
   sendBack: (issue) => sendBack(factory, issue),
+  landOrReview: (issue, facts) => landOrReview(factory, issue, facts),
 });
 
 const patch = (...paths) => paths.map((path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`).join("");
@@ -86,18 +87,21 @@ test("review highlights are sanitized: only patch paths, no duplicates, at most 
 });
 
 test("settling a review stores the highlights and leaves the merge decision alone", () => {
+  // The check no longer stores a review. This is the agent review of a patch
+  // whose check already passed, which is what feeds the gates.
   const settle = (highlights) => {
-    const facts = { id: "p1", paths: ["a.js", "b.js"], lines: 4, insertions: 2, deletions: 2 };
     const moves = [];
     const factory = {
       policy: { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
-      takePatch: (issue) => { issue.patch = { check: "passed" }; return facts; },
       refusesPaths: () => false,
       store: { transition: (_issue, state) => moves.push(state) },
     };
     wire(factory);
-    const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
-    settleMerge(factory, issue, { recommendation: "merge", verdict_reason: "  Small and checked.  ", summary: "s", notes: "", check: "passed", highlights }, { run_id: "r1" });
+    const issue = {
+      id: "I-1", type: "change", risk: 2, approved_patch_id: "",
+      patch: { stage: "merged", check: "passed", id: "p1", change_id: "c1", paths: ["a.js", "b.js"], insertions: 2, deletions: 2 },
+    };
+    settleReview(factory, issue, { recommendation: "merge", verdict_reason: "  Small and checked.  ", summary: "s", notes: "", highlights }, { run_id: "r1" });
     return { issue, moves };
   };
   const plain = settle(undefined);
@@ -111,16 +115,16 @@ test("settling a review stores the highlights and leaves the merge decision alon
 });
 
 test("a review result without verdict_reason stores an empty reason", () => {
-  const facts = { id: "p1", paths: ["a.js"], lines: 2, insertions: 1, deletions: 1 };
   const factory = {
     policy: { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
-    takePatch: (issue) => { issue.patch = { check: "passed" }; return facts; },
-    refusesPaths: () => false,
     store: { transition() {} },
   };
   wire(factory);
-  const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
-  settleMerge(factory, issue, { recommendation: "unsure", summary: "s", notes: "", check: "passed" }, { run_id: "r1" });
+  const issue = {
+    id: "I-1", type: "change", risk: 2, approved_patch_id: "",
+    patch: { stage: "merged", check: "passed", paths: ["a.js"], insertions: 1, deletions: 1 },
+  };
+  settleReview(factory, issue, { recommendation: "unsure", summary: "s", notes: "" }, { run_id: "r1" });
   assert.equal(issue.review.verdict_reason, "");
 });
 
@@ -254,6 +258,7 @@ test("building stores a checked list, reviewing can replace it, and a replay dro
   const replay = (issue, patchText) => {
     const factory = factoryFor(patchText);
     factory.mergeDecision = (target, seen) => mergeDecision(factory, target, seen);
+    factory.landOrReview = (target, facts) => landOrReview(factory, target, facts);
     settleMerge(factory, issue, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "", check: "passed", conflicts: "none", highlights: "[]" }, { run_id: "r5" });
     return issue;
   };

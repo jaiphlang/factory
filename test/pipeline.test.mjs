@@ -27,7 +27,7 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.deepEqual(done.merge, { auto: true, reasons: [] });
   assert.equal((await api("/api/status")).json.idle, null, "nothing is left to start, so nothing is explained");
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
-    ["queued", "triaging", "ready", "building", "built", "reviewing", "reviewed", "merging", "approved", "landing", "done"]);
+    ["queued", "triaging", "ready", "building", "reviewed", "merging", "built", "reviewing", "approved", "landing", "done"]);
   const review = done.runs.find((run) => run.def === "review_patch");
   assert.equal(done.review.run_id, review.run_id, "a clean replay keeps the agent's review; the check calls no agent");
 
@@ -249,11 +249,18 @@ test("a reviewing agent that says no sends the patch back to build, then to a hu
   assert.equal(held.review.recommendation, "reject");
   assert.match(held.merge.reasons.join(";"), /reviewing agent says "reject"/);
   assert.equal(held.review_fixes, 2, "the default budget is two rounds");
-  assert.equal(held.runs.filter((run) => run.def === "build").length, 3);
-  assert.equal(held.runs.filter((run) => run.def === "review_patch").length, 3, "every rebuilt patch is reviewed again");
-  assert.equal(held.runs.filter((run) => run.def === "check_patch").length, 1, "only the patch that stays rejected is merged for a human");
+  // Reviewing after Check: every attempt is checked before the reviewer
+  // sees it. A rejection sends it back to build, so repeated rejections
+  // cost one check each. Only the attempt that stays rejected waits for
+  // a human. That is the intended cost of this order.
+  const attempt = ["build", "check_patch", "review_patch"];
+  const checked = (issue) => issue.runs.filter((run) => attempt.includes(run.def)).map((run) => run.def);
+  const rounds = (n) => Array.from({ length: n }, () => attempt).flat();
+  assert.deepEqual(checked(held), rounds(3), "each attempt is checked, the reviewer rejects it, and it goes back to build");
   const sent = held.history.filter((entry) => /sent back to build/.test(entry.note));
+  assert.equal(sent.length, 2, "the first two rejections go back to build");
   assert.match(sent.map((entry) => entry.note).join(";"), /round 1 of 2.*round 2 of 2/);
+  assert.equal(held.history.filter((entry) => !entry.field && entry.to === "review").length, 1, "only the final rejected attempt waits for a human");
   assert.equal(held.thread.filter((item) => item.kind === "review rejected").length, 2);
   assert.match(held.thread.find((item) => item.kind === "review rejected").text, /demo asked for a rejected review/);
 
@@ -263,6 +270,8 @@ test("a reviewing agent that says no sends the patch back to build, then to a hu
     return issue.state === "review" && issue.runs.filter((run) => run.def === "build").length === 6 ? issue : null;
   });
   assert.equal(again.review_fixes, 2, "a human decision starts a fresh budget of two more rounds");
+  assert.deepEqual(checked(again), rounds(6), "the fresh budget checks each attempt the same way");
+  assert.equal(again.history.filter((entry) => !entry.field && entry.to === "review").length, 2, "only that budget's last rejection waits for a human");
   await act(id, "reject");
 });
 

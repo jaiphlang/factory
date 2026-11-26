@@ -119,7 +119,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // Requests for changes made before this approval are behind it.
       startRequests(factory, issue);
       // A submitted patch is the work already: it skips the build.
-      if (issue.type === "patch") factory.store.transition(issue, "built", actor, "plan approved; the submitted patch skips the build");
+      if (issue.type === "patch") factory.store.transition(issue, "reviewed", actor, "plan approved; the submitted patch skips the build");
       else factory.store.transition(issue, "ready", actor, "plan approved");
       break;
     case "revise_plan":

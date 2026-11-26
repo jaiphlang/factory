@@ -211,7 +211,7 @@ test("the priority changes in any open state, a run in flight included, and nowh
 test("an approved plan sends a submitted patch past the build", async () => {
   const current = issue("plan_review", { type: "patch", plan: "### Goal\nAdd it." });
   await act(factory(current), current.id, "approve_plan", {});
-  assert.equal(current.state, "built");
+  assert.equal(current.state, "reviewed");
   assert.match(current.history.at(-1).note, /skips the build/);
 });
 

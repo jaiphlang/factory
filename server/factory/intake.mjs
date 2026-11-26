@@ -138,8 +138,8 @@ function applyPlan(factory, issue, task, by, note) {
   issue.requests_from = (issue.thread ?? []).length;
   // A submitted patch is the work already: past the plan gate it skips the build.
   const gate = factory.planGate(task.risk);
-  const to = gate === "ready" && issue.type === "patch" ? "built" : gate;
-  const passed = to === "built" ? "plan auto-approved, the submitted patch skips the build" : "plan auto-approved";
+  const to = gate === "ready" && issue.type === "patch" ? "reviewed" : gate;
+  const passed = to === "reviewed" ? "plan auto-approved, the submitted patch skips the build" : "plan auto-approved";
   factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (risk ${task.risk})`);
 }
 

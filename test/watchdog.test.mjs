@@ -162,7 +162,7 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     await afterTicks(() => buildOf(null) && holds(again.run_id));
     app.factory.setPaused(true);
     writeFileSync(`${clone}.release`, "");
-    assert.equal((await afterTicks(() => issueOf().state !== "building" && issueOf())).state, "built");
+    assert.equal((await afterTicks(() => issueOf().state !== "building" && issueOf())).state, "reviewed");
     assert.equal((await act(id, "reject")).status, 200);
   } finally {
     // No hung demo build outlives the test, whatever it ended on.

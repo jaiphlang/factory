@@ -53,7 +53,7 @@ test("a format-patch file in the inbox is triaged, skips the build, and lands wi
   assert.equal(done.title, "Add a submitted note", "triage set the title");
   assert.equal(done.risk, 2, "triage set the risk");
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
-    ["queued", "triaging", "built", "reviewing", "reviewed", "merging", "approved", "landing", "done"]);
+    ["queued", "triaging", "reviewed", "merging", "built", "reviewing", "approved", "landing", "done"]);
   assert.equal(done.runs.some((run) => run.def === "build"), false, "no agent wrote it again");
   assert.equal(done.patch.check, "passed", "the check ran the full check");
   assert.equal(done.review.conflicts, "none");
@@ -72,7 +72,7 @@ test("a high-risk patch waits for plan approval, which sends it past the build",
   assert.equal(waiting.risk, 10);
   assert.equal((await act(found.id, "approve_plan")).status, 200);
   const done = await waitForState(found.id, ["review", "done"], 90000);
-  assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to).slice(0, 5), ["queued", "triaging", "plan_review", "built", "reviewing"]);
+  assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to).slice(0, 5), ["queued", "triaging", "plan_review", "reviewed", "merging"]);
   assert.equal(done.runs.some((run) => run.def === "build"), false);
 });
 

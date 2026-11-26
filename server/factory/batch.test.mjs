@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { mergeDecision } from "./gates.mjs";
-import { settleMerge } from "./check-settle.mjs";
+import { landOrReview, settleMerge } from "./check-settle.mjs";
 import { fillSlots, waitingWork } from "./slots.mjs";
 import { mergeable } from "./stages.mjs";
 import { sendBack } from "./verdicts.mjs";
@@ -78,6 +78,7 @@ function batchFactory(issues, { size = 5, fixes = 2, replays = () => true, repla
   factory.mergeDecision = (issue, found) => mergeDecision(factory, issue, found);
   factory.sendBack = (issue) => sendBack(factory, issue);
   factory.settleMerge = (issue, result, run, artifact) => settleMerge(factory, issue, result, run, artifact);
+  factory.landOrReview = (issue, facts) => landOrReview(factory, issue, facts);
   factory.startBatch = (members, search) => startBatch(factory, members, search);
 
   // Finishes every batch run started, as check_batch would.
@@ -227,7 +228,8 @@ test("a changed replay of an approved patch still comes back to you, and never l
   assert.equal(issues[1].state, "approved");
   landAll();
   assert.deepEqual(landed, [], "I-2 was checked on top of I-1, which waits for you");
-  assert.equal(issues[1].state, "reviewed", "so it is replayed again");
+  assert.equal(issues[1].state, "approved", "waiting for a person does not send the next patch back to the check");
+  assert.equal(issues[1].history.some((entry) => /base moved/.test(entry.note)), false);
 });
 
 test("a patch that conflicts with the ones before it falls out of the batch to the single path", async () => {
@@ -355,4 +357,35 @@ test("a batch that cannot start leaves the patch the lane would take to merge al
   await fillSlots(factory, issues, { ready: true, toCheck: issues[0] });
   assert.match(logged[0], /^could not start a batch check: the agent worker cannot run check_batch now; each patch merges alone until the next landing$/);
   assert.equal(waitingWork(factory, issues, { ready: true, toCheck: issues[0] })[0].batch, null);
+});
+
+test("a batch of patches with no review is checked once, then each waits for its own review", async () => {
+  const bare = (id) => ({
+    id, title: id, state: "reviewed", priority: "medium", risk: 2, runs: [], history: [], thread: [],
+    review: null,
+    patch: { base_sha: "h-old", id: `p-${id}`, change_id: `c-${id}`, check: "passed", paths: [`${id}.md`] },
+    approved_patch_id: "", approved_change_id: "",
+  });
+  const issues = ["I-1", "I-2", "I-3"].map(bare);
+  const { factory, dispatched, finish } = batchFactory(issues);
+  await startBatch(factory, batchToMerge(factory, issues, issues[0]));
+  await finish(() => ({}));
+  assert.deepEqual(checks(dispatched), ["I-1 I-2 I-3"], "one check for the three");
+  assert.deepEqual(issues.map((issue) => issue.state), ["built", "built", "built"]);
+  assert.deepEqual(issues.map((issue) => issue.patch.batch.after), ["", "I-1", "I-2"]);
+  assert.ok(issues.every((issue) => /waiting for agent review/.test(issue.history.at(-1).note)));
+
+  // The first is still in agent review; the second has been approved. The
+  // slot picker must not send the second back to the check.
+  issues[0].state = "reviewing";
+  issues[1].state = "approved";
+  const work = waitingWork(factory, issues, { ready: true, toCheck: factory.mergeable(issues)[0] ?? null });
+  assert.equal(work.some((item) => item.stage === "check"), false);
+  assert.equal(work.find((item) => item.issue === issues[2])?.stage, "review");
+  assert.equal(nextToLand(factory, issues), null);
+  assert.equal(issues[1].state, "approved");
+  assert.equal(issues[1].history.some((entry) => /base moved|left the batch/.test(entry.note)), false);
+
+  issues[0].state = "ready";
+  assert.deepEqual(nextToLand(factory, issues), { stale: issues[1] }, "a review that asks for changes leaves the batch");
 });

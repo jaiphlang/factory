@@ -175,7 +175,7 @@ test("a submitted patch is planned as one issue: never split, never folded in", 
 });
 
 test("past the plan gate a submitted patch skips the build; above it, it waits for you", () => {
-  for (const [gate, state] of [["ready", "built"], ["plan_review", "plan_review"]]) {
+  for (const [gate, state] of [["ready", "reviewed"], ["plan_review", "plan_review"]]) {
     const { fake } = triageFactory();
     fake.planGate = () => gate;
     const issue = { id: "I-1", type: "patch", state: "triaging" };

@@ -7,20 +7,21 @@
 //                        ▲         │        │ (risk within the threshold skips plan review)
 //      needs_info ◀──────┘         │        ▼
 //                                  └─▶ split: the request became other issues
-//   ready ─build─▶ built ─agent review─▶ reviewed ─check─▶ review ─approve─▶ approved ─land─▶ done
-//                                                    └─ risk within threshold, agent says merge, guardrails pass ─┘
-//   A submitted patch skips the build: triage (or plan approval) moves it to built.
+//   ready ─build─▶ reviewed ─check─▶ built ─agent review─▶ review ─approve─▶ approved ─land─▶ done
+//                         └─ check fails ─▶ ready          └─ risk within threshold, agent says merge, guardrails pass ─┘
+//   A submitted patch skips the build: triage (or plan approval) moves it to reviewed.
 //
 // A waiting issue a human delegates to a child factory is built there, not
 // here: it waits in `delegated` until the child's issue ends, then comes to
 // review (done) or needs_info (rejected or failed).
 //
-// The product of a build is a git patch. Agent reviews run as soon as a
-// patch is built, several at a time, on the commit it was built on. The
-// check (replay on the newest commit and check; an agent only when the
-// replay conflicts) and the landing run one at a time, so every patch is
+// The product of a build is a git patch. The check replays it on the newest
+// commit and runs the full check before anyone reviews it; a failure goes
+// back to the build. The agent review then reads that replay, several at a
+// time. The check and the landing run one at a time, so every patch is
 // checked against a base that already contains the ones before it. Several
-// waiting patches may share one replay and check (batch.mjs).
+// waiting patches may share one replay and check, and each is reviewed
+// after (batch.mjs).
 //
 // A failed run parks the issue in `attention` with the stage it came from, so
 // a human decides what happens next. The factory never retries on its own,
@@ -307,6 +308,7 @@ export class Factory {
       this.queueSchedules(due.filter((schedule) => !free(schedule)));
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
+      for (const issue of issues) this.adoptLegacyReview(issue);
       if (host) await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
       // A part for a child is filed only once the part it waits for has landed there.

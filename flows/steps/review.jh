@@ -1,6 +1,8 @@
 #
-# Review: read a built patch and recommend whether it should land.
-# review_alone runs as soon as a patch is built. Check calls review again
+# Review: read a checked patch and recommend whether it should land.
+# review_alone runs once the check has passed, many at a time: it applies
+# the replayed patch on the tree the check passed and asks a reviewing
+# agent whether that change should be merged. Check calls review again
 # after a replay that had to be resolved.
 #
 import "../lib/common.jh" as common
@@ -176,9 +178,9 @@ export script quality_of = python3'''
   print(json.dumps({key: verdict.get(key, "") for key in keys}))
 '''
 
-# Review the patch in the file `patch` on `base`, the commit it was built
-# on, outside the lane. `check` is the check command's result at the
-# end of the build. Returns {recommendation, verdict_reason, summary, notes,
+# Review the replayed patch in the file `patch` on `base`, the commit the
+# check passed on, outside the lane. `check` is that check's result, on
+# this exact tree. Returns {recommendation, verdict_reason, summary, notes,
 # quality, quality_note, confidence_agreement}, and key_changes when the
 # reviewer replaces the builder's list.
 export def review_alone(id, title, plan, patch, base, check, model, effort) {
@@ -186,9 +188,8 @@ export def review_alone(id, title, plan, patch, base, check, model, effort) {
   const dir = git.open_scratch("review-${id}")
   git.apply_at_base(dir, base, patch)
   const facts = """
-    - check command result at the end of the build, on this exact tree: ${check}
-    - the check later replays it on the newest commit and runs the
-      check again before anything lands
+    - the check already passed on this exact replayed tree, the one
+      that will land: ${check}
   """
   const verdict = review(id, title, plan, dir, patch, facts, model, effort)
   common.assert_untouched(before, "The review")

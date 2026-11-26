@@ -61,7 +61,7 @@ test("a build whose agent ran jaiph twice under its run id settles with its own 
   const { dir } = nestedRuns();
   const { factory, issue, patches } = building(dir, { run_id: "run-1", def: "build", issue: "I-1", stage: "build" }, finished());
   await factory.settle(factory.store.state.active[0]);
-  assert.equal(issue.state, "built", issue.error);
+  assert.equal(issue.state, "reviewed", issue.error);
   assert.match(patches.get("I-1"), /built\.js/);
 });
 
@@ -78,7 +78,7 @@ test("settling reads the directory kept on the entry; an entry without one resol
 
   const old = building(dir, { run_id: "run-1", def: "build", issue: "I-1", stage: "build" }, finished());
   await old.factory.settle(old.store.state.active[0]);
-  assert.equal(old.issue.state, "built", old.issue.error);
+  assert.equal(old.issue.state, "reviewed", old.issue.error);
   assert.match(old.patches.get("I-1"), /earlier\.js/);
 });
 

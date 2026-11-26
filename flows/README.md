@@ -21,7 +21,7 @@ In pipeline order. Inputs are the def's parameters; the output is the JSON the d
 
 **Check** — [`steps/check.jh`](steps/check.jh) — agent only when the replay conflicts. Inputs: id, title, plan, patch, the check command, mode (`review` or `rebase`), tier, effort, readings. Output: patch stats, check, conflicts, recommendation. `check_patch` and `review_merge` both call it. It runs [`lib/tests.jh`](lib/tests.jh) on the replayed tree. Several patches at once are [`steps/batch.jh`](steps/batch.jh): still Check, still the full recipe, no agent.
 
-**Review** — [`steps/review.jh`](steps/review.jh) — agent, read-only. Inputs: id, title, plan, patch, the commit it was built on, the build's check result, tier, effort, readings. Output: recommendation, verdict, summary, notes, highlights, quality. Check calls it again after a resolved replay.
+**Review** — [`steps/review.jh`](steps/review.jh) — agent, read-only. Inputs: id, title, plan, patch, the commit the check passed on, that check's result on this tree, tier, effort, readings. Output: recommendation, verdict, summary, notes, highlights, quality. Check calls it again after a resolved replay.
 
 **Land** — [`steps/land.jh`](steps/land.jh) — **[host]**. Inputs: id, patch, base commit, kind (`flows` validates the workflows first). Output: `{commit}`. `land_merge` is the same file: it lands a resolved sync as a merge and validates.
 

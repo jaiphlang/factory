@@ -238,9 +238,11 @@ export function stageCall(factory, stage, issue) {
       plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), def),
       patch: factory.handoff(issue, def),
       check_cmd: issue.type === "flows" ? "true" : factory.check,
-      // Reviewed already (by the reviewing agent or by you): the check
-      // calls an agent only when the replay conflicts.
-      mode: issue.approved_patch_id || issue.review ? "rebase" : "review",
+      // With review_patch, this check only resolves a conflict: the agent
+      // review runs after it, on the replay. Without that def, the check
+      // reviews the patch, and a re-check of a stored review still only
+      // calls an agent when the replay conflicts.
+      mode: (Object.keys(factory.defParams ?? {}).length > 0 && serves(factory, "review_patch")) || issue.approved_patch_id || issue.review || issue.review_before_check ? "rebase" : "review",
       tier: issue.tier ?? "",
       effort: issue.effort ?? "",
     }];
@@ -275,11 +277,35 @@ export function needsDef(factory, def) {
   return false;
 }
 
-// The reviewed issues the check may take, in the order it takes them. A
-// patch you approved that only went stale (it still carries approved_patch_id)
-// is replayed before any patch never approved, at every priority; inside each
+// The issues the check may take, in the order it takes them. After a build
+// the patch waits here (`reviewed`), before any agent review. A patch you
+// approved that only went stale (it still carries approved_patch_id) is
+// replayed before any patch never approved, at every priority; inside each
 // group, by priority, then oldest. A submitted patch skips the build, so it
 // waits for its `after` here; waitingFor may send it to you instead.
+
+// An issue already reviewed, or in the middle of that review, when the
+// check moved ahead of it. The check runs once and the stored review is
+// kept; nothing is reviewed a second time because of the switch. The next
+// build drops the mark: a send-back or a failed check follows the new
+// order. A patch that was only waiting to start its review joins the
+// check queue instead.
+export function adoptLegacyReview(factory, issue) {
+  if (issue.review_before_check || issue.patch?.stage === "merged") return;
+  if (issue.state === "reviewing" && issue.patch && issue.patch.stage !== "merged") {
+    issue.review_before_check = true;
+    factory.store.saveIssue?.(issue);
+    return;
+  }
+  if (issue.state === "reviewed" && issue.review && issue.patch?.stage === "built") {
+    issue.review_before_check = true;
+    factory.store.saveIssue?.(issue);
+    return;
+  }
+  if (issue.state === "built" && issue.patch?.stage === "built") {
+    factory.store.transition(issue, "reviewed", "factory", "the check runs before the agent review");
+  }
+}
 export function mergeable(factory, issues) {
   const waits = (issue) => issue.type === "patch" && (factory.waitingFor(issue) || issue.state !== "reviewed");
   // A patch that no longer replays is rebased off the lane first (freshen.mjs).

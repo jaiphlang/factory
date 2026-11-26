@@ -97,7 +97,7 @@ test("a changed added or removed line, path, mode or binary sends the patch back
   };
   for (const [name, replayed] of Object.entries(cases)) {
     const issue = await approvedThenReplayed(BUILT, replayed);
-    assert.equal(issue.state, "review", name);
+    assert.equal(issue.state, "built", name);
     assert.match(last(issue), /changed while it was replayed/, name);
     assert.equal(issue.approved_patch_id, "", name);
     assert.equal(issue.approved_change_id, "", name);
@@ -107,8 +107,9 @@ test("a changed added or removed line, path, mode or binary sends the patch back
 test("a failing check on the new base never lands the patch", async () => {
   const replayed = diff("src/a.js", ["@@ -14,7 +14,7 @@", " one\n TWO\n three\n-old\n+new\n four\n five\n six\n"]);
   const issue = await approvedThenReplayed(BUILT, replayed, { check: "failed", recommendation: "reject" });
-  assert.equal(issue.state, "review");
-  assert.equal(last(issue), "the check command fails on the new base");
+  assert.equal(issue.state, "ready");
+  assert.match(last(issue), /the check fails on this patch; sent back to build/);
+  assert.equal(issue.approved_patch_id, "");
 });
 
 test("a replay an agent resolved keeps the approval only when its reviewer agrees", async () => {

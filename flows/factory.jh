@@ -119,11 +119,11 @@ export def check_batch(ids, patches, check_cmd) {
   return batch_flow.run(ids, patches, check_cmd)
 }
 
-# Review a built patch on the commit it was built on, as soon as it is
-# built and outside the lane, so several reviews run at once. `check`
-# is the build's check result. Returns {recommendation, verdict_reason,
-# summary, notes, quality, quality_note, confidence_agreement}, and
-# key_changes when the reviewer replaces the builder's list.
+# Review a checked patch on the replay the check passed, outside the
+# lane, so several reviews run at once. `check` is that check's result
+# on this tree. Returns {recommendation, verdict_reason, summary, notes,
+# quality, quality_note, confidence_agreement}, and key_changes when the
+# reviewer replaces the builder's list.
 export def review_patch(id, title, plan, patch, base_sha, check, tier, effort, readings) {
   const chosen = agents.tier(tier)
   const backend = agents.backend_for(chosen, readings)

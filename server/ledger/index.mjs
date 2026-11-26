@@ -35,9 +35,9 @@ export const STATES = [
   "ready", // approved plan, waiting for a build slot
   "building",
   "delegated", // a child factory works on it; the factory polls it for the outcome
-  "built", // has a patch; waiting for the reviewing agent
-  "reviewing", // an agent reviews the patch on the commit it was built on
-  "reviewed", // waiting for the check: replayed on the newest commit and checked, one at a time
+  "built", // check passed; waiting for the reviewing agent
+  "reviewing", // an agent reviews the checked patch
+  "reviewed", // waiting for the check: just built, or the base moved
   "merging", // the check is running
   "review", // a human decides on the patch
   "approved", // waiting to land

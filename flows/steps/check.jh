@@ -87,10 +87,11 @@ def check_rebased(id, dir, check_cmd) {
 
 # Replay one patch on the clone's current commit and check it. `patch` is
 # the path of the patch file. `model` and `effort` come from triage; ""
-# keeps the defaults. `mode` is "rebase" when the change was already
-# reviewed (by the reviewing agent or a human): the reviewer then runs only
-# when conflicts had to be resolved. "review" always reviews. In both modes
-# a patch that breaks the running factory's contract is rejected like a
+# keeps the defaults. `mode` is "rebase" when a separate review reads this
+# replay, or the change was already reviewed: the reviewer then runs only
+# when conflicts had to be resolved. "review" always reviews, which is how
+# workflows with no review_patch still judge the patch. In both modes a
+# patch that breaks the running factory's contract is rejected like a
 # failing check, naming the def, and goes back to build.
 export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
   const before = common.worktree_fingerprint()

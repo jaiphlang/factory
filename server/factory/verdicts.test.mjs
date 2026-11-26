@@ -22,7 +22,7 @@ function factoryWith(facts = {}) {
   const factory = new Factory({ config: { policy: POLICY }, store, workers: {}, runs: {} });
   const patch = { id: "p1", paths: ["src/a.js"], lines: 4, insertions: 2, deletions: 2, malformed: "", ...facts };
   factory.takePatch = (issue, run, result, stage) => {
-    issue.patch = { stage, check: String(result.check ?? ""), paths: patch.paths, id: patch.id, base_sha: "b" };
+    issue.patch = { stage, check: String(result.check ?? ""), paths: patch.paths, id: patch.id, base_sha: "b", insertions: patch.lines, deletions: 0 };
     return patch;
   };
   return factory;
@@ -38,12 +38,12 @@ const review = (fields = {}) => ({ ...OLD_REVIEW, quality: "9", quality_note: "C
 // Build, agent review and a clean check, stopping where the issue leaves the line.
 function drive(factory, issue, buildResult, reviewResult) {
   factory.settleBuild(issue, buildResult, run);
-  if (issue.state !== "built") return issue;
-  issue.state = "reviewing";
-  factory.settleReview(issue, reviewResult, run);
   if (issue.state !== "reviewed") return issue;
   issue.state = "merging";
   factory.settleMerge(issue, { ...OLD_BUILD, conflicts: "none", recommendation: "merge" }, run);
+  if (issue.state !== "built") return issue;
+  issue.state = "reviewing";
+  factory.settleReview(issue, reviewResult, run);
   return issue;
 }
 
@@ -82,14 +82,14 @@ test("a workflow edit that guessed is not asked about: it always waits for a hum
   const issue = { ...newIssue(), type: "flows" };
   const factory = factoryWith({ paths: [".jaiph/factory/flows/triage.jh"] });
   factory.settleBuild(issue, build({ confidence: "3", confidence_reason: "requirements", assumptions: "[\"x\"]" }), run);
-  assert.equal(issue.state, "built");
+  assert.equal(issue.state, "reviewed");
   assert.equal(issue.confidence.score, 3);
 });
 
 test("a malformed score never fails the build: it is not scored, and the patch waits", () => {
   const issue = drive(factoryWith(), newIssue(), build({ confidence: "", confidence_reason: "", confidence_note: "", assumptions: "[]" }), review({ quality: "" }));
   assert.equal(issue.state, "review");
-  assert.match(issue.history.find((entry) => entry.to === "built").note, /confidence not scored/);
+  assert.match(issue.history.find((entry) => entry.to === "reviewed").note, /confidence not scored/);
   assert.equal(issue.merge.reasons.length, 2);
   for (const reason of issue.merge.reasons) assert.match(reason, /not scored/);
 });

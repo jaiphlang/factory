@@ -8,8 +8,12 @@
 // check and the contract check once on the combined tree. Then:
 //
 // - passed: each patch is settled as the check settles one (settleMerge)
-//   with its replayed patch: an unchanged approved or auto-approved patch
-//   lands, in batch order; anything else goes to review as from a merge;
+//   with its replayed patch. One with no review yet waits for its own
+//   agent review; one already reviewed is gated as before. Approved and
+//   auto-approved patches land in order while every patch before them is
+//   still in the batch. A patch sent back to build ends that chain. One
+//   still in agent review, or waiting for a person, holds the ones after
+//   it: they are not sent back to the check;
 // - failed: bisection checks shorter cumulative prefixes of the same list,
 //   so every tree it checks is one that can land, until the first failing
 //   patch is found. That patch goes back to build with the output, the
@@ -32,8 +36,13 @@ const ALONE = ["patch", "flows", "sync"];
 // already (so the check would call no agent), not left out of a batch
 // with this same patch, and replaying cleanly on the clone's head.
 function batchable(factory, issue) {
-  if (ALONE.includes(issue.type) || !issue.review || !issue.patch?.id) return false;
+  if (ALONE.includes(issue.type) || !issue.patch?.id) return false;
   if (issue.batch_conflict === issue.patch.id) return false;
+  // A review already stored (a re-check, or an issue in flight at the
+  // switch) shares a batch as before. So does a patch with no review yet:
+  // one check, then each patch is reviewed. One that must not be reviewed
+  // again but has no review stored cannot share a batch.
+  if (issue.review_before_check && !issue.review) return false;
   return factory.replaysOnHead(issue);
 }
 
@@ -161,7 +170,7 @@ async function bisect(factory, search) {
 // them is approved too land in batch order (nextToLand).
 function settlePassed(factory, issues, run, applied) {
   let after = "";
-  let landing = true;
+  let chain = true;
   issues.forEach((issue, index) => {
     const replay = applied[index];
     try {
@@ -170,13 +179,24 @@ function settlePassed(factory, issues, run, applied) {
       factory.failIssue(issue, "check", error.message);
     }
     delete issue.batch_conflict;
-    landing = landing && issue.state === "approved";
-    if (landing) issue.patch.batch = { run_id: run.run_id, after, tree: replay.base_tree };
+    // Still in this batch: waiting for agent review, for a person, or to
+    // land. A patch sent back to build ends the chain; the ones after it
+    // were checked on top of it and are not linked for landing.
+    const holds = chain && ["built", "approved", "review"].includes(issue.state);
+    if (holds) issue.patch.batch = { run_id: run.run_id, after, tree: replay.base_tree };
+    if (holds) after = issue.id;
+    else chain = false;
     issue.limit_retries = 0;
     issue.interruptions = 0;
     factory.store.saveIssue(issue);
-    after = issue.id;
   });
+}
+
+// A predecessor still in the batch: agent review, a person's review, or
+// landing. `done` has landed. Anything else (sent back to build, rejected)
+// has left, and the patches after it are checked again.
+function holdsBatch(issue) {
+  return ["built", "reviewing", "review", "approved", "landing", "merging"].includes(issue.state);
 }
 
 // A patch that fails the check in a batch goes back to build with the
@@ -216,7 +236,11 @@ export function nextToLand(factory, issues) {
   if (onHead) return { land: onHead };
   for (const issue of approved) {
     const link = issue.patch.batch;
-    if (link?.after && approved.some((other) => other.id === link.after)) continue;
+    const pred = link?.after ? issues.find((other) => other.id === link.after) : null;
+    // Still being reviewed, or waiting for a person: this patch waits. It
+    // is not a base move, and it is not sent back to the check.
+    if (pred && holdsBatch(pred)) continue;
+    if (pred && pred.state !== "done") return { stale: issue };
     if (link?.tree && factory.repo.treeOf(head) === link.tree) {
       issue.patch.base_sha = head;
       factory.store.saveIssue(issue);
