@@ -14,9 +14,9 @@ const roster = """
   quick: claude:sonnet | cursor:grok-4.6
 """
 
-# Claude has capacity while both its session and its week are at or below
-# this many percent used.
-const claude_max_percent = "90"
+# Claude has capacity while its session is at or below the first percent
+# used and its week at or below the second ("session,week").
+const claude_max_percent = "90,85"
 
 # Chooses agents from the roster and the capacity readings.
 # argv: roster, claude_max_percent, "t:" + tier ("t:" for all tiers),
@@ -31,7 +31,9 @@ script choose = python3'''
 
   roster_text, limit, wanted, readings_text = sys.argv[1:5]
   wanted, readings_text = wanted[2:], readings_text[2:]
-  limit = float(limit)
+  session_limit, _, week_limit = limit.partition(",")
+  session_limit = float(session_limit)
+  week_limit = float(week_limit) if week_limit else session_limit
   roster = {}
   for line in roster_text.splitlines():
       if ":" not in line:
@@ -50,12 +52,15 @@ script choose = python3'''
           if claude.get("error"):
               why.append("Claude usage could not be read: " + claude["error"])
               return False
-          used = [value for value in (claude.get("session"), claude.get("week")) if value is not None]
-          if not used:
+          session, week = claude.get("session"), claude.get("week")
+          if session is None and week is None:
               why.append("no Claude usage reading")
               return False
-          if max(used) > limit:
-              why.append(f"Claude is at {max(used):g}% (limit {limit:g}%)")
+          if session is not None and session > session_limit:
+              why.append(f"Claude's session is at {session:g}% (limit {session_limit:g}%)")
+              return False
+          if week is not None and week > week_limit:
+              why.append(f"Claude's week is at {week:g}% (limit {week_limit:g}%)")
               return False
           return True
       if backend == "cursor":

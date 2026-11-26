@@ -14,7 +14,7 @@ test "Claude over its limit hands the work to Cursor" {
   const out = agents.has_capacity("{\"claude\": {\"session\": 95, \"week\": 20}, \"cursor\": {\"ok\": true}}")
   expect_contain out "\"ok\": true"
   expect_contain out "\"deep\": \"cursor:grok-4.7\""
-  expect_contain out "Claude is at 95%"
+  expect_contain out "Claude's session is at 95% (limit 90%)"
 }
 
 test "Claude under its limit keeps the work" {
@@ -25,13 +25,24 @@ test "Claude under its limit keeps the work" {
 test "with Claude full and Cursor logged out nothing has capacity" {
   const out = agents.has_capacity("{\"claude\": {\"session\": 40, \"week\": 97}, \"cursor\": {\"ok\": false, \"error\": \"not logged in\"}}")
   expect_contain out "\"ok\": false"
-  expect_contain out "Claude is at 97% (limit 90%)"
+  expect_contain out "Claude's week is at 97% (limit 85%)"
 }
 
 test "an unreadable Claude reading counts as no capacity" {
   const out = agents.has_capacity("{\"claude\": {\"error\": \"timed out\"}, \"cursor\": {\"ok\": false}}")
   expect_contain out "\"ok\": false"
   expect_contain out "Claude usage could not be read: timed out"
+}
+
+test "the week has its own, lower limit" {
+  const out = agents.has_capacity("{\"claude\": {\"session\": 40, \"week\": 87}, \"cursor\": {\"ok\": true}}")
+  expect_contain out "\"deep\": \"cursor:grok-4.7\""
+  expect_contain out "Claude's week is at 87% (limit 85%)"
+}
+
+test "a session between the two limits keeps Claude" {
+  const out = agents.has_capacity("{\"claude\": {\"session\": 88, \"week\": 80}, \"cursor\": {\"ok\": true}}")
+  expect_contain out "\"deep\": \"claude:opus\""
 }
 
 test "a quick job falls to the quick Cursor agent" {
