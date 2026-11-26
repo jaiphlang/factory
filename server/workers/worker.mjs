@@ -2,7 +2,7 @@
 // starts from the clone's workflows, or from the last good ones when those
 // do not load (fallback.mjs), restarts after a crash, and answers requests.
 
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
@@ -23,6 +23,51 @@ function exec(command, args) {
   return new Promise((done) => {
     execFile(command, args, { timeout: 30000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr }));
   });
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function signal(pid, sig) {
+  if (!pid || pid === 1 || pid === process.pid) return;
+  try {
+    process.kill(pid, sig);
+  } catch {
+    // Already gone.
+  }
+}
+
+function descendants(root) {
+  let text = "";
+  try {
+    text = execFileSync("ps", ["-eo", "pid=,ppid="], { encoding: "utf8" });
+  } catch {
+    return [];
+  }
+  const kids = new Map();
+  for (const line of text.split("\n")) {
+    const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    if (!match) continue;
+    const pid = Number(match[1]);
+    const ppid = Number(match[2]);
+    if (!kids.has(ppid)) kids.set(ppid, []);
+    kids.get(ppid).push(pid);
+  }
+  const out = [];
+  const walk = (pid) => {
+    for (const kid of kids.get(pid) ?? []) {
+      out.push(kid);
+      walk(kid);
+    }
+  };
+  walk(root);
+  return out;
 }
 
 // Whether Docker has `image` on this machine. Nothing is pulled.
@@ -234,12 +279,25 @@ export class Worker {
     const child = this.child;
     if (!child) return;
     const container = this.container;
+    const pid = child.pid;
+    const known = new Set();
+    const harvest = () => {
+      if (pid) for (const kid of descendants(pid)) known.add(kid);
+      for (const root of [...known]) for (const kid of descendants(root)) known.add(kid);
+    };
+    const killKnown = () => {
+      harvest();
+      for (const kid of known) if (alive(kid)) signal(kid, "SIGKILL");
+    };
+    harvest();
     await new Promise((done) => {
+      if (child.exitCode !== null || child.signalCode !== null) return done();
       // A second signal makes jaiph serve cancel in-flight runs.
       const again = setTimeout(() => child.kill("SIGTERM"), 3000);
       const force = setTimeout(() => {
         if (container) exec("docker", ["rm", "-f", container]);
         child.kill("SIGKILL");
+        killKnown();
       }, 8000);
       child.once("exit", () => {
         clearTimeout(again);
@@ -248,6 +306,11 @@ export class Worker {
       });
       child.kill("SIGTERM");
     });
+    killKnown();
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && [...known].some(alive)) {
+      await new Promise((wait) => setTimeout(wait, 20));
+    }
   }
 
   // Used after the workflows change, so a container that cannot watch a

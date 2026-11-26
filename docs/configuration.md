@@ -124,7 +124,7 @@ Environment:
 
 **Startup and tick errors.** Errors are explained in one sentence with the raw text behind Details, and one that repeats opens a single issue ([pipeline](pipeline.md#plain-error-messages)). For a missing flow env grant, the sentence names the key: add it to the worker grants, or remove the `use` from the flow.
 
-**A worker that cannot start** does not stop the factory: the UI starts anyway, a worker whose workflows do not load serves the last ones that did (a local worker with none serves the shipped ones, for the host defs only), and otherwise the banner says what waits. A schedule whose def the served workflows lack, or defs that cannot be read, are then logged, not fatal; with every worker healthy, defs that cannot be read stop the start with one sentence. See [the pipeline](pipeline.md#when-the-workflows-do-not-load).
+**A worker that cannot start** does not stop the factory: the UI starts anyway, a worker whose workflows do not load serves the last ones that did (a local worker with none serves the shipped ones, for the host defs only), and otherwise the banner says what waits. A schedule whose def the served workflows lack, or defs that cannot be read, are then logged, not fatal; with every worker healthy, defs that cannot be read stop the start with one sentence, after stopping the workers it started. See [the pipeline](pipeline.md#when-the-workflows-do-not-load).
 
 The UI and API are guarded even on loopback: the `Host` header must match (stops DNS rebinding), cross-origin requests are refused, and writes must be JSON. A non-loopback bind requires a token.
 

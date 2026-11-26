@@ -80,6 +80,22 @@ export async function start(env = process.env) {
   // jaiph serve reads the whole runs directory when it starts, so old runs
   // move to the archive first (server/factory/archive.mjs).
   await factory.archiveRuns();
+  // Unwinds what start has already created, including a start that refuses
+  // after the workers came up: the snapshot is writable again, and stop
+  // waits until each worker process and the children it spawned are gone.
+  const unwind = async () => {
+    try {
+      landed.release();
+    } catch {
+      // The next start replaces the snapshot.
+    }
+    try {
+      context.release();
+    } catch {
+      // The next start replaces a sibling copy.
+    }
+    await workers.stop();
+  };
   // A worker that cannot start does not stop the factory: the UI still
   // starts, the status says why no work runs, and the tick tries again.
   await workers.start();
@@ -88,7 +104,7 @@ export async function start(env = process.env) {
   const degraded = workers.problems().length > 0;
   const defs = (await factory.loadDefs().catch(async (error) => {
     if (degraded) return [];
-    await workers.stop();
+    await unwind();
     throw new Error(`The ${workers.host.label} started but could not list its defs: ${error.message.split("\n")[0].replace(/[\s:.]*$/, "")}.`);
   })).map((def) => def.name);
   context.syncAll();
@@ -175,17 +191,7 @@ export async function start(env = process.env) {
     clearInterval(childTimer);
     server.close();
     server.closeAllConnections?.();
-    try {
-      landed.release();
-    } catch {
-      // The next start replaces the snapshot.
-    }
-    try {
-      context.release();
-    } catch {
-      // The next start replaces a sibling copy.
-    }
-    await workers.stop();
+    await unwind();
   };
   return { config, store, factory, workers, runs, repo, files, skills, context, server, stop };
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -286,6 +286,30 @@ process.on("SIGTERM", () => process.exit(0));
   await worker.launch(dir);
   await worker.stop();
   assert.ok(lines.some((line) => /^worker listening on http:\/\/127\.0\.0\.1:\d+, ready \d+\.\d s after launch$/.test(line)), lines.join("\n"));
+});
+
+test("stop waits until children of the serve process are gone", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-stop-kids-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, "kid.pid");
+  const fake = join(dir, "fake-serve.mjs");
+  writeFileSync(fake, `import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { writeFileSync } from "node:fs";
+const kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+writeFileSync(${JSON.stringify(marker)}, String(kid.pid));
+const server = createServer((request, response) => response.end("{}"));
+server.listen(0, "127.0.0.1", () => process.stderr.write("listening on http://127.0.0.1:" + server.address().port + " now\\n"));
+process.on("SIGTERM", () => process.exit(0));
+`);
+  const local = { ...config(""), isolation: "host", stateDir: dir, cloneDir: dir, flowsRel: "flows", jaiph: [process.execPath, fake], githubApi: "", chaosCommand: "" };
+  const worker = new Worker(local, "all");
+  t.after(() => worker.stop());
+  await worker.launch(dir);
+  const kid = Number(readFileSync(marker, "utf8"));
+  process.kill(kid, 0);
+  await worker.stop();
+  assert.throws(() => process.kill(kid, 0), { code: "ESRCH" });
 });
 
 test("agents retry a failed prompt briefly, not for hours", async () => {

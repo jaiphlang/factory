@@ -8,12 +8,11 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { Factory } from "../server/factory/index.mjs";
 import { start } from "../server/main.mjs";
-import { Workers } from "../server/workers/index.mjs";
 import { initRepository } from "../server/workspace/index.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -44,24 +43,60 @@ const env = (repo, isolation) => ({
 
 const unreadable = async () => { throw new Error("worker GET /defs: 500 boom\nstack line"); };
 
-test("with healthy workers, defs that cannot be read stop the start in one plain sentence", async (t) => {
-  const repo = scratchRepo();
-  t.after(() => rmSync(repo, { recursive: true, force: true }));
-  t.mock.method(Factory.prototype, "loadDefs", unreadable);
-  const stop = t.mock.method(Workers.prototype, "stop");
-  await assert.rejects(start(env(repo, "host")), (error) => {
-    assert.equal(error.message, "The worker started but could not list its defs: worker GET /defs: 500 boom.");
-    return true;
-  });
-  assert.equal(stop.mock.callCount(), 1, "the workers it started are stopped");
-});
+// Processes whose command line names `dir`, except this test process.
+function listing(dir) {
+  return execFileSync("ps", ["-eo", "pid=,pgid=,args="], { encoding: "utf8" }).split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter((match) => match && Number(match[1]) !== process.pid && match[3].includes(dir))
+    .map(([, pid, pgid, args]) => ({ pid: Number(pid), pgid: Number(pgid), args }));
+}
 
-test("with a worker degraded, defs that cannot be read do not stop the start", async (t) => {
-  const repo = scratchRepo();
-  t.after(() => rmSync(repo, { recursive: true, force: true }));
-  t.mock.method(Factory.prototype, "loadDefs", unreadable);
-  const app = await start(env(repo, "docker"));
-  t.after(() => app.stop());
-  assert.equal(app.workers.problems()[0].kind, "down");
-  assert.equal((await fetch(`http://127.0.0.1:${app.config.port}/`)).status, 200);
+// Kills leftover children of this start. A run leads its own group; jaiph
+// serve shares the test's group, which stays.
+function reap(dir) {
+  const kill = (target) => {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  };
+  for (const { pid, pgid } of listing(dir)) {
+    if (pgid === pid) kill(-pgid);
+    kill(pid);
+  }
+  return listing(dir);
+}
+
+async function cleanup(repo, app) {
+  try {
+    if (app) await app.stop();
+  } finally {
+    reap(repo);
+    rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}
+
+describe("startup defs", { concurrency: false }, () => {
+  test("with healthy workers, defs that cannot be read stop the start in one plain sentence", async (t) => {
+    const repo = scratchRepo();
+    let app;
+    t.after(() => cleanup(repo, app));
+    t.mock.method(Factory.prototype, "loadDefs", unreadable);
+    await assert.rejects(start(env(repo, "host")), (error) => {
+      assert.equal(error.message, "The worker started but could not list its defs: worker GET /defs: 500 boom.");
+      return true;
+    });
+    assert.equal(listing(repo).length, 0, "the workers it started are stopped");
+  });
+
+  test("with a worker degraded, defs that cannot be read do not stop the start", async (t) => {
+    const repo = scratchRepo();
+    let app;
+    t.after(() => cleanup(repo, app));
+    t.mock.method(Factory.prototype, "loadDefs", unreadable);
+    app = await start(env(repo, "docker"));
+    assert.equal(app.workers.problems()[0].kind, "down");
+    assert.equal((await fetch(`http://127.0.0.1:${app.config.port}/`)).status, 200);
+  });
 });
