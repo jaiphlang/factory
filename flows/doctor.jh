@@ -39,7 +39,7 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
   import time
 
   ACTIONS = ("killed", "cleaned", "cancel_run", "restart_worker", "open_issue", "none")
-  PREFIX = {"build": "build", "edit_flows": "flows", "resolve_sync": "sync", "review_patch": "review", "review_merge": "merge"}
+  PREFIX = {"build": "build", "edit_flows": "flows", "resolve_sync": "sync", "review_patch": "review", "check_patch": "merge", "review_merge": "merge"}
   BLIND = "The doctor cannot inspect processes on this host (no /proc, and ps listed none); cancelling the run instead"
   GREW = "The agent produced output while the doctor was checking"
   mode, run_id, run_def, issue = sys.argv[1:5]

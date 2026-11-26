@@ -41,7 +41,7 @@ function laneText(factory) {
   const holder = (factory.store.state.active ?? []).find((entry) => entry.lane);
   if (!holder?.issue) return "waiting for the lane";
   const doing = holder.stage === "land" || holder.def === "land" ? "landing"
-    : holder.stage === "merge" || holder.def === "review_merge" ? "checking"
+    : holder.stage === "merge" || holder.def === "review_merge" || holder.def === "check_patch" ? "checking"
     : "using the lane";
   return `waiting for the lane: ${holder.issue} is ${doing}`;
 }

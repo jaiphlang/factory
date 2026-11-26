@@ -8,7 +8,7 @@
 ┌───────────────── control plane ─────────────────┐       ┌──────────── agent worker ────────────┐
 │ intake + ledger  cron clock   web UI + API      │ HTTP  │ jaiph serve .jaiph/factory/flows     │
 │ state machine, gates, guardrails                │──────▶│ triage · build · review_patch        │
-│ reads every patch as data                       │       │ review_merge · edit_flows · audits   │
+│ reads every patch as data                       │       │ check_patch · edit_flows · audits    │
 └───────────────┬─────────────────────────────────┘       │ repository: read-only   output: patch│
                 │ HTTP                                    └──────────────────────────────────────┘
                 ▼
@@ -26,7 +26,7 @@
 | `triage` | yes, read-only | Reads the request against the backlog. Decides plan / ask / decline, cuts the work into tasks, rates risk, writes each plan. |
 | `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the check command with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). |
 | `review_patch` | yes, read-only | A reviewing agent reads the patch on the commit it was built on, scores its [quality](scores.md) and recommends merge, reject, replan, or unsure. Runs as soon as the patch is built, several at a time. |
-| `review_merge` | only on conflicts | Replays the patch on the newest commit, reruns the check and, when the patch changes the workflows, checks them against the running factory's contract. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time. |
+| `check_patch` | only on conflicts | The merge step. Replays the patch on the newest commit, reruns the check and, when the patch changes the workflows, checks them against the running factory's contract. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time. Called when the workflows serve it; otherwise the same call is `review_merge`. Both are optional, and `review_merge` is removed only in a later release. |
 | `edit_flows` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
 | `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
 | `land` | **no** | Commits the reviewed patch to the factory's clone. Refuses if the clone moved since the review. |

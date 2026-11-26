@@ -364,5 +364,5 @@ export function neighbourNeedsYou(needsYou, currentId) {
 }
 
 // The pipeline phase a running def belongs to; other defs keep their own name.
-const PHASES = { triage: "triage", plan: "plan", build: "build", review_patch: "review", review_merge: "check", land_merge: "land" };
+const PHASES = { triage: "triage", plan: "plan", build: "build", review_patch: "review", check_patch: "check", review_merge: "check", land_merge: "land" };
 export const phaseOf = (def) => PHASES[def] ?? def ?? "running";

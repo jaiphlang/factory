@@ -184,11 +184,17 @@ export function stageCall(factory, stage, issue) {
     }];
   }
   if (stage === "merge") {
-    return ["review_merge", {
+    // check_patch when the workflows serve it; review_merge otherwise.
+    // serves() is true for every name until the defs are read, so an unread
+    // set keeps review_merge, the def older workflows have.
+    const known = Object.keys(factory.defParams ?? {}).length > 0;
+    const def = known && serves(factory, "check_patch") ? "check_patch" : "review_merge";
+    factory.log?.(`merge step uses ${def}`);
+    return [def, {
       id: issue.id,
       title: issue.title,
-      plan: factory.forAgent(factory.withRequests(issue, withConfidence(issue.plan || issue.body, issue.confidence)), "review_merge"),
-      patch: factory.handoff(issue, "review_merge"),
+      plan: factory.forAgent(factory.withRequests(issue, withConfidence(issue.plan || issue.body, issue.confidence)), def),
+      patch: factory.handoff(issue, def),
       check_cmd: issue.type === "flows" ? "true" : factory.check,
       // Reviewed already (by the reviewing agent or by you): the check
       // calls an agent only when the replay conflicts.

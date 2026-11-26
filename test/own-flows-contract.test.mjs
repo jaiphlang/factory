@@ -47,11 +47,18 @@ test("no two workflow files define a script of the same name", () => {
   }
 });
 
+test("check_patch and review_merge are optional and take the same parameters", () => {
+  assert.equal(contract.review_merge, undefined);
+  assert.equal(contract.check_patch, undefined);
+  assert.deepEqual(optional.check_patch, optional.review_merge);
+  assert.deepEqual(optional.check_patch, ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"]);
+});
+
 // Optional result fields are read only from defs the control plane calls.
 test("the optional result fields belong to defs in the contract", () => {
   const { optional_results: results } = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
   for (const [name, fields] of Object.entries(results)) {
-    assert.ok(name in contract, `optional_results names ${name}, which is not a def in the contract`);
+    assert.ok(name in contract || name in optional, `optional_results names ${name}, which the control plane does not call`);
     assert.ok(fields.length > 0 && fields.every((field) => typeof field === "string"), name);
   }
 });

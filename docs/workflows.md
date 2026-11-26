@@ -30,6 +30,8 @@ The first rule is checked every time a workflow changes, and already in the chec
 
 **Retiring a def.** When the control plane stops calling a def, move it from `defs` to `retired` in contract.json, and keep the shipped `factory.jh` exporting it with the same parameters; its body may fail with one sentence. The factory that lands the change still runs the older contract and checks the new workflows against it, so dropping the def would refuse the landing. A test (`test/own-flows-contract.test.mjs`) keeps the retired defs exported. `import_issues` and `report_issue`, retired with the connectors, are the example.
 
+**Replacing a def.** In one release, add the new name under `optional` and move the old name there too, still exported with the same parameters. The control plane calls the new def when the workflows serve it, and the old def otherwise. Remove the old def only in a later release, never in the one that adds the new name: the factory landing the change still checks workflows against the contract that requires the old name. `check_patch` replaces `review_merge` this way ([the pipeline](pipeline.md)).
+
 A script or prompt that declares an environment key (`use KEY`) gets it only when the factory grants it. The workers grant their own keys, and any other key the workflows declare is granted empty, so workflows newer than the factory's code still start; the flow sees an empty value until the factory's code grants the key properly. That covers workflows that arrive with your commits; a workflow change landed or saved through the factory is refused instead when it declares a key the workers do not grant ([the load check](checking-and-landing.md#where-the-work-lands)).
 
 ## Shipping

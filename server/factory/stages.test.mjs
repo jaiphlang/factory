@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
 import { Repo } from "../workspace/index.mjs";
-import { CHECK_ONLY, STAGES, backlog, nextToMerge, referencedIssues, startStage } from "./stages.mjs";
+import { CHECK_ONLY, STAGES, backlog, nextToMerge, referencedIssues, stageCall, startStage } from "./stages.mjs";
 
 function fakeFactory(dispatch, active = []) {
   const factory = {
@@ -226,6 +226,42 @@ async function startMerge(head, mode) {
   await startStage(factory, "merge", issue);
   return { link: links[0], run: issue.runs[0] };
 }
+
+const MERGE_PARAMS = ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"];
+
+test("the merge step calls check_patch when it is served, and review_merge otherwise", () => {
+  const issue = { id: "I-1", title: "t", plan: "### Goal\nDo it.", body: "", type: "change", tier: "quick", effort: "low" };
+  const call = (defParams) => {
+    const logs = [];
+    const factory = {
+      check: "npm test",
+      defParams,
+      forAgent: (text) => text,
+      handoff: (_issue, def) => `/handoff/${def}.patch`,
+      referencedIssues: () => "",
+      withRequests: (_issue, text) => text,
+      log: (line) => logs.push(line),
+    };
+    const [def, args] = stageCall(factory, "merge", issue);
+    return { def, args, logs };
+  };
+  const onlyNew = call({ check_patch: MERGE_PARAMS });
+  assert.equal(onlyNew.def, "check_patch");
+  assert.equal(onlyNew.args.patch, "/handoff/check_patch.patch");
+  assert.equal(onlyNew.args.mode, "review");
+  assert.deepEqual(onlyNew.logs, ["merge step uses check_patch"]);
+
+  const onlyOld = call({ review_merge: MERGE_PARAMS });
+  assert.equal(onlyOld.def, "review_merge");
+  assert.deepEqual(onlyOld.logs, ["merge step uses review_merge"]);
+
+  const both = call({ check_patch: MERGE_PARAMS, review_merge: MERGE_PARAMS, build: [] });
+  assert.equal(both.def, "check_patch");
+  assert.deepEqual(both.logs, ["merge step uses check_patch"]);
+
+  assert.equal(call(undefined).def, "review_merge", "defs not read yet keep the def older workflows have");
+  assert.equal(call({}).def, "review_merge");
+});
 
 test("a merge whose replay needs no agent, three-way included, is labelled check only on its run", async () => {
   const clean = await startMerge({ 5: "five" }, "rebase");

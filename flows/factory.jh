@@ -14,7 +14,7 @@
 # the contract is refused before it goes live.
 #
 # Three groups of defs:
-# - Agent defs (triage, build, review_patch, review_merge, edit_flows, the audits,
+# - Agent defs (triage, build, review_patch, check_patch, review_merge, edit_flows, the audits,
 #   agent_ping, ask, doctor) read the factory's clone and write only to a scratch
 #   directory and the run's artifacts. Their product is a git patch or a
 #   list of findings. Each takes `readings` (from `capacity`, or "") and
@@ -110,6 +110,15 @@ script tier_or_deep = 'if [ "$1" = quick ]; then printf quick; else printf deep;
 # an agent reviewed, and publishes the rebased changes.patch. mode: "review",
 # or "rebase" when review_patch or a human already reviewed the content:
 # then an agent runs only when the replay conflicts.
+# check_patch is the name the control plane calls when this file exports it.
+# review_merge is the same step for a workflow set that has not taken the
+# new name. Both stay exported until a later release removes review_merge.
+export def check_patch(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
+  const backend = agents.backend_for(tier_or_deep(tier), readings)
+  const model = agents.model_for(tier_or_deep(tier), readings)
+  return review_on(backend, model, id, title, plan, patch, check_cmd, mode, effort)
+}
+
 export def review_merge(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
   const backend = agents.backend_for(tier_or_deep(tier), readings)
   const model = agents.model_for(tier_or_deep(tier), readings)
@@ -481,5 +490,5 @@ def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, review_merge, edit_flows, land, sync, ship, security_audit, docs_parity, dependency_audit, code_health, chaos_check, capacity, selfcheck, agent_ping, run_command, ask, doctor."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, check_patch, review_merge, edit_flows, land, sync, ship, security_audit, docs_parity, dependency_audit, code_health, chaos_check, capacity, selfcheck, agent_ping, run_command, ask, doctor."
 }

@@ -115,3 +115,63 @@ test "the prompt listing names the required defs with their parameters" {
   const out = listing()
   expect_equal out "- land(id, patch, base_sha, kind)"
 }
+
+# A contract where check_patch and review_merge are optional with the same
+# parameters, and four workflow sets: only the new def, only the old one,
+# both, and one that changes the new def's parameters. Prints the directory.
+script merge_def_sets = python3'''
+  import json
+  import os
+  import tempfile
+
+  params = ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"]
+  made = tempfile.mkdtemp(prefix="factory-merge-defs-")
+  with open(os.path.join(made, "contract.json"), "w", encoding="utf-8") as handle:
+      json.dump({"defs": {"land": ["id"]}, "optional": {"check_patch": params, "review_merge": params}}, handle)
+
+  def block(name, signature):
+      return f"export def {name}{signature} {{\n  return \"ok\"\n}}\n"
+
+  land = block("land", "(id)")
+  sig = "(" + ", ".join(params) + ")"
+  wrong = "(" + ", ".join(params) + ", extra)"
+  sets = {
+      "check_patch": land + block("check_patch", sig),
+      "review_merge": land + block("review_merge", sig),
+      "both": land + block("check_patch", sig) + block("review_merge", sig),
+      "bad": land + block("check_patch", wrong) + block("review_merge", sig),
+  }
+  for name, body in sets.items():
+      folder = os.path.join(made, name)
+      os.makedirs(folder)
+      with open(os.path.join(folder, "factory.jh"), "w", encoding="utf-8") as handle:
+          handle.write(body)
+  print(made, end="")
+'''
+
+script drop_tree = '''
+  rm -rf "$1"
+'''
+
+def check_flows(dir, name) {
+  contract.contract_script("check", "${dir}/${name}", "${dir}/contract.json") catch (problem) {
+    return "fail: ${problem}"
+  }
+  return "ok"
+}
+
+def merge_defs_checked() {
+  const made = merge_def_sets()
+  const only_new = check_flows(made, "check_patch")
+  const only_old = check_flows(made, "review_merge")
+  const both = check_flows(made, "both")
+  const bad = check_flows(made, "bad")
+  drop_tree(made)
+  return "${only_new}|${only_old}|${both}|${bad}"
+}
+
+test "the contract check accepts check_patch, review_merge, or both" {
+  const out = merge_defs_checked()
+  expect_contain out "ok|ok|ok|"
+  expect_contain out "check_patch: parameters changed"
+}

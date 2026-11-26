@@ -251,7 +251,7 @@ test("a reviewing agent that says no sends the patch back to build, then to a hu
   assert.equal(held.review_fixes, 2, "the default budget is two rounds");
   assert.equal(held.runs.filter((run) => run.def === "build").length, 3);
   assert.equal(held.runs.filter((run) => run.def === "review_patch").length, 3, "every rebuilt patch is reviewed again");
-  assert.equal(held.runs.filter((run) => run.def === "review_merge").length, 1, "only the patch that stays rejected is merged for a human");
+  assert.equal(held.runs.filter((run) => run.def === "check_patch").length, 1, "only the patch that stays rejected is merged for a human");
   const sent = held.history.filter((entry) => /sent back to build/.test(entry.note));
   assert.match(sent.map((entry) => entry.note).join(";"), /round 1 of 2.*round 2 of 2/);
   assert.equal(held.thread.filter((item) => item.kind === "review rejected").length, 2);
