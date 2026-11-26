@@ -21,6 +21,8 @@ Host mode does not hand the agent that path. The path's parent is the sibling's 
 
 The [run archive](ledger.md#the-run-archive) is mounted read-only at `/archive` in Docker mode, so audits can read old runs; the control plane is its only writer, and makes the directory at start, before any worker, so Docker never creates it as root. In host mode it is a directory under the state directory and nothing stops an agent writing to it, as with related repositories.
 
+The [ledger](ledger.md) is not mounted. The [improvement audit](schedules.md#the-improvement-audit) reads `history.csv`, `runs.csv` and the issue files, and only those three are mounted read-only, at `/ledger/history.csv`, `/ledger/runs.csv` and `/ledger/issues`, when each exists and is not a symlink. `state.json` holds child-factory admin tokens and is not mounted ([configuration](configuration.md)); neither are `patches/`, `dispatch.csv`, attachments or the inbox. A missing file is skipped. In host mode the script reads the ledger beside the clone, and an agent can read `state.json` there. The control plane remains the only writer.
+
 While the clone's workflows do not load, the container serves the last good ones, mounted read-only at `/last-good` ([the pipeline](pipeline.md#when-the-workflows-do-not-load)).
 
 A [command schedule](schedules.md#where-a-command-runs) runs where the agents run: in the container in Docker mode, as you in host mode. It works in a scratch clone and gets no credential.

@@ -11,8 +11,9 @@
 //   inbox/             drop folder for new issues
 //   search-index.json  which issues hold which words: a cache, safe to delete
 //
-// The control plane is the only writer. Agents never see this directory, so
-// an agent cannot approve its own work.
+// The control plane is the only writer. Docker does not mount this directory.
+// The improvement audit gets history.csv, runs.csv and issues/ only
+// (server/workers/commands.mjs), so state.json never enters the container.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

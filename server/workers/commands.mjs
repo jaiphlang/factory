@@ -5,6 +5,7 @@
 // clone, so the defs read and write the clone either way.
 
 import { randomBytes } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
@@ -111,6 +112,35 @@ export function siblingMountArgs(mounts) {
   return args;
 }
 
+// The improvement audit reads these and nothing else from the ledger.
+// state.json holds child-factory admin tokens in plaintext; patches and the
+// rest of the ledger stay on the host. A missing path is skipped (the digest
+// tolerates that). A symlink is skipped so it cannot point at state.json.
+// Docker would otherwise create a directory in place of a missing file.
+const LEDGER_VIEW = [
+  ["history.csv", "file", "/ledger/history.csv:ro"],
+  ["runs.csv", "file", "/ledger/runs.csv:ro"],
+  ["issues", "dir", "/ledger/issues:ro"],
+];
+
+function ledgerView(stateDir) {
+  const ledger = join(stateDir, "ledger");
+  const args = [];
+  for (const [name, kind, dest] of LEDGER_VIEW) {
+    const source = join(ledger, name);
+    let stat;
+    try {
+      stat = lstatSync(source);
+    } catch {
+      continue;
+    }
+    if (stat.isSymbolicLink()) continue;
+    if (kind === "dir" ? !stat.isDirectory() : !stat.isFile()) continue;
+    args.push("-v", `${source}:${dest}`);
+  }
+  return args;
+}
+
 export async function dockerCommand(worker, root) {
   const { config } = worker;
   worker.port = await freePort();
@@ -152,6 +182,13 @@ export async function dockerCommand(worker, root) {
     // The run archive: read-only, for audits that read old runs. The
     // control plane is its only writer.
     "-v", `${config.archiveDir}:/archive:ro`,
+    // history.csv, runs.csv and issues/ only. Not the ledger, and not state.json.
+    ...ledgerView(config.stateDir),
+    // The digest the audit's pre-pass runs, beside the contract it is found from.
+    "-v", `${join(config.home, "server", "factory", "improvement-digest.mjs")}:/opt/factory/server/factory/improvement-digest.mjs:ro`,
+    "-v", `${join(config.home, "server", "factory", "improvement-journals.mjs")}:/opt/factory/server/factory/improvement-journals.mjs:ro`,
+    "-v", `${join(config.home, "server", "core", "redact.mjs")}:/opt/factory/server/core/redact.mjs:ro`,
+    "-v", `${join(config.home, "server", "core", "csv.mjs")}:/opt/factory/server/core/csv.mjs:ro`,
     // The factory's own files come from this installation; the image holds
     // only the toolchain, so a new grant or contract needs no rebuild.
     "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,

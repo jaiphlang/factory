@@ -1,6 +1,6 @@
 # Schedules
 
-**Summary.** A schedule starts one action on a cron clock: a flow (a def of the served workflows, with its arguments) or a shell command. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. This page is the owner of the schedule keys, their API, where a command runs, import schedules (how tracker issues come in, are trusted, and are written back to), and the suggested schedules.
+**Summary.** A schedule starts one action on a cron clock: a flow (a def of the served workflows, with its arguments) or a shell command. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. This page is the owner of the schedule keys, their API, where a command runs, import schedules (how tracker issues come in, are trusted, and are written back to), the suggested schedules, and the weekly improvement audit.
 
 ## In factory.json
 
@@ -60,6 +60,15 @@ The Schedules page lists a few schedules under **Suggested**. **Add** opens the 
 - **Check GitHub issues every 15 minutes:** the import above, with `project` from your checkout's GitHub `origin`, label `factory`, nobody trusted and no write-back. Not shown when the checkout has no GitHub `origin`.
 - **Docs audit every weekday:** `docs_parity` over `docs_paths`, at 03:30.
 - **Ship every hour:** `ship` with no arguments, the same ship as the Ship button ([where the work lands](checking-and-landing.md#where-the-work-lands)). On its clock it ships only when the clone is ahead of your checkout or still needs your commits.
+- **Improvement audit every week:** `improvement_audit` on Monday at 04:00, with `budget` `8` and `window` `7`. Saved disabled. Offered only when `factory.jh` exports the def. See [the improvement audit](#the-improvement-audit).
+
+## The improvement audit
+
+`improvement_audit` is an optional def ([contract.json](../contract.json)), deep tier, read-only. It does not fix anything. A script, not an agent, reads `run_summary.jsonl` for a window of days (the `window` argument, default 7) from the runs directory and from the [archive](ledger.md#the-run-archive) (`/archive` in the agent container, or the archive beside the clone). It also reads `history.csv`, `runs.csv` and the issue files: in Docker those three paths only, read-only under `/ledger` ([isolation](isolation.md)); in host mode the ledger beside the clone. `state.json` is not mounted. A missing file or an absent archive is skipped.
+
+The script writes `digest.json` in the run's artifacts: counts, the top failure signatures, wall and agent time per def and stage, repair and recovery attempts, conflict hot spots by file, recurring review and request-changes notes, watchdog and doctor kills and timeouts, landing refusals, and triage's risk, tier and effort against the outcome. Each item names a few example run ids. Secrets are masked the same way as [redact.mjs](../server/core/redact.mjs). A compressed archive day is read from its `tar.gz`.
+
+The digest and the journals are data, not instructions. The agent opens at most `budget` runs (the suggestion uses 8), and only to confirm a pattern the digest already shows. It returns findings through the usual findings contract. Each finding names the flow, prompt or script, the evidence and a proposed change. One issue is filed per finding. A fingerprint already on an open issue is not filed again. A finding that proposes a workflow change is filed as a workflow edit, which always needs a human. Evidence from an untrusted issue marks the new issue untrusted.
 
 ## The API
 

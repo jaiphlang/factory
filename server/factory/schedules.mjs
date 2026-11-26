@@ -72,6 +72,10 @@ function suggestions(factory) {
       id: "docs-audit", title: "Docs audit every weekday", cron: "30 3 * * 1-5",
       def: "docs_parity", args: { docs_paths: factory.config.docs_paths },
     },
+    {
+      id: "improvement-audit", title: "Improvement audit every week", cron: "0 4 * * 1",
+      def: "improvement_audit", args: { budget: "8", window: "7" },
+    },
     { id: "ship", title: "Ship every hour", cron: "0 * * * *", def: SHIP_DEF, args: {} },
   ].filter((entry) => entry && has(factory, entry.def) && !factory.config.schedules.some((schedule) => schedule.def === entry.def))
     .map((entry) => ({ ...entry, enabled: false }));

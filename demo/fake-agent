@@ -376,6 +376,47 @@ elif "FULL AUDIT MODE" in prompt:  # security-audit skill
         "severity": {"overall_severity": "high"},
     }]))
     print("Audit complete.")
+elif "<improvement_audit>" in prompt:  # weekly improvement audit
+    out = directory("Output directory")
+    digest = ""
+    digest_path = os.path.join(out, "digest.json")
+    if os.path.exists(digest_path):
+        with open(digest_path, encoding="utf-8") as handle:
+            digest = handle.read()
+    untrusted = re.search(r'"untrusted_issues":\s*\[\s*"(I-\d+)"', digest)
+    failure = {
+        "title": "Stop the repeated check failure",
+        "severity": "high",
+        "location": "flows/build.jh",
+        "fingerprint": "repeated-check-failure",
+        "body": "run_check fails the same way across runs. Change flows/build.jh so a repeated check failure stops after one repair.",
+    }
+    if untrusted:
+        failure["untrusted"] = untrusted.group(1)
+        failure["body"] += f" Evidence includes {untrusted.group(1)}."
+    write(os.path.join(out, "report.md"), "# Improvement audit (demo)\n\nRepeated failures and a conflict hot spot.\n")
+    write(os.path.join(out, "findings.json"), json.dumps({
+        "summary": "Demo improvement audit: a repeated failure, a conflict hot spot, and a workflow change.",
+        "findings": [
+            failure,
+            {
+                "title": "Split the conflict hot spot in src/app.js",
+                "severity": "medium",
+                "location": "src/app.js",
+                "fingerprint": "conflict-hot-spot-app",
+                "body": "src/app.js conflicts in more than one run. Change the merge prompt so that file is resolved once.",
+            },
+            {
+                "title": "Stop the repair loop in flows/build.jh",
+                "severity": "medium",
+                "location": "flows/build.jh",
+                "fingerprint": "repair-loop-in-build",
+                "proposal": "flows",
+                "body": "The repair loop in flows/build.jh repeats the same check failure. Change it so a repeated signature stops after one repair.",
+            },
+        ],
+    }))
+    print("Audit complete.")
 elif "findings.json: one JSON object" in prompt:  # report-style audits
     out = directory("Output directory")
     kind = "docs" if "Documentation parity" in prompt else "deps" if "Dependency audit" in prompt else "health"

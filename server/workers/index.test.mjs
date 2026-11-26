@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -41,13 +41,19 @@ test("the agent container runs the resolved image and never pulls it", async () 
   assert.equal(env.FACTORY_TOKEN, undefined);
   assert.ok(args.includes("FACTORY_ENTRY=/repo/.jaiph/factory/flows/factory.jh"));
   assert.ok(!args.some((arg) => arg.includes("/last-good")));
-  // The run archive is readable by agents, never writable.
+  // The run archive is readable by agents, never writable. This config's
+  // ledger does not exist, so nothing under it is mounted.
   const mounts = args.filter((arg, index) => args[index - 1] === "-v");
   assert.deepEqual(mounts.filter((mount) => mount.includes("/state/archive")), ["/state/archive:/archive:ro"]);
   // Beside the contract, so a Docker build can select affected tests.
   assert.ok(mounts.includes("/factory/contract.json:/opt/factory/contract.json:ro"));
   assert.ok(mounts.includes("/factory/server/workspace/check-slots.mjs:/opt/factory/server/workspace/check-slots.mjs:ro"));
   assert.ok(mounts.includes("/factory/server/workspace/affected-tests.mjs:/opt/factory/server/workspace/affected-tests.mjs:ro"));
+  assert.ok(!mounts.some((mount) => mount.includes("/ledger") || mount.includes("state.json") || mount.endsWith(":/ledger:ro")), "no ledger, and state.json never");
+  for (const file of [
+    "server/factory/improvement-digest.mjs", "server/factory/improvement-journals.mjs",
+    "server/core/redact.mjs", "server/core/csv.mjs",
+  ]) assert.ok(mounts.some((mount) => mount.endsWith(`/opt/factory/${file}:ro`)), file);
   assert.equal(args[args.indexOf("--read-only")], "--read-only", "the rest of the container is read-only too");
 
   // The last good workflows: mounted read-only beside the clone, which stays the workspace.
@@ -72,6 +78,47 @@ test("a declared sibling snapshot is mounted read-only, and a bad path is not", 
   // The factory's own clone stays the workspace mount. The sibling's live clone is absent.
   assert.deepEqual(mounts.filter((mount) => mount.includes("/state/clone")), ["/state/clone:/repo:ro"]);
   assert.equal(args.filter((arg) => arg === "--read-only").length, 1);
+});
+
+test("docker mounts the audit's ledger files and keeps admin tokens out", async () => {
+  const state = mkdtempSync(join(tmpdir(), "factory-ledger-mount-"));
+  const ledger = join(state, "ledger");
+  const token = "child-admin-token-9f3c";
+  mkdirSync(join(ledger, "issues"), { recursive: true });
+  mkdirSync(join(ledger, "patches"), { recursive: true });
+  writeFileSync(join(ledger, "history.csv"), "at,issue,from,to,by,note\n");
+  writeFileSync(join(ledger, "runs.csv"), "at,issue,run_id,def,status\n");
+  writeFileSync(join(ledger, "dispatch.csv"), "at,kind\n");
+  writeFileSync(join(ledger, "issues", "I-0001.md"), "---\nid: \"I-0001\"\n---\n");
+  writeFileSync(join(ledger, "state.json"), `${JSON.stringify({ children: [{ id: "web", token }] })}\n`);
+  writeFileSync(join(ledger, "patches", "I-0001.patch"), "secret patch\n");
+
+  const mountsOf = async () => {
+    const { args } = await new Worker({ ...config("worker:1"), stateDir: state }, "agent").dockerCommand();
+    assert.equal(args.includes(token), false, "the admin token is not on the docker command line");
+    const mounts = args.filter((arg, index) => args[index - 1] === "-v");
+    assert.ok(!mounts.some((mount) => mount.includes("state.json") || mount.includes("/patches") || mount.includes("dispatch.csv") || mount.endsWith(":/ledger:ro") || mount.endsWith(`${ledger}:/ledger:ro`)));
+    return mounts.filter((mount) => mount.includes("/ledger"));
+  };
+
+  assert.deepEqual((await mountsOf()).sort(), [
+    `${ledger}/history.csv:/ledger/history.csv:ro`,
+    `${ledger}/issues:/ledger/issues:ro`,
+    `${ledger}/runs.csv:/ledger/runs.csv:ro`,
+  ].sort());
+
+  rmSync(join(ledger, "runs.csv"));
+  assert.deepEqual((await mountsOf()).sort(), [
+    `${ledger}/history.csv:/ledger/history.csv:ro`,
+    `${ledger}/issues:/ledger/issues:ro`,
+  ].sort());
+
+  // A symlink must not be followed onto state.json or the ledger root.
+  rmSync(join(ledger, "history.csv"));
+  symlinkSync("state.json", join(ledger, "history.csv"));
+  rmSync(join(ledger, "issues"), { recursive: true });
+  symlinkSync(ledger, join(ledger, "issues"));
+  assert.deepEqual(await mountsOf(), []);
 });
 
 test("a missing worker image leaves the agent down with the reason, and the factory going", async (t) => {

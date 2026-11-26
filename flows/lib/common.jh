@@ -358,13 +358,20 @@ export script collect_findings = python3'''
       if not fingerprint:
           basis = re.sub(r"[^a-z0-9]+", " ", f"{title} {location}".lower()).strip()
           fingerprint = hashlib.sha256(basis.encode()).hexdigest()[:16]
-      findings.append({
+      record = {
           "title": title,
           "severity": severity,
           "location": location,
           "body": str(item.get("body", ""))[:6000],
           "fingerprint": f"{source}:{fingerprint}"[:200],
-      })
+      }
+      # The improvement audit adds these. Other audits leave them out.
+      if str(item.get("proposal", "")).strip() == "flows":
+          record["proposal"] = "flows"
+      untrusted = str(item.get("untrusted", "")).strip()
+      if re.fullmatch(r"I-\d+", untrusted):
+          record["untrusted"] = untrusted
+      findings.append(record)
 
   findings.sort(key=lambda finding: levels.index(finding["severity"]))
   print(json.dumps({

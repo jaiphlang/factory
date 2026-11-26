@@ -72,7 +72,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `settings.mjs` | Settings and schedules as commits to factory.json; moving old ledger settings into it. |
 | `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
 | `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call; starting one; a command's last run. |
-| `audits.mjs` | Scheduled audits and filing their findings. |
+| `audits.mjs` | Scheduled audits and filing their findings. The improvement audit's pre-pass is `improvement-digest.mjs` (journals in `improvement-journals.mjs`). |
 | `imports.mjs` | Import schedules: issues in from a tracker, outcomes written back. |
 | `delegate.mjs` | Child factories: delegating an issue over the child's API and polling its outcome. |
 | `chain.mjs` | Order across children: a part is delegated only after the one it waits for has landed in its child, and a failure holds the rest. |

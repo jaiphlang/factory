@@ -48,6 +48,7 @@ import "./batch.jh" as batch_flow
 import "./flow_edit.jh" as flow_edit
 import "./sync_resolve.jh" as sync_resolve
 import "./audits.jh" as audits
+import "./improvement.jh" as improvement
 import "./chaos.jh" as chaos
 import "./host.jh" as host
 import "./usage.jh" as usage
@@ -359,6 +360,24 @@ def code_health_on(backend, model, focus) {
   return audits.code_health(focus)
 }
 
+# Weekly improvement audit: a script mines run journals into a redacted
+# digest, then a read-only agent reports findings. budget is how many runs
+# it may open to confirm a pattern. window is days of history, "" for 7.
+# Optional in contract.json. Returns findings.
+export def improvement_audit(budget, window, readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return improvement_audit_on(backend, model, budget, window)
+}
+
+def improvement_audit_on(backend, model, budget, window) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return improvement.run(budget, window)
+}
+
 # Scheduled chaos check: runs the chaos harness on this machine and, when an
 # invariant fails, files one issue with the seed and a log excerpt. It cannot
 # run in the agent container: there it returns no findings and says why.
@@ -504,5 +523,5 @@ def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, check_patch, review_merge, edit_flows, land, sync, ship, security_audit, docs_parity, dependency_audit, code_health, chaos_check, capacity, selfcheck, agent_ping, run_command, ask, doctor."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, check_patch, review_merge, edit_flows, land, sync, ship, security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, capacity, selfcheck, agent_ping, run_command, ask, doctor."
 }

@@ -3,7 +3,7 @@
 import { priorityFromSeverity } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 
-export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health", "chaos_check"];
+export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health", "chaos_check", "improvement_audit"];
 
 // The audit-filed issue this one came from: itself when an audit filed it
 // (any `audit:` source), or the one triage folded in, split it from or it
@@ -34,14 +34,33 @@ export function settleAudit(factory, entry, run) {
   factory.log(`${entry.def} ${last.status}: ${last.findings} finding(s), ${last.filed} new`);
 }
 
+// An issue id the finding names that is itself untrusted, or that came from
+// an untrusted author. "" when the evidence is trusted or unknown.
+function evidenceUntrusted(factory, finding) {
+  const text = `${finding.untrusted ?? ""}\n${finding.body ?? ""}\n${finding.location ?? ""}`;
+  const seen = new Set();
+  for (const match of text.matchAll(/\b(I-\d+)\b/g)) {
+    const id = match[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const issue = factory.store.getIssue(id);
+    if (issue && (issue.untrusted || (issue.external && issue.external.trusted === false))) return id;
+  }
+  return "";
+}
+
 // Files one audit finding for triage unless the same root cause is
 // already filed. A finding a human or triage rejected stays rejected; one
 // whose fix was delivered is filed again, because it has come back.
+// A finding that proposes a workflow change is a workflow edit (it always
+// needs a human). Evidence from an untrusted issue marks this one untrusted.
 export function fileFinding(factory, finding, source, runId) {
   const fingerprint = String(finding.fingerprint ?? "");
   // The newest issue filed for the same root cause, if any.
   const known = fingerprint && factory.store.listIssues().find((issue) => issue.fingerprint === fingerprint);
   if (known && known.state !== "done") return false;
+  const workflow = finding.proposal === "flows";
+  const untrusted = evidenceUntrusted(factory, finding);
   const body = [
     finding.body,
     finding.location ? `**Location:** \`${finding.location}\`` : "",
@@ -55,6 +74,8 @@ export function fileFinding(factory, finding, source, runId) {
     priority: priorityFromSeverity(finding.severity),
     fingerprint,
     by: "factory",
+    ...(untrusted ? { untrusted } : {}),
+    ...(workflow ? { type: "flows", state: "ready", plan: body, risk: 10 } : {}),
   });
   return true;
 }

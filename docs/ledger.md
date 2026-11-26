@@ -2,7 +2,7 @@
 
 **Summary.** The factory's only database is a folder of open files: one Markdown file per issue, three append-only CSV logs, the patches, one small JSON file of machine state, and a search index derived from the issue files. This page is the owner of that layout, of the file formats, and of how search reads them.
 
-The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Agents never see the folder: in Docker isolation it is not mounted. `version.json` and `backups/` sit beside the ledger; see [Updating the factory](updating.md).
+The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Docker does not mount this folder. The [improvement audit](schedules.md#the-improvement-audit) receives `history.csv`, `runs.csv` and `issues/` read-only under `/ledger`; `state.json` stays on the host ([isolation](isolation.md)). `version.json` and `backups/` sit beside the ledger; see [Updating the factory](updating.md).
 
 ```
 issues/I-0007.md       one issue: header fields, request, plan, conversation

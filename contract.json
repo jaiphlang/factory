@@ -1,5 +1,5 @@
 {
-  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant; doctor: the watchdog's diagnosis of a hung run; import_github_issues and comment_github_issue: a GitHub import schedule and its write-back; ship: the Ship button and Ship schedules, with pull_into as the fallback when it is missing; check_patch: the check, with review_merge as the fallback when check_patch is missing; review_merge stays optional for this release and is removed in a later one; check_batch: the check for several patches at once, without which each patch is merged alone); when factory.jh exports one, it keeps these parameters. The defs under retired are no longer called; the shipped factory.jh still exports them with these parameters, because a factory running an older contract checks the workflows it lands against that one. grants lists the env keys both workers grant the workflows (values are set in server/workers/commands.mjs and docker/worker-entrypoint.sh); a workflow change that uses any other key is refused, because it would not load in the running workers. optional_results lists result fields a def may add: the builder's confidence and the reviewer's quality (docs/scores.md). A def that leaves them out is judged by the other gates alone; one that returns a field without a whole number from 1 to 10 in it is not scored, and the patch waits for a human.",
+  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant; doctor: the watchdog's diagnosis of a hung run; import_github_issues and comment_github_issue: a GitHub import schedule and its write-back; ship: the Ship button and Ship schedules, with pull_into as the fallback when it is missing; check_patch: the check, with review_merge as the fallback when check_patch is missing; review_merge stays optional for this release and is removed in a later one; check_batch: the check for several patches at once, without which each patch is merged alone; improvement_audit: the weekly improvement audit); when factory.jh exports one, it keeps these parameters. The defs under retired are no longer called; the shipped factory.jh still exports them with these parameters, because a factory running an older contract checks the workflows it lands against that one. grants lists the env keys both workers grant the workflows (values are set in server/workers/commands.mjs and docker/worker-entrypoint.sh); a workflow change that uses any other key is refused, because it would not load in the running workers. optional_results lists result fields a def may add: the builder's confidence and the reviewer's quality (docs/scores.md). A def that leaves them out is judged by the other gates alone; one that returns a field without a whole number from 1 to 10 in it is not scored, and the patch waits for a human.",
   "defs": {
     "triage": [
       "id",
@@ -139,6 +139,11 @@
       "ids",
       "patches",
       "check_cmd"
+    ],
+    "improvement_audit": [
+      "budget",
+      "window",
+      "readings"
     ]
   },
   "retired": {
