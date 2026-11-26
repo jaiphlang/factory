@@ -32,6 +32,15 @@ test("a missing image, a git lock, a stash error and a missing check command", (
   assert.match(explainError("sh: 1: pnpm: not found").sentence, /check command \(pnpm\) was not found/);
 });
 
+test("a worker call that times out is known and names that worker", () => {
+  const raw = "agent worker (container) timed out on GET /runs/run-1: The operation was aborted due to timeout";
+  const out = explainError(raw);
+  assert.equal(out.known, true);
+  assert.equal(out.sentence, "The agent worker (container) timed out. Check it or restart it.");
+  assert.match(out.details, /GET \/runs\/run-1/);
+  assert.equal(out.sentence.includes("\n"), false);
+});
+
 test("unknown errors get a short generic sentence and keep the raw text", () => {
   const out = explainError("something odd\nat x (y.js:1)");
   assert.equal(out.known, false);

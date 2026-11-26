@@ -12,6 +12,13 @@ import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recor
 
 export class WorkerBusy extends Error {}
 
+// AbortSignal.timeout rejects with TimeoutError, sometimes as the fetch
+// error's cause. The 15s limit stays on the call itself.
+function callTimedOut(error) {
+  const text = `${error?.message ?? ""} ${error?.cause?.message ?? ""}`;
+  return error?.name === "TimeoutError" || error?.cause?.name === "TimeoutError" || /aborted due to timeout/i.test(text);
+}
+
 function exec(command, args) {
   return new Promise((done) => {
     execFile(command, args, { timeout: 30000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr }));
@@ -252,17 +259,27 @@ export class Worker {
 
   async request(method, path, body, headers = {}) {
     if (!this.url) throw new Error(`${this.label} is not running`);
-    const response = await fetch(`${this.url}${path}`, {
-      method,
-      headers: {
-        ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    });
-    const text = await response.text();
+    let response;
+    let text;
+    try {
+      response = await fetch(`${this.url}${path}`, {
+        method,
+        headers: {
+          ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...headers,
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
+      });
+      text = await response.text();
+    } catch (error) {
+      // Name the call. A bare abort line hides which worker, method and path.
+      if (!callTimedOut(error)) throw error;
+      const failure = new Error(`${this.label} timed out on ${method} ${path}: ${error.cause?.message ?? error.message}`);
+      failure.timeout = true;
+      throw failure;
+    }
     let json = null;
     try {
       json = text ? JSON.parse(text) : null;

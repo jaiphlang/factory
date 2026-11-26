@@ -33,6 +33,11 @@ function workerSentence(raw) {
   return `The ${who} stopped before it was ready. Check Details, fix the cause, then restart the factory.`;
 }
 
+function workerTimeout(raw) {
+  const who = /^(.*?) timed out on [A-Z]+ \/\S+/m.exec(raw)?.[1]?.trim() || "worker";
+  return `The ${who} timed out. Check it or restart it.`;
+}
+
 function missingImage(raw) {
   const image = /(?:image|pull)\s+['"]?([\w./:-]+:[\w.-]+|[\w./-]+)['"]?/i.exec(raw)?.[1];
   return `The worker image${image ? ` ${image}` : ""} is not on this machine. Build or pull it, then restart the factory.`;
@@ -47,6 +52,7 @@ const RULES = [
     const name = /(?:sh: \d+: |bash: (?:line \d+: )?)?([\w./-]+): (?:command )?not found/.exec(raw)?.[1] ?? /spawn (\S+) ENOENT/.exec(raw)?.[1];
     return `The check command${name ? ` (${name})` : ""} was not found. Install it, or change the check command in Settings.`;
   }],
+  [/^(.*?) timed out on [A-Z]+ \/\S+/m, workerTimeout],
 ];
 
 // -> { sentence, details, known }. `details` is the raw text, with repeated

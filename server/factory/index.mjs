@@ -262,7 +262,9 @@ export class Factory {
       this.slots?.setLimit(this.policy.max_parallel_checks);
       await this.reviveWorkers();
       // A worker that is down holds only what it serves: its runs wait to
-      // settle and its defs to start; idleReason says why.
+      // settle and its defs to start; idleReason says why. One that is up
+      // but does not answer leaves that run active (settle.mjs) and this
+      // loop goes on to the next run.
       const host = this.workers.up("host");
       for (const entry of [...this.store.state.active]) if (this.workers.byRun(entry).running) await this.settle(entry);
       await this.workers.retire(this.store.state.active);

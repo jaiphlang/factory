@@ -286,9 +286,28 @@ export function settleLand(factory, issue, result) {
   factory.refreshLanded?.();
 }
 
+// The worker answered nothing useful: the call timed out, the connection
+// failed, or it is not running. The run stays active. One of these does not
+// fail the tick (the loop in index.mjs goes on to the next run).
+const NOT_RUNNING = /^(?:agent worker \(container\)|host worker|worker) is not running$/;
+
+function workerSilent(error) {
+  const message = String(error?.message ?? "");
+  if (error?.timeout || error?.name === "TimeoutError" || error?.cause?.name === "TimeoutError") return true;
+  if (error?.name === "TypeError" && message === "fetch failed") return true;
+  return NOT_RUNNING.test(message);
+}
+
 export async function settle(factory, entry) {
   const worker = factory.workers.byRun(entry);
-  const run = await worker.getRun(entry.run_id);
+  let run;
+  try {
+    run = await worker.getRun(entry.run_id);
+  } catch (error) {
+    if (!workerSilent(error)) throw error;
+    factory.log(`${worker.label} did not answer for ${entry.run_id}: ${error.message}`);
+    return;
+  }
   if (run && run.status === "running") return;
   // A run the doctor is treating ends with its finding (doctor.mjs).
   if (entry.doctor_run && factory.store.state.active.some((item) => item.run_id === entry.doctor_run)) return;
