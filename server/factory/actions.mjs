@@ -14,7 +14,8 @@ function alreadyFinished(error) {
   return status === 404 || status === 409 || /run already finished|run not found/i.test(text);
 }
 
-async function cancelActiveRun(factory, issue) {
+// Stops the run in flight on an issue, if any, and forgets it.
+export async function cancelActiveRun(factory, issue) {
   const entry = factory.store.state.active.find((item) => item.issue === issue.id);
   if (!entry) return false;
   try {
@@ -29,19 +30,6 @@ async function cancelActiveRun(factory, issue) {
   factory.store.removeActive(entry.run_id);
   factory.store.saveIssue(issue);
   return true;
-}
-
-function dependentsOf(factory, issue) {
-  return (factory.store.listIssues?.() ?? []).filter((other) => other.after === issue.id && other.id !== issue.id);
-}
-
-// A cancelled dependent is no longer in flight: put it back where its stage
-// starts so the watchdog does not have to treat it as an orphan.
-const IN_FLIGHT_FROM = { triaging: "queued", building: "ready", reviewing: "built", merging: "reviewed", landing: "approved" };
-
-function releaseIfInFlight(factory, issue, note) {
-  const from = IN_FLIGHT_FROM[issue.state];
-  if (from) factory.store.transition(issue, from, "human", note);
 }
 
 function racedReason(issue) {
@@ -60,7 +48,7 @@ const delegatedResult = (issue) => issue.delegated?.state === "done";
 // A submitted patch that failed a gate before triage never reaches an agent.
 const refusedSubmission = (issue) => issue.type === "patch" && issue.state === "attention" && issue.failed_from === "queued";
 
-export async function act(factory, id, action, { text = "", plan, fresh = false, priority = "" } = {}) {
+export async function act(factory, id, action, { text = "", plan, fresh = false, priority = "", dependents } = {}) {
   let issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const note = String(text).trim();
@@ -197,12 +185,10 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       break;
     case "reject": {
       expect(...REJECTABLE);
+      // Each issue that waits for this one goes back to triage unless the
+      // map says reject. The map is checked before anything changes.
+      const choices = factory.dependentChoices(issue, dependents ?? {});
       await cancelActiveRun(factory, issue);
-      const dependents = dependentsOf(factory, issue);
-      const cancelled = [];
-      for (const other of dependents) {
-        if (await cancelActiveRun(factory, other)) cancelled.push(other);
-      }
       refresh();
       if (!REJECTABLE.includes(issue.state)) {
         if (note) factory.store.say(issue, "human", "rejected", note);
@@ -210,7 +196,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       }
       if (note) factory.store.say(issue, "human", "rejected", note);
       factory.store.transition(issue, "rejected", "human", "rejected");
-      for (const other of cancelled) releaseIfInFlight(factory, other, `${issue.id} was rejected`);
+      await factory.settleDependents(issue, choices, { how: note ? `rejected: ${note}` : "rejected", reason: note, by: "human" });
       break;
     }
     case "retry":

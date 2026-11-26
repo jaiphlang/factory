@@ -9,7 +9,7 @@ import { referencedAttachments, rewriteAttachments } from "../core/attachments.m
 import { byPriority } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { CLOSED_STATES, holdsPatch, inheritMarks } from "./intake.mjs";
+import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
 // How Activity and notes name a stage: the one place a stage id becomes
@@ -37,8 +37,8 @@ export function triageContext(factory, issue) {
   if (issue.plan) parts.push(`Previous plan:\n${issue.plan}`);
   if (issue.question) parts.push(`You asked: ${issue.question}`);
   // A reviewer that found the plan wrong sent the issue back with why.
-  for (const entry of issue.thread.filter((item) => item.by === "human" || item.kind === "replan").slice(-6)) {
-    parts.push(`${entry.by === "human" ? "Human" : "Reviewer"} (${entry.kind}): ${entry.text}`);
+  for (const entry of issue.thread.filter((item) => item.by === "human" || item.kind === "replan" || item.kind === DEPENDENCY_NOTE).slice(-6)) {
+    parts.push(`${entry.by === "human" ? "Human" : entry.kind === "replan" ? "Reviewer" : "Factory"} (${entry.kind}): ${entry.text}`);
   }
   return `${clip(parts.join("\n\n"), 12000)}\n\n${factory.backlog(issue)}`;
 }

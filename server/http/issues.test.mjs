@@ -89,7 +89,7 @@ test("a shipped issue carries { commit, at } in the list and on its page; an uns
     { id: "I-2", title: "Landed", state: "done", commit: "c2", history: [], thread: [], runs: [] },
   ];
   const mark = { commit: "s1", at: "2026-11-26T11:42:00.000Z" };
-  const factory = { shippedMarks: (list) => new Map(list.some((issue) => issue.commit === "c1") ? [["c1", mark]] : []), baseBranch: "main" };
+  const factory = { shippedMarks: (list) => new Map(list.some((issue) => issue.commit === "c1") ? [["c1", mark]] : []), dependentsOf: () => [], baseBranch: "main" };
   const store = { listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), readPatch: () => null };
   const runs = { keyForRunId: () => "" };
   const call = (id) => issueRoutes({ store, factory, runs }, { method: "GET", head: "issues", id, send: (_code, body) => body });
@@ -98,4 +98,27 @@ test("a shipped issue carries { commit, at } in the list and on its page; an uns
   assert.equal("shipped" in list.issues[1], false);
   assert.deepEqual((await call("I-1")).shipped, mark);
   assert.equal("shipped" in (await call("I-2")), false);
+});
+
+test("an issue lists the issues that wait for it, and reject passes the dependents map on", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
+  try {
+    const store = new Store(dir);
+    const a = store.createIssue({ title: "A" });
+    const b = store.createIssue({ title: "B", after: a.id });
+    const acted = [];
+    const factory = {
+      baseBranch: "main",
+      dependentsOf: (id) => store.listIssues().filter((other) => other.after === id),
+      act: async (...args) => acted.push(args),
+    };
+    const call = (method, sub, body = {}) => issueRoutes({ store, factory, runs: {} }, { method, head: "issues", id: a.id, sub, body, send: (code, value) => ({ code, value }) });
+    const { value } = await call("GET", "");
+    assert.deepEqual(value.dependents, [{ id: b.id, title: "B", state: "queued" }]);
+    const body = { action: "reject", text: "no", dependents: { [b.id]: "reject" } };
+    await call("POST", "action", body);
+    assert.deepEqual(acted, [[a.id, "reject", body]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

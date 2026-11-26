@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ActionError } from "../core/errors.mjs";
-import { act } from "./actions.mjs";
+import { act, cancelActiveRun } from "./actions.mjs";
+import { dependentChoices, dependentsOf, settleDependents } from "./dependents.mjs";
 
 function issue(state, extra = {}) {
   return {
@@ -31,6 +32,10 @@ function factory(current, { active = [], failCancel, issues = [current] } = {}) 
     logs,
     saved,
     log: (message) => logs.push(message),
+    cancelActiveRun(target) { return cancelActiveRun(this, target); },
+    dependentsOf(id) { return dependentsOf(this, id); },
+    dependentChoices(target, map) { return dependentChoices(this, target, map); },
+    settleDependents(closed, choices, options) { return settleDependents(this, closed, choices, options); },
     store: {
       getIssue: (id) => issues.find((item) => item.id === id) ?? null,
       listIssues: () => issues,
@@ -298,7 +303,7 @@ test("a cancel 404 or 409 is already finished for comment, request_changes and r
     assert.equal(parent.thread.at(-1).text, "out of scope");
     assert.equal(child.runs[0].status, "cancelled");
     assert.ok(rejected.saved.includes("I-2"));
-    assert.equal(child.state, "ready", "a building dependent is put back in line, not left in flight");
+    assert.equal(child.state, "queued", "a building dependent goes back to triage, not left in flight");
     assert.equal(rejected.store.state.active.length, 0);
   }
 });
@@ -315,7 +320,7 @@ test("reject persists a dependent's cancelled run and takes it out of flight", a
   assert.equal(child.runs[0].status, "cancelled");
   assert.ok(app.saved.includes("I-2"));
   assert.equal(child.state, "queued");
-  assert.equal(child.history.at(-1).note, "I-1 was rejected");
+  assert.equal(child.history.at(-1).note, "I-1, which this issue waited for, was rejected: out of scope");
   assert.equal(app.store.state.active.length, 0);
 });
 

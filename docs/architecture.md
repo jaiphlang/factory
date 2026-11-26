@@ -48,6 +48,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `gates.mjs` | The auto-merge decision: every reason a reviewed patch waits for a human. |
 | `verdicts.mjs` | What the [scores](scores.md) and the reviewer decide: ask after a build, build again, back to triage. |
 | `actions.mjs` | What a human can do to an issue, and in which states. |
+| `dependents.mjs` | The issues that wait for one (`after`, down the chain), and what happens to them when it closes without landing. |
 | `assistant.mjs` | The Help page's assistant: its snapshot of issues and settings, its limits, starting the `ask` run and reading its answer. |
 | `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except landing. |
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |

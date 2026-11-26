@@ -11,6 +11,7 @@
 | Approve a patch | every patch that fails a guardrail | You can require it for every patch. You cannot remove the guardrails. |
 | Approve a workflow edit | always | No. |
 | Decide on a failure | every failure | No. |
+| Reject an issue others wait for | every reject; `GET /api/issues/<id>` lists the waiting issues, down the `after` chain, as `dependents` (id, title, state) | No. Each goes back to triage unless you reject it too: `POST /api/issues/<id>/action` with `"action": "reject"` takes an optional `dependents` map, `{"I-0153": "triage" \| "reject"}`, and one missing from it goes to triage. An id that does not wait for the issue, or another choice, is refused before anything changes. Triage clears its `after` and queues it with "I-0152, which this issue waited for, was rejected: <your note>"; reject rejects it with "Rejected with I-0152: <your note>". Either way a run in flight is cancelled first, as a note does, and each issue is handled once. With no dependents, a reject is as before. |
 
 ### When a patch lands without you
 

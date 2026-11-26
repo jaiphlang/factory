@@ -13,6 +13,11 @@ import { auditOrigin } from "./audits.mjs";
 // States after which nothing more happens to an issue.
 export const CLOSED_STATES = ["done", "reverted", "rejected", "split"];
 
+// The thread kind of the note an issue gets when one it waited for closed
+// (dependents.mjs). Triage reads these notes whoever wrote them, so it
+// knows why the issue came back.
+export const DEPENDENCY_NOTE = "dependency closed";
+
 // What the factory proposes on its first start in a repository.
 const ADAPT_TITLE = "Adapt the factory workflows to this repository";
 const ADAPT_INSTRUCTION = `The workflows in .jaiph/factory/flows are the factory's defaults, just copied into this repository. Adapt them to this repository.

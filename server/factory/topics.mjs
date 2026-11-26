@@ -10,6 +10,7 @@ import * as audits from "./audits.mjs";
 import * as clone from "./clone.mjs";
 import * as conflicts from "./conflicts.mjs";
 import * as delegation from "./delegate.mjs";
+import * as dependents from "./dependents.mjs";
 import * as descendants from "./descendants.mjs";
 import * as doctor from "./doctor.mjs";
 import * as drift from "./drift.mjs";
@@ -39,4 +40,4 @@ import * as workflows from "./workflows.mjs";
 export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, archive, assistant, audits, clone, conflicts, delegation, descendants, doctor, drift, dropfolder, factories, freshen, gates, idle, imports, intake, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+export const TOPICS = [actions, archive, assistant, audits, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, freshen, gates, idle, imports, intake, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];

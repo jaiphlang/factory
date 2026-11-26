@@ -336,6 +336,9 @@ export async function settle(factory, entry) {
     } catch (error) {
       factory.failIssue(issue, entry.stage, error.message);
     }
+    // Triage declined the request or moved it to other issues: what waited for it goes back to triage.
+    if (entry.stage === "triage" && issue.state === "rejected") await factory.releaseDependents(issue, "declined at triage");
+    if (entry.stage === "triage" && issue.state === "split") await factory.releaseDependents(issue, `split into ${issue.children.join(", ")}`);
   } else if (AUDIT_DEFS.includes(entry.def)) {
     factory.settleAudit(entry, run ?? { run_id: entry.run_id, status, result_text: text });
   } else if (entry.schedule && isImportDef(entry.def)) {

@@ -65,7 +65,7 @@ export function settleSave(factory, entry, run, status, text) {
   if (record.status === "succeeded") factory.refreshLanded?.();
 }
 
-export function settleRevert(factory, entry, run, status, text) {
+export async function settleRevert(factory, entry, run, status, text) {
   const issue = factory.store.getIssue(entry.issue);
   if (!issue) return;
   if (status !== "succeeded") {
@@ -80,6 +80,7 @@ export function settleRevert(factory, entry, run, status, text) {
   if (issue.type === "flows") factory.flowsChanged = true;
   factory.store.transition(issue, "reverted", "human", `reverted by ${issue.reverted_by.slice(0, 10)}`);
   factory.refreshLanded?.();
+  await factory.releaseDependents(issue, "reverted");
 }
 
 // The runs that write to the clone, and shipping, which must not see it
