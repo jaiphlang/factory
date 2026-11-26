@@ -26,9 +26,9 @@ export { announceToken, createToken, readToken, tokenFile, validateRetention };
 export { CheckSlots, checkCpus } from "./check-slots.mjs";
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-
-// The factory's own version, from its package.json; "" when unreadable.
-function factoryVersion() {
+// The factory's own version, from its package.json, read once when this module loads; "" when unreadable.
+export const FACTORY_VERSION = readVersion();
+function readVersion() {
   try {
     return String(JSON.parse(readFileSync(join(FACTORY_HOME, "package.json"), "utf8")).version ?? "");
   } catch {
@@ -279,7 +279,7 @@ export function loadConfig(env = process.env) {
     ...DEFAULTS,
     project: env.FACTORY_PROJECT || basename(workspace),
     home: FACTORY_HOME,
-    version: factoryVersion(),
+    version: FACTORY_VERSION,
     workspace,
     stateDir,
     cloneDir,

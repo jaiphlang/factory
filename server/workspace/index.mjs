@@ -6,7 +6,7 @@
 
 export { ContextRepos, LandedTree, mountable, validateContext } from "./context.mjs";
 export {
-  DEFAULT_WORKER_IMAGE, FACTORY_HOME, POLICY_KEYS, RESTART_EXIT, applyBehaviour, legacyNotes, loadBehaviour, loadConfig, migratePolicy, resolveMaxAgents, resolveWorkerImage, savedWorkerImage,
+  DEFAULT_WORKER_IMAGE, FACTORY_HOME, FACTORY_VERSION, POLICY_KEYS, RESTART_EXIT, applyBehaviour, legacyNotes, loadBehaviour, loadConfig, migratePolicy, resolveMaxAgents, resolveWorkerImage, savedWorkerImage,
   stateDirOf, validateChildren, validatePolicy, validateWorkerImage,
   // The UI token, re-exported by config.mjs, which resolves it.
   announceToken, createToken, readToken, tokenFile,
@@ -20,6 +20,10 @@ export { graphOf, resolveSource } from "./graph.mjs";
 export {
   childEnv, classifyLauncher, clearRestartMarker, detectCheck, envStamp, forgetLauncher, initRepository, noteChildEnv, openLauncher, openUpdate, processCommand, recordPath, releaseTag, requestLauncher, rollbackBackupName, settleUpdate, socketPathFor, takeRestartMarker, writeRestartMarker,
 } from "./init.mjs";
+export {
+  RELEASE_REGISTRY, RELEASE_REPOSITORY, WORKER_IMAGE_ASSET, fetchReleasedWorkerImage, localImageInputs, parseWorkerImage, pullReleasedImage, releaseAssetUrl,
+  releaseNotes, releaseSigner, workerImageInputs,
+} from "./release.mjs";
 export { Repo, sha256 } from "./repo.mjs";
 export { RunsReader } from "./runs.mjs";
 export { STEPS, Skills } from "./skills.mjs";

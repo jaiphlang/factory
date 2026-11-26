@@ -1,0 +1,76 @@
+# Checks every pull request and push to main: the tests, the workflow tests,
+# the secret scan and a build of the worker image. The release workflow calls
+# it too, so nothing is published from a tree that fails it. See
+# docs/releases.md. Actions are pinned by commit SHA; the token is read-only.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: npm test and jaiph test flows
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      # The same Jaiph version as the runtime image in docker/Dockerfile.
+      - name: Install Jaiph
+        uses: jaiphlang/jaiph/actions/setup-jaiph@494a316db6b5538267b13bfa5fd18d58e78f36be # v0.16.0
+        with:
+          version: 0.16.0
+
+      # The tests commit to scratch repositories.
+      - name: Git identity
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
+
+      - name: npm test
+        run: npm test
+
+      - name: jaiph test flows
+        run: jaiph test flows
+
+  secret-scan:
+    name: Secret scan
+    uses: ./.github/workflows/secret-scan.yml
+
+  worker-image:
+    name: Build the worker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false

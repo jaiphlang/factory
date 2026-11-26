@@ -1,6 +1,8 @@
 # Secret scan config: gitleaks defaults plus one narrow allowlist for the
 # fake credentials the redaction tests use. A hit is allowed only when it is
 # in one of these two files AND matches one of these exact placeholders.
+# Used by .github/workflows/secret-scan.yml. Allow a value here only when it
+# is provably not a secret, and say why.
 title = "jaiph-factory secret scan"
 
 [extend]

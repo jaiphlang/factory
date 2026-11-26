@@ -8,7 +8,7 @@ Jaiph Factory is a control plane for agentic development. You give it a reposito
 
 - Node 20 or later
 - [Jaiph](https://jaiph.org) 0.16 or later on the PATH (`curl -fsSL https://jaiph.org/install | bash`)
-- Docker, for isolation (without it, agents run on this machine with no sandbox)
+- Docker, for isolation (without it, agents run on this machine with no sandbox). With the [GitHub CLI](https://cli.github.com/) logged in, a release's attested worker image is pulled instead of built.
 - A Claude login (`CLAUDE_CODE_OAUTH_TOKEN`, or a stored `claude` login with `--isolation host`). Only Claude is supported in this release.
 
 ## Install
@@ -74,6 +74,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Decision: Firecracker](docs/firecracker.md) | Experimental. Whether to move the agent worker to a microVM. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [HTTP API](docs/api.md) | Every route, how to authenticate, and the status codes. |
+| [CI and releases](docs/releases.md) | The checks on every pull request, cutting a release, the worker image a release pins by digest, npm. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [Updating the factory](docs/updating.md) | Versions, backups, what an update does to the ledger, factory.json and the workflows, the upgrade.json manifest, and how to roll back. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |

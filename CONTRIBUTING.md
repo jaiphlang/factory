@@ -8,6 +8,7 @@ How to change this repository. Coding agents should also read [AGENT.md](AGENT.m
 npm test                # unit, end-to-end and architecture tests
 jaiph test flows        # prompt-mocked workflow tests
 npm run chaos           # optional, slow; several factories under seeded faults (docs/chaos.md)
+bin/release notes       # the release notes CHANGELOG.md gives this version (docs/releases.md)
 ```
 
 No dependencies and no build step: Node 20 or later, plain ES modules, static files. Do not add a package or a bundler.

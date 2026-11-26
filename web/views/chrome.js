@@ -35,6 +35,8 @@ export function renderChrome() {
   const status = ui.status;
   if (!status) return;
   document.getElementById("project").textContent = status.project;
+  const footer = document.getElementById("footer");
+  if (footer) footer.textContent = status.version ? `Jaiph Factory ${status.version}` : "Jaiph Factory";
   document.title = `${status.needs_you.length ? `(${status.needs_you.length}) ` : ""}${status.project} · Jaiph Factory`;
   const current = PARENT[route().name] ?? route().name;
   const badge = (name) => {

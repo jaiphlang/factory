@@ -101,7 +101,7 @@ Environment:
 | `FACTORY_PUBLIC_HOSTS` | Extra `Host` values to accept, comma separated (for a reverse proxy name). |
 | `FACTORY_STATE` | The ledger, the clone, scratch space, the [UI token](#the-ui-token), the run archive, and the last good workflows (`workflows.json`, `last-good/`; see [the pipeline](pipeline.md#when-the-workflows-do-not-load)). Default `<workspace>/.jaiph/factory/state`. |
 | `FACTORY_RUNS` | Runs directory. Default `<workspace>/.jaiph/runs`. |
-| `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image when `worker_image` is not set, the base image the default image is built from, and a memory limit. |
+| `FACTORY_WORKER_IMAGE`, `JAIPH_RUNTIME`, `FACTORY_WORKER_MEMORY` | Docker mode: the worker image when `worker_image` is not set, the base image the default image is built from (set, it also skips the [released image](releases.md#the-worker-image-of-a-release)), and a memory limit. |
 | `FACTORY_SUPERVISED` | `1` when something starts the factory again after it exits with status 75. The launcher sets it for the process it runs; set it yourself under a supervisor of your own. |
 | `FACTORY_UPDATE_DEADLINE` | Seconds a release update has to answer `GET /healthz` before the launcher rolls it back. A whole number from 1 to 99999. Default 120. See [Rollback](updating.md#rollback). |
 | `FACTORY_JAIPH` | Jaiph command. Default `jaiph`. |

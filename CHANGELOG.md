@@ -4,6 +4,8 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 A release takes its notes from the heading `## [x.y.z]` for that version. What an update does to existing data, and how to get back, is on [Updating the factory](docs/updating.md).
 
+The release workflow publishes the section of a version as its release notes ([docs/releases.md](docs/releases.md)).
+
 ## [Unreleased]
 
 ### Added
@@ -22,7 +24,7 @@ A release takes its notes from the heading `## [x.y.z]` for that version. What a
 
 ## [0.1.0] - 2026-11-25
 
-First public release of Jaiph Factory.
+The first public release of Jaiph Factory.
 
 ### Added
 
@@ -34,6 +36,7 @@ First public release of Jaiph Factory.
 - Last-good workflows when a worker cannot load the current ones, so a broken flow change does not stop the factory.
 - Drift detection and Pull and restart for the factory's own code.
 - Landing refuses a workflow change that would not load under the worker grants.
+- **Releases.** CI on every pull request, and a release workflow that publishes the worker image by digest, with an attestation, and these notes. The launcher pulls that image only after verifying its attestation, and builds it otherwise.
 
 ### Experimental
 

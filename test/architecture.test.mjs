@@ -15,6 +15,7 @@ const MAX_IMPORTS = 8;
 const IMPORT_EXCEPTIONS = {
   "web/views/index.js": "the registry of pages: one import per page, nothing else",
   "server/factory/topics.mjs": "the registry of the factory's topics: one import per topic, nothing else",
+  "server/workspace/index.mjs": "the package's only public entry: one re-export per file, nothing else",
 };
 // Lower layers never import higher ones.
 const LAYERS = [

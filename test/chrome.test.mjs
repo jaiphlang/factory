@@ -56,6 +56,7 @@ const slots = {
   project: new Element("small"),
   nav: new Element("nav"),
   "top-side": new Element("div"),
+  footer: new Element("footer"),
 };
 const root = new Element("html");
 const stored = {};
@@ -157,6 +158,12 @@ test("without the demo agent the top bar is Search only", () => {
   ui.status = { ...status, demo: false, paused: false };
   renderChrome();
   assert.equal(slots["top-side"].textContent.replace(/\s+/g, " ").trim(), "Search");
+});
+
+test("the footer shows the factory's version from the status", () => {
+  ui.status = { ...status, version: "0.1.0" };
+  renderChrome();
+  assert.equal(slots.footer.textContent, "Jaiph Factory 0.1.0");
 });
 
 test("Settings can pause, and the paused banner has Resume", async () => {
