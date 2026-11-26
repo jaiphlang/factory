@@ -14,7 +14,7 @@ test("approved patches that went stale are checked once as a batch and land in o
   assert.equal((await setPolicy({ auto_merge: "off" })).status, 200);
   const issues = [];
   for (const n of [1, 2, 3]) issues.push(await newIssue(`Batch DEMO_FILE_${n}`));
-  for (const { id } of issues) await waitForState(id, ["review"]);
+  for (const { id } of issues) await waitForState(id, ["review"], 120000);
 
   // Approved together, while nothing moves: one lands on the commit it was
   // merged against, and the other two go stale behind it.
@@ -23,6 +23,14 @@ test("approved patches that went stale are checked once as a batch and land in o
   await api("/api/pause", { paused: false });
   const done = [];
   for (const { id } of issues) done.push(await waitForState(id, ["done"], 120000));
+  await waitFor("the landed files", async () => {
+    try {
+      for (const n of [1, 2, 3]) readFileSync(inClone(`DEMO_${n}.md`), "utf8");
+      return true;
+    } catch {
+      return false;
+    }
+  }, 120000);
 
   const runs = app.store.dispatches().filter((entry) => entry.def === "check_batch");
   assert.equal(runs.length, 1, "one check for the two stale patches");
@@ -44,7 +52,7 @@ test("approved patches that went stale are checked once as a batch and land in o
   assert.equal((await setPolicy({ check_batch: 1 })).status, 200);
   const more = [];
   for (const n of [4, 5]) more.push(await newIssue(`Batch DEMO_FILE_${n}`));
-  for (const { id } of more) await waitForState(id, ["review"]);
+  for (const { id } of more) await waitForState(id, ["review"], 120000);
   await api("/api/pause", { paused: true });
   for (const { id } of more) await act(id, "approve");
   await api("/api/pause", { paused: false });

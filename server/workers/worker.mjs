@@ -223,6 +223,7 @@ export class Worker {
       const child = spawn(command, args, { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
       this.child = child;
       let resolved = false;
+      const giveUp = setTimeout(() => { if (!resolved) child.kill("SIGKILL"); }, 30000);
       child.stderr.setEncoding("utf8");
       child.stderr.on("data", (chunk) => {
         const clean = redactRun(chunk, this.config.shipSecrets ?? []);
@@ -232,15 +233,18 @@ export class Worker {
         const match = /listening on (http:\/\/[^\s]+?)\s/.exec(chunk);
         if (match && !resolved) {
           resolved = true;
+          clearTimeout(giveUp);
           resolveUrl(docker ? `http://127.0.0.1:${this.port}` : match[1].replace(/\/+$/, ""));
         }
       });
       child.on("error", (error) => {
+        clearTimeout(giveUp);
         // A process that never spawned may emit no exit.
         if (!resolved && this.child === child) this.child = null;
         if (!resolved) reject(new Error(`cannot start "${command}": ${error.message}`));
       });
       child.on("exit", (code) => {
+        clearTimeout(giveUp);
         if (this.child === child) this.child = null;
         if (!resolved) {
           const error = new Error(`${this.label} exited with code ${code} before listening:\n${loadError(attempt) || "(no output)"}`);
@@ -321,7 +325,7 @@ export class Worker {
   }
 
   async request(method, path, body, headers = {}) {
-    if (!this.url) throw new Error(`${this.label} is not running`);
+    if (!this.url) throw new Error(this.error || `${this.label} is not running`);
     let response;
     let text;
     try {

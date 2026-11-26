@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { after, test } from "node:test";
@@ -39,11 +39,11 @@ function git(cwd, ...args) {
 function repo() {
   const root = mkdtempSync(join(tmpdir(), "factory-landed-"));
   dirs.push(root);
-  const workspace = join(root, "ws");
+  mkdirSync(join(root, "ws"));
+  const workspace = realpathSync(join(root, "ws"));
   // The default state directory lives inside the checkout. A git that walks
   // out of the snapshot finds this repository and can lock it.
   const state = join(workspace, ".jaiph", "factory", "state");
-  mkdirSync(workspace);
   git(workspace, "init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(workspace, "README.md"), "landed\n");
   mkdirSync(join(workspace, "sub"));
@@ -55,6 +55,7 @@ function repo() {
   const config = { workspace, stateDir: state, cloneDir: join(state, "clone"), contextDir: join(state, "context"), handoffDir: join(state, "handoff"), isolation: "host", context: [] };
   mkdirSync(state, { recursive: true });
   git(state, "clone", "--quiet", "--branch", "main", workspace, config.cloneDir);
+  config.cloneDir = realpathSync(config.cloneDir);
   return { root, workspace, config };
 }
 
@@ -63,7 +64,7 @@ test("the snapshot is the landed commit, a write fails, and git cannot lock the 
   const tree = new LandedTree(config);
   await tree.refresh();
   const landed = tree.dir;
-  assert.ok(landed.startsWith(workspace + sep), "the snapshot lives inside the checkout");
+  assert.ok(realpathSync(landed).startsWith(realpathSync(workspace) + sep), "the snapshot lives inside the checkout");
   assert.equal(readFileSync(join(landed, "README.md"), "utf8"), "landed\n");
   assert.equal(readFileSync(join(landed, "sub", "a.txt"), "utf8"), "nested\n");
   assert.throws(() => writeFileSync(join(landed, "sub", "nope.md"), "x"), (error) => error.code === "EACCES");
@@ -103,8 +104,12 @@ test("a remote sibling is a note, a live clone is refused, and an undeclared sib
   assert.equal(live.path, undefined);
 
   const ok = mountable({ ...info, id: "sib", clone: config.cloneDir }, { ownClone: "/tmp/reader-clone" });
+  assert.equal(info.path, realpathSync(tree.dir));
   assert.equal(ok.path, info.path);
   assert.equal(ok.note, undefined);
+  const alias = join(config.stateDir, "via-link");
+  symlinkSync(info.path, alias);
+  assert.equal(mountable({ path: alias, commit: info.commit, host: info.host, id: "sib", clone: config.cloneDir }, { ownClone: "/tmp/reader-clone" }).path, info.path);
 
   const asked = [];
   const reader = {

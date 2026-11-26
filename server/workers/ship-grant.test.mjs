@@ -3,8 +3,7 @@
 
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { Worker, Workers } from "./index.mjs";
@@ -34,8 +33,20 @@ export def other(target, branch) {
 }
 `;
 
+function jaiphCommand() {
+  return (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
+}
+
+function hostPath() {
+  const jaiph = jaiphCommand()[0];
+  const rest = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
+  return jaiph.includes("/") ? `${dirname(jaiph)}:${rest}` : rest;
+}
+
 function layout() {
-  const state = mkdtempSync(join(tmpdir(), "factory-ship-grant-"));
+  // `/tmp` stays short on macOS (`/private/tmp/...`); `os.tmpdir()` under
+  // `/var/folders` can make jaiph's Unix socket longer than the 104-byte limit.
+  const state = mkdtempSync(join("/tmp", "sg-"));
   const clone = join(state, "clone");
   mkdirSync(join(clone, "flows"), { recursive: true });
   writeFileSync(join(clone, "flows", "factory.jh"), FLOW);
@@ -43,7 +54,7 @@ function layout() {
     isolation: "host",
     workerImage: "worker:1",
     workerMemory: "",
-    env: { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: state, SHIP_TOKEN: SECRET, CURSOR_API_KEY: CURSOR, OPENAI_API_KEY: OPENAI },
+    env: { PATH: hostPath(), HOME: state, SHIP_TOKEN: SECRET, CURSOR_API_KEY: CURSOR, OPENAI_API_KEY: OPENAI },
     shipEnv: ["SHIP_TOKEN", "CURSOR_API_KEY"],
     shipSecrets: [SECRET, CURSOR],
     children: [],
@@ -62,7 +73,7 @@ function layout() {
     githubApi: "",
     chaosCommand: "",
     contractFile: join(state, "contract.json"),
-    jaiph: ["jaiph"],
+    jaiph: jaiphCommand(),
     demo: false,
   };
   return { state, clone, config };
@@ -113,11 +124,17 @@ async function finished(worker, run) {
   throw new Error(`run ${run.run_id} did not finish`);
 }
 
+function listening(worker) {
+  if (worker.running) return;
+  throw new Error(worker.error || `${worker.label} is not running`);
+}
+
 test("a ship_env value reaches the ship run and no other def", { timeout: 120000 }, async () => {
   const { config } = layout();
   const workers = new Workers(config);
   try {
     await workers.start();
+    listening(workers.host);
     const pull = await finished(workers.host, await workers.invoke("pull_into", { target: "t", branch: "main" }, "pull"));
     const agent = await finished(workers.host, await workers.invoke("other", { target: "t", branch: "main" }, "other"));
     const shipRun = await workers.invoke("ship", { target: "t", branch: "main" }, "ship");

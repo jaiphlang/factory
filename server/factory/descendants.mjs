@@ -10,7 +10,7 @@
 // handoff directory, which agents see read-only (/handoff in Docker). A file
 // there is the answer of the endpoint with the same path.
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { HttpError } from "../core/errors.mjs";
@@ -61,7 +61,9 @@ async function childLanded(factory, id) {
     const status = await request(factory, child, "GET", "/status");
     const landed = status?.landed;
     if (!landed || typeof landed.path !== "string" || !landed.path) throw new HttpError(502, `child "${id}" has no landed snapshot`);
-    return { path: landed.path, commit: String(landed.commit ?? ""), host: String(landed.host ?? ""), clone: String(status.clone?.path ?? "") };
+    let clone = String(status.clone?.path ?? "");
+    try { if (clone) clone = realpathSync(clone); } catch { /* keep the reported path */ }
+    return { path: landed.path, commit: String(landed.commit ?? ""), host: String(landed.host ?? ""), clone };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     throw new HttpError(error.status === 404 ? 404 : 502, error.message);

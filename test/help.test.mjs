@@ -94,7 +94,7 @@ test("all four sections render, with Esc among the shortcuts and the assistant b
 test("the config summary shows version, project, tiers and limits and no secrets", async () => {
   await render();
   const text = view.textContent;
-  for (const shown of ["1.2.3", "demo", "quick: claude haiku", "deep: none", "up to risk 3, at most 200 lines", "confidence 7 and quality 6 or more merge without you; below quality 4, built again"]) assert.ok(text.includes(shown), shown);
+  for (const shown of ["1.2.3", "demo", "quick: claude haiku", "deep: none", "up to risk 3, at most 200 lines", "confidence 7 and quality 6 or more land without you; below quality 4, built again"]) assert.ok(text.includes(shown), shown);
   const config = helpSections(status, [], false, () => "").find((section) => section.id === "config");
   const dump = JSON.stringify(config);
   assert.doesNotMatch(dump, /s3cret|sk-leak|token/i);

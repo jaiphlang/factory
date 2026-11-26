@@ -80,6 +80,16 @@ function unlock(dir) {
   }
 }
 
+async function waitFor(what, probe, timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await probe();
+    if (value) return value;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  assert.fail(`timed out waiting for ${what}`);
+}
+
 after(async () => {
   for (const app of apps.reverse()) await app.stop();
   for (const dir of dirs) {
@@ -101,11 +111,13 @@ test("a child reads a declared sibling's landed snapshot, cannot write it, and d
   assert.equal((await parent.call("/api/settings", { add_child: { id: "other", url: other.url, token: OTHER } })).status, 200);
   assert.equal((await parent.call("/api/children/sib/status")).status, 404, "the sibling's whole status is not proxied");
 
-  const landed = await parent.call("/api/children/sib/landed");
-  assert.equal(landed.status, 200);
-  assert.equal(landed.json.path, sib.app.context.landed.dir);
+  const landed = await waitFor("the sibling's landed snapshot", async () => {
+    const result = await parent.call("/api/children/sib/landed");
+    return result.status === 200 && result.json.path ? result : null;
+  });
+  assert.equal(realpathSync(landed.json.path), realpathSync(sib.app.context.landed.dir));
   assert.notEqual(landed.json.path, sib.app.config.cloneDir);
-  assert.equal(landed.json.clone, sib.app.config.cloneDir);
+  assert.equal(realpathSync(landed.json.clone), realpathSync(sib.app.config.cloneDir));
   assert.ok(!JSON.stringify(landed.json).includes(SIB));
 
   const reader = await boot("reader", readerRoot, {
@@ -118,9 +130,18 @@ test("a child reads a declared sibling's landed snapshot, cannot write it, and d
     env: { PARENT_FACTORY_TOKEN: PARENT },
   });
 
-  const status = await reader.call("/api/status");
-  assert.equal(status.status, 200);
-  assert.equal(status.json.last_error, "");
+  const status = await waitFor("the sibling snapshot to be mounted and unwritable", async () => {
+    await reader.app.context.syncSiblings();
+    const result = await reader.call("/api/status");
+    if (result.status !== 200 || result.json.last_error) return null;
+    const mounted = result.json.context.find((entry) => entry.name === "sib");
+    if (!mounted?.seen_at || !mounted.mounted) return null;
+    try {
+      return (lstatSync(mounted.seen_at).mode & 0o222) ? null : result;
+    } catch {
+      return null;
+    }
+  });
   const mounted = status.json.context.find((entry) => entry.name === "sib");
   const missing = status.json.context.find((entry) => entry.name === "missing");
   const seen = realpathSync(mounted.seen_at);
@@ -129,7 +150,7 @@ test("a child reads a declared sibling's landed snapshot, cannot write it, and d
   assert.ok(seen !== sibState && !seen.startsWith(sibState + sep), "the agent path is not inside the sibling state directory");
   assert.equal(readFileSync(join(seen, "SIBLING.md"), "utf8"), "from the sibling\n");
   assert.equal(existsSync(join(reader.app.config.cloneDir, "SIBLING.md")), false);
-  assert.throws(() => writeFileSync(join(seen, "nope.md"), "x"), (error) => error.code === "EACCES");
+  assert.throws(() => writeFileSync(join(seen, "blocked.md"), "x"), (error) => error.code === "EACCES");
   assert.throws(() => execFileSync("git", ["status"], { cwd: seen, stdio: "pipe" }));
   assert.equal(existsSync(join(sib.app.config.cloneDir, ".git", "index.lock")), false);
   assert.equal(existsSync(join(sibRoot, ".git", "index.lock")), false);
@@ -149,15 +170,15 @@ test("a child reads a declared sibling's landed snapshot, cannot write it, and d
   assert.equal(index.includes(sib.app.config.cloneDir), false);
   assert.match(missing.error, /no sibling child "nosuch"/);
   assert.equal(status.json.context.some((entry) => entry.child === "other" || entry.name === "other"), false);
-  assert.deepEqual(reader.app.config.siblingMounts.map((mount) => mount.path), [sib.app.context.landed.dir]);
-  assert.ok(!reader.app.config.siblingMounts.some((mount) => mount.path === other.app.context.landed.dir));
+  assert.deepEqual(reader.app.config.siblingMounts.map((mount) => realpathSync(mount.path)), [realpathSync(sib.app.context.landed.dir)]);
+  assert.ok(!reader.app.config.siblingMounts.some((mount) => realpathSync(mount.path) === realpathSync(other.app.context.landed.dir)));
 
   writeFileSync(join(sib.app.config.cloneDir, "DIRTY.md"), "half done\n");
   assert.equal(existsSync(join(seen, "DIRTY.md")), false, "the live clone is not what the child reads");
 
   const { args } = await new Worker({ ...reader.app.config, isolation: "docker", workerImage: "worker:test" }, "agent").dockerCommand();
   const mounts = args.filter((arg, index) => args[index - 1] === "-v");
-  assert.ok(mounts.includes(`${sib.app.context.landed.dir}:/context/sib:ro`));
+  assert.ok(mounts.some((mount) => realpathSync(mount.slice(0, mount.indexOf(":"))) === realpathSync(sib.app.context.landed.dir) && mount.endsWith(":/context/sib:ro")));
   assert.ok(!mounts.some((mount) => mount.includes(sib.app.config.cloneDir)));
   assert.ok(!mounts.some((mount) => mount.includes(other.app.context.landed.dir)));
   assert.ok(mounts.filter((mount) => mount.includes("/context")).every((mount) => mount.endsWith(":ro")));

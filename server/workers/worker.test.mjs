@@ -45,6 +45,13 @@ test("a timeout carried as the fetch cause still names the call", async (t) => {
   });
 });
 
+test("a start that never listens reports that worker's own error", async () => {
+  const client = worker("host");
+  client.url = "";
+  client.error = "The host worker could not start: Unix socket path too long.";
+  await assert.rejects(() => client.request("GET", "/healthz"), /Unix socket path too long/);
+});
+
 test("an HTTP error from the worker keeps its status line", async (t) => {
   const client = worker("host");
   t.mock.method(globalThis, "fetch", async () => new Response("nope", { status: 500 }));

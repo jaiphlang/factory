@@ -13,9 +13,13 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const SENTINEL = "gitdir: /dev/null\n";
 
+function real(path) {
+  try { return realpathSync(path); } catch { return path; }
+}
+
 function outside(root, link) {
   const abs = resolve(dirname(link), readlinkSync(link));
-  const rel = relative(root, abs);
+  const rel = relative(real(root), real(abs));
   return rel.startsWith("..") || isAbsolute(rel);
 }
 
@@ -272,14 +276,10 @@ export function unsafe(root) {
 }
 
 function contained(path, parent) {
-  if (!parent || !existsSync(parent)) return false;
-  try {
-    const dir = realpathSync(path);
-    const base = realpathSync(parent);
-    return dir === base || dir.startsWith(base + sep);
-  } catch {
-    return false;
-  }
+  if (!parent || !existsSync(parent) || !existsSync(path)) return false;
+  const dir = real(path);
+  const base = real(parent);
+  return dir === base || dir.startsWith(base + sep);
 }
 
 // The mount decision for one reported snapshot. `note` leaves it unmounted
@@ -294,18 +294,18 @@ export function mountable(reported, { ownClone, host = hostname() } = {}) {
   const path = String(reported?.path ?? "");
   if (!path.startsWith("/") || !existsSync(path)) return { error: `${who} is unreachable` };
   if (/[:\n,]/.test(path)) return { note: `${who} landed snapshot cannot be mounted` };
-  let real;
+  let resolved;
   try {
-    real = realpathSync(path);
+    resolved = realpathSync(path);
   } catch {
     return { error: `${who} is unreachable` };
   }
-  if (contained(real, reported?.clone) || contained(real, ownClone)) return { note: `${who} offered its live clone; mounting the landed snapshot only` };
-  const problem = unsafe(real);
+  if (contained(resolved, reported?.clone) || contained(resolved, ownClone)) return { note: `${who} offered its live clone; mounting the landed snapshot only` };
+  const problem = unsafe(resolved);
   if (problem === "missing") return { error: `${who} is unreachable` };
   if (problem === "git") return { note: `${who} offered its live clone; mounting the landed snapshot only` };
   if (problem) return { note: `${who} landed snapshot is not a read-only tree` };
-  return { path: real, commit: String(reported?.commit ?? "") };
+  return { path: resolved, commit: String(reported?.commit ?? "") };
 }
 
 function archiveInto(clone, commit, dest) {
@@ -333,7 +333,7 @@ export class LandedTree {
   constructor(config, log = () => {}) {
     this.config = config;
     this.log = log;
-    this.dir = join(config.stateDir, "landed");
+    this.dir = join(real(config.stateDir), "landed");
     this.commit = "";
     this.host = hostname();
     this.pending = null;
@@ -343,7 +343,7 @@ export class LandedTree {
   }
 
   info() {
-    return { path: this.dir, commit: this.commit, host: this.host };
+    return { path: real(this.dir), commit: this.commit, host: this.host };
   }
 
   // A clean stop makes the tree writable again, so the state directory can
@@ -376,6 +376,7 @@ export class LandedTree {
       seal(staging);
       await placeInto(this.dir, staging, grave, this.duringPlace);
       this.commit = commit;
+      this.dir = real(this.dir);
     } finally {
       discard(staging);
     }
