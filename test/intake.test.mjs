@@ -91,7 +91,9 @@ test("the suggested GitHub import saves disabled, files issues once with untrust
   assert.match(held.merge.reasons.join(";"), /github issue by stranger, who is not in the import schedule's trusted_authors/);
   await act(stranger.id, "reject", { text: "Cannot reproduce." });
   const declined = await waitFor("the second comment", async () => github.comments.find((comment) => comment.number === "7"));
-  assert.match(declined.body, /not working on this issue[\s\S]*Cannot reproduce/);
+  // An untrusted author gets the fixed sentence only, never the reject note (I-0304).
+  assert.match(declined.body, /not working on this issue/);
+  assert.doesNotMatch(declined.body, /Cannot reproduce/);
 
   const again = await runImport();
   assert.equal(again.summary, "2 issue(s), 0 new", "an issue is filed once");

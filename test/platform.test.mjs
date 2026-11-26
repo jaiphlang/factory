@@ -33,7 +33,7 @@ test("the capacity gate holds new agent work and lets it go again", async () => 
   rmSync(cursorFile, { force: true });
   writeFileSync(usageFile, "95\n");
   const held = await gateReaches("holding");
-  assert.match(held.last.why, /Claude is at 95% \(limit 90%\)/);
+  assert.match(held.last.why, /Claude's session is at 95% \(limit 90%\)/);
   assert.doesNotMatch(held.last.why, /Cursor/);
   const { id } = await newIssue("Waits for capacity");
   await sleep(1200);
