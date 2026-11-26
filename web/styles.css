@@ -2510,11 +2510,13 @@ button .key-hint.off,
 .priority-trigger {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-4);
   padding: 0;
   background: none;
   border: 0;
   cursor: pointer;
+}
+.priority-trigger .caret {
+  margin-left: var(--space-4);
 }
 .priority-menu {
   position: absolute;
@@ -2523,13 +2525,27 @@ button .key-hint.off,
   left: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
   margin-top: var(--space-4);
   padding: var(--space-4);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   white-space: nowrap;
+}
+.priority-menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+}
+.priority-menu button:hover,
+.priority-menu button:focus-visible {
+  background: var(--sunken);
 }
 .priority-menu[hidden] {
   display: none;

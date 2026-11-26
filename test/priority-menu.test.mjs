@@ -56,14 +56,20 @@ test("the priority tag opens a menu that omits the current priority", () => {
   trigger.listeners.click[0]();
   assert.equal(menu.hidden, false);
   assert.equal(trigger.attrs["aria-expanded"], "true");
-  assert.deepEqual(items.map((node) => node.textContent), ["Change to high", "Change to medium"]);
+  assert.deepEqual(items.map((node) => node.textContent), ["Change to High priority", "Change to Medium priority"]);
   assert.equal(document.activeElement, items[0]);
+  const chipOf = trigger.all().find((node) => /\bchip\b/.test(node.className));
+  assert.ok(chipOf.all().some((node) => node.className === "caret"));
+  for (const item of items) {
+    assert.ok(!/\bsmall\b/.test(item.className));
+    assert.ok(item.all().some((node) => /\bchip\b/.test(node.className)));
+  }
 });
 
 test("choosing an option sends the priority action and closes the menu", async () => {
   const { trigger, menu, items } = open({ id: "I-2", state: "ready" });
   trigger.listeners.click[0]();
-  assert.deepEqual(items.map((node) => node.textContent), ["Change to high", "Change to low"]);
+  assert.deepEqual(items.map((node) => node.textContent), ["Change to High priority", "Change to Low priority"]);
   items[1].listeners.click[0]();
   assert.equal(menu.hidden, true);
   await new Promise((done) => setTimeout(done, 10));

@@ -139,14 +139,16 @@ export function prioritySelect(value, attrs = {}) {
 export function priorityField(issue) {
   if (["done", "rejected", "reverted", "split"].includes(issue.state)) return priorityChip(issue.priority);
   const current = PRIORITIES.includes(issue.priority) ? issue.priority : "medium";
+  const tag = priorityChip(current);
+  tag.append(h("span", { class: "caret", "aria-hidden": "true" }, "▾"));
   const trigger = h("button", { type: "button", class: "priority-trigger", "aria-haspopup": "menu", "aria-expanded": "false",
-    "aria-label": `Priority: ${current}. Change priority` }, priorityChip(current), h("span", { class: "caret", "aria-hidden": "true" }, "▾"));
+    "aria-label": `Priority: ${current}. Change priority` }, tag);
   const menu = h("div", { class: "priority-menu", role: "menu", hidden: true },
     PRIORITIES.filter((key) => key !== current).map((key) =>
-      h("button", { type: "button", role: "menuitem", class: "small", onclick: () => {
+      h("button", { type: "button", role: "menuitem", onclick: () => {
         close();
         attempt(() => api(`/issues/${issue.id}/action`, { action: "priority", priority: key }), "Priority saved");
-      } }, `Change to ${key}`)));
+      } }, "Change to ", priorityChip(key))));
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
   const escape = (event) => { if (event.key === "Escape") { close(); trigger.focus(); } };
   function close() {
