@@ -41,10 +41,10 @@ test("the logo and title share the tab centre line; the project name hangs under
   assert.match(css, /\.brand small \{[^}]*text-overflow: ellipsis/);
   const mark = css.match(/\.brand-mark \{[^}]*\}/)[0];
   assert.match(mark, /display: block/);
-  assert.match(mark, /width: 48px/);
-  assert.match(mark, /height: 48px/);
-  assert.doesNotMatch(mark, /(?:width|height): (?:24|32)px/);
-  assert.match(html, /<img class="brand-mark"[^>]*width="48"[^>]*height="48"/);
+  assert.match(mark, /width: 32px/);
+  assert.match(mark, /height: 32px/);
+  assert.doesNotMatch(mark, /(?:width|height): (?:24|48)px/);
+  assert.match(html, /<img class="brand-mark"[^>]*width="32"[^>]*height="32"/);
   assert.doesNotMatch(css.match(/\.nav-key \{[^}]*\}/)[0], /font-size: (?!inherit)/);
   assert.match(html, /<strong>Jaiph Factory<\/strong>\s*<small id="project"><\/small>/);
 });
