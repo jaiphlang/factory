@@ -164,7 +164,10 @@ export async function dockerCommand(worker, root) {
     "--pids-limit", "4096",
     ...(config.workerMemory ? ["--memory", config.workerMemory] : []),
     "--user", uid,
-    "--tmpfs", "/tmp:exec,mode=1777,size=2g",
+    // Several agents' test suites share this /tmp (and HOME lives under it);
+    // 2g filled up and made their tests fail with ENOSPC. A tmpfs only uses
+    // memory for what is written.
+    "--tmpfs", "/tmp:exec,mode=1777,size=8g",
     "-p", `127.0.0.1:${worker.port}:5247`,
     // The clone and the handoff directory are read-only: agents can read
     // the code and the patch they are given, and nothing else of ours.
