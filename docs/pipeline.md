@@ -70,6 +70,8 @@ Triage works like a product owner who knows what everyone is doing. With the req
 
 Every resulting plan goes through the plan gate on its own, by its own risk. Untrusted input stays marked: an issue split from an untrusted tracker issue keeps its link, and an issue that absorbed one is flagged, so neither lands without you. An audit finding is carried the same way.
 
+Each field triage sets is stored as its own history row. The Floor and the issue's History show that settle as one row (Ready to build, Approve scope, Needs your answer, Split, or Rejected) with the values it set. The question, the decline note and the split note stay messages of their own. A later change, or one by someone else, stays its own row.
+
 **Referencing issues.** A request, a plan, feedback or a note can name other issues by id, such as I-0042 ("I reverted I-0042, do it another way"). Triage and build get each referenced issue as read-only context: its title, its state, whether it landed or was reverted (with the commits), and its plan or request, clipped. At most five are included; the issue's own id and ids that do not exist are ignored. Referencing an issue with untrusted input marks this one as untrusted too, and referencing an audit finding marks this one as audited. On an issue's page, ids in the text link to those issues.
 
 Images can be dropped or pasted into a request, an answer or a note. They are stored in the ledger, shown inline, and copied read-only to the agent, which opens them as files. Triage keeps an image's link in the plan when the builder needs it.

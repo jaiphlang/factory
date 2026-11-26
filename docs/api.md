@@ -27,7 +27,7 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 | Route | Request | Answer |
 |---|---|---|
 | `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `auth_mode`, and more. Never the token. |
-| `GET /api/activity` | | `200 {events}`: the newest 80, newest first. |
+| `GET /api/activity` | | `200 {events}`: the newest 80, newest first. A triage settle is one event ([pipeline](pipeline.md#how-triage-cuts-the-work)). |
 | `GET /api/progress` | | `200` this factory's own progress, as [factories](factories.md#reading-the-factories-below) describes. |
 | `POST /api/pause` | `{paused: bool}` | `200 {paused}`. |
 | `POST /api/restart` | | `202 {restarting: true}`; the launcher starts the factory again when it supervises it (`restartable` in status). |

@@ -4,6 +4,7 @@
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
 import { clock, live, priorityChip, prose, riskChip, runChip, runTag, span, STATE, took } from "../lib/format.js";
+import { foldSettle, stripRiskNote } from "../lib/settle-fold.js";
 import { hooks, ui } from "../lib/state.js";
 
 // issue.js is at the import cap; the reject dialog is reached through this file.
@@ -85,34 +86,15 @@ function groupedTags(fields) {
   return tags;
 }
 
-// Field changes by triage that sit directly before a state change fold into
-// it; the rest stay as entries of their own.
-function foldFields(items) {
-  const out = [];
-  let pending = [];
-  const flush = () => { out.push(...pending); pending = []; };
-  for (const item of items) {
-    if (item.kind === "field" && item.entry.by === "triage") { pending.push(item); continue; }
-    if (item.kind === "state" && pending.length) {
-      out.push({ ...item, fields: pending.map((p) => p.entry) });
-      pending = [];
-      continue;
-    }
-    flush();
-    out.push(item);
-  }
-  flush();
-  return out;
-}
-
-// State changes, messages and runs, oldest first.
+// State changes, messages and runs, oldest first. Field changes one actor
+// wrote in a settle fold into that state entry (web/lib/settle-fold.js).
 export function timeline(issue) {
   const entries = [
     ...issue.history.map((entry, index) => ({ at: entry.at, order: index, kind: entry.field ? "field" : "state", entry })),
     ...issue.thread.map((entry, index) => ({ at: entry.at, order: index, kind: "message", entry })),
     ...issue.runs.map((entry, index) => ({ at: entry.started_at, order: index, kind: "run", entry })),
   ].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
-  return h("ul", { class: "feed" }, foldFields(entries).map(({ kind, entry, fields }) => {
+  return h("ul", { class: "feed" }, foldSettle(entries).map(({ kind, entry, fields }) => {
     if (kind === "run") return h("li", {}, h("span", { class: "pin run" }), h("div", {}, h("time", {}, clock(entry.started_at)), runCard(entry)));
     if (kind === "message") {
       return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
@@ -126,7 +108,7 @@ export function timeline(issue) {
     }
     const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
     const tags = fields ? groupedTags(fields) : [];
-    const note = fields ? entry.note?.replace(/\s*\(risk [^)]*\)\s*$/, "") : entry.note;
+    const note = fields ? stripRiskNote(entry.note) : entry.note;
     return h("li", {}, h("span", { class: `pin ${tone}` }),
       h("div", { class: "what" }, h("strong", {}, label), note ? ` · ${note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at)),
         tags.length ? h("div", { class: "tags" }, tags) : null));

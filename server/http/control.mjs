@@ -9,6 +9,7 @@ import { calibrationOf } from "../core/calibration.mjs";
 import { HttpError } from "../core/errors.mjs";
 import { redactTree } from "../core/ship-env.mjs";
 import { HUMAN_STATES } from "../ledger/index.mjs";
+import { foldSettle, settleLine } from "../../web/lib/settle-fold.js";
 import { health } from "./health.mjs";
 import { issueCard } from "./issues.mjs";
 
@@ -141,15 +142,24 @@ export function aheadIssues(repo, issues) {
   });
 }
 
+// One Floor row per history entry, except a triage settle: its field
+// changes fold into the state-change so Load more cannot split it.
+function issueActivity(issue) {
+  const items = (issue.history ?? []).map((entry) => ({ kind: entry.field ? "field" : "state", entry }));
+  return foldSettle(items).map(({ entry, fields }) => {
+    const text = fields
+      ? settleLine(entry.note || `${entry.from} → ${entry.to}`, fields)
+      : entry.field
+        ? `${entry.field} ${entry.from} → ${entry.to}`
+        : entry.note || `${entry.from} → ${entry.to}`;
+    return { at: entry.at, issue: issue.id, title: issue.title, by: entry.by, text, state: entry.field ? undefined : entry.to };
+  });
+}
+
 export function activityEvents({ store }) {
   const events = [];
   for (const issue of store.listIssues()) {
-    for (const entry of issue.history) {
-      const text = entry.field
-        ? `${entry.field} ${entry.from} → ${entry.to}`
-        : entry.note || `${entry.from} → ${entry.to}`;
-      events.push({ at: entry.at, issue: issue.id, title: issue.title, by: entry.by, text, state: entry.field ? undefined : entry.to });
-    }
+    for (const row of issueActivity(issue)) events.push(row);
   }
   const notice = store.state?.conflict_approval;
   if (notice?.text) events.push({ at: notice.at, issue: notice.issue, title: notice.title ?? "", by: "factory", text: notice.text });

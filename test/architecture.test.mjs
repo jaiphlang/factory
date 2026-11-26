@@ -38,6 +38,7 @@ const MAY_IMPORT = {
 // that import nothing, so the browser and the server run the same code.
 const SHARED = {
   "web/lib/fuzzy.js": ["server/ledger/"],
+  "web/lib/settle-fold.js": ["server/http/"],
 };
 
 function walk(dir, out = []) {

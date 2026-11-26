@@ -118,6 +118,7 @@ const { usagePanel, floorView } = await import("../web/views/floor.js");
 const { settingsView } = await import("../web/views/settings.js");
 const { forgetSignature, hooks, ui, view } = await import("../web/lib/state.js");
 const { h } = await import("../web/lib/dom.js");
+const { activityEvents: activityFromStore } = await import("../server/http/control.mjs");
 
 const textOf = (nodes) => h("div", {}, nodes).textContent;
 
@@ -319,4 +320,45 @@ test("capacity messages are calm: one reason, a hold chip, one fallback line", a
   assert.match(text, /^Waiting for agent capacity: Claude is at 91% \(limit 90%\)\. Runs in flight finish; no new agent work starts\. Next check in 3m\. Claude's session resets Nov 24 at 5:29pm \(Europe\/Warsaw\)\. No fallback provider configured\./);
   assert.doesNotMatch(text, /cursor-agent|not logged in/);
   globalThis.fetch = original;
+});
+
+const activityStore = (issues) => ({ listIssues: () => issues, dispatches: () => [], state: {} });
+const settleHistory = [
+  { at: "2026-01-01T00:00:01Z", by: "triage", field: "risk", from: "", to: "7", note: "risk  → 7" },
+  { at: "2026-01-01T00:00:01Z", by: "triage", field: "tier", from: "", to: "quick", note: "tier  → quick" },
+  { at: "2026-01-01T00:00:01Z", by: "triage", field: "effort", from: "", to: "medium", note: "effort  → medium" },
+  { at: "2026-01-01T00:00:02Z", by: "agent", from: "triaging", to: "plan_review", note: "planned; plan needs approval (risk 7)" },
+  { at: "2026-01-01T00:00:03Z", by: "human", from: "plan_review", to: "ready", note: "plan approved" },
+];
+
+test("Floor Activity shows one row for a triage settle and keeps plan approved separate", async () => {
+  events = activityFromStore({ store: activityStore([{ id: "I-0331", title: "Fix macOS failures blocking the real check", history: settleHistory }]) });
+  delete ui.activityLimit;
+  forgetSignature();
+  await floorView();
+  events = [];
+  const rows = activityFeed().querySelectorAll("li");
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /plan approved · human · /);
+  assert.match(rows[1].textContent, /planned; plan needs approval · risk 7 · quick tier · medium effort · agent · /);
+  assert.doesNotMatch(rows[1].textContent, /\(risk/);
+  assert.ok(rows[1].textContent.includes("Fix macOS failures blocking the real check"));
+});
+
+test("Floor Activity Load more counts a grouped settle as one row", async () => {
+  const others = Array.from({ length: 9 }, (_, i) => ({
+    id: `I-${String(i + 1).padStart(4, "0")}`,
+    title: `Other ${i + 1}`,
+    history: [{ at: `2026-01-01T00:00:${String(10 + i).padStart(2, "0")}Z`, by: "factory", from: "", to: "queued", note: "created from factory" }],
+  }));
+  events = activityFromStore({
+    store: activityStore([...others, { id: "I-0331", title: "Fix macOS failures blocking the real check", history: settleHistory.slice(0, 4) }]),
+  });
+  delete ui.activityLimit;
+  forgetSignature();
+  await floorView();
+  events = [];
+  assert.equal(activityFeed().querySelectorAll("li").length, 10);
+  assert.equal(loadMore(), undefined);
+  assert.match(activityFeed().textContent, /planned; plan needs approval · risk 7 · quick tier · medium effort · agent/);
 });

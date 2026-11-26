@@ -1,4 +1,4 @@
-// The History folds the field changes triage made into the "Ready to build"
+// The History folds the field changes a triage settle made into that state
 // entry as tags; other field changes stay as entries of their own.
 
 import assert from "node:assert/strict";
@@ -68,7 +68,7 @@ const triaged = [
   field("2026-01-01T00:00:02Z", "after", "", "I-0042", "triage"),
   ready,
 ];
-const render = async (history) => (await import("../web/views/timeline.js")).timeline({ history, thread: [], runs: [] });
+const render = async (history, thread = []) => (await import("../web/views/timeline.js")).timeline({ history, thread, runs: [] });
 
 const chipsOf = (node) => node.all().filter((el) => /\bchip\b/.test(el.className));
 
@@ -139,4 +139,47 @@ test("a history without field entries renders as before", async () => {
   const view = await render([ready]);
   assert.equal(view.all().filter((node) => node.tag === "li").length, 1);
   assert.match(view.textContent, /Ready to build · planned; plan auto-approved \(risk 2\)/);
+});
+
+const settleFields = (at) => [
+  field(at, "risk", "", "7", "triage"),
+  field(at, "tier", "", "quick", "triage"),
+  field(at, "effort", "", "medium", "triage"),
+];
+
+const settleCases = [
+  ["plan review", "plan_review", "planned; plan needs approval (risk 7)", "Approve scope", null],
+  ["needs an answer", "needs_info", "triage needs an answer", "Needs your answer", { kind: "question", text: "Which database?" }],
+  ["split", "split", "split into I-0002, I-0003", "Split", { kind: "split", text: "Split into two issues." }],
+  ["a decline", "rejected", "declined at triage", "Rejected", { kind: "declined", text: "Out of scope." }],
+];
+
+for (const [name, to, note, label, message] of settleCases) {
+  test(`${name} renders as one state entry with tags and no trailing (risk N)`, async () => {
+    const history = [
+      ...settleFields("2026-01-01T00:00:01Z"),
+      { at: "2026-01-01T00:00:03Z", by: "agent", to, note },
+    ];
+    const thread = message ? [{ at: "2026-01-01T00:00:02Z", by: "agent", kind: message.kind, text: message.text }] : [];
+    const view = await render(history, thread);
+    const rows = view.all().filter((node) => node.tag === "li");
+    const shown = note.replace(/ \(risk 7\)$/, "");
+    const state = rows.find((row) => row.textContent.includes(`${label} · ${shown}`));
+    assert.equal(rows.length, message ? 2 : 1);
+    assert.ok(state, `${label} · ${shown}`);
+    assert.doesNotMatch(state.textContent, /\(risk/);
+    for (const tag of ["Risk: 7", "quick · medium"]) assert.ok(state.textContent.includes(tag), tag);
+    if (message) assert.ok(view.textContent.includes(message.text));
+  });
+}
+
+test("two writes of one field in a settle show the value it ended on", async () => {
+  const view = await render([
+    field("2026-01-01T00:00:01Z", "risk", "", "2", "triage"),
+    field("2026-01-01T00:00:01Z", "risk", "2", "7", "triage"),
+    { at: "2026-01-01T00:00:03Z", by: "agent", to: "plan_review", note: "planned; plan needs approval (risk 7)" },
+  ]);
+  assert.equal(view.all().filter((node) => node.tag === "li").length, 1);
+  assert.match(view.textContent, /Risk: 7/);
+  assert.doesNotMatch(view.textContent, /Risk: 2/);
 });

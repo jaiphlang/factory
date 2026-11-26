@@ -13,6 +13,7 @@ A release takes its notes from the heading `## [x.y.z]` for that version.
 
 ### Changed
 
+- A triage settle is one row on the Floor and in History, with the values it set.
 - The header eye is 24px, a block centred in the 32px title row so the wordmark stays on the tab centre line.
 - Running steps and runs show live elapsed time, including Running now on the Floor and the issue working box.
 - The line on the Floor is New, Triage, Plan, Build, Check, Review, Land and Ship; the merge step is now called Check (Merging is Checking), and runs are tagged Rebasing or Checking. Stored state ids and API fields are unchanged.
