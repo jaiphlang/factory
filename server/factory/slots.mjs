@@ -34,6 +34,8 @@ export function waitingWork(factory, issues, { ready, merge }) {
       factory.store.transition(issue, "reviewed", "factory", "the workflows have no review_patch; the check reviews this patch");
     } else if (issue.state === "built") {
       work.push({ stage: "review", priority: issue.priority, issue });
+    } else if (factory.releaseUnchecked?.(issue)) {
+      continue;
     } else if (factory.needsRebase?.(issue)) {
       work.push({ stage: "rebase", priority: issue.priority, issue });
     }

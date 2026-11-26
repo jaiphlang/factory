@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MAX_REBASES, needsRebase, replaysOnHead, settleRebaseRun, startRebase, waitsForRebase } from "./freshen.mjs";
+import { MAX_REBASES, needsRebase, replaysOnHead, settleRebaseRun, startRebase, waitsForRebase, releaseUnchecked } from "./freshen.mjs";
 import { nextToMerge } from "./stages.mjs";
 
 function fakeFactory({ head = "h2", clean = false } = {}) {
@@ -117,13 +117,26 @@ test("a rebased patch is stored unchecked and keeps an approval when only its co
   assert.match(factory.said.at(-1), /only surrounding code changed, so your approval stands/);
 });
 
-test("a rebase that changed the patch's own lines sends it back to human review", () => {
+test("a rebase that changed the patch's own lines drops the approval and waits for the check", () => {
   const factory = fakeFactory();
   const issue = reviewed({ rebasing: "run-9", approved_patch_id: "p1", approved_change_id: "c1" });
   settled(factory, issue, { status: "succeeded", result: { id: "p2", change: "c2", check: "passed", recommendation: "merge" } });
-  assert.equal(issue.state, "review");
+  assert.equal(issue.state, "reviewed", "the check runs before a human sees it again");
+  assert.equal(issue.patch.check, "not run");
   assert.equal(issue.approved_patch_id, "");
-  assert.match(factory.transitions.at(-1), /changed while it was rebased/);
+  assert.match(factory.said.at(-1), /your earlier approval no longer applies/);
+});
+
+test("a rebased, unchecked patch stuck in review goes back to the check's queue", () => {
+  const factory = fakeFactory();
+  const stuck = reviewed({ state: "review", rebased: { base: "b2" }, patch: { id: "p2", check: "not run" } });
+  assert.equal(releaseUnchecked(factory, stuck), true);
+  assert.equal(stuck.state, "reviewed");
+  for (const left of [
+    reviewed({ state: "review", patch: { id: "p2", check: "passed" }, rebased: { base: "b2" } }),
+    reviewed({ state: "review", patch: { id: "p2", check: "not run" } }),
+    reviewed({ patch: { id: "p2", check: "not run" }, rebased: { base: "b2" } }),
+  ]) assert.equal(releaseUnchecked(factory, left), false);
 });
 
 test("an interrupted rebase is tried again; a failed one counts towards the lane fallback", () => {

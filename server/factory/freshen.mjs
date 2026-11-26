@@ -56,6 +56,14 @@ export function needsRebase(factory, issue) {
   return !replaysOnHead(factory, issue);
 }
 
+// A rebased patch an older build sent to review before its check ran:
+// nobody can approve it there, so it goes back to the check's queue.
+export function releaseUnchecked(factory, issue) {
+  if (issue.state !== "review" || !issue.rebased || issue.patch?.check !== "not run") return false;
+  factory.store.transition(issue, "reviewed", "factory", "a rebased patch runs the check before your review");
+  return true;
+}
+
 // Whether the lane should wait for a rebase instead of merging the issue.
 export function waitsForRebase(factory, issue) {
   return Boolean(issue.rebasing) || needsRebase(factory, issue);
@@ -127,10 +135,14 @@ function rebased(factory, issue, result, run) {
       factory.store.saveIssue(issue);
       return;
     }
+    // The change itself moved, so the approval no longer applies. The patch
+    // stays reviewed: the lane's merge runs the check and its gates send it
+    // to you. Sending it to review here held an unchecked patch nobody could
+    // approve.
     issue.approved_patch_id = "";
     issue.approved_change_id = "";
-    issue.merge = { auto: false, reasons: ["the patch changed while it was rebased onto a newer base, so it needs your review again"] };
-    factory.store.transition(issue, "review", "factory", issue.merge.reasons[0]);
+    factory.store.say(issue, "factory", "comment", `Rebased onto ${base}; the change itself changed, so your earlier approval no longer applies. It waits for the check, then for your review.`);
+    factory.store.saveIssue(issue);
     return;
   }
   factory.store.say(issue, "factory", "comment", `Rebased onto ${base}; it waits for the check.`);
