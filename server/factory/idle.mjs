@@ -2,6 +2,7 @@
 // the status and the Floor say the same thing the scheduler does. Returns
 // null when work is running or there is nothing the factory could start.
 
+import { conflictHold, conflictHoldText } from "./conflicts.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 const AGENT_STATES = ["queued", "ready", "built", "reviewed"];
@@ -44,11 +45,9 @@ export function idleReason(factory) {
   // The defs every other step waits for.
   const missing = ["sync", "capacity"].find((def) => factory.missingDefs?.has(def));
   if (missing) return reason("missing_def", factory.missingDefNote(missing));
-  if (factory.repo.needsSync() && factory.syncProblem() && open.some((issue) => LANE_STATES.includes(issue.state))) {
-    const conflict = factory.conflictIssue()?.id;
-    return reason("sync_conflict", conflict
-      ? `Merges are held by a sync conflict that ${conflict} is resolving.`
-      : "Merges are held by a sync conflict with your branch. Resolve it to continue.");
+  const hold = conflictHold(factory, issues);
+  if (hold && open.some((issue) => LANE_STATES.includes(issue.state))) {
+    return reason("sync_conflict", conflictHoldText(factory, hold));
   }
   const agentWork = open.filter((issue) => AGENT_STATES.includes(issue.state));
   if (agentWork.length === 0) return null;

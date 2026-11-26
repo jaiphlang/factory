@@ -224,6 +224,31 @@ test("agent-run states are blue (running) and human-wait states orange (yours); 
   assert.ok(!/\.station\.plan\.waiting|\.dots i\.plan/.test(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8")));
 });
 
+test("a sync conflict is a tooltip on the merge and land stations and a blocked dot on each held patch", () => {
+  const text = "Merging and landing wait for I-0297, which resolves a conflict between your main and the factory's commits.";
+  const held = (id, state, extra = {}) => ({ id, title: id, state, created_at: id, waiting: text, wait_kind: "blocked", ...extra });
+  const list = [
+    held("I-1", "reviewed"),
+    held("I-2", "approved"),
+    held("I-3", "reviewed", { rebasing: "run" }),
+    { id: "I-4", title: "Build", state: "ready", created_at: "4" },
+  ];
+  const station = (chart, key) => chart.all((node) => node.className.split(" ").includes("station") && node.className.split(" ").includes(key))[0];
+  const dots = (chart, key) => station(chart, key).all((node) => node.tag === "i").map((node) => node.className);
+  const chart = line(list, status.policy, "", undefined, { text, stations: ["check", "land"] });
+  assert.equal(station(chart, "check").attrs.title, text);
+  assert.equal(station(chart, "land").attrs.title, text);
+  assert.equal(station(chart, "check").textContent.includes("Check"), true);
+  assert.equal(station(chart, "land").textContent.includes("Land"), true);
+  assert.notEqual(station(chart, "build").attrs.title, text);
+  assert.deepEqual(dots(chart, "check"), ["blocked", "blocked"]);
+  assert.deepEqual(dots(chart, "land"), ["blocked"]);
+  const plain = line(list.map(({ waiting, wait_kind, ...issue }) => issue), status.policy);
+  assert.equal(plain.all((node) => node.attrs.title === text).length, 0);
+  assert.deepEqual(dots(plain, "check"), ["queued", "queued"]);
+  assert.deepEqual(dots(plain, "land"), ["queued"]);
+});
+
 test("a station's circles run full, then dotted, then the rest", () => {
   const mixed = [
     { id: "I-0010", title: "Queued", state: "ready", created_at: "1" },

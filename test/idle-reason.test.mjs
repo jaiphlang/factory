@@ -15,6 +15,7 @@ function fake({ issues = [], active = [], paused = false, restarting = false, sy
     config: { maxConcurrent: 4 },
     store: { state: { active }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), saveIssue() {} },
     workers: { restarting },
+    baseBranch: "main",
     repo: { needsSync: () => sync },
     syncProblem: () => (sync ? "conflict" : ""),
     conflictIssue: () => conflict,
@@ -40,9 +41,16 @@ test("a worker restarting", () => {
 });
 
 test("merges held by a sync conflict name the issue resolving it", () => {
-  const reason = idleReason(fake({ issues: [issue("I-1", "reviewed")], sync: true, conflict: { id: "I-9" } }));
+  const conflict = issue("I-9", "building", "", { type: "sync" });
+  const reason = idleReason(fake({ issues: [issue("I-1", "reviewed"), conflict], sync: true }));
   assert.equal(reason.code, "sync_conflict");
-  assert.match(reason.text, /I-9/);
+  assert.equal(reason.text, "Merging and landing wait for I-9, which resolves a conflict between your main and the factory's commits.");
+});
+
+test("no sync-conflict idle reason without a conflict, or once the resolution is approved", () => {
+  assert.equal(idleReason(fake({ issues: [issue("I-1", "reviewed")], sync: true })), null);
+  const approved = issue("I-9", "approved", "", { type: "sync" });
+  assert.equal(idleReason(fake({ issues: [issue("I-1", "reviewed"), approved], sync: true })), null);
 });
 
 test("daily budget used up", () => {

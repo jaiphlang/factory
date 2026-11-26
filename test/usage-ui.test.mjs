@@ -261,6 +261,34 @@ test("Settings Health says when the machine slept and when stall checks resume",
   assert.match(view.textContent, new RegExp(`paused for 52 minutes \\(machine asleep\\); stall checks resumed at ${time(after)}`));
 });
 
+test("the Floor asks to approve a sync resolution once, and the banner and Activity clear when it lands", async () => {
+  const original = { ...status.clone };
+  const you = status.needs_you;
+  const show = async () => {
+    forgetSignature();
+    await floorView();
+    return view;
+  };
+  status.needs_you = [{ id: "I-1", title: "A patch", state: "review" }];
+  status.clone = { ...original };
+  events = [];
+  let page = await show();
+  assert.equal(page.all().some((node) => node.className === "banner" && node.textContent.startsWith("Approve ")), false);
+  status.clone = { ...original, sync_conflict: "I-0297", sync_review: true };
+  events = [{ at: new Date().toISOString(), issue: "I-0297", title: "Resolve the conflict", by: "factory", text: "Approve I-0297 to unblock merging" }];
+  page = await show();
+  const banner = page.all().find((node) => node.className === "banner");
+  assert.equal(banner.textContent, "Approve I-0297 to unblock merging");
+  assert.equal(banner.querySelector("a").attrs.href, "#/issue/I-0297");
+  assert.equal(page.textContent.match(/Approve I-0297 to unblock merging/g).length, 2);
+  status.clone = { ...original };
+  status.needs_you = you;
+  events = [];
+  page = await show();
+  assert.equal(page.textContent.includes("Approve I-0297 to unblock merging"), false);
+  status.clone = original;
+});
+
 test("capacity messages are calm: one reason, a hold chip, one fallback line", async () => {
   const held = (cursor, why = "Claude is at 91% (limit 90%)") => ({
     ...status,

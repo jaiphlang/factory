@@ -39,6 +39,15 @@ test("the rotation goes round again, skipping stages with nothing runnable", () 
   assert.deepEqual(drain(waiting), ["T1", "R1", "S", "T2", "R2"]);
 });
 
+test("a sync conflict starts before higher-priority work, and nothing else changes when none is waiting", () => {
+  const limits = { slots: 1, builds: Infinity, lane: false };
+  const sync = { stage: "review", priority: "low", issue: { id: "I-9", type: "sync" } };
+  const high = { stage: "build", priority: "high", id: "B", issue: { id: "B", type: "change" } };
+  assert.equal(pickNext([high, sync], [], 4, limits).item, sync);
+  assert.equal(pickNext([high, sync], [], 4, limits).pointer, 4);
+  assert.equal(pickNext([high, { stage: "triage", priority: "low", id: "T" }], [], 0, limits).item, high);
+});
+
 test("high priority in any stage starts before medium work; medium before low", () => {
   const waiting = [item("triage", "T"), item("build", "B", "low"), item("merge", "M", "high"), item("review", "R", "medium")];
   assert.deepEqual(drain(waiting), ["M", "T", "R", "B"]);

@@ -223,8 +223,9 @@ export class Factory {
         await this.dispatch("sync", { upstream: this.config.workspace, branch: this.baseBranch }, { by: "factory", lane: true });
         return;
       }
-      // A conflict waits for its resolution (conflicts.mjs); nothing else
-      // merges or lands until it is in.
+      // laneHeld (conflicts.mjs) is this stop: nothing else merges or lands
+      // until the resolution is approved.
+      if (this.laneHeld(issues)) return;
       const resolved = issues.find((issue) => issue.type === "sync" && issue.state === "approved");
       if (!resolved) return;
       if (resolved.patch.base_sha !== this.repo.head()) {
@@ -314,6 +315,7 @@ export class Factory {
       // factory that keeps failing (watchdog.mjs).
       // Then the doctor, for the hung runs it found (doctor.mjs).
       this.noteWaitReasons(this.store.listIssues());
+      this.noteConflictApproval();
       await this.watch(now.getTime(), this.clock.mono())
         .then(() => this.consultDoctor(now.getTime()))
         .catch((error) => this.log(`watchdog: ${error.message}`));

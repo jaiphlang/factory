@@ -13,6 +13,7 @@ import { issueCard } from "./issues.mjs";
 
 function status({ config, store, factory, workers, runs, repo, context }) {
   const issues = store.listIssues();
+  const conflict = factory.syncProblem() ? factory.conflictIssue() : null;
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
   return {
@@ -60,7 +61,9 @@ function status({ config, store, factory, workers, runs, repo, context }) {
       needs_sync: repo.needsSync(),
       sync_error: factory.syncProblem(),
       // The open conflict issue resolving it, when the problem is a conflict.
-      sync_conflict: factory.syncProblem() ? factory.conflictIssue()?.id ?? "" : "",
+      sync_conflict: conflict?.id ?? "",
+      // Set while that issue waits in review: the Floor banner asks for approval.
+      sync_review: conflict?.state === "review",
       // The last Ship and its outcome, or the one queued; ship: what the
       // Ship button runs and says it does.
       pull: store.state.pull ?? null,
@@ -86,6 +89,8 @@ function status({ config, store, factory, workers, runs, repo, context }) {
     in_flight: inFlight(store.state.active, issues, runs, (entry) => factory.checkWait(entry.run_id)),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
+    // The freeze sentence for the merge and land station keys, or null.
+    lane_hold: factory.laneHoldStatus(issues),
     // Findings, the last watchdog and doctor interventions, and why nothing runs.
     health: health({ store, factory }),
     // Landed and rejected issues by score band, for the Settings table.
@@ -127,7 +132,7 @@ export function aheadIssues(repo, issues) {
   });
 }
 
-function activity({ store }) {
+export function activityEvents({ store }) {
   const events = [];
   for (const issue of store.listIssues()) {
     for (const entry of issue.history) {
@@ -137,6 +142,8 @@ function activity({ store }) {
       events.push({ at: entry.at, issue: issue.id, title: issue.title, by: entry.by, text, state: entry.field ? undefined : entry.to });
     }
   }
+  const notice = store.state?.conflict_approval;
+  if (notice?.text) events.push({ at: notice.at, issue: notice.issue, title: notice.title ?? "", by: "factory", text: notice.text });
   for (const entry of store.dispatches().slice(-200)) {
     if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
     else if (entry.kind === "child" || entry.kind === "archive" || entry.kind === "ship") events.push({ at: entry.at, by: entry.by, text: entry.note });
@@ -155,7 +162,7 @@ const levels = (value) => (value === null || value === "" ? undefined : Number(v
 export async function controlRoutes(ctx, { method, head, id, sub, rest, url, body, send }) {
   const { factory, repo, context } = ctx;
   if (head === "status" && method === "GET") return send(200, status(ctx));
-  if (head === "activity" && method === "GET") return send(200, { events: activity(ctx) });
+  if (head === "activity" && method === "GET") return send(200, { events: activityEvents(ctx) });
 
   // The tree of factories, and starting or stopping a direct child.
   if (head === "factories") {

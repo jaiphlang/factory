@@ -85,7 +85,8 @@ export function positions(issues) {
     if (RUNNING.includes(issue.state)) place = { tone: "running", note: "" };
     else if (YOURS.includes(issue.state)) place = { tone: "yours", note: "" };
     else if (issue.wait_kind === "blocked" || (issue.state === "ready" && dependency && dependency.state !== "done")) {
-      place = { tone: "blocked", note: `after ${dependency?.id ?? issue.after}` };
+      const other = dependency?.id ?? issue.after;
+      place = { tone: "blocked", note: other ? `after ${other}` : "" };
     } else if (QUEUES.includes(issue.state)) {
       const turn = (turns.get(issue.state) ?? 0) + 1;
       turns.set(issue.state, turn);
@@ -218,7 +219,7 @@ const TONE_LABEL = { running: "agent working", yours: "waiting for you", blocked
 // The line: one station per stage, New to Ship, each a link to the issues
 // there. Under the count, a dot per issue says why it is there. New is the
 // new-issue button; Ship counts the landed issues the next ship carries.
-export function line(issues, policy, active = "", landedWaiting = ui.status?.clone?.landed_waiting ?? 0) {
+export function line(issues, policy, active = "", landedWaiting = ui.status?.clone?.landed_waiting ?? 0, hold = null) {
   const place = positions(issues);
   return h("div", { class: "line" }, STATIONS.filter((station) => station.onLine).map((station) => {
     if (station.key === "new") return newIssueCell(station);
@@ -239,8 +240,10 @@ export function line(issues, policy, active = "", landedWaiting = ui.status?.clo
         dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
         dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null)];
     const classes = `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`;
+    // The hold sentence is tied to the station key (merge, land), not the label.
+    const held = hold?.text && hold.stations?.includes(station.key) ? hold.text : "";
     return h("a", { class: classes, href: current ? "#/issues" : station.href, "aria-current": current ? "true" : false,
-      title: breakdown.join(", ") || `Nothing at ${station.label}` }, body);
+      title: held || breakdown.join(", ") || `Nothing at ${station.label}` }, body);
   }));
 }
 

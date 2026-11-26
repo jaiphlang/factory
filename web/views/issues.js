@@ -67,7 +67,7 @@ export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
   const station = STATIONS.find((entry) => entry.href === `#/issues/${arg}`);
-  paint([issues, arg, ui.listFilter, ui.issueLimit, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing], () => {
+  paint([issues, arg, ui.listFilter, ui.issueLimit, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing, status.lane_hold], () => {
     const shown = issues.filter(FILTERS[ui.listFilter][1]);
     const submit = (event) => {
       event.preventDefault();
@@ -96,7 +96,7 @@ export async function issuesView(arg = "") {
     };
     return [
       oneBanner(banners()),
-      h("section", { class: "panel" }, line(issues, status.policy, station?.key), legend(issues)),
+      h("section", { class: "panel" }, line(issues, status.policy, station?.key, undefined, status.lane_hold), legend(issues)),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
           imageField({ id: "body", name: "body", required: true, "data-keep": "new-body", class: "tall",

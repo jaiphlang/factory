@@ -3,6 +3,8 @@
 // I-0170 slot occupancy note. The text is rewritten in place; waiting adds
 // no history line per tick.
 
+import { conflictHold, conflictHoldText } from "./conflicts.mjs";
+import { waitsForRebase } from "./freshen.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 const WAIT_STATES = ["queued", "ready", "built", "reviewed"];
@@ -44,9 +46,22 @@ function laneText(factory) {
   return `waiting for the lane: ${holder.issue} is ${doing}`;
 }
 
+// Reviewed and approved patches, and a patch an off-lane rebase is refreshing,
+// wait on the conflict issue for the whole time the lane is held.
+function conflictWait(factory, issue) {
+  if (issue.type === "sync") return null;
+  const hold = conflictHold(factory);
+  if (!hold) return null;
+  const held = issue.state === "reviewed" || issue.state === "approved" || waitsForRebase(factory, issue);
+  if (!held) return null;
+  return { kind: "blocked", text: conflictHoldText(factory, hold) };
+}
+
 // { kind, text } for a waiting issue, or null when it is not waiting.
 export function waitReason(factory, issue) {
   if (String(issue.waiting ?? "").startsWith(WORKFLOWS_WAIT)) return { kind: "", text: issue.waiting };
+  const conflict = conflictWait(factory, issue);
+  if (conflict) return conflict;
   if (!WAIT_STATES.includes(issue.state)) return null;
   const target = blocker(factory, issue);
   if (target) return { kind: "blocked", text: `waiting for ${target.id} (${target.state})` };

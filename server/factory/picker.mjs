@@ -10,6 +10,11 @@
 // The pointer moves past the stage that started, so the next slot looks at
 // the stage after it first. It lives in memory: after a restart it is back
 // at triage, which only changes whose turn is first.
+//
+// A sync-conflict issue is the one exception: while it is waiting and able
+// to start, it takes the slot before this rule, whatever its priority or
+// stage. The pointer stays put, so the exception does not spend another
+// stage's turn. With no conflict waiting, the three steps are the whole rule.
 
 import { PRIORITIES, normalizePriority } from "../core/priority.mjs";
 
@@ -35,9 +40,11 @@ export function pickNext(waiting, running, pointer, limits) {
   if (running.length >= limits.slots) return null;
   const open = waiting.filter((item) => runnable(item, running, limits));
   if (open.length === 0) return null;
+  const first = Number.isInteger(pointer) ? ((pointer % ROTATION.length) + ROTATION.length) % ROTATION.length : 0;
+  const conflict = open.find((item) => item.issue?.type === "sync");
+  if (conflict) return { item: conflict, pointer: first };
   const rank = (item) => PRIORITIES.indexOf(normalizePriority(item.priority));
   const top = Math.min(...open.map(rank));
-  const first = Number.isInteger(pointer) ? ((pointer % ROTATION.length) + ROTATION.length) % ROTATION.length : 0;
   for (let step = 0; step < ROTATION.length; step += 1) {
     const at = (first + step) % ROTATION.length;
     const item = open.find((entry) => entry.stage === ROTATION[at] && rank(entry) === top);

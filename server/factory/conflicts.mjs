@@ -3,14 +3,79 @@
 // "sync" issue; an agent resolves the merge in a scratch clone
 // (resolve_sync), a human approves the resolution, and the host lands it as
 // a merge commit (land_merge). Until then merging and landing wait.
+// laneHeld is that stop; driveLane, the idle reason and the waiting notes
+// all use it.
 
 import { CLOSED_STATES } from "./intake.mjs";
 
 const TITLE = "Resolve the conflict between your branch and the factory's clone";
+// Station keys the freeze holds. Labels stay as they are (the merge
+// station is now Check); the tooltip is attached by these keys.
+export const HOLD_STATIONS = ["check", "land"];
 
 // The open conflict issue, if any.
 export function conflictIssue(factory) {
   return factory.store.listIssues().find((issue) => issue.type === "sync" && !CLOSED_STATES.includes(issue.state)) ?? null;
+}
+
+// True when merging and landing must wait. This is driveLane's stop: your
+// branch still needs a sync, that sync failed, and no approved resolution
+// is ready to land. A failure that is not a conflict holds the lane too;
+// conflictHold is null then, because there is no issue to name.
+export function laneHeld(factory, issues = null) {
+  if (!factory.repo?.needsSync?.() || !factory.syncProblem?.()) return false;
+  const list = issues ?? factory.store.listIssues();
+  return !list.some((issue) => issue.type === "sync" && issue.state === "approved");
+}
+
+// The conflict issue holding the lane, or null when the lane is free or the
+// failure has no issue yet.
+export function conflictHold(factory, issues = null) {
+  if (!laneHeld(factory, issues)) return null;
+  return conflictIssue(factory);
+}
+
+export function conflictHoldText(factory, issue) {
+  const branch = factory.baseBranch || "main";
+  return `Merging and landing wait for ${issue.id}, which resolves a conflict between your ${branch} and the factory's commits.`;
+}
+
+function approveConflictText(id) {
+  return `Approve ${id} to unblock merging`;
+}
+
+// What /api/status gives the Floor: the hold sentence, on the check and land
+// station keys. Null when the lane is not held by a conflict issue.
+export function laneHoldStatus(factory, issues = null) {
+  const issue = conflictHold(factory, issues);
+  if (!issue) return null;
+  return { text: conflictHoldText(factory, issue), stations: HOLD_STATIONS };
+}
+
+// Activity says this once while the resolution waits in review, and drops it
+// when the issue leaves review (approved, landed, or sent back). A later
+// tick does not add another line.
+export function noteConflictApproval(factory) {
+  const state = factory.store.state;
+  if (!state) return;
+  const issue = conflictIssue(factory);
+  const waiting = issue?.state === "review" ? issue : null;
+  const notice = state.conflict_approval ?? null;
+  if (!waiting) {
+    if (!notice) return;
+    delete state.conflict_approval;
+    factory.store.saveState();
+    return;
+  }
+  const text = approveConflictText(waiting.id);
+  if (notice?.issue === waiting.id && notice.text === text) return;
+  state.conflict_approval = {
+    at: notice?.issue === waiting.id ? notice.at : new Date().toISOString(),
+    issue: waiting.id,
+    title: waiting.title ?? "",
+    text,
+  };
+  factory.store.saveState();
 }
 
 // Opens the issue for a conflict the sync reported, or points the open one
@@ -30,7 +95,7 @@ export function openConflictIssue(factory, { ours, upstream, files }) {
   }
   const issue = factory.store.createIssue({
     title: TITLE, body, plan: body, source: "factory", by: "factory", state: "ready",
-    type: "sync", kind: "chore", risk: 10, tier: "deep", effort: "high", upstream,
+    type: "sync", kind: "chore", priority: "high", risk: 10, tier: "deep", effort: "high", upstream,
     note: `conflict in ${files.length} file(s)`,
   });
   factory.log(`sync conflict in ${files.join(", ")}; opened ${issue.id} to resolve it`);
