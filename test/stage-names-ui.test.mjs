@@ -237,26 +237,23 @@ test("running: Shipping… and a button that cannot start a second ship", async 
   assert.ok("disabled" in node.querySelector("button").attrs);
 });
 
-test("new factory code shipped without a restart: one line asks for it; the running commits are in Settings", async () => {
-  const code = { running: "3ca1ce3aaaa", workflows: "fb4b194bbbb", behind: [{ sha: "c", subject: "x" }], behind_count: 1, restart: true };
-  const pull = { at: new Date().toISOString(), ok: true, head: "abc1234def" };
-  const node = await panel({ pull, last_ship: { commit: "abc1234def", at: pull.at } }, { code });
-  assert.deepEqual(parts(node), ["head", "empty", "status"]);
-  assert.equal(node.children[2].textContent, "The factory still runs the code from before the last ship. Restart it to use the new code.");
-  assert.doesNotMatch(view.textContent, /3ca1ce3|Pull/);
-  noJargon(node);
-  const { settingsView } = await import("../web/views/settings.js");
-  Object.assign(status, { code, agents: null, isolation: "host", check: "", context: [], ledger: "/l", drop_folder: "/d", config_file: "/c", worker_image_next: "" });
-  forgetSignature();
-  await settingsView();
-  assert.match(view.textContent, /Running code3ca1ce3 · workflows fb4b194/);
-  delete status.code;
+const chipsOf = (node) => node.children[0].all().filter((child) => child.className.startsWith("chip"));
+
+test("the panel shows one count and says nothing about the running code or the clone", async () => {
+  const code = { running: "3ca1ce3aaaa", workflows: "fb4b194bbbb", behind: [{ sha: "c", subject: "x" }], behind_count: 2, restart: true };
+  const node = await panel({ ahead: 1, ahead_issues: [ISSUE] }, { code });
+  assert.deepEqual(parts(node), ["head", "rows", "button"]);
+  assert.deepEqual(chipsOf(node).map((chip) => chip.textContent), ["1 to ship"]);
+  assert.doesNotMatch(node.textContent, /Factory code|3ca1ce3|older code|still runs|newer|ahead|clone|does not run/);
+  assert.deepEqual(chipsOf(await panel({}, { code })), []);
 });
 
-test("the Ship button is pulled into line only above rows", () => {
+test("the Ship button is a normal button, set in from the panel edge", async () => {
+  const node = await panel({ ahead: 1, ahead_issues: [ISSUE] });
+  assert.doesNotMatch(node.querySelector("button").className, /small/);
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.landed-issues \+ \.row button\.small\.ship-landed \{\s*margin-left: calc\(-1/);
-  assert.doesNotMatch(css, /\n\s*button\.small\.ship-landed \{/);
+  assert.match(css, /\.landed-issues \+ \.row button\.ship-landed \{\s*margin-left: var\(--space-8\)/);
+  assert.doesNotMatch(css, /ship-landed \{\s*margin-left: calc\(-1/);
 });
 
 test("no UI string or doc says merge step or Landed work (the changelog keeps its history)", () => {

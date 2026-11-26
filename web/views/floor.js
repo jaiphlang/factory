@@ -26,7 +26,7 @@ function readyToShip(status) {
     rows.length
       ? [h("ul", { class: "landed-issues" }, rows.map(shipRow)),
           h("div", { class: "row gap-top" },
-            h("button", { class: "small ship-landed", disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") }, "Ship"),
+            h("button", { class: "ship-landed", disabled: pending, onclick: () => attempt(() => api("/clone/ship", {}), "Shipping") }, "Ship"),
             h("span", { class: "muted" }, clone.ship?.description ?? ""))]
       : h("p", { class: "muted tight" }, "Nothing to ship. Your checkout has everything that landed."),
     shipStatus(status));
@@ -48,7 +48,7 @@ function twoLines(text) {
 }
 
 // The one status line: shipping, why the last ship stopped and what to do,
-// a restart the new code needs, or what the last ship carried.
+// or what the last ship carried.
 function shipStatus(status) {
   const pull = status.clone.pull;
   const line = (text, extra = {}) => h("p", { class: "tight gap-top ship-lines", role: "status", ...extra }, text);
@@ -56,7 +56,6 @@ function shipStatus(status) {
     return line(pull.waiting ? `Waiting for ${pull.waiting} to resolve the conflict with your ${status.base_branch}; shipping goes on by itself after it lands.` : "Shipping…");
   }
   if (pull && pull.ok === false) return line(stopped(pull, status.base_branch));
-  if (status.code?.restart) return line("The factory still runs the code from before the last ship. Restart it to use the new code.");
   const last = status.clone.last_ship;
   return last ? line(shippedText(last), pull?.steps ? { title: pull.steps } : {}) : null;
 }
