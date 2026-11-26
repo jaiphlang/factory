@@ -1,6 +1,6 @@
 // The repository side of the factory: where things live on disk, the
 // factory's own clone, the files under .jaiph, skills, the run journal,
-// graphs, the check slots in scratch, and rollback of a release update.
+// graphs, the check slots in scratch, the affected-test selection, and rollback of a release update.
 // This file is the package's only public entry; import from here, not from
 // the files next to it.
 

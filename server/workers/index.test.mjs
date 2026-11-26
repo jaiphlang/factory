@@ -44,6 +44,10 @@ test("the agent container runs the resolved image and never pulls it", async () 
   // The run archive is readable by agents, never writable.
   const mounts = args.filter((arg, index) => args[index - 1] === "-v");
   assert.deepEqual(mounts.filter((mount) => mount.includes("/state/archive")), ["/state/archive:/archive:ro"]);
+  // Beside the contract, so a Docker build can select affected tests.
+  assert.ok(mounts.includes("/factory/contract.json:/opt/factory/contract.json:ro"));
+  assert.ok(mounts.includes("/factory/server/workspace/check-slots.mjs:/opt/factory/server/workspace/check-slots.mjs:ro"));
+  assert.ok(mounts.includes("/factory/server/workspace/affected-tests.mjs:/opt/factory/server/workspace/affected-tests.mjs:ro"));
   assert.equal(args[args.indexOf("--read-only")], "--read-only", "the rest of the container is read-only too");
 
   // The last good workflows: mounted read-only beside the clone, which stays the workspace.

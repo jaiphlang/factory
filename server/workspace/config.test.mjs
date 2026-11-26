@@ -187,6 +187,15 @@ test("a schedule's cron is checked field by field and its id is unique", () => {
   assert.throws(() => applyBehaviour(config(), { schedules: {} }), /schedules must be a list/);
 });
 
+test("build_check is affected by default, and only affected or full is accepted", () => {
+  assert.equal(applyBehaviour(config(), {}).build_check, "affected");
+  assert.equal(applyBehaviour(config(), { build_check: "full" }).build_check, "full");
+  assert.equal(applyBehaviour(config(), { build_check: " affected " }).build_check, "affected");
+  for (const bad of ["", "both", "Full", 1, false]) {
+    assert.throws(() => applyBehaviour(config(), { build_check: bad }), /build_check must be one of affected, full/);
+  }
+});
+
 test("max_parallel_checks is two by default, and factory.json may only set a positive integer", () => {
   assert.equal(applyBehaviour(config(), {}).policy.max_parallel_checks, 2);
   assert.equal(applyBehaviour(config(), { policy: { max_parallel_checks: 1 } }).policy.max_parallel_checks, 1);

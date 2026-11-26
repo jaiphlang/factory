@@ -33,7 +33,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
 | 1 | `server/migrations/` | Numbered migrations. Each names what it touches and has an idempotent `up`. factory.json keys are committed; workflow files are not edited. | `core` |
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
-| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`, also run by the workflows as a program, so it imports only Node), release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), and what a release publishes. | `core` |
+| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`) and the affected-test selection (`affected-tests.mjs`), both also run by the workflows as programs so they import only Node, release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), and what a release publishes. | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
 | 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema. | `core` only |
 

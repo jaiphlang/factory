@@ -23,6 +23,11 @@
 // It takes a slot, runs the command with bash, releases the slot and exits
 // with the command's status. The command gets FACTORY_CHECK_CPUS, its share
 // of the machine's CPUs (checkCpus), for its own parallelism.
+//
+// Only this full command takes a slot (I-0269). Affected tests
+// (affected-tests.mjs) do not. I-0253's parallelism inside one full check,
+// if it lands, belongs in the command passed here and must use
+// FACTORY_CHECK_CPUS, so two full checks do not each take every CPU.
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";

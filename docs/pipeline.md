@@ -26,9 +26,9 @@ Ship fast-forwards your checkout and then runs the steps that repository's ship 
 | Def | Agent? | What it does |
 |---|---|---|
 | `triage` | yes, read-only | Reads the request against the backlog. Decides plan / ask / decline, cuts the work into tasks, rates risk, writes each plan. |
-| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the check command with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). |
+| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the tests that change can affect (or the full check when [`build_check`](configuration.md) is `full` or that selection is not trusted) with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). |
 | `review_patch` | yes, read-only | A reviewing agent reads the patch on the commit it was built on, scores its [quality](scores.md) and recommends merge, reject, replan, or unsure. Runs as soon as the patch is built, several at a time. |
-| `check_patch` | only on conflicts | The check. Replays the patch on the newest commit, reruns the check and, when the patch changes the workflows, checks them against the running factory's contract. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time; `check_batch` (optional, scripts only) replays and checks several at once ([batches](capacity.md#what-runs-at-once)). Called when the workflows serve it; otherwise the same call is `review_merge`. Both are optional, and `review_merge` is removed only in a later release. |
+| `check_patch` | only on conflicts | The check. Replays the patch on the newest commit, reruns the full check and, when the patch changes the workflows, checks them against the running factory's contract. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time; `check_batch` (optional, scripts only) replays and checks several at once ([batches](capacity.md#what-runs-at-once)). Called when the workflows serve it; otherwise the same call is `review_merge`. Both are optional, and `review_merge` is removed only in a later release. |
 | `edit_flows` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
 | `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
 | `land` | **no** | Commits the reviewed patch to the factory's clone. Refuses if the clone moved since the review. |
@@ -41,6 +41,8 @@ Ship fast-forwards your checkout and then runs the steps that repository's ship 
 | `ask` | yes, no tools | Answers a question from the Help page's assistant with the quick tier, from a snapshot the control plane passes; see [The assistant](assistant.md). Optional in the contract. |
 | `doctor` | yes, no tools | Diagnoses a hung run from the facts a script gathers and names one fix; see [the doctor](watchdog.md#the-doctor). Optional in the contract. |
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `agents.jh` whether an agent can take work. Runs on the host. |
+
+**Where the check command runs.** Build's verify and each repair use [`build_check`](configuration.md) (default `affected`): the tests the change can affect, or the full check when that selection is not trusted. `full` makes Build run the full check. Check always runs the full check on the tree that lands, and nothing lands without it. Affected tests do not take a check slot. The selection rules are in [Capacity](capacity.md#what-runs-at-once).
 
 ```
 new issue ───────▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built

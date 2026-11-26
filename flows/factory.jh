@@ -35,7 +35,7 @@
 #
 # Operator grants (--env): FACTORY_SCRATCH is the directory for scratch
 # clones. FACTORY_JAIPH and FACTORY_CONTRACT are used by flow validation;
-# the check finds the installation's check slots beside FACTORY_CONTRACT.
+# the check finds the installation's check slots and affected-test selector beside FACTORY_CONTRACT.
 # CLAUDE_CODE_OAUTH_TOKEN, FACTORY_USAGE_CMD and FACTORY_CURSOR_CMD are used
 # by capacity.
 # GITHUB_TOKEN and FACTORY_GITHUB_API are used by the GitHub import.

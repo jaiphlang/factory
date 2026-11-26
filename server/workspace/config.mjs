@@ -54,8 +54,7 @@ const DEFAULTS = {
     // Agent runs at once, shared by every stage (FACTORY_MAX_CONCURRENT over it).
     max_agents: 4,
     max_parallel_builds: 1,
-    // Full checks at once, factory-wide (check-slots.mjs).
-    max_parallel_checks: 2,
+    max_parallel_checks: 2, // full checks at once; affected tests take none
     check_batch: 5, // Waiting patches checked together; 1 merges each alone (batch.mjs).
     max_runs_per_day: 80,
     max_review_fixes: 2,
@@ -376,6 +375,7 @@ export function applyBehaviour(config, raw) {
   applyFlowsSetting(config, raw.flows);
   config.base_branch = raw.base_branch ?? config.base_branch;
   config.check = String(raw.check ?? "");
+  config.build_check = oneOf(String(raw.build_check ?? "affected").trim(), ["affected", "full"], "build_check");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
   const migrated = migratePolicy(raw.policy);
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migrated });
