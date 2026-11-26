@@ -1,0 +1,22 @@
+#
+# The test recipe Build, Check and a sync resolution run.
+#
+# It runs the check command the factory passes in (factory.json "check",
+# the same string those steps already receive). It does not copy that
+# command: this factory's check is a temporary no-op while merges speed up,
+# and a hard-coded copy would leave the real check off. A later change
+# replaces this body with full and affected scopes.
+#
+# Runs the project's check command ($2) inside scratch clone $1 for issue
+# $3. With the installation's check-slots.mjs (beside its contract.json),
+# the check first takes one of the factory's check slots, so at most
+# policy.max_parallel_checks full checks run at once; while none is free it
+# waits and says so. Without it, the check runs at once.
+export script run_check use FACTORY_SCRATCH FACTORY_CONTRACT = '''
+  cd "$1"
+  slots="$(dirname "${FACTORY_CONTRACT:-/nonexistent/contract.json}")/server/workspace/check-slots.mjs"
+  if [ -n "${FACTORY_SCRATCH:-}" ] && [ -f "$slots" ] && command -v node >/dev/null 2>&1; then
+    exec node "$slots" "$FACTORY_SCRATCH/.check-slots" "${3:-}" "${JAIPH_ARTIFACTS_DIR:-}" "$2" 2>&1
+  fi
+  bash -c "$2" 2>&1
+'''

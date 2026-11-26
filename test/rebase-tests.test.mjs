@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const merge = read("flows/check_step.jh");
+const merge = read("flows/steps/check.jh");
 
 test("both rebase prompts carry the test rule", () => {
   const rule = /const rebase_test_rule = "([^"]+)"/.exec(merge)[1];
@@ -37,7 +37,7 @@ test("the build prompt and AGENT.md ask for the full suite only once", () => {
   assert.equal(bullet.match(/npm test/g).length, 2, "one by-hand run and one mention of the factory's full check");
   assert.match(bullet, /as a factory agent, stop at the tests that cover your change/);
   assert.equal(agent.match(/^npm test /gm).length, 1);
-  const build = read("flows/build.jh");
+  const build = read("flows/steps/build.jh");
   assert.doesNotMatch(build, /npm test|full suite/);
   assert.match(build, /Run the tests that cover what you changed/);
 });

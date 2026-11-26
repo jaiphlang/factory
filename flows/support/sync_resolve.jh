@@ -7,9 +7,10 @@
 # The product is a patch from the clone's commit to the resolved tree; the
 # host lands it as a merge commit with both parents, after a human approves.
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
-import "./build.jh" as build_flow
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
+import "../steps/build.jh" as build_flow
+import "../lib/tests.jh" as tests
 
 const resolver_role = """
   You resolve a git merge conflict in an autonomous software factory. One
@@ -40,7 +41,7 @@ def verified(id, dir, check_cmd) {
   if check_cmd == "" {
     fail "no check command is configured"
   }
-  build_flow.run_check(dir, check_cmd, id) recover (failure) {
+  tests.run_check(dir, check_cmd, id) recover (failure) {
     const tail = stdin failure -> common.tail_lines("150")
     logerr "Check failed after the merge; asking the resolver to repair."
     prompt """

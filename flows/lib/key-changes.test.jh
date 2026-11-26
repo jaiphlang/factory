@@ -2,7 +2,7 @@
 # Reading the builder's and the reviewer's excerpt list. A missing or
 # malformed list is left out and never fails the run.
 #
-import "./lib/excerpts.jh" as excerpts
+import "./excerpts.jh" as excerpts
 
 test "a key_changes array at the end of an answer is read" {
   const out = excerpts.key_changes_of("Done. {\"confidence\": 8, \"key_changes\": [{\"path\": \"src/app.js\", \"start\": 40, \"end\": 52, \"note\": \"the new limit\"}]}")

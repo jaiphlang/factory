@@ -2,7 +2,7 @@
 # Tests for the contract check shared by the check and landing, on a
 # scratch repository whose workflows live in flows/ and a scratch contract.
 #
-import "./lib/contract.jh" as contract
+import "./contract.jh" as contract
 
 # A temporary repository with a contract file beside it: land is required,
 # ask is optional. The base commit's factory.jh exports land; a second

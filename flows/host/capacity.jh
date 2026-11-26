@@ -1,0 +1,20 @@
+#
+# Capacity [host]: can agents take work now?
+#
+import "../lib/usage.jh" as usage
+import "../lib/agents.jh" as agents
+
+script with_readings = python3'''
+  import json
+  import sys
+
+  answer = json.loads(sys.argv[1])
+  answer["readings"] = json.loads(sys.argv[2])
+  print(json.dumps(answer))
+'''
+
+export def read(credentials) {
+  const readings = usage.read(credentials)
+  const answer = agents.has_capacity(readings)
+  return with_readings(answer, readings)
+}

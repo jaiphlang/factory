@@ -1,0 +1,12 @@
+#
+# Revert [host]: undo a landed commit with a new commit.
+#
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
+
+export def revert(id, commit) {
+  git.in_repo()
+  const reverted = git.revert(commit)
+  log "Reverted ${id} (${commit}) with ${reverted}"
+  return common.to_json("commit", reverted)
+}

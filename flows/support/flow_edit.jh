@@ -2,16 +2,17 @@
 # Flow edit: change the factory's own workflows from a written instruction.
 #
 # This is the mirror image of a build: a flow edit may change nothing except
-# .jaiph/ and the workflows directory (this file's own). The agent reads the
-# whole repository, so the workflows it writes can fit the project, but the
-# patch it leaves is refused by the control plane if it touches any other
-# path. A flow edit is never merged without a human: these files define the
-# factory's gates.
+# .jaiph/ and the workflows directory. This file lives in support/, one level
+# under that directory, so the path is its parent. The agent reads the whole
+# repository, so the workflows it writes can fit the project, but the patch
+# it leaves is refused by the control plane if it touches any other path. A
+# flow edit is never merged without a human: these files define the factory's
+# gates.
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
-import "./lib/excerpts.jh" as excerpts
-import "./build.jh" as build_flow
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
+import "../lib/excerpts.jh" as excerpts
+import "../steps/build.jh" as build_flow
 
 const editor_role = """
   You maintain the workflows of an autonomous software factory. They are
@@ -41,6 +42,12 @@ const editor_rules = """
 
 script contract_text use FACTORY_CONTRACT = 'cat "$FACTORY_CONTRACT"'
 
+# The workflows directory. This file is one level down (support/), so the
+# parent of its directory is the workflows root.
+export def flows_dir() {
+  return common.repo_relative("${module.dir}/..")
+}
+
 # Edit the factory's workflows. `instruction` is what a human asked for.
 # `feedback` and `prior_patch` continue a previous attempt, as in a build.
 export def run(id, instruction, feedback, prior_patch) {
@@ -51,7 +58,7 @@ export def run(id, instruction, feedback, prior_patch) {
   const out = common.artifacts_dir()
   const contract = contract_text()
   const skills = common.skills_index("flows")
-  const flows = common.repo_relative("${module.dir}")
+  const flows = flows_dir()
   const rubric = common.confidence_rubric()
   const excerpts_rubric = excerpts.key_changes_rubric()
 

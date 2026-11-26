@@ -6,8 +6,8 @@
 # Read-only. The agent may explore the repository but must not change it;
 # the main checkout's fingerprint is compared before and after.
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
 
 const role = """
   You triage incoming work for an autonomous software factory. You know the

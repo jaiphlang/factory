@@ -97,7 +97,7 @@ What was tried: with `--force`, the default scenario and a smaller one (two fact
 
 ## As a schedule
 
-`chaos_check` is a def of `factory.jh` (`flows/chaos.jh`) that runs the harness and files what it finds. Add it on the Schedules page or with `POST /api/schedules`, as a flow schedule with no arguments; the factory ships none, so nothing runs until someone adds it, and `"enabled": false` adds it paused.
+`chaos_check` is a def of `factory.jh` (`flows/schedules/chaos.jh`) that runs the harness and files what it finds. Add it on the Schedules page or with `POST /api/schedules`, as a flow schedule with no arguments; the factory ships none, so nothing runs until someone adds it, and `"enabled": false` adds it paused.
 
 ```json
 { "id": "chaos", "title": "Chaos run", "cron": "0 4 * * 0", "def": "chaos_check", "args": {}, "enabled": false }

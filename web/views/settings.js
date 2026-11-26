@@ -12,9 +12,10 @@ import { imageControl, saveSetting, select, slider } from "./parts.js";
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote], () => {
+  paint([status.policy, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote, status.flows], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
+    const flows = status.flows || ".jaiph/factory/flows";
     const gate = (label, control, note) => h("div", { class: "field" }, h("label", {}, label), control, note ? h("p", { class: "muted hint" }, note) : null);
     return [
       h("div", { class: "head" }, h("div", {}, h("h1", {}, "Settings"),
@@ -32,7 +33,7 @@ export async function settingsView() {
               gate("Before starting agent work",
                 select(policy.usage_gate ? "on" : "off", [["on", "Check agent capacity"], ["off", "Do not check"]],
                   (value, field) => save({ policy: { usage_gate: value === "on" } }, field)),
-                ["Which agents run which work, and up to what usage, is set in ", h("a", { href: "#/flows/.jaiph/factory/flows/agents.jh" }, "agents.jh"), "."]),
+                ["Which agents run which work, and up to what usage, is set in ", h("a", { href: `#/flows/${flows}/lib/agents.jh` }, `${flows}/lib/agents.jh`), "."]),
               agentsField(status.agents, gate, save),
               gate("Builds at the same time",
                 slider(Math.min(Math.max(policy.max_parallel_builds, 1), 10), (value, field) => save({ policy: { max_parallel_builds: value } }, field), { min: 1, max: 10, label: "Builds at the same time" }),

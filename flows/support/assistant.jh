@@ -5,7 +5,7 @@
 # read nothing else and change nothing; everything it knows is in this
 # prompt.
 #
-import "./lib/common.jh" as common
+import "../lib/common.jh" as common
 
 const role = """
   You answer questions about a software factory for the maintainer who runs

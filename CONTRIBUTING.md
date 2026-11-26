@@ -15,7 +15,7 @@ No dependencies and no build step: Node 20 or later, plain ES modules, static fi
 
 Unit tests sit next to the file they test (`*.test.mjs`). Behaviour that crosses packages goes in `test/`, in the file for its topic. Add or update a test with every behaviour change. Run the narrowest test first; finish with `npm test`.
 
-After editing anything in `flows/`: `jaiph format flows/*.jh flows/lib/*.jh`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together.
+After editing anything in `flows/`: `find flows -name '*.jh' -print0 | xargs -0 jaiph format`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together.
 
 Not covered by an automated test: Docker isolation (checked by hand with the demo agent) and a full build with a real model.
 

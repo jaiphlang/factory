@@ -1,0 +1,25 @@
+#
+# Save [host]: commit files edited in the UI after the workflows validate.
+#
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
+import "../steps/land.jh" as land
+
+export def save_files(source_dir, message) {
+  git.in_repo()
+  const base = git.head(".")
+  const flows = land.flows_dir()
+  git.stage_files(source_dir, flows) catch (problem) {
+    git.rollback(base, flows)
+    fail "${problem}"
+  }
+  land.validated_or_rollback(base)
+  git.commit_staged(message) catch (problem) {
+    git.rollback(base, flows)
+    fail "${problem}"
+  }
+  const commit = git.head(".")
+  const files = git.committed_files()
+  log "Saved ${files} as ${commit}"
+  return common.to_json("commit", commit, "files", files)
+}

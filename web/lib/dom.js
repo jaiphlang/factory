@@ -77,7 +77,7 @@ export const emptyState = (message, action = null) =>
   h("div", { class: "empty" }, message, action ? h("div", { class: "action" }, action) : null);
 
 // A failure the workflows put in one sentence for a human (the load check in
-// flows/host.jh): that sentence, with the full text behind Details. Any other
+// flows/steps/land.jh): that sentence, with the full text behind Details. Any other
 // failure is shown as it is.
 const PLAIN_REASON = /The workflows would not load in the workers: [^\n]+/;
 export function failureText(text) {

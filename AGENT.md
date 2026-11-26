@@ -24,7 +24,7 @@ Jaiph Factory is a versatile orchestration layer on top of agentic development, 
 
 - **One fact, one owner.** A rule is stated in full on one docs page; other pages link to it. If you change behaviour, change its owner page in the same change.
 - **Tests are the contract.** Add or update a test with every behaviour change. Unit tests go next to the file (`*.test.mjs`); behaviour that crosses packages goes in `test/`, in the file for its topic. Run the narrowest test first. By hand, finish with `npm test`; as a factory agent, stop at the tests that cover your change, because the factory runs the full check (`npm test && jaiph test flows`) itself after you finish and sends failures back.
-- **Workflows.** After editing anything in `flows/`: `jaiph format flows/*.jh flows/lib/*.jh`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together. Never drop a def the running contract lists: to retire one, move it to `retired` in `contract.json` and keep it exported with its parameters ([docs/workflows.md](docs/workflows.md#the-convention-a-workflow-set-must-keep)).
+- **Workflows.** After editing anything in `flows/`: `find flows -name '*.jh' -print0 | xargs -0 jaiph format`, `jaiph compile flows`, `jaiph test flows`. If you add or change a def the control plane calls, update `contract.json` and the caller in `server/factory/stages.mjs` together. Never drop a def the running contract lists: to retire one, move it to `retired` in `contract.json` and keep it exported with its parameters ([docs/workflows.md](docs/workflows.md#the-convention-a-workflow-set-must-keep)).
 - **No dependencies, no build step.** Node 20 or later, plain ES modules. Do not add a package or a bundler.
 - **UI audience: expert.** The people using the factory are maintainers who use it daily. When you change the UI, follow the ui-density skill with its expert profile.
 - **The UI inserts text as text.** Build DOM with `h()` from `web/lib/dom.js`; never assign HTML that came from an issue, an agent or a run. Mermaid diagrams in agent text are drawn as images under the rules in [docs/diagrams.md](docs/diagrams.md).
@@ -33,7 +33,7 @@ Jaiph Factory is a versatile orchestration layer on top of agentic development, 
 
 ## UI text
 
-These rules reach the builder and the reviewing agent from `ui_text_rules` in [flows/lib/common.jh](flows/lib/common.jh); this section repeats them word for word, and a test keeps the two the same. When a patch changes UI text or layout, read the whole panel or view it touches, fix what now reads wrong, and list each changed panel's final text in your answer. For a patch that touches `web/`, the reviewing agent quotes that text and blocks on a contradiction or an internal term ([workflows](docs/workflows.md#ui-text)).
+These rules reach the builder and the reviewing agent from `ui_text_rules` in [flows/lib/prompts.jh](flows/lib/prompts.jh); this section repeats them word for word, and a test keeps the two the same. When a patch changes UI text or layout, read the whole panel or view it touches, fix what now reads wrong, and list each changed panel's final text in your answer. For a patch that touches `web/`, the reviewing agent quotes that text and blocks on a contradiction or an internal term ([workflows](docs/workflows.md#ui-text)).
 
 UI text rules:
 - Write for the person using the factory, not about its code.

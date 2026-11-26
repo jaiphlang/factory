@@ -10,8 +10,8 @@
 # pull stops the flow before them. The comment above `ship` in factory.jh is
 # the button's subtitle: change it when your steps change what Ship does.
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
 
 # Why a refused pull was refused: its message, trimmed, never empty.
 script ship_refusal = python3'''

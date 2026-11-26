@@ -211,10 +211,10 @@ test("the contract check on the batch tree sends a breaking patch back to build,
 });
 
 test("the batch check runs the contract check landing uses, on the combined tree", () => {
-  const source = readFileSync(new URL("../../flows/batch.jh", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../flows/steps/batch.jh", import.meta.url), "utf8");
   const run = source.slice(source.indexOf("export def run("));
-  assert.match(source, /^import "\.\/lib\/contract\.jh" as contract$/m);
-  assert.ok(run.indexOf("contract.broken_in(dir, base,") > run.indexOf("build_flow.run_check("), "after the check, on the tree it checked");
+  assert.match(source, /^import "\.\.\/lib\/contract\.jh" as contract$/m);
+  assert.ok(run.indexOf("contract.broken_in(dir, base,") > run.indexOf("tests.run_check("), "after the check, on the tree it checked");
 });
 
 test("a changed replay of an approved patch still comes back to you, and never lands", async () => {

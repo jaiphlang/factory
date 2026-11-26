@@ -18,7 +18,7 @@
 // oldest first.
 //
 // This file imports nothing but Node, because the workflows run it as a
-// program wherever the check runs (flows/build.jh run_check):
+// program wherever the check runs (flows/lib/tests.jh run_check):
 //   node check-slots.mjs <slots dir> <issue> <artifacts dir> <command>
 // It takes a slot, runs the command with bash, releases the slot and exits
 // with the command's status. The command gets FACTORY_CHECK_CPUS, its share

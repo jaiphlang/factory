@@ -31,7 +31,7 @@ test("every commit ahead is listed, newest first: the issue it landed, or the co
 test("a commit the factory made is labelled by its subject; any other has no label", () => {
   assert.equal(commitLabel("Change settings: check"), "Settings");
   assert.equal(commitLabel("Add the nightly schedule"), "Settings");
-  assert.equal(commitLabel("Edit flows/build.jh in the factory UI"), "Flows");
+  assert.equal(commitLabel("Edit flows/steps/build.jh in the factory UI"), "Flows");
   assert.equal(commitLabel("Merge your main into the factory clone, conflicts resolved"), "Sync");
   assert.equal(commitLabel("Merge main into the factory clone"), "Sync");
   assert.equal(commitLabel('Revert "Add a footer"'), "Undo");

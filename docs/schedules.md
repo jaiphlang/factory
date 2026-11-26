@@ -36,7 +36,7 @@ A command runs through the `run_command` def on the **agent worker**, never on t
 
 ## Import schedules
 
-An import schedule brings tracker issues in for triage. It replaces the connectors of older factories: a `connectors` list in `factory.json` is no longer read (the start log says so) and is not migrated, so add an import schedule in its place. The shipped one is the GitHub import in `flows/github_issues.jh`, exported from `factory.jh` as `import_github_issues`:
+An import schedule brings tracker issues in for triage. It replaces the connectors of older factories: a `connectors` list in `factory.json` is no longer read (the start log says so) and is not migrated, so add an import schedule in its place. The shipped one is the GitHub import in `flows/schedules/github_issues.jh`, exported from `factory.jh` as `import_github_issues`:
 
 ```json
 { "id": "github-issues", "title": "Check GitHub issues every 15 minutes", "cron": "*/15 * * * *",

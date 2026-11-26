@@ -40,7 +40,7 @@ Ship fast-forwards your checkout and then runs the steps that repository's ship 
 | `run_command` | no, runs on the agent worker | Runs a command schedule's shell command in a scratch clone; see [Schedules](schedules.md). Optional in the contract. |
 | `ask` | yes, no tools | Answers a question from the Help page's assistant with the quick tier, from a snapshot the control plane passes; see [The assistant](assistant.md). Optional in the contract. |
 | `doctor` | yes, no tools | Diagnoses a hung run from the facts a script gathers and names one fix; see [the doctor](watchdog.md#the-doctor). Optional in the contract. |
-| `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `agents.jh` whether an agent can take work. Runs on the host. |
+| `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `lib/agents.jh` whether an agent can take work. Runs on the host. |
 
 **Where the check command runs.** Build's verify and each repair use [`build_check`](configuration.md) (default `affected`): the tests the change can affect, or the full check when that selection is not trusted. `full` makes Build run the full check. Check always runs the full check on the tree that lands, and nothing lands without it. Affected tests do not take a check slot. The selection rules are in [Capacity](capacity.md#what-runs-at-once).
 

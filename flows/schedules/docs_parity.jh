@@ -1,0 +1,28 @@
+#
+# Documentation parity audit: where the docs disagree with the code.
+#
+import "./security_audit.jh" as security
+
+# Documentation parity: does the documentation still describe what the code
+# does? `docs_paths` names where the docs live, for example "README.md docs/".
+export def docs_parity(docs_paths, skills_dir) {
+  const brief = """
+    Documentation parity audit. Follow the method in
+    ${skills_dir}/docs-parity/SKILL.md.
+
+    Documentation in scope: ${docs_paths}
+
+    The source code is the truth. Find places where the documentation
+    disagrees with it: flags, commands, defaults, environment variables,
+    file paths, error codes, configuration keys, and examples that no
+    longer run, plus user-facing behaviour that has no documentation at
+    all. Verify every claim against the code before you report it.
+
+    Then follow ${skills_dir}/diataxis/SKILL.md to judge the structure of
+    the pages: report pages that mix tutorial, how-to, reference and
+    explanation, and types of documentation readers need but lack. This is
+    secondary. Code-versus-docs drift comes first; report structure
+    findings separately, at low severity or below.
+  """
+  return security.report_audit("docs", brief)
+}

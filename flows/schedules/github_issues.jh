@@ -189,3 +189,18 @@ export def comment_issue(project, number, message) {
   const path = github_path(project, number)
   return github_comment(path, message)
 }
+
+# Retired connector entry. factory.jh still exports import_issues with the
+# old parameters; only github is implemented.
+export def import_legacy(connector, project, filter) {
+  const nobody = ""
+  const no_write_back = ""
+  return match connector {
+    "github" => import_issues(project, filter, nobody, no_write_back)
+    _ => fail "unknown connector; this factory has: github"
+  }
+}
+
+export def report_legacy(connector, project, external_id, message) {
+  fail "report_issue is retired: an import schedule with write_back set to yes comments on its issues"
+}

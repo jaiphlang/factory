@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -24,12 +24,12 @@ async function until(what, check, ms = 30000) {
   }
 }
 
-// Runs build.jh's run_check for issue I-0007 with `jaiph run`, as the
+// Runs lib/tests.jh's run_check for issue I-0007 with `jaiph run`, as the
 // workers grant it: jaiph, the scratch directory and the installation's contract.
 function runCheck(root, scratch, contract, command) {
   const work = join(root, "work");
   mkdirSync(work, { recursive: true });
-  writeFileSync(join(root, "check.jh"), `import "${join(FLOWS, "build.jh")}" as build_flow\nexport def main() {\n  const out = build_flow.run_check("${work}", "${command}", "I-0007")\n  log "\${out}"\n}\n`);
+  writeFileSync(join(root, "check.jh"), `import "${join(FLOWS, "lib/tests.jh")}" as tests\nexport def main() {\n  const out = tests.run_check("${work}", "${command}", "I-0007")\n  log "\${out}"\n}\n`);
   const child = spawn(JAIPH.split(" ")[0], [...JAIPH.split(" ").slice(1), "run", "--env", `FACTORY_JAIPH=${JAIPH}`, "--env", `FACTORY_SCRATCH=${scratch}`, "--env", `FACTORY_CONTRACT=${contract}`, join(root, "check.jh")], {
     cwd: root, env: { ...process.env, JAIPH_RUNS_DIR: join(root, "runs") }, stdio: ["ignore", "pipe", "pipe"],
   });
@@ -69,16 +69,26 @@ test("an installation without check slots runs the check at once", async () => {
   assert.match(output, /plain check/);
 });
 
+function flowFiles(dir, prefix = "") {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (statSync(join(dir, name)).isDirectory()) out.push(...flowFiles(join(dir, name), rel));
+    else if (name.endsWith(".jh") && !name.endsWith(".test.jh")) out.push(rel);
+  }
+  return out;
+}
+
 test("only the full check takes a slot: the tests agents run in their work are not limited", () => {
   const users = [];
-  for (const name of readdirSync(FLOWS).filter((file) => file.endsWith(".jh"))) {
+  for (const name of flowFiles(FLOWS)) {
     const text = readFileSync(join(FLOWS, name), "utf8");
     if (text.includes("check-slots.mjs")) users.push(name);
   }
-  assert.deepEqual(users, ["build.jh"]);
-  const build = readFileSync(join(FLOWS, "build.jh"), "utf8");
-  const script = /export script run_check[^]*?\n'''\n/.exec(build)[0];
+  assert.deepEqual(users, ["lib/tests.jh"]);
+  const recipe = readFileSync(join(FLOWS, "lib/tests.jh"), "utf8");
+  const script = /export script run_check[^]*?\n'''\n/.exec(recipe)[0];
   assert.match(script, /check-slots\.mjs/, "run_check takes the slot");
-  const rest = build.replace(script, "").split("\n").filter((line) => !line.trim().startsWith("#"));
-  assert.equal(rest.some((line) => line.includes("check-slots")), false, "nothing else in the build does, prompts included");
+  const rest = recipe.replace(script, "").split("\n").filter((line) => !line.trim().startsWith("#"));
+  assert.equal(rest.some((line) => line.includes("check-slots")), false, "nothing else in the recipe does");
 });

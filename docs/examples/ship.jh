@@ -1,26 +1,15 @@
 #
-# Example ship flow for this factory's own repository. init does not install
-# it. Copy it to .jaiph/factory/flows/ship.jh (see docs/workflows.md). It
-# fast-forwards your checkout the way the shipped ship flow does, then runs
-# `jaiph-factory restart`. A refused pull stops the flow before the restart.
+# Restart this factory after Ship. init does not install it.
+# Add this after_pull to steps/ship.jh (an installation's copy is
+# .jaiph/factory/flows/steps/ship.jh). The file already pulls with
+# git.pull_into and stops when that is refused, so do not copy this over
+# the whole file: a second ship_refusal script would clash with the one
+# already there. Imports are ../lib/, the same paths the real file uses.
+# Set the first line of the comment above ship in factory.jh to
+# "Pulls and restarts the factory."
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
-
-# Why a refused pull was refused: its message, trimmed, never empty.
-script ship_refusal = python3'''
-  import sys
-
-  print(sys.argv[1].strip() or "the pull failed and gave no reason", end="")
-'''
-
-# Why the pull was refused, or "" when it fast-forwarded the checkout.
-def refusal(target, branch) {
-  git.pull_into(target, branch) catch (problem) {
-    return ship_refusal(problem)
-  }
-  return ""
-}
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
 
 # Restart the factory that runs from this checkout. `jaiph-factory` when it
 # is on PATH, otherwise this repository's launcher. The command returns at
@@ -38,22 +27,4 @@ script restart_factory = '''
 def after_pull(target, head) {
   log "Restarting the factory after ship to ${head}"
   return restart_factory(target)
-}
-
-# Pulls and restarts the factory. Returns JSON {head, refused, steps}: head
-# is the commit your checkout is on now ("" when refused), refused is why
-# the pull was refused ("" when it was not), steps what the restart said.
-export def run(target, branch) {
-  git.in_repo()
-  # A literal "" argument would be dropped, so the empty ones are names.
-  const none = ""
-  const refused = refusal(target, branch)
-  if refused != "" {
-    log "Ship stopped, the pull was refused: ${refused}"
-    return common.to_json("head", none, "refused", refused, "steps", none)
-  }
-  const head = git.head(target)
-  log "Pulled ${target} to ${head}"
-  const steps = after_pull(target, head)
-  return common.to_json("head", head, "refused", none, "steps", steps)
 }

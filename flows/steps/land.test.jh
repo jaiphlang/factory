@@ -2,7 +2,7 @@
 # Tests for the load check at landing, on scratch workflows in a temporary
 # directory. A stand-in jaiph that never gets ready plays a hung serve.
 #
-import "./host.jh" as host
+import "./land.jh" as host
 
 # A temporary workflows directory whose factory.jh has a script that uses
 # the env keys in $1.

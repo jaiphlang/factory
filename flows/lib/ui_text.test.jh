@@ -2,9 +2,9 @@
 # The UI text rules: one wording, given to the builder and, for a patch that
 # changes web/, to the reviewing agent as a blocking check.
 #
-import "./lib/common.jh" as common
-import "./build.jh" as build_flow
-import "./check_step.jh" as check_flow
+import "./common.jh" as common
+import "../steps/build.jh" as build_flow
+import "../steps/review.jh" as check_flow
 
 # Writes a one-file patch that adds the line $2 to the file $1 and prints
 # the patch's file name.

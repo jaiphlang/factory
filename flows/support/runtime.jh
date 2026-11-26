@@ -1,0 +1,68 @@
+#
+# Work-plane helpers that are not stages: the environment report, a command
+# schedule's shell command, and the one-word agent ping.
+#
+import "../lib/git.jh" as git
+
+script environment_report use FACTORY_SCRATCH = python3'''
+  import json
+  import os
+  import shutil
+  import subprocess
+
+  def run(*argv):
+      try:
+          return subprocess.run(argv, capture_output=True, text=True, timeout=20).stdout.strip()
+      except Exception:
+          return ""
+
+  scratch = os.environ.get("FACTORY_SCRATCH", "")
+  writable = False
+  if scratch:
+      try:
+          os.makedirs(scratch, exist_ok=True)
+          writable = os.access(scratch, os.W_OK)
+      except OSError:
+          writable = False
+  print(json.dumps({
+      "workspace": os.getcwd(),
+      "git": run("git", "--version"),
+      "branch": run("git", "symbolic-ref", "--short", "HEAD"),
+      "head": run("git", "rev-parse", "--short", "HEAD"),
+      "dirty": bool(run("git", "status", "--porcelain", "--untracked-files=no")),
+      "origin": bool(run("git", "remote", "get-url", "origin")),
+      "scratch_dir": scratch,
+      "scratch_writable": writable,
+      "workspace_writable": os.access(os.getcwd(), os.W_OK),
+      "tools": {name: bool(shutil.which(name)) for name in ("node", "npm", "python3", "claude", "cursor-agent", "gh")},
+      "container": any(os.path.exists(marker) for marker in (
+          "/.dockerenv", "/run/.containerenv", "/var/run/secrets/kubernetes.io")),
+      "uid": os.getuid(),
+  }))
+'''
+
+export def selfcheck() {
+  git.in_repo()
+  return environment_report()
+}
+
+script scheduled_command use FACTORY_SCRATCH = '''
+  set -uo pipefail
+  root="${FACTORY_SCRATCH:?FACTORY_SCRATCH is not set}"
+  mkdir -p "$root"
+  dir="$(mktemp -d "$root/command-XXXXXX")"
+  trap 'rm -rf "$dir"' EXIT
+  git clone --quiet --shared "$JAIPH_WORKSPACE" "$dir/repo" >&2 || exit 1
+  cd "$dir/repo"
+  bash -c "$1" 2>&1
+'''
+
+export def run_command(command) {
+  git.in_repo()
+  return scheduled_command(command)
+}
+
+export def ping() {
+  const answer = prompt "Reply with the single word: pong"
+  return answer
+}

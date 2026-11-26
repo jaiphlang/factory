@@ -1,17 +1,26 @@
 #
 # Shared deterministic helpers for the factory flows.
-# Import as: import "./lib/common.jh" as common
+# Import as: import "../lib/common.jh" as common
+# (from a file in steps/, schedules/, host/ or support/).
 #
-# A prompt line for the effort the task was given, or "" for the default.
-# Jaiph 0.16 sets the model per def (agent.model) but has no effort option,
-# so effort is stated to the agent instead.
-export script effort_note = '''
-  case "$1" in
-    low) echo "Effort: low. Keep it quick and direct; do not explore beyond what the task needs." ;;
-    medium) echo "Effort: medium. Be thorough where the change is risky, brief elsewhere." ;;
-    high) echo "Effort: high. Take the time to read widely, think through edge cases and verify carefully." ;;
-  esac
-'''
+import "./prompts.jh" as prompts
+
+# The words live in prompts.jh. These defs keep the names the steps call.
+export def effort_note(effort) {
+  return prompts.effort_note(effort)
+}
+
+export def writing_style() {
+  return prompts.writing_style()
+}
+
+export def ui_text_rules() {
+  return prompts.ui_text_rules()
+}
+
+export def confidence_rubric() {
+  return prompts.confidence_rubric()
+}
 
 # Prints directory $1 relative to the repository the script runs in. The
 # workflows pass their own ${module.dir}, so they know where they live
@@ -23,37 +32,6 @@ export script repo_relative = python3'''
 
   top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
   print(os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(top)).replace(os.sep, "/"), end="")
-'''
-
-# How agents write text a human reads. Interpolated into those prompts so the
-# rule has one wording.
-export script writing_style = '''
-  cat <<'TEXT'
-  Text a human reads is written like a press release. Open with a single
-  sentence that says what the matter is and the outcome. Then explain, in
-  order of importance: what, why, how, and the details.
-  TEXT
-'''
-
-# How text in the web UI is written. Interpolated into the build and review
-# prompts, and AGENT.md repeats it word for word, so the rules have one
-# wording.
-export script ui_text_rules = '''
-  cat <<'TEXT'
-  UI text rules:
-  - Write for the person using the factory, not about its code.
-  - No internal terms (clone, process, drift, tick, lane, def, sha) unless
-    the screen is about exactly that.
-  - One message per situation. When a new state replaces an old one,
-    remove the old text.
-  - Order: what it is, its state, the action, then details. Ids and
-    versions go in a details element or in Settings.
-  - A status or error line says what happened and what to do next, in one
-    or two sentences.
-  - Stage names: New, Triage, Plan, Build, Check, Review, Land, Ship, Done,
-    Closed.
-  - Repeated elements line up in one column with their rows.
-  TEXT
 '''
 
 # Builds one JSON object from alternating key/value arguments.
@@ -78,35 +56,6 @@ export script merge_json = python3'''
   for text in sys.argv[1:]:
       merged.update(json.loads(text))
   print(json.dumps(merged))
-'''
-
-# How a builder scores its confidence in its own patch, for a prompt. The
-# answer is read by score_of, so the wording of the fields is a contract
-# with it. One wording for the build, its repairs and workflow edits.
-export script confidence_rubric = '''
-  cat <<'TEXT'
-  End your answer with your confidence in this patch: one JSON object, on a
-  line of its own, with these fields.
-  - confidence: a whole number from 1 to 10.
-    9-10: the request is unambiguous, and the change is complete and proven
-    by tests that cover it.
-    7-8: you understood the request and the change works, with a small gap
-    you can name.
-    5-6: it works as far as you can tell, but part of it is unproven, or you
-    made a guess.
-    3-4: you had to guess what is wanted, or the change is only partly done.
-    1-2: you could not build what the plan asks.
-    Any open assumption about the requirements caps it at 5.
-  - confidence_reason: what your doubt is mostly about: "requirements"
-    (what is wanted), "implementation" (whether the change works), or
-    "none".
-  - confidence_note: one to three sentences saying why; the first line is
-    what a human reads in a list.
-  - assumptions: a JSON array of what you had to guess about the
-    requirements, one short line each; [] when you guessed nothing.
-  Example:
-  {"confidence": 8, "confidence_reason": "implementation", "confidence_note": "The new limit is tested; the retry path is not.", "assumptions": []}
-  TEXT
 '''
 
 # Reads the score an agent put in its answer (stdin), leniently: the last

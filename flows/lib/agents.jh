@@ -116,3 +116,11 @@ export def model_for(tier, readings) {
   const choice = choose(roster, claude_max_percent, "t:${tier}", "r:${readings}")
   return agent_part(choice, "model")
 }
+
+# "" and anything other than quick is deep: the choice factory.jh makes
+# before it asks backend_for.
+script tier_or_deep = 'if [ "$1" = quick ]; then printf quick; else printf deep; fi'
+
+export def tier(name) {
+  return tier_or_deep(name)
+}

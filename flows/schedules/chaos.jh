@@ -7,8 +7,8 @@
 # text; the control plane files that as a normal issue for triage, review
 # and the risk gates.
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
 
 const investigator_role = """
   You are an investigator in an autonomous software factory. The chaos

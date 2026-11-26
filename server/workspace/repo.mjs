@@ -4,7 +4,7 @@
 // fast-forwards it. It keeps a clone under the state directory, lands
 // reviewed patches there as commits, and you pull from it. This module creates the clone (installation, not work)
 // and answers read-only questions about it. Every later write to the clone
-// goes through the host defs in flows/host.jh, except commitFactoryFile,
+// goes through the host defs in flows/host/ and flows/steps/land.jh, except commitFactoryFile,
 // which commits one factory.json key migration before the workers start.
 
 import { execFileSync } from "node:child_process";

@@ -266,8 +266,8 @@ test("building stores a checked list, reviewing can replace it, and a replay dro
 });
 
 test("the build prompt asks for key_changes and the review prompt checks that list", () => {
-  const build = readFileSync(new URL("../flows/build.jh", import.meta.url), "utf8");
-  const review = readFileSync(new URL("../flows/check_step.jh", import.meta.url), "utf8");
+  const build = readFileSync(new URL("../flows/steps/build.jh", import.meta.url), "utf8");
+  const review = readFileSync(new URL("../flows/steps/review.jh", import.meta.url), "utf8");
   const prompt = review.slice(review.indexOf("def review("), review.indexOf("script field"));
   assert.equal([...build.matchAll(/excerpts\.key_changes_rubric\(\)/g)].length, 2);
   assert.match(prompt, /key_changes/);

@@ -1,6 +1,6 @@
 # The Help page's assistant
 
-**Summary.** The right-hand column of the Help page answers questions about this factory: what its issues are and where they stand, what a setting means, why something waits. A question runs the `quick` tier agent from `agents.jh` once, with a snapshot of the factory's issues and settings. The assistant is read-only: it cannot create, edit or approve anything. Every question costs one agent run and counts against the daily budget. This page is the owner of what the assistant sees, what it may do, and its limits.
+**Summary.** The right-hand column of the Help page answers questions about this factory: what its issues are and where they stand, what a setting means, why something waits. A question runs the `quick` tier agent from `lib/agents.jh` once, with a snapshot of the factory's issues and settings. The assistant is read-only: it cannot create, edit or approve anything. Every question costs one agent run and counts against the daily budget. This page is the owner of what the assistant sees, what it may do, and its limits.
 
 ## Cost
 

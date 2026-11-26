@@ -17,7 +17,7 @@
 # lsof for working directories (a macOS host, where environments cannot be
 # read). When neither works, the doctor says so and cancels the run.
 #
-import "./lib/common.jh" as common
+import "../lib/common.jh" as common
 
 # $1 is "inspect" or "treat"; $2 the run id, $3 its def, $4 its issue id;
 # for "treat", $5 the agent's choice as JSON {action, pids, remove_lock,

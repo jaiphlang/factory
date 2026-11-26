@@ -34,20 +34,20 @@ test("init copies the workflows, guesses a check command, and commits nothing", 
 
     // The human-read prompts carry the lead-then-explanation rule.
     const flows = join(fresh, ".jaiph", "factory", "flows");
-    assert.match(readFileSync(join(flows, "lib", "common.jh"), "utf8"), /Open with a single\s+sentence/);
-    assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /common\.writing_style\(\)/);
+    assert.match(readFileSync(join(flows, "lib", "prompts.jh"), "utf8"), /Open with a single\s+sentence/);
+    assert.match(readFileSync(join(flows, "steps", "triage.jh"), "utf8"), /common\.writing_style\(\)/);
     // Triage may explain a goal or a flow with a small diagram the UI draws.
-    assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /Mermaid diagram[\s\S]*follow them with a diagram/);
-    assert.match(readFileSync(join(flows, "check_step.jh"), "utf8"), /common\.writing_style\(\)/);
-    assert.match(readFileSync(join(flows, "audits.jh"), "utf8"), /one-sentence\s+lead stating the main finding/);
+    assert.match(readFileSync(join(flows, "steps", "triage.jh"), "utf8"), /Mermaid diagram[\s\S]*follow them with a diagram/);
+    assert.match(readFileSync(join(flows, "steps", "review.jh"), "utf8"), /common\.writing_style\(\)/);
+    assert.match(readFileSync(join(flows, "schedules", "security_audit.jh"), "utf8"), /one-sentence\s+lead stating the main finding/);
 
     // A second init leaves your edits alone unless forced.
-    const flow = join(fresh, ".jaiph", "factory", "flows", "triage.jh");
+    const flow = join(fresh, ".jaiph", "factory", "flows", "steps", "triage.jh");
     writeFileSync(flow, "# mine\n");
     const again = initRepository(fresh);
     assert.deepEqual(again.written, []);
     assert.equal(readFileSync(flow, "utf8"), "# mine\n");
-    assert.ok(initRepository(fresh, { force: true }).written.includes("flows/triage.jh"));
+    assert.ok(initRepository(fresh, { force: true }).written.includes("flows/steps/triage.jh"));
 
     // The factory refuses to start on workflows that are not committed.
     await assert.rejects(start({ ...process.env, ...settings, FACTORY_WORKSPACE: fresh }), /does not exist|not committed|no factory workflows/);
@@ -96,10 +96,10 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.equal(edit.type, "flows");
   const held = await waitForState(edit.id, ["review"]);
   assert.match(held.merge.reasons.join(";"), /always need a human/);
-  assert.deepEqual(held.patch.paths, [".jaiph/factory/flows/triage.jh"]);
+  assert.deepEqual(held.patch.paths, [".jaiph/factory/flows/steps/triage.jh"]);
   await act(edit.id, "approve");
   await waitForState(edit.id, ["done"]);
-  assert.match(readFileSync(inClone(".jaiph/factory/flows/triage.jh"), "utf8"), /Edited by the demo agent/);
+  assert.match(readFileSync(inClone(".jaiph/factory/flows/steps/triage.jh"), "utf8"), /Edited by the demo agent/);
 
   const outside = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_OUTSIDE" })).json;
   const refused = await waitFor("the refusal", async () => {
@@ -141,13 +141,13 @@ test("workflows that use an env key the workers do not grant are refused at land
     const issue = (await api(`/api/issues/${edit.id}`)).json;
     return issue.state === "attention" ? issue : null;
   });
-  assert.match(failed.error, /The workflows would not load in the workers: \.jaiph\/factory\/flows\/usage\.jh uses FACTORY_NOT_GRANTED, which this installation does not grant;/);
+  assert.match(failed.error, /The workflows would not load in the workers: \.jaiph\/factory\/flows\/lib\/usage\.jh uses FACTORY_NOT_GRANTED, which this installation does not grant;/);
   assert.match(failed.error, /E_ENV_MISSING/, "the raw output is kept for Details");
   assert.equal(failed.failed_from, "approved");
   assert.equal(cloneGit("rev-parse", "HEAD"), head);
   await act(edit.id, "reject");
 
-  const path = ".jaiph/factory/flows/usage.jh";
+  const path = ".jaiph/factory/flows/lib/usage.jh";
   const source = (await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content;
   const refused = await save([{ path, content: source.replace(/^(script read_usage use [^=]*?)\s*=/m, "$1 FACTORY_NOT_GRANTED =") }]);
   assert.equal(refused.status, "failed");
@@ -163,7 +163,7 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
   assert.ok(!paths.some((path) => path.startsWith(".jaiph/runs") || path.startsWith(".jaiph/factory/state")));
   assert.deepEqual(listing.drift, []);
 
-  const path = ".jaiph/factory/flows/check_step.jh";
+  const path = ".jaiph/factory/flows/steps/check.jh";
   const source = (await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content;
   const broken = (await api("/api/files/check", { path, content: `${source}\nexport def broken( {\n` })).json;
   assert.equal(broken.diagnostics[0].code, "E_PARSE");
@@ -174,7 +174,7 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
   const saved = await save([{ path, content: `${source}\n# edited in the UI\n` }]);
   assert.equal(saved.status, "succeeded");
   assert.equal(cloneGit("rev-parse", "HEAD"), saved.commit);
-  assert.match(cloneGit("log", "-1", "--format=%s"), /Edit check_step\.jh in the factory UI/);
+  assert.match(cloneGit("log", "-1", "--format=%s"), /Edit check\.jh in the factory UI/);
 
   const entry = ".jaiph/factory/flows/factory.jh";
   const factory = (await api(`/api/files?path=${encodeURIComponent(entry)}`)).json.content;
@@ -201,9 +201,9 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
 test("a changed shipped workflow is announced and adopted only by saving it", async () => {
   // Simulate a factory upgrade: this repository's copy and its recorded
   // shipped hash both differ from what the factory ships now.
-  const path = ".jaiph/factory/flows/usage.jh";
+  const path = ".jaiph/factory/flows/lib/usage.jh";
   const record = JSON.parse((await api(`/api/files?path=${encodeURIComponent(".jaiph/factory/shipped.json")}`)).json.content);
-  record.files["flows/usage.jh"] = "0".repeat(64);
+  record.files["flows/lib/usage.jh"] = "0".repeat(64);
   const local = (await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content;
   const staged = await save([
     { path: ".jaiph/factory/shipped.json", content: `${JSON.stringify(record, null, 2)}\n` },
@@ -211,21 +211,21 @@ test("a changed shipped workflow is announced and adopted only by saving it", as
   ]);
   assert.equal(staged.status, "succeeded");
   const drift = (await api("/api/files")).json.drift;
-  assert.deepEqual(drift, [{ path, shipped: "flows/usage.jh", status: "changed", edited_here: true }]);
+  assert.deepEqual(drift, [{ path, shipped: "flows/lib/usage.jh", status: "changed", edited_here: true }]);
   assert.match(readFileSync(inClone(path), "utf8"), /an older copy/, "nothing is overwritten");
 
-  const shipped = (await api("/api/files/shipped?path=flows/usage.jh")).json.content;
-  assert.equal(shipped, readFileSync(join(home, "flows", "usage.jh"), "utf8"));
+  const shipped = (await api("/api/files/shipped?path=flows/lib/usage.jh")).json.content;
+  assert.equal(shipped, readFileSync(join(home, "flows", "lib", "usage.jh"), "utf8"));
   assert.equal((await api("/api/files/shipped?path=../package.json")).status, 400);
   assert.equal((await save([{ path, content: shipped }])).status, "succeeded");
   assert.deepEqual((await api("/api/files")).json.drift, []);
 });
 
 test("keeping your workflows clears the notice and leaves them as they are", async () => {
-  const path = ".jaiph/factory/flows/usage.jh";
+  const path = ".jaiph/factory/flows/lib/usage.jh";
   const tuned = `${(await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content}\n# tuned here\n`;
   const record = JSON.parse((await api(`/api/files?path=${encodeURIComponent(".jaiph/factory/shipped.json")}`)).json.content);
-  record.files["flows/usage.jh"] = "0".repeat(64);
+  record.files["flows/lib/usage.jh"] = "0".repeat(64);
   assert.equal((await save([{ path, content: tuned }, { path: ".jaiph/factory/shipped.json", content: `${JSON.stringify(record, null, 2)}\n` }])).status, "succeeded");
   assert.equal((await api("/api/files")).json.drift.length, 1);
 

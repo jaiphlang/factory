@@ -1,6 +1,6 @@
 // What may go into a token-bearing GitHub API path: the control plane's
 // rules (server/core/github.mjs) and the GitHub import flow's
-// (github_path in flows/github_issues.jh) decide the same cases the same way.
+// (github_path in flows/schedules/github_issues.jh) decide the same cases the same way.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -19,7 +19,7 @@ const REFUSED = [
 const NUMBERS = { "7": true, "42": true, "": false, "7a": false, "-1": false, "7/../x": false, "²": false, "7\n": false };
 
 // The flow's github_path script, run as the flow runs it.
-const flow = readFileSync(new URL("../flows/github_issues.jh", import.meta.url), "utf8");
+const flow = readFileSync(new URL("../flows/schedules/github_issues.jh", import.meta.url), "utf8");
 const body = /^export script github_path = python3'''\n([\s\S]*?)\n'''/m.exec(flow)[1].replace(/^ {2}/gm, "");
 function flowPath(project, number = "") {
   try {

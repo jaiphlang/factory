@@ -14,7 +14,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const words = (text) => text.replace(/\s+/g, " ").trim();
 
 test("AGENT.md repeats the prompts' UI text rules word for word", () => {
-  const script = read("flows/lib/common.jh").split("export script ui_text_rules")[1];
+  const script = read("flows/lib/prompts.jh").split("export script ui_text_rules")[1];
   const rules = script.split("cat <<'TEXT'")[1].split(/^\s*TEXT$/m)[0];
   assert.match(rules, /UI text rules:[\s\S]*Repeated elements line up/);
   const section = read("AGENT.md").split("## UI text")[1].split("\n## ")[0];
@@ -22,10 +22,10 @@ test("AGENT.md repeats the prompts' UI text rules word for word", () => {
 });
 
 test("the build and review prompts include the UI text blocks", () => {
-  const build = read("flows/build.jh");
+  const build = read("flows/steps/build.jh");
   assert.match(build, /const ui_text = ui_text_task\(ui_rules\)/);
   assert.match(build, /\$\{ui_text\}\s+\$\{rubric\}\s+<\/task>/, "the builder's task prompt carries the rules and the panel-text duty");
-  const merge = read("flows/check_step.jh");
+  const merge = read("flows/steps/review.jh");
   assert.match(merge, /const ui_check = ui_text_review\(patch_file, ui_rules\)/);
   assert.match(merge, /\$\{facts\}\s+\$\{ui_check\}\s+Respond with JSON fields/);
 });

@@ -1,12 +1,10 @@
 #
-# Host-side defs: the only code that writes to the factory's clone. They run
-# no agent. In Docker isolation they run on the host, outside the container
-# that holds the agents and the agent key; the container sees the clone
-# read-only.
+# Land [host]: commit a reviewed patch onto the factory's clone, and land a
+# resolved sync as a merge. Also the load check those commits run first.
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
-import "./lib/contract.jh" as contract
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
+import "../lib/contract.jh" as contract
 
 # Runs the flow tests of the workflows in the clone ($1) before they go
 # live; the compile and contract checks before it are in lib/contract.jh.
@@ -182,9 +180,10 @@ export script load_workflows use FACTORY_JAIPH = python3'''
   sys.exit(f"{lead}: {reason}.\n\n" + "\n".join(lines)[-4000:])
 '''
 
-# The workflows directory: where this file lives, relative to the clone.
+# The workflows directory. This file is one level down (steps/), so the
+# parent of its directory is the workflows root.
 export def flows_dir() {
-  return common.repo_relative("${module.dir}")
+  return common.repo_relative("${module.dir}/..")
 }
 
 # Compiles, checks the running factory's contract (the same contract check
@@ -199,15 +198,7 @@ export def validate() {
   return "${matched}; ${tested}; ${loaded}"
 }
 
-# Bring the clone up to date with the user's checkout.
-export def sync(upstream, branch) {
-  git.in_repo()
-  const record = git.sync(upstream, branch)
-  log "Sync with ${upstream} ${branch}: ${record}"
-  return record
-}
-
-def validated_or_rollback(expected) {
+export def validated_or_rollback(expected) {
   const flows = flows_dir()
   validate() catch (problem) {
     git.rollback(expected, flows)
@@ -236,40 +227,4 @@ export def land_merge(id, patch, base_sha, upstream) {
   validated_or_rollback(base_sha)
   log "Landed ${id} as merge ${commit}"
   return common.to_json("commit", commit)
-}
-
-export def revert(id, commit) {
-  git.in_repo()
-  const reverted = git.revert(commit)
-  log "Reverted ${id} (${commit}) with ${reverted}"
-  return common.to_json("commit", reverted)
-}
-
-export def pull_into(target, branch) {
-  git.in_repo()
-  const head = git.pull_into(target, branch)
-  log "Fast-forwarded ${target} to ${head}"
-  return common.to_json("head", head)
-}
-
-# Save files a human edited in the UI. `source_dir` holds them at their
-# repository-relative paths. Workflow changes are validated before the
-# commit; an invalid edit leaves the clone as it was.
-export def save_files(source_dir, message) {
-  git.in_repo()
-  const base = git.head(".")
-  const flows = flows_dir()
-  git.stage_files(source_dir, flows) catch (problem) {
-    git.rollback(base, flows)
-    fail "${problem}"
-  }
-  validated_or_rollback(base)
-  git.commit_staged(message) catch (problem) {
-    git.rollback(base, flows)
-    fail "${problem}"
-  }
-  const commit = git.head(".")
-  const files = git.committed_files()
-  log "Saved ${files} as ${commit}"
-  return common.to_json("commit", commit, "files", files)
 }

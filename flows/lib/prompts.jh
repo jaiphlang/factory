@@ -1,0 +1,64 @@
+#
+# Shared roles and rules the steps interpolate into prompts.
+# One wording each: AGENT.md repeats ui_text_rules, and the score rubric
+# is the contract score_of reads back.
+#
+export script effort_note = '''
+  case "$1" in
+    low) echo "Effort: low. Keep it quick and direct; do not explore beyond what the task needs." ;;
+    medium) echo "Effort: medium. Be thorough where the change is risky, brief elsewhere." ;;
+    high) echo "Effort: high. Take the time to read widely, think through edge cases and verify carefully." ;;
+  esac
+'''
+
+export script writing_style = '''
+  cat <<'TEXT'
+  Text a human reads is written like a press release. Open with a single
+  sentence that says what the matter is and the outcome. Then explain, in
+  order of importance: what, why, how, and the details.
+  TEXT
+'''
+
+export script ui_text_rules = '''
+  cat <<'TEXT'
+  UI text rules:
+  - Write for the person using the factory, not about its code.
+  - No internal terms (clone, process, drift, tick, lane, def, sha) unless
+    the screen is about exactly that.
+  - One message per situation. When a new state replaces an old one,
+    remove the old text.
+  - Order: what it is, its state, the action, then details. Ids and
+    versions go in a details element or in Settings.
+  - A status or error line says what happened and what to do next, in one
+    or two sentences.
+  - Stage names: New, Triage, Plan, Build, Check, Review, Land, Ship, Done,
+    Closed.
+  - Repeated elements line up in one column with their rows.
+  TEXT
+'''
+
+export script confidence_rubric = '''
+  cat <<'TEXT'
+  End your answer with your confidence in this patch: one JSON object, on a
+  line of its own, with these fields.
+  - confidence: a whole number from 1 to 10.
+    9-10: the request is unambiguous, and the change is complete and proven
+    by tests that cover it.
+    7-8: you understood the request and the change works, with a small gap
+    you can name.
+    5-6: it works as far as you can tell, but part of it is unproven, or you
+    made a guess.
+    3-4: you had to guess what is wanted, or the change is only partly done.
+    1-2: you could not build what the plan asks.
+    Any open assumption about the requirements caps it at 5.
+  - confidence_reason: what your doubt is mostly about: "requirements"
+    (what is wanted), "implementation" (whether the change works), or
+    "none".
+  - confidence_note: one to three sentences saying why; the first line is
+    what a human reads in a list.
+  - assumptions: a JSON array of what you had to guess about the
+    requirements, one short line each; [] when you guessed nothing.
+  Example:
+  {"confidence": 8, "confidence_reason": "implementation", "confidence_note": "The new limit is tested; the retry path is not.", "assumptions": []}
+  TEXT
+'''

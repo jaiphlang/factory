@@ -13,7 +13,7 @@
 | `confidence_note` | one to three sentences saying why; the first line is what a human reads in a list |
 | `assumptions` | a JSON array of what the builder had to guess about the requirements |
 
-The rubric in the prompt (`common.confidence_rubric` in `flows/lib/common.jh`): 9-10 the request is unambiguous and the change complete and proven by tests that cover it; 7-8 understood, works, with a small gap the builder can name; 5-6 works as far as it can tell, but part is unproven or guessed; 3-4 it had to guess what is wanted, or the change is only partly done; 1-2 it could not build what the plan asks. **Any open assumption about the requirements caps confidence at 5**, in the workflow and again in the control plane. When the check fails and the builder repairs it, a repair that scores again replaces the score; one that does not leaves the build's.
+The rubric in the prompt (`prompts.confidence_rubric` in `flows/lib/prompts.jh`): 9-10 the request is unambiguous and the change complete and proven by tests that cover it; 7-8 understood, works, with a small gap the builder can name; 5-6 works as far as it can tell, but part is unproven or guessed; 3-4 it had to guess what is wanted, or the change is only partly done; 1-2 it could not build what the plan asks. **Any open assumption about the requirements caps confidence at 5**, in the workflow and again in the control plane. When the check fails and the builder repairs it, a repair that scores again replaces the score; one that does not leaves the build's.
 
 The reviewing agent sees the builder's score after the plan (a `builder_confidence` block) and says whether it agrees.
 

@@ -12,10 +12,11 @@
 # calling run again on shorter prefixes of the same list, so every tree it
 # checks is one that can land.
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
-import "./lib/contract.jh" as contract
+import "../lib/common.jh" as common
+import "../lib/git.jh" as git
+import "../lib/contract.jh" as contract
 import "./build.jh" as build_flow
+import "../lib/tests.jh" as tests
 
 # Replays the patch files in $4 (one path per line) in scratch clone $1, in
 # order, each with git am -3 as the check does. $3 holds the issue id
@@ -112,7 +113,7 @@ export def run(ids, patches, check_cmd) {
   }
   log "Checking a batch of ${count} patches."
   const started = now()
-  build_flow.run_check(dir, check_cmd, "batch") catch (failure) {
+  tests.run_check(dir, check_cmd, "batch") catch (failure) {
     const tail = stdin failure -> common.tail_lines("60")
     logerr "The check fails on the batch:"
     logerr tail

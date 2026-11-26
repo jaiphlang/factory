@@ -26,7 +26,7 @@ The request needs a "factory root", which does not exist yet. The cheapest root 
 
 ## Settings split
 
-Factory-wide, as they are now: `policy.risk_threshold`, `auto_land`, `usage_gate`, `max_parallel_builds`, `max_runs_per_day`, `max_review_fixes`, `children`, `parent`, `worker_image`, `project`, the UI settings, and the agents and tiers in `agents.jh`.
+Factory-wide, as they are now: `policy.risk_threshold`, `auto_land`, `usage_gate`, `max_parallel_builds`, `max_runs_per_day`, `max_review_fixes`, `children`, `parent`, `worker_image`, `project`, the UI settings, and the agents and tiers in `lib/agents.jh`.
 
 Per repository, falling back to the factory value:
 
@@ -58,7 +58,7 @@ Without `repositories`, the factory has one repository: the workspace, with the 
 
 Proposed order: the repository's flows, then the factory root's flows, then the built-in flows shipped with the engine.
 
-**Pick the whole set, not def by def.** One `jaiph serve` serves one directory. `factory.jh` must export every def in [contract.json](../contract.json), and defs import helpers (`agents.jh`, `usage.jh`) from the same set. Mixing a repository's `build` with the root's `triage` would join files that were never compiled or tested together. So the lookup takes the first directory whose `factory.jh` passes the contract check, and serves that set for the repository.
+**Pick the whole set, not def by def.** One `jaiph serve` serves one directory. `factory.jh` must export every def in [contract.json](../contract.json), and defs import helpers (`lib/agents.jh`, `lib/usage.jh`) from the same set. Mixing a repository's `build` with the root's `triage` would join files that were never compiled or tested together. So the lookup takes the first directory whose `factory.jh` passes the contract check, and serves that set for the repository.
 
 **The host defs never come from a repository.** `land`, `land_merge`, `sync`, `revert`, `pull_into`, `save_files`, `capacity` and the import defs run on the host worker. That worker writes the clone and holds tracker tokens and your stored logins. They always come from the root set. The engine already knows this list (`HOST_DEFS`).
 

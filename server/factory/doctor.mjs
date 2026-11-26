@@ -1,5 +1,5 @@
 // The doctor: an agent run in the sandbox for a run of an issue the watchdog
-// flagged as stalled or overtime (flows/doctor.jh). After each watchdog
+// flagged as stalled or overtime (flows/support/doctor.jh). After each watchdog
 // pass, consultDoctor hands it each such run once. Inside the sandbox it
 // kills a hung process of that run or cleans its scratch clone; the control
 // plane does the rest when it settles (settleDoctor):

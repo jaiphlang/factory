@@ -2,7 +2,7 @@
 # Prompt-mocked tests for reading the scores agents report. A score is read
 # leniently and never fails a run: one that cannot be read is "not scored".
 #
-import "./lib/common.jh" as common
+import "./common.jh" as common
 
 test "a confidence at the end of the builder's answer is read" {
   const out = common.score_of("Implemented the plan. {\"confidence\": 8, \"confidence_reason\": \"implementation\", \"confidence_note\": \"Retry path untested.\", \"assumptions\": []}", "confidence")

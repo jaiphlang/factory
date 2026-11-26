@@ -20,11 +20,11 @@ test("the setting names a directory inside the repository", () => {
 });
 
 test("a workflow edit may change the workflows directory, an ordinary issue may too", () => {
-  assert.deepEqual(forbiddenForFlows(["flows/agents.jh", ".jaiph/factory/skills.json"], "flows"), []);
+  assert.deepEqual(forbiddenForFlows(["flows/lib/agents.jh", ".jaiph/factory/skills.json"], "flows"), []);
   assert.deepEqual(forbiddenForFlows(["server/main.mjs"], "flows"), ["server/main.mjs"]);
   assert.deepEqual(forbiddenForFlows([".jaiph/factory/flows/x.jh"]), []);
-  assert.deepEqual(forbiddenForChange(["flows/agents.jh"]), []);
-  assert.deepEqual(workflowPaths(["flows/agents.jh", "flowsy.md", "server/x.mjs"], "flows"), ["flows/agents.jh"]);
+  assert.deepEqual(forbiddenForChange(["flows/lib/agents.jh"]), []);
+  assert.deepEqual(workflowPaths(["flows/lib/agents.jh", "flowsy.md", "server/x.mjs"], "flows"), ["flows/lib/agents.jh"]);
 });
 
 function factoryWith(flowsRel) {
@@ -34,12 +34,12 @@ function factoryWith(flowsRel) {
   };
 }
 
-const lowRisk = { type: "change", risk: 1, review: { recommendation: "merge" }, patch: { check: "passed", paths: ["flows/agents.jh"] } };
+const lowRisk = { type: "change", risk: 1, review: { recommendation: "merge" }, patch: { check: "passed", paths: ["flows/lib/agents.jh"] } };
 
 test("a change to the served workflows never merges without a human", () => {
-  const decision = mergeDecision(factoryWith("flows"), lowRisk, { paths: ["flows/agents.jh"], lines: 2 });
+  const decision = mergeDecision(factoryWith("flows"), lowRisk, { paths: ["flows/lib/agents.jh"], lines: 2 });
   assert.equal(decision.auto, false);
-  assert.match(decision.reasons.join(" "), /changes the factory's own workflows \(flows\/agents\.jh\)/);
+  assert.match(decision.reasons.join(" "), /changes the factory's own workflows \(flows\/lib\/agents\.jh\)/);
   assert.equal(mergeDecision(factoryWith("flows"), lowRisk, { paths: ["server/x.mjs"], lines: 2 }).auto, true);
 });
 
