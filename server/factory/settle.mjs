@@ -8,12 +8,11 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
-import { statusOf } from "../core/status.mjs";
 import { clip, megabytes } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { isImportDef } from "./imports.mjs";
 import { isShipDef, noteRunDir, runKey } from "./run-dir.mjs";
-import { STAGES, stageKey, stageLabel } from "./stages.mjs";
+import { STAGES, stageKey, stageLabel, statusOf } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
 export const DEFAULT_FLOWS = ".jaiph/factory/flows";

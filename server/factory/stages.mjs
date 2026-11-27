@@ -16,6 +16,9 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, riskTier } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
+// The statuses each stage returns first in its result, for settle.mjs.
+export { statusOf } from "../core/status.mjs";
+
 // A run stored before the rename names the check "merge" (stored stage id).
 export function stageKey(stage) {
   return stage === "merge" ? "check" : stage; // stored stage id
