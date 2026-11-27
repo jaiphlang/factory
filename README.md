@@ -66,6 +66,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 
 | Page | What it owns |
 |---|---|
+| [The workflow contract](docs/contract.md) | The stage files the factory calls, their inputs and results, and what you can customize. |
 | [The pipeline and its gates](docs/pipeline.md) | The stages and the issue states, triage, delegation, submitted patches. |
 | [Gates](docs/gates.md) | When a human decides, when a patch lands without you, audits. |
 | [Checking and landing](docs/checking-and-landing.md) | The check, the lane, approvals that survive a replay, where the work lands. |
