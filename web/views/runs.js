@@ -2,7 +2,7 @@
 // graph, log and artifacts.
 
 import { api, attempt } from "../lib/api.js";
-import { emptyState, h } from "../lib/dom.js";
+import { emptyState, h, tabAttrs, tabKeys } from "../lib/dom.js";
 import { chip, clock, live, runChip, span, took } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui } from "../lib/state.js";
@@ -63,7 +63,7 @@ export async function runView(key) {
     : null;
 
   paint([run, ui.runTab, ui.step, output?.map((part) => part?.size)], () => {
-    const tab = (name, label) => h("button", { role: "tab", "aria-selected": String(ui.runTab === name), onclick: () => { ui.runTab = name; hooks.refresh(true); } }, label);
+    const tab = (name, label) => h("button", { ...tabAttrs(ui.runTab === name, "run-panel"), onclick: () => { ui.runTab = name; hooks.refresh(true); } }, label);
     const stepRow = (step) => {
       const tone = step.status === null ? (run.status === "running" ? "run" : "bad") : step.status === 0 ? "ok" : "bad";
       const mark = { ok: "✓", bad: "✗", run: "●" }[tone];
@@ -116,8 +116,8 @@ export async function runView(key) {
             run.ended_at ? h("span", { class: "muted" }, `took ${span(run.started_at, run.ended_at)}`) : h("span", { class: "muted" }, live(run.started_at)),
             h("span", { class: "mono muted" }, run.run_id))),
         run.cancellable ? h("button", { class: "danger", onclick: () => attempt(() => api(`/runs/${encodeURIComponent(key)}/cancel`, {}), "Cancel requested") }, "Cancel run") : null),
-      h("div", { class: "tabs", role: "tablist" }, tab("steps", `Steps (${run.steps.length})`), tab("graph", "Graph"), tab("log", `Log (${run.timeline.length})`), tab("artifacts", `Artifacts (${run.artifacts.length})`)),
-      body(),
+      h("div", { class: "tabs", role: "tablist", onkeydown: tabKeys }, tab("steps", `Steps (${run.steps.length})`), tab("graph", "Graph"), tab("log", `Log (${run.timeline.length})`), tab("artifacts", `Artifacts (${run.artifacts.length})`)),
+      h("div", { id: "run-panel", role: "tabpanel" }, body()),
     ];
   });
 }

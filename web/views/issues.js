@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
-import { emptyState, h, icon, toast } from "../lib/dom.js";
+import { emptyState, h, icon, tabAttrs, tabKeys, toast } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { commandButton, issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, OLD_STATION_HREFS, positions, prioritySelect, STATIONS } from "./parts.js";
@@ -123,22 +123,22 @@ export async function issuesView(arg = "") {
             "Create another")),
         ) : null,
       h("section", { class: "panel" },
-        h("div", { class: "tabs", role: "tablist" }, Object.entries(FILTERS).map(([key, [label, test]]) =>
-          h("button", { role: "tab", "aria-selected": String(!station && ui.listFilter === key), onclick: () => {
+        h("div", { class: "tabs", role: "tablist", onkeydown: tabKeys }, Object.entries(FILTERS).map(([key, [label, test]]) =>
+          h("button", { ...tabAttrs(!station && ui.listFilter === key, "issues-panel"), onclick: () => {
             ui.listFilter = key;
             ui.issueLimit = PAGE;
             if (station) location.hash = "#/issues";
             else hooks.refresh(true);
           } }, `${label} ${issues.filter(test).length}`)),
-          station ? h("button", { role: "tab", "aria-selected": "true" }, `${station.label} ${issuesAt(station, issues).length}`) : null),
-        station ? atStation(station, issues, status.policy)
+          station ? h("button", { ...tabAttrs(true, "issues-panel") }, `${station.label} ${issuesAt(station, issues).length}`) : null),
+        h("div", { id: "issues-panel", role: "tabpanel" }, station ? atStation(station, issues, status.policy)
           : shown.length ? [
             h("div", { class: "list" }, shown.slice(0, ui.issueLimit ?? PAGE).map((issue) => issueItem(issue))),
             shown.length > (ui.issueLimit ?? PAGE)
               ? h("div", { class: "row gap-top" }, h("span", { class: "muted" }, `Showing ${ui.issueLimit ?? PAGE} of ${shown.length}`),
                 h("button", { class: "small", onclick: () => { ui.issueLimit = (ui.issueLimit ?? PAGE) + PAGE; hooks.refresh(true); } }, "Load more"))
               : null,
-          ] : emptyYou()),
+          ] : emptyYou())),
     ];
   });
   if (ui.focusNewIssue) {

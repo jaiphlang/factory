@@ -3,7 +3,7 @@
 // within the import cap.
 
 import { api, attempt } from "../lib/api.js";
-import { emptyState, h } from "../lib/dom.js";
+import { emptyState, h, tabAttrs, tabKeys } from "../lib/dom.js";
 import { NO_FALLBACK, ago, chip, formatMinutes, noFallback } from "../lib/format.js";
 import { hooks } from "../lib/state.js";
 
@@ -80,10 +80,10 @@ function outcomesOf(row) {
 }
 
 function statsHead(tab) {
-  return h("div", { class: "stats-tabs" }, TABS.map(([id, label]) =>
+  return h("div", { class: "stats-tabs", role: "tablist", onkeydown: tabKeys }, TABS.map(([id, label]) =>
     id === tab
-      ? h("h2", {}, label)
-      : h("button", { type: "button", class: "stats-tab muted", onclick: () => setTab(id) }, label)));
+      ? h("h2", tabAttrs(true, "stats-panel"), label)
+      : h("button", { ...tabAttrs(false, "stats-panel"), type: "button", class: "stats-tab muted", onclick: () => setTab(id) }, label)));
 }
 
 function runTable(rows) {
@@ -155,7 +155,7 @@ export function floorStatsPanel(status, stats) {
   const body = tab === "usage" ? usageFacts(status)
     : stats == null ? emptyState("Could not read stats. Try again.")
     : tab === "runs" ? runTable(stats.runs) : e2eTable(stats.e2e);
-  return h("section", { class: "panel" }, statsHead(tab), body);
+  return h("section", { class: "panel" }, statsHead(tab), h("div", { id: "stats-panel", role: "tabpanel" }, body));
 }
 
 function capacityTiers(last) {

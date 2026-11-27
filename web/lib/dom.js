@@ -103,3 +103,27 @@ export function clearRefreshError() {
   const slot = document.getElementById("page-error");
   if (slot?.querySelector("[data-refresh-error]")) slot.replaceChildren();
 }
+
+// Attributes for one tab of a role=tablist: roving tabindex, and aria-controls
+// naming the element that changes with the tab.
+export const tabAttrs = (selected, panelId) => ({
+  role: "tab", "aria-selected": String(selected), "aria-controls": panelId, tabindex: selected ? "0" : "-1",
+});
+
+// Keys for a tablist: arrows move focus only; Enter or Space activates the
+// focused tab (a button would click anyway, a selected title would not).
+export function tabKeys(event) {
+  const tabs = event.currentTarget.querySelectorAll('[role="tab"]');
+  const at = [...tabs].indexOf(event.target);
+  const move = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (move !== undefined && at >= 0) {
+    event.preventDefault();
+    [...tabs][(at + move + tabs.length) % tabs.length].focus();
+  } else if (event.key === "Home" || event.key === "End") {
+    event.preventDefault();
+    [...tabs][event.key === "Home" ? 0 : tabs.length - 1]?.focus();
+  } else if ((event.key === "Enter" || event.key === " ") && at >= 0) {
+    event.preventDefault();
+    event.target.click();
+  }
+}

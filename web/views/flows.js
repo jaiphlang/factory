@@ -2,7 +2,7 @@
 // you type, see its graph, and ask an agent to change the workflows.
 
 import { api, attempt, commitChange, Unauthorized } from "../lib/api.js";
-import { emptyState, failureText, h, pageError, toast } from "../lib/dom.js";
+import { emptyState, failureText, h, pageError, tabAttrs, tabKeys, toast } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
@@ -158,7 +158,7 @@ export async function flowsView(arg) {
       flow.timer = setTimeout(checkDraft, 500);
     };
     flow.onSave = saveFile;
-    const tab = (key, label) => h("button", { role: "tab", "aria-selected": String(flow.tab === key), onclick: () => { flow.tab = key; hooks.refresh(true); } }, label);
+    const tab = (key, label) => h("button", { ...tabAttrs(flow.tab === key, "flow-panel"), onclick: () => { flow.tab = key; hooks.refresh(true); } }, label);
     let body;
     if (flow.error) body = emptyState(flow.error);
     else if (!flow.loaded) body = emptyState("Loading…");
@@ -237,8 +237,8 @@ export async function flowsView(arg) {
             // Filled here, not only by the editor, so the header keeps its height on
             // both tabs.
             h("span", { id: "file-state" }, flow.loaded ? (flow.draft !== flow.content ? chip("unsaved changes", "you") : chip("saved", "ok")) : null)),
-          defs.length ? h("div", { class: "tabs", role: "tablist" }, tab("edit", "Editor"), tab("graph", `Graph (${defs.length} flows)`)) : null,
-          body)),
+          defs.length ? h("div", { class: "tabs", role: "tablist", onkeydown: tabKeys }, tab("edit", "Editor"), tab("graph", `Graph (${defs.length} flows)`)) : null,
+          h("div", { id: "flow-panel", role: "tabpanel" }, body))),
     ];
   });
 }

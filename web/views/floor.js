@@ -177,7 +177,7 @@ function runningItem(entry) {
     class: "item",
     tabindex: "0",
     onclick: go,
-    onkeydown: (event) => { if (event.key === "Enter" && event.target === event.currentTarget) go(); },
+    onkeydown: (event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); go(); } },
   }, ...children);
 }
 
