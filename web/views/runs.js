@@ -28,11 +28,12 @@ export async function runsView() {
       h("p", {}, `${list.total} on disk, newest first, including runs started from the command line.`))),
     h("section", { class: "panel" },
       list.runs.length ? h("table", {},
-        h("thead", {}, h("tr", {}, ["Started", "Def", "Source", "Status", "Steps", "Took"].map((label) => h("th", {}, label)))),
+        h("thead", {}, h("tr", {}, ["Started", "Issue", "Def", "Source", "Status", "Steps", "Took"].map((label) => h("th", {}, label)))),
         h("tbody", {}, list.runs.map((run) =>
           h("tr", { class: "link", onclick: () => (location.hash = `#/run/${encodeURIComponent(run.key)}`) },
             h("td", {}, h("a", { href: `#/run/${encodeURIComponent(run.key)}` }, clock(run.started_at))),
-            h("td", { class: "mono" }, run.def, run.issue ? [" ", issueLink(run.issue, true)] : null),
+            h("td", { class: "mono" }, run.issue ? issueLink(run.issue, true) : "—"),
+            h("td", { class: "mono" }, run.def),
             h("td", { class: "mono muted" }, run.source), h("td", {}, runChip(run.status)),
             h("td", {}, `${run.steps}${run.failed_steps ? ` (${run.failed_steps} failed)` : ""}${run.prompts ? ` · ${run.prompts} prompt(s)` : ""}`),
             h("td", {}, run.ended_at ? span(run.started_at, run.ended_at) : live(run.started_at))))))

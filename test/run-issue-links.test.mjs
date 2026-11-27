@@ -160,6 +160,11 @@ test("the Runs list and run page link to the issue for an issue run, and not for
   forgetSignature();
   location.hash = "#/";
   await runsView();
+  const headers = view.querySelector("thead").all().filter((node) => node.tag === "th").map((node) => node.textContent);
+  assert.deepEqual(headers, ["Started", "Issue", "Def", "Source", "Status", "Steps", "Took"]);
+  const rows = view.querySelector("tbody").children.filter((node) => node.tag === "tr");
+  assert.equal(rows[0].children[1].textContent, "I-0001");
+  assert.equal(rows[1].children[1].textContent, "—");
   const listLinks = issueLinks();
   assert.equal(listLinks.length, 1);
   assert.equal(listLinks[0].attrs.href, "#/issue/I-0001");

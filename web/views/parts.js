@@ -57,14 +57,19 @@ const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
 const RECENT_ONLY = ["done", "closed"];
 
 // The issues at one station; Done and Closed keep only the recent ones.
+function stationOf(issue) {
+  if (issue.state !== "attention") return STATE[issue.state]?.[2];
+  return STATE[issue.failed_from]?.[2] || "triage";
+}
+
 export function issuesAt(station, issues, now = Date.now()) {
-  const here = issues.filter((issue) => station.states.includes(issue.state));
+  const here = issues.filter((issue) => stationOf(issue) === station.key);
   return RECENT_ONLY.includes(station.key) ? here.filter((issue) => now - Date.parse(issue.updated_at) <= RECENT_MS) : here;
 }
 
 // A delegated issue is being worked on by a child factory.
 const RUNNING = ["triaging", "building", "delegated", "reviewing", "merging", "landing"];
-const YOURS = ["needs_info", "plan_review", "review"];
+const YOURS = ["needs_info", "plan_review", "review", "attention"];
 const QUEUES = ["queued", "ready", "built", "reviewed", "approved"];
 
 function ordinal(n) {

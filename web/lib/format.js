@@ -8,7 +8,8 @@ export { EXCERPT_ROWS, diffView } from "./diff-view.js";
 
 // Every stored state: its name, its tone, and the station of the line it is
 // at. The one place a state id becomes words; nothing else hard-codes a
-// stage name. attention is at no station.
+// stage name. attention has no station of its own; the line places it at
+// the station it failed from.
 export const STATE = {
   queued: ["Queued", "", "triage"],
   triaging: ["Triaging", "run", "triage"],

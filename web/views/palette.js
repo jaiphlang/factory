@@ -127,9 +127,10 @@ export function openPalette(commands) {
   input.focus();
 }
 
-// Every shortcut in the registry, for reference.
+// Shortcuts that are available now, as the palette already filters.
 export function openCheatSheet(commands) {
+  const live = commands.filter((command) => !command.when || command.when());
   const box = show("Keyboard shortcuts", h("h2", {}, "Shortcuts"),
-    h("ul", { class: "plain-list keys" }, commands.map((command) => h("li", {}, h("span", {}, command.label), h("kbd", {}, keyLabel(command, MAC))))));
+    h("ul", { class: "plain-list keys" }, live.map((command) => h("li", {}, h("span", {}, command.label), h("kbd", {}, keyLabel(command, MAC))))));
   box.focus();
 }

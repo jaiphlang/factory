@@ -5,13 +5,14 @@ import { api, attempt, Unauthorized } from "../lib/api.js";
 import { applyBackground, savedBackground } from "../lib/background.js";
 import { fieldError, h, pageError } from "../lib/dom.js";
 import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
-import { forgetSignature, hooks, route, ui, view } from "../lib/state.js";
+import { forgetSignature, hooks, painted, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
 import { commandButton, keyAttrs } from "./parts.js";
 import { healthBanner } from "./health.js";
 
 // Pages that belong under another entry in the navigation.
 const PARENT = { run: "runs", issue: "issues", skills: "resources", ship: "floor" };
+const PAGE_NAME = Object.fromEntries([...LINKS, ["issue", "Issue"], ["run", "Run"], ["ship", "Floor"], ["skills", "Skills"]]);
 
 export function pauseControl(paused) {
   return h("button", { class: `small ${paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !paused }), paused ? "Factory resumed" : "Factory paused") },
@@ -37,7 +38,8 @@ export function renderChrome() {
   document.getElementById("project").textContent = status.project;
   const footer = document.getElementById("footer");
   if (footer) footer.textContent = status.version ? `Jaiph Factory ${status.version}` : "Jaiph Factory";
-  document.title = `${status.needs_you.length ? `(${status.needs_you.length}) ` : ""}${status.project} · Jaiph Factory`;
+  const page = PAGE_NAME[route().name] ?? "Floor";
+  document.title = `${status.needs_you.length ? `(${status.needs_you.length}) ` : ""}${page} · ${status.project} · Jaiph Factory`;
   const current = PARENT[route().name] ?? route().name;
   const badge = (name) => {
     if (name === "issues" && status.needs_you.length) return h("span", { class: "count", title: "waiting for you" }, status.needs_you.length);
@@ -53,8 +55,17 @@ export function renderChrome() {
   ].filter(Boolean));
 }
 
+// At most one banner is open; the rest wait behind it.
+export function oneBanner(items) {
+  if (items.length < 2) return items;
+  const list = [...items];
+  const first = list.findIndex((node) => node.classList.contains("bad"));
+  const [head] = list.splice(Math.max(first, 0), 1);
+  return [head, h("details", { class: "more-notices" }, h("summary", {}, `${list.length} more notice(s)`), list)];
+}
+
 // Everything that stops the factory from starting work, said once, on top.
-export function banners() {
+export function banners(...extra) {
   const status = ui.status;
   const out = [];
   if (status.paused) out.push(h("div", { class: "banner" }, "The factory is paused. Runs in flight finish; nothing new starts until you resume. ", pauseControl(true)));
@@ -90,7 +101,7 @@ export function banners() {
   }
   const unguarded = tokenBanner(status.auth_mode);
   if (unguarded) out.push(unguarded);
-  return out;
+  return oneBanner([...out, ...extra].filter(Boolean));
 }
 
 // No token guards the UI and API: by FACTORY_TOKEN=off, or an install from
@@ -150,6 +161,9 @@ export function showLogin(note) {
     if (note) shown.querySelector("p").textContent = note;
     return;
   }
+  const text = note ?? (painted()
+    ? "The session ended. Sign in again with the login link or the factory token."
+    : "Open the login link the factory printed at its first start, or paste FACTORY_TOKEN or the token file in its state directory.");
   forgetSignature();
   view.replaceChildren(h("form", { class: "panel login", onsubmit: async (event) => {
     event.preventDefault();
@@ -162,7 +176,7 @@ export function showLogin(note) {
     }
   } },
     h("h2", {}, "Factory token"),
-    h("p", { class: "muted" }, note ?? "Open the login link the factory printed at its first start, or paste FACTORY_TOKEN or the token file in its state directory."),
+    h("p", { class: "muted" }, text),
     h("input", { type: "password", name: "token", autocomplete: "current-password", required: true, "aria-label": "Factory token" }),
     h("div", { style: "margin-top:12px" }, h("button", { class: "primary", type: "submit" }, "Unlock"))));
 }
@@ -179,4 +193,20 @@ export async function loginFromLink() {
   } catch (error) {
     if (error instanceof Unauthorized) showLogin("The login link's token is not this factory's. Paste the current one.");
   }
+}
+
+// A failed refresh: 401 opens login (session-ended copy after the first
+// paint); any other error is a banner on first paint, or a page error that
+// leaves the last good page in place.
+export function showRefreshError(error) {
+  if (error instanceof Unauthorized) {
+    showLogin();
+    return;
+  }
+  if (!painted()) {
+    view.replaceChildren(h("div", { class: "banner bad" }, error.message));
+    return;
+  }
+  const what = String(error.message || "The page could not refresh").replace(/\.+$/, "");
+  pageError(`${what}. Try again, or reload.`, true);
 }

@@ -127,6 +127,22 @@ test("the Floor shows the nine stations in order, New to Closed, with no Ship ci
   const stations = view.all().filter((node) => node.className.split(" ").includes("station"));
   assert.deepEqual(stations.map((node) => node.all().find((child) => child.tag === "b").textContent), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Done", "Closed"]);
   assert.ok(!stations.some((node) => node.className.split(" ").includes("ship")));
+  assert.equal(view.querySelector("h1").textContent, "Floor");
+});
+
+test("Needs attention sits on the line at the station it failed from, not as a muted count", async () => {
+  issues = [{ id: "I-0001", title: "One", state: "attention", failed_from: "ready", created_at: "1" }];
+  status.counts = { attention: 1 };
+  forgetSignature();
+  await floorView();
+  const cell = (key) => view.all().find((node) => node.className.split(" ").includes("station") && node.className.split(" ").includes(key));
+  assert.equal(cell("build").all().find((node) => node.className === "lamp").textContent, "1");
+  assert.match(cell("build").className, /\bwaiting\b/);
+  assert.equal(cell("triage").all().find((node) => node.className === "lamp").textContent, "0");
+  assert.doesNotMatch(view.textContent, /need attention/);
+  assert.equal(issuesAt(STATIONS.find((station) => station.key === "build"), issues).map((issue) => issue.id).join(), "I-0001");
+  issues = [];
+  delete status.counts.attention;
 });
 
 test("Done and Closed count recent issues and open their lists", () => {

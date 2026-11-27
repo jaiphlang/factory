@@ -6,10 +6,16 @@ import { imageField } from "../lib/attach.js";
 import { emptyState, h, icon, toast } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { oneBanner } from "./floor.js";
 import { commandButton, issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, positions, prioritySelect, STATIONS } from "./parts.js";
 
 const PAGE = 25;
+
+function emptyYou() {
+  if (ui.listFilter !== "you") return emptyState("No issues here.");
+  return emptyState("Nothing is waiting for you.", h("div", { class: "row" },
+    h("button", { class: "small", onclick: () => { ui.listFilter = "open"; ui.issueLimit = PAGE; hooks.refresh(true); } }, "Show open"),
+    h("button", { class: "small", onclick: () => { ui.newIssue = true; ui.createAnother = true; ui.focusNewIssue = true; hooks.refresh(true); } }, "New issue")));
+}
 
 const FILTERS = {
   you: ["Needs you", (issue) => ["needs_info", "plan_review", "review", "attention"].includes(issue.state)],
@@ -95,7 +101,8 @@ export async function issuesView(arg = "") {
       });
     };
     return [
-      oneBanner(banners()),
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Issues"))),
+      banners(),
       h("section", { class: "panel" }, line(issues, status.policy, station?.key, status.lane_hold), legend(issues)),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
         h("div", { class: "field" }, h("label", { for: "body" }, "Message"),
@@ -132,7 +139,7 @@ export async function issuesView(arg = "") {
               ? h("div", { class: "row gap-top" }, h("span", { class: "muted" }, `Showing ${ui.issueLimit ?? PAGE} of ${shown.length}`),
                 h("button", { class: "small", onclick: () => { ui.issueLimit = (ui.issueLimit ?? PAGE) + PAGE; hooks.refresh(true); } }, "Load more"))
               : null,
-          ] : emptyState("No issues here.")),
+          ] : emptyYou()),
     ];
   });
   if (ui.focusNewIssue) {

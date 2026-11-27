@@ -23,6 +23,12 @@ class Element extends FakeNode {
   get id() { return this.attrs.id ?? ""; }
   append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
+  matches(selector) {
+    const attr = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(selector);
+    return attr ? (attr[2] === undefined ? attr[1] in this.attrs : this.attrs[attr[1]] === attr[2]) : this.tag === selector;
+  }
+  querySelector(selector) { return this.all().find((node) => node.matches(selector)) ?? null; }
   after(node) { node.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node); }
   remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
   setAttribute(key, value) { this.attrs[key] = String(value); }
@@ -43,7 +49,7 @@ slots["page-error"] = new Element("div");
 slots.view = new Element("main");
 slots.toast = new Element("div");
 
-const { clearPageError, emptyState, failureText, fieldError, h, pageError } = await import("../web/lib/dom.js");
+const { clearPageError, clearRefreshError, emptyState, failureText, fieldError, h, pageError } = await import("../web/lib/dom.js");
 const { imageField } = await import("../web/lib/attach.js");
 
 test("a field error is persistent, announced, and cleared when the user edits", () => {
@@ -72,6 +78,16 @@ test("a page error stays until dismissed", () => {
   assert.equal(slots.toast.className, "");
   clearPageError();
   assert.equal(slots["page-error"].children.length, 0);
+});
+
+test("a refresh error is removed when the page recovers, an action error is not", () => {
+  pageError("the ledger is unreadable. Try again, or reload.", true);
+  assert.match(slots["page-error"].textContent, /Dismiss/);
+  clearRefreshError();
+  assert.equal(slots["page-error"].children.length, 0);
+  pageError("Could not save");
+  clearRefreshError();
+  assert.match(slots["page-error"].textContent, /Could not save/);
 });
 
 test("the empty state is one line and an optional action", () => {
@@ -116,7 +132,7 @@ test("a failed upload keeps the typed text and shows an inline error, not a toas
 });
 
 test("the floor opens one banner and keeps the rest behind it", async () => {
-  const { oneBanner } = await import("../web/views/floor.js");
+  const { oneBanner } = await import("../web/views/chrome.js");
   const warn = h("div", { class: "banner" }, "paused");
   const bad = h("div", { class: "banner bad" }, "sync failed");
   const out = oneBanner([warn, bad]);
@@ -141,11 +157,23 @@ test("the history note indent matches the feed content column", async () => {
   assert.match(css, /\.feed-compose \{[^}]*padding-left: calc\(18px \+ var\(--space-12\)\)/);
 });
 
+test("every page that shows factory-stop banners reuses oneBanner", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const chrome = await readFile(new URL("../web/views/chrome.js", import.meta.url), "utf8");
+  assert.match(chrome, /return oneBanner\(\[\.\.\.out, \.\.\.extra\]/);
+  for (const name of ["settings", "flows", "schedules", "factories", "resources", "skills", "issue", "issues", "floor"]) {
+    const source = await readFile(new URL(`../web/views/${name}.js`, import.meta.url), "utf8");
+    assert.match(source, /banners\(/, name);
+    assert.doesNotMatch(source, /oneBanner\(/, name);
+  }
+});
+
 test("the issues screen keeps spacing in the scale, one banner and a page of rows", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../web/views/issues.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /style: "[^"]*\d+px/);
-  assert.match(source, /oneBanner\(banners\(\)\)/);
+  assert.match(source, /banners\(\)/);
+  assert.doesNotMatch(source, /oneBanner\(/);
   assert.match(source, /const PAGE = 25/);
 });
 

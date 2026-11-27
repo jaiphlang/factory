@@ -2,11 +2,10 @@
 // the refresh loop; each page is a module under views/, and what they share
 // is under lib/.
 
-import { Unauthorized } from "./lib/api.js";
-import { h } from "./lib/dom.js";
-import { forgetSignature, hooks, painted, route, ui, view } from "./lib/state.js";
+import { clearRefreshError } from "./lib/dom.js";
+import { forgetSignature, hooks, route, ui } from "./lib/state.js";
 import { CHORD_TIMEOUT_MS, matchKey, pendingScope } from "./lib/shortcuts.js";
-import { loginFromLink, renderChrome, showLogin } from "./views/chrome.js";
+import { loginFromLink, renderChrome, showLogin, showRefreshError } from "./views/chrome.js";
 import { buildCommands } from "./views/commands.js";
 import { VIEWS } from "./views/index.js";
 
@@ -29,9 +28,9 @@ async function refresh(force = false) {
   try {
     await (VIEWS[name] ?? VIEWS.floor)(arg);
     renderChrome();
+    clearRefreshError();
   } catch (error) {
-    if (error instanceof Unauthorized) showLogin();
-    else if (!painted()) view.replaceChildren(h("div", { class: "banner bad" }, error.message));
+    showRefreshError(error);
   } finally {
     refreshing = false;
   }

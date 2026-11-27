@@ -309,7 +309,7 @@ function pager(issue) {
   if (issue.state !== "plan_review" && issue.state !== "review") return null;
   const { prev, next } = neighbourNeedsYou(ui.status?.needs_you, issue.id);
   const button = (label, id, command) => id
-    ? h("a", { class: "button small", href: `#/issues/${id}`, "aria-label": `${label} issue awaiting you`, ...keyAttrs(command, `${label} issue`) }, label, keyHint(command))
+    ? h("a", { class: "button small", href: `#/issue/${id}`, "aria-label": `${label} issue awaiting you`, ...keyAttrs(command, `${label} issue`) }, label, keyHint(command))
     : h("span", { class: "button small", "aria-disabled": "true", "aria-label": `${label} issue awaiting you (none)` }, label);
   return h("div", { class: "pager" }, button("Previous", prev, "prev-issue"), button("Next", next, "next-issue"));
 }
@@ -330,7 +330,14 @@ function largePatch(issue, large) {
 const CLOSED = ["done", "rejected", "reverted", "split"];
 
 export async function issueView(id) {
-  const issue = await api(`/issues/${id}`);
+  const issue = await api(`/issues/${id}`).catch((error) => (error.status === 404 ? null : Promise.reject(error)));
+  if (!issue) {
+    ui.status = await api("/status");
+    return paint(["missing", id], () => [
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Issue not found"))),
+      h("section", { class: "panel" }, emptyState(`No issue ${id}.`, h("a", { class: "button primary", href: "#/issues" }, "Go back to Issues"))),
+    ]);
+  }
   // A patch too large to show is loaded only after "Show anyway".
   const large = issue.patch?.oversize ?? null;
   const shown = ui.showLargePatch === `${issue.id}:${issue.patch?.id}`;

@@ -63,7 +63,7 @@ globalThis.fetch = async (url) => {
 };
 
 const { issuesView } = await import("../web/views/issues.js");
-const { view, ui, forgetSignature } = await import("../web/lib/state.js");
+const { view, ui, forgetSignature, hooks } = await import("../web/lib/state.js");
 
 test("the New issue form is a message box with a green Send button", async () => {
   ui.newIssue = true;
@@ -303,6 +303,30 @@ const cancelHint = () => {
   const cancel = view.querySelector("[data-cancel]");
   return { cancel, hint: cancel.all().find((node) => node.tag === "kbd") };
 };
+
+test("empty Needs you offers Show open and New issue", async () => {
+  ui.newIssue = false;
+  ui.listFilter = "you";
+  forgetSignature();
+  hooks.refresh = async () => { await issuesView(); };
+  await issuesView();
+  const empty = view.all().find((node) => node.className === "empty");
+  assert.match(empty.textContent, /Nothing is waiting for you\./);
+  const actions = empty.all().filter((node) => node.tag === "button");
+  assert.deepEqual(actions.map((node) => node.textContent), ["Show open", "New issue"]);
+  actions[0].click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(ui.listFilter, "open");
+  const again = view.all().find((node) => node.className === "empty");
+  assert.equal(again.textContent, "No issues here.");
+  ui.listFilter = "you";
+  forgetSignature();
+  await issuesView();
+  view.all().find((node) => node.tag === "button" && node.textContent === "New issue").click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(ui.newIssue, true);
+  assert.ok(view.querySelector("#body"));
+});
 
 test("Cancel's Esc hint is struck through while the New issue form holds typed text", async () => {
   const { buildCommands } = await import("../web/views/commands.js");

@@ -135,11 +135,12 @@ globalThis.fetch = async (url, opts = {}) => {
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
 
-const { banners, renderChrome } = await import("../web/views/chrome.js");
+const { banners, renderChrome, showLogin, showRefreshError } = await import("../web/views/chrome.js");
+const { Unauthorized } = await import("../web/lib/api.js");
 const { settingsView } = await import("../web/views/settings.js");
 const { slider } = await import("../web/views/parts.js");
-const { forgetSignature, hooks, ui, view } = await import("../web/lib/state.js");
-const { h } = await import("../web/lib/dom.js");
+const { forgetSignature, hooks, paint, ui, view } = await import("../web/lib/state.js");
+const { clearRefreshError, h, pageError } = await import("../web/lib/dom.js");
 
 hooks.refresh = async () => {};
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -166,6 +167,75 @@ test("the footer shows the factory's version from the status", () => {
   ui.status = { ...status, version: "0.1.0" };
   renderChrome();
   assert.equal(slots.footer.textContent, "Jaiph Factory 0.1.0");
+});
+
+test("the document title names the page", () => {
+  ui.status = { ...status, needs_you: [{ id: "I-1" }, { id: "I-2" }] };
+  location.hash = "#/";
+  renderChrome();
+  assert.equal(document.title, "(2) Floor · demo · Jaiph Factory");
+  location.hash = "#/issues";
+  renderChrome();
+  assert.equal(document.title, "(2) Issues · demo · Jaiph Factory");
+  location.hash = "#/issue/I-1";
+  renderChrome();
+  assert.equal(document.title, "(2) Issue · demo · Jaiph Factory");
+  ui.status = { ...status, needs_you: [] };
+  location.hash = "#/runs";
+  renderChrome();
+  assert.equal(document.title, "Runs · demo · Jaiph Factory");
+  location.hash = "#/";
+});
+
+test("a failed refresh after the first paint stays on the page as a banner", () => {
+  forgetSignature();
+  paint(["shown"], () => [h("p", {}, "the last good page")]);
+  showRefreshError(new Error("the ledger is unreadable"));
+  assert.match(view.textContent, /the last good page/);
+  assert.match(slots["page-error"].textContent, /the ledger is unreadable\. Try again, or reload\./);
+  assert.match(slots["page-error"].textContent, /Dismiss/);
+});
+
+test("a later successful refresh removes the refresh error", () => {
+  forgetSignature();
+  paint(["shown"], () => [h("p", {}, "the last good page")]);
+  showRefreshError(new Error("the ledger is unreadable"));
+  assert.match(slots["page-error"].textContent, /the ledger is unreadable\. Try again, or reload\./);
+  ui.status = { ...status };
+  renderChrome();
+  clearRefreshError();
+  assert.equal(slots["page-error"].textContent, "");
+  assert.match(view.textContent, /the last good page/);
+});
+
+test("a successful refresh does not dismiss an action error", () => {
+  pageError("Could not save");
+  clearRefreshError();
+  assert.match(slots["page-error"].textContent, /Could not save/);
+  assert.match(slots["page-error"].textContent, /Dismiss/);
+});
+
+test("refresh clears the refresh error after a successful paint", () => {
+  const app = readFileSync(new URL("../web/app.js", import.meta.url), "utf8");
+  assert.match(app, /renderChrome\(\);\s*clearRefreshError\(\);/);
+});
+
+test("a 401 after the first paint says the session ended", () => {
+  forgetSignature();
+  paint(["shown"], () => [h("p", {}, "working")]);
+  showRefreshError(new Unauthorized());
+  const form = view.all().find((node) => node.tag === "form" && node.classList.contains("login"));
+  assert.match(form.textContent, /The session ended\. Sign in again with the login link or the factory token\./);
+  assert.doesNotMatch(view.textContent, /Open the login link the factory printed/);
+});
+
+test("a 401 on the first visit still explains the login link", () => {
+  forgetSignature();
+  view.replaceChildren();
+  showLogin();
+  const form = view.all().find((node) => node.tag === "form" && node.classList.contains("login"));
+  assert.match(form.textContent, /Open the login link the factory printed/);
+  assert.doesNotMatch(view.textContent, /The session ended/);
 });
 
 test("Settings can pause, and the paused banner has Resume", async () => {

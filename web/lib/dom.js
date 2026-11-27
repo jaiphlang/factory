@@ -87,13 +87,19 @@ export function failureText(text) {
 }
 
 // The one page-level error: it stays, above the page, until it is dismissed
-// or the next action starts.
-export function pageError(message) {
+// or the next action starts. A failed refresh marks the banner so a later
+// successful poll can remove it without dismissing an action error.
+export function pageError(message, refresh = false) {
   const slot = document.getElementById("page-error");
-  slot.replaceChildren(h("div", { class: "banner bad" }, message, " ",
+  slot.replaceChildren(h("div", { class: "banner bad", "data-refresh-error": refresh || undefined }, message, " ",
     h("button", { class: "small", onclick: clearPageError }, "Dismiss")));
 }
 
 export function clearPageError() {
   document.getElementById("page-error")?.replaceChildren();
+}
+
+export function clearRefreshError() {
+  const slot = document.getElementById("page-error");
+  if (slot?.querySelector("[data-refresh-error]")) slot.replaceChildren();
 }

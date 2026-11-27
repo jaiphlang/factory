@@ -80,14 +80,6 @@ function stopped(pull, branch) {
   return `Ship stopped: ${why}.`;
 }
 
-// At most one banner is open; the rest wait behind it.
-export function oneBanner(items) {
-  if (items.length < 2) return items;
-  const first = items.findIndex((node) => node.classList.contains("bad"));
-  const [head] = items.splice(Math.max(first, 0), 1);
-  return [head, h("details", { class: "more-notices" }, h("summary", {}, `${items.length} more notice(s)`), items)];
-}
-
 const ACTIVITY_PAGE = 10;
 
 // An overlay that loosens landing, said once on the Floor.
@@ -125,13 +117,11 @@ export async function floorView(arg = "") {
     api("/stats?hours=24").catch(() => null),
   ]);
   ui.status = status;
-  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats], () => {
-    const other = [["attention", "need attention"]]
-      .filter(([state]) => status.counts[state]).map(([state, label]) => `${status.counts[state]} ${label}`);
+  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.failed_from, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats], () => {
     return [
-      oneBanner([...banners(), looseBanner(status)].filter(Boolean)),
-      h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues),
-        other.length ? h("p", { class: "muted gap-top center" }, other.join(" · ")) : null),
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Floor"))),
+      banners(looseBanner(status)),
+      h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues)),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),

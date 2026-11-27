@@ -129,7 +129,7 @@ test("the new-issue plus is white on a dark lamp in both themes", () => {
   assert.match(css, /\.line \{[^}]*grid-template-columns: repeat\(9,/);
 });
 
-test("the line starts with a plus button that counts nothing, and the page has no header", async () => {
+test("the line starts with a plus button that counts nothing, and the page is headed Issues", async () => {
   const first = line(issues, status.policy).children[0];
   const add = first.all((node) => node.tag === "button");
   assert.equal(add.length, 1);
@@ -139,8 +139,9 @@ test("the line starts with a plus button that counts nothing, and the page has n
   assert.equal(first.all((node) => node.tag === "a" || node.className === "lamp").length, 0, "no list and no count");
   assert.ok(!STATIONS.some((station) => station.key === "inbox"));
   await issuesView();
-  assert.equal(root.all((node) => node.tag === "h1").length, 0);
-  assert.equal(root.all((node) => node.className === "head").length, 0);
+  const titles = root.all((node) => node.tag === "h1");
+  assert.equal(titles.length, 1);
+  assert.equal(titles[0].textContent, "Issues");
 });
 
 test("the open form keeps the line on top and has Send, Cancel, then Attach patch", async () => {

@@ -165,8 +165,16 @@ test("the cheat-sheet lists Esc for Cancel from the real registry", async () => 
   const { buildCommands } = await import("../web/views/commands.js");
   const real = buildCommands();
   assert.deepEqual(real.find((command) => command.id === "cancel").keys, "Escape");
-  openCheatSheet(real);
-  const row = palette().all().filter((node) => node.tag === "li").find((li) => li.children[0].textContent === "Cancel");
-  assert.equal(row.children[1].textContent, "Esc");
+});
+
+test("the cheat-sheet lists only commands whose when is true", () => {
+  openCheatSheet([
+    { id: "search", label: "Search", keys: "/", run: () => {} },
+    { id: "approve", label: "Approve", keys: ["a", "a"], when: () => false, run: () => {} },
+    { id: "cancel", label: "Cancel", keys: "Escape", when: () => true, run: () => {} },
+  ]);
+  const rows = palette().all().filter((node) => node.tag === "li");
+  assert.deepEqual(rows.map((li) => li.children[0].textContent), ["Search", "Cancel"]);
+  assert.equal(rows[1].children[1].textContent, "Esc");
   closeDialog();
 });

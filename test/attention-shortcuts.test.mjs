@@ -134,9 +134,26 @@ test("the pager's Previous and Next show their shortcuts and still link to the n
   const links = view.all().filter((node) => node.tag === "a" && node.classList.contains("small") && /^(Previous|Next)/.test(node.textContent));
   assert.equal(links.length, 2);
   for (const [link, id, label, command] of [[links[0], "I-0", "Previous", "prev-issue"], [links[1], "I-2", "Next", "next-issue"]]) {
-    assert.equal(link.attrs.href, `#/issues/${id}`);
+    assert.equal(link.attrs.href, `#/issue/${id}`);
     assert.ok(link.attrs["aria-keyshortcuts"], `${label} has aria-keyshortcuts`);
     assert.ok(link.all().some((node) => node.tag === "kbd"), `${label} shows a chip`);
     assert.ok(buildCommands().some((entry) => entry.id === command));
   }
+});
+
+test("a missing issue is a heading, one sentence, and Go back to Issues", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (url === "/api/issues/I-gone") return { ok: false, status: 404, text: async () => JSON.stringify({ error: "no such issue: I-gone" }) };
+    return real(url);
+  };
+  forgetSignature();
+  view.replaceChildren();
+  await issueView("I-gone");
+  globalThis.fetch = real;
+  assert.equal(view.querySelector("h1").textContent, "Issue not found");
+  assert.match(view.textContent, /No issue I-gone\./);
+  const back = view.all().find((node) => node.tag === "a" && node.textContent === "Go back to Issues");
+  assert.equal(back.attrs.href, "#/issues");
+  assert.ok(back.classList.contains("primary"));
 });
