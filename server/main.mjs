@@ -11,7 +11,7 @@ import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, openLedger } from "./boot.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
+  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -53,7 +53,12 @@ export async function start(env = process.env) {
   const shipped = takeRestartMarker(config.stateDir);
   if (shipped) store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "factory", note: `restarted after ship to ${shipped}` });
   const workers = new Workers(config, log);
-  const runs = new RunsReader(config.runsDir, { archiveDir: config.archiveDir, cacheDir: config.archiveCacheDir, log });
+  const archive = { archiveDir: config.archiveDir, cacheDir: config.archiveCacheDir, log };
+  // A remote worker keeps its runs on its host; they are read through its API
+  // into a local copy (workspace/remote-runs.mjs). Otherwise: the directory.
+  const runs = config.workerHost
+    ? new RemoteRuns(config.runsDir, archive, { cacheDir: join(config.stateDir, "remote-runs"), workers, log })
+    : new RunsReader(config.runsDir, archive);
   const files = new Files(config);
   const skills = new Skills(config);
   // Shared with every check the workflows run, through the scratch mount.
@@ -63,7 +68,11 @@ export async function start(env = process.env) {
   const context = new ContextRepos(config, log);
   const landed = new LandedTree(config, log);
   context.landed = landed;
-  factory.refreshLanded = () => landed.refresh();
+  // The remote worker's mirror of the clone follows a landing and a sync.
+  factory.refreshLanded = () => {
+    landed.refresh();
+    void workers.refreshMirror();
+  };
   context.lookup = (id) => factory.siblingLanded(id);
   // A sibling that becomes reachable after start needs a new container: the
   // mount is fixed when the container starts. The first list is published

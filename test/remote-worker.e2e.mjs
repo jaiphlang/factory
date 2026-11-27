@@ -5,10 +5,15 @@
 //   FACTORY_TEST_SSH_HOST=build@box npm run test:remote-worker
 //   FACTORY_TEST_SSH_ARGS='["-p","2222","-i","/path/key"]'   optional worker_ssh
 //
-// The host needs Docker with jaiph-factory/worker:latest, and must see this
-// machine's paths (the temporary repository, this checkout) at the same
-// place: a container with sshd and this machine's Docker socket, or a host
-// on a shared filesystem. See docs/isolation.md.
+// The host needs Docker with jaiph-factory/worker:latest. Its factory files,
+// context and archive mounts must still be at this machine's paths (this
+// checkout): a container with sshd and this machine's Docker socket, or a
+// host on a shared filesystem. The clone, scratch clones and runs are the
+// host's own. See docs/isolation.md.
+//
+// After the worker is up it builds one issue with the stand-in agent: the
+// run's status and journal are read through the tunnel, and its patch is
+// fetched and lands through the gates.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -55,4 +60,23 @@ test("the default worker image starts on a real host over ssh", { skip: host ? f
   }
   assert.ok(await app.workers.agent.health(), "the worker answers through the tunnel");
   assert.ok((await app.workers.agent.defs()).length > 0, "and serves the workflows");
+
+  // A run on the host, and its patch.
+  const created = await fetch(`${base}/api/issues`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Record the first remote issue", body: "Add a line." }) });
+  const { id } = await created.json();
+  let runKey = "";
+  const landing = Date.now() + 240000;
+  let issue;
+  for (;;) {
+    issue = await (await fetch(`${base}/api/issues/${id}`)).json();
+    const run = issue.runs?.find((item) => item.def === "build");
+    runKey ||= run ? app.runs.keyForRunId(run.run_id, { def: "build" }) ?? "" : "";
+    if (["done", "attention"].includes(issue.state)) break;
+    assert.ok(Date.now() < landing, `the issue did not land: ${issue.state}`);
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+  assert.equal(issue.state, "done", issue.error);
+  assert.ok(runKey, "the build run is known here");
+  assert.equal(app.runs.summarize(runKey).status, "succeeded", "its journal was read through the tunnel");
+  assert.match(await (await fetch(`${base}/api/issues/${id}/patch`)).json(), /\+\+\+ b\/FACTORY_DEMO\.md/, "its patch landed through the gates");
 });

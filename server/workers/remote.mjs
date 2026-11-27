@@ -3,13 +3,13 @@
 // worker never loads ssh. Each attempt reads worker_host and worker_ssh from
 // factory.json again, checks the pinned host key (host-key.mjs), checks the
 // worker image (Docker isolation) or jaiph (host isolation) on the host, then
-// starts the same `docker run` or `jaiph serve` a local agent worker runs
-// there, reached through an ssh tunnel (tunnel.mjs). Credentials go over
-// ssh's stdin into the worker's environment, never onto a command line. When
+// copies the clone to a read-only mirror there (remote-home.mjs), starts the
+// same `docker run` or `jaiph serve` a local agent worker runs there, reached
+// through an ssh tunnel (tunnel.mjs). Credentials go over ssh's stdin into the worker's environment, never onto a command line. When
 // any step fails the worker is down with one plain sentence, and Workers
 // tries again after 5 s, then 10, 20, 40 and at most every 60 s.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { AGENT_SECRETS, IMPORT_UNLOCK, dockerCommand, localCommand } from "./commands.mjs";
@@ -17,7 +17,7 @@ import { stopOrphans } from "./containers.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { commandArgs, hostName, knownName, remoteCommand, sshPort, tunnelArgs, validateWorkerHost, validateWorkerSsh } from "./ssh-args.mjs";
 import { Tunnel, freePort } from "./tunnel.mjs";
-import { Worker } from "./worker.mjs";
+import { RemoteHome } from "./remote-home.mjs";
 
 // Runs on the host: reads KEY=value lines from stdin up to a blank line into
 // the environment, starts the worker, and stops it when ssh's stdin closes
@@ -101,7 +101,7 @@ function run(program, args, { env, input } = {}) {
 
 const firstLine = (text) => text.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
 
-export class RemoteWorker extends Worker {
+export class RemoteWorker extends RemoteHome {
   constructor(config, log = () => {}, keys = new HostKeys(config)) {
     super(config, "agent", log);
     this.keys = keys;
@@ -125,9 +125,10 @@ export class RemoteWorker extends Worker {
     return `agent worker on ${this.host}`;
   }
 
-  // A container sees the handoff directory at /handoff; a process, where it is.
+  // A container sees the handoff directory at /handoff; a process, where
+  // the host keeps it.
   path(hostPath) {
-    return this.config.isolation === "docker" ? super.path(hostPath) : hostPath;
+    return this.config.isolation === "docker" ? super.path(hostPath) : this.mapPath(hostPath);
   }
 
   // Workers.revive starts it again with backoff; the watchdog leaves it alone.
@@ -182,6 +183,12 @@ export class RemoteWorker extends Worker {
     return run(this.programs.ssh, commandArgs(this.keys.file, extra, host, remoteCommand(args)), { env: sshEnv(this.config.env), input });
   }
 
+  // ssh to the host with a pipe on stdin, for copying files there.
+  sshStream(args) {
+    const { host, extra } = this.settings;
+    return spawn(this.programs.ssh, commandArgs(this.keys.file, extra, host, remoteCommand(args)), { env: sshEnv(this.config.env), stdio: ["pipe", "ignore", "pipe"] });
+  }
+
   // One docker command on the host, for stopping containers (containers.mjs):
   // a failure is an answer, never a throw.
   async docker(args) {
@@ -210,6 +217,7 @@ export class RemoteWorker extends Worker {
       : ["sh", "-c", 'command -v "$1" >/dev/null 2>&1 || exit 127', "check", this.config.jaiph[0]]);
     if (!result.ok) throw await this.explain(result, docker, image);
     if (docker) await stopOrphans((args) => this.docker(args), this.config, this.log);
+    await this.prepareHome();
   }
 
   async explain(result, docker, image) {
@@ -233,10 +241,10 @@ export class RemoteWorker extends Worker {
     const docker = this.config.isolation === "docker";
     let remote;
     if (docker) {
-      remote = remoteDocker(await dockerCommand(this, root));
+      remote = remoteDocker(this.remapDocker(await dockerCommand(this, root)));
     } else {
       this.port = await freePort();
-      remote = remoteProcess(localCommand(this, root), this.port);
+      remote = remoteProcess(this.remapProcess(localCommand(this, root)), this.port);
     }
     await this.openTunnel();
     const { host, extra } = this.settings;

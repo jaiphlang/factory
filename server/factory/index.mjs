@@ -253,7 +253,11 @@ export class Factory {
       // but does not answer leaves that run active (settle.mjs) and this
       // loop goes on to the next run.
       const host = this.workers.up("host");
-      for (const entry of [...this.store.state.active]) if (this.workers.byRun(entry).running) await this.settle(entry);
+      for (const entry of [...this.store.state.active]) {
+        const worker = this.workers.byRun(entry);
+        if (worker.running) await this.settle(entry);
+        else if (worker.remote) this.remoteUnreached(entry);
+      }
       await this.workers.retire(this.store.state.active);
       await this.applyFlowChanges(now.getTime());
       await this.watchWorkflows();

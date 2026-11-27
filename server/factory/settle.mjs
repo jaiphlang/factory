@@ -288,12 +288,20 @@ export async function settle(factory, entry) {
   let run;
   try {
     run = await worker.getRun(entry.run_id);
+    noteRunDir(factory, entry, run);
+    // A remote run's journal and artifacts are copied here first (workspace/remote-runs.mjs).
+    if (worker.remote && run) {
+      const pulled = factory.runs.pull(entry, run);
+      if (run.status === "running") pulled.catch(() => {});
+      else await pulled;
+    }
   } catch (error) {
     if (!workerSilent(error)) throw error;
     factory.log(`${worker.label} did not answer for ${entry.run_id}: ${error.message}`);
+    if (worker.remote) factory.remoteUnreached(entry);
     return;
   }
-  noteRunDir(factory, entry, run);
+  if (worker.remote) factory.remoteMisses?.delete(entry.run_id);
   if (run && run.status === "running") return;
   // A run the doctor is treating ends with its finding (doctor.mjs).
   if (entry.doctor_run && factory.store.state.active.some((item) => item.run_id === entry.doctor_run)) return;
@@ -326,6 +334,8 @@ export async function settle(factory, entry) {
     }
     if (entry.cancelled_by === "doctor" && status !== "succeeded") return factory.afterDoctor(issue, entry);
     // The text is only trusted on a failed run: a finished one may mention it.
+    // A run lost on a remote worker is failed, never run again here.
+    if (worker.remote && (!run || status === "interrupted")) return factory.remoteLost(entry);
     if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text))) {
       factory.requeueInterrupted(issue, stage, text);
       return;

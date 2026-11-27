@@ -6,8 +6,12 @@
 //   key: the host key (base64) ssh-keyscan prints
 //   image: whether `docker image inspect` finds the image
 //   jaiph: whether `command -v jaiph` finds jaiph
+//   runs: { <run id>: { run, events: [..], artifacts: { <path>: text } } },
+//         what the worker's API answers for /runs/<id>, its /events,
+//         /artifacts and /artifacts/<path>; read again on every request
 // A tunnel (-L) listens on its local port and answers the worker API itself:
-// /healthz and /defs. A worker command reads its environment from stdin up
+// /healthz, /defs and the runs above. A copy to the host (the mirror, the
+// handoff files) is saved as copy-<n>.tar and recorded with its target and mode. A worker command reads its environment from stdin up
 // to a blank line, says it is listening, and runs until stdin closes.
 
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -42,6 +46,20 @@ if (forward >= 0) {
     response.setHeader("content-type", "application/json");
     if (request.url === "/healthz") return response.end(JSON.stringify({ ok: true }));
     if (request.url === "/defs") return response.end(JSON.stringify({ defs: [] }));
+    const found = /^\/runs\/([^/]+)(?:\/(events|artifacts)(?:\/(.+))?)?$/.exec(request.url);
+    const runs = JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")).runs || {};
+    const hosted = found && runs[decodeURIComponent(found[1])];
+    if (hosted) {
+      if (!found[2]) return response.end(JSON.stringify(hosted.run));
+      if (found[2] === "events") {
+        response.setHeader("content-type", "application/x-ndjson");
+        return response.end(hosted.events.map((event) => JSON.stringify(event) + "\n").join("") + (hosted.partial || ""));
+      }
+      const files = hosted.artifacts || {};
+      if (!found[3]) return response.end(JSON.stringify({ artifacts: Object.keys(files).map((name) => ({ path: name, size: Buffer.byteLength(files[name]) })) }));
+      const name = decodeURIComponent(found[3]);
+      if (name in files) { response.setHeader("content-type", "application/octet-stream"); return response.end(files[name]); }
+    }
     response.statusCode = 404;
     response.end(JSON.stringify({ error: { message: "not here" } }));
   }).listen(local, "127.0.0.1");
@@ -53,6 +71,30 @@ if (forward >= 0) {
     record();
     process.stdout.write("sha256:abc\n");
     process.exit(0);
+  }
+  if (remote.includes("jaiph-factory-home")) {
+    record();
+    process.stdout.write("/home/build/.jaiph-factory/" + remote.split("'").at(-2));
+    process.exit(0);
+  }
+  if (remote.includes("jaiph-factory-prune")) {
+    const words = remote.split("'").filter((_, index) => index % 2 === 1);
+    record({ prune: true, root: words[4], keep: words.slice(5) });
+    process.exit(0);
+  }
+  if (remote.includes("jaiph-factory-copy")) {
+    const words = remote.split("'");
+    const chunks = [];
+    process.stdin.on("data", (chunk) => chunks.push(chunk));
+    process.stdin.on("end", () => {
+      const bytes = Buffer.concat(chunks);
+      if (state.copy === "fail") fail(1, "tar: short read");
+      const count = fs.readdirSync(dir).filter((name) => name.startsWith("copy-")).length;
+      fs.writeFileSync(path.join(dir, "copy-" + count + ".tar"), bytes);
+      record({ copy: true, target: words.at(-4), mode: words.at(-2), file: "copy-" + count + ".tar", bytes: bytes.length });
+      process.exit(0);
+    });
+    return;
   }
   if (remote.includes("command -v")) {
     if (!state.jaiph) fail(127, "");

@@ -10,6 +10,7 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Added
 
+- With `worker_host`, a remote agent worker keeps its scratch clones and run journals on its host and reads the clone through a read-only mirror there. The factory reads a run's status, journal and patch through the worker's API over the tunnel, and the patch lands through the usual gates. A run on a host that cannot be reached, or that the worker lost, fails with a plain reason and is never run again on this machine. See [isolation](docs/isolation.md#where-runs-worktrees-and-the-mirror-live).
 - A release manifest, `upgrade.json`, read strictly by the control plane. An automatic update is allowed only when that manifest needs nothing from a person, and an update from a factory older than the manifest supports is refused. See [Updating the factory](docs/updating.md).
 - A release update that does not become healthy within `FACTORY_UPDATE_DEADLINE` returns to the previous tag and restores its backup before that version starts. A development checkout is never moved. See [Updating the factory](docs/updating.md#rollback).
 - An update rewrites old `factory.json` keys in one commit (`pull_env` becomes `ship_env`; `policy.build_floor_percent` and `policy.max_drift_minutes` are removed) before that file is read, and opens one workflow-upgrade issue when the shipped workflows changed, without editing those files. A diff that cannot be built is filed without the diff, and start continues. See [Updating the factory](docs/updating.md).

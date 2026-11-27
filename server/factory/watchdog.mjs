@@ -222,7 +222,8 @@ function runs(factory, state, symptoms, now) {
       span.last = null;
     }
     state.waits.set(entry.run_id, span);
-    if (!checking) continue;
+    // A remote run whose worker does not answer is not silent: remote-lost.mjs ends it.
+    if (!checking || factory.remoteMisses?.has(entry.run_id)) continue;
     const started = Date.parse(entry.started_at) || now;
     const beats = activity?.silent_s && (activity.beat_at ?? now) - activity.silent_s * 1000 >= resumed;
     let from = Math.max(activity?.last_at ?? started, resumed, waited ?? -Infinity);

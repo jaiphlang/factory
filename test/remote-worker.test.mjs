@@ -111,7 +111,7 @@ test("under host isolation the host runs jaiph serve on the tunnel's port, with 
   assert.match(worker, /'GITHUB_TOKEN='/);
   assert.ok(!worker.includes(SECRET) && !worker.includes(GH));
   assert.match(calls.find((call) => call.worker).input, new RegExp(`^ANTHROPIC_API_KEY=${SECRET}$`, "m"));
-  assert.equal(agent.path(join(workers.config.handoffDir, "x")), join(workers.config.handoffDir, "x"), "a process sees the handoff directory where it is");
+  assert.equal(agent.path(join(workers.config.handoffDir, "x")), `${agent.base}/handoff/x`, "a process sees the handoff files where the host keeps them");
 });
 
 test("a ProxyCommand or a forward in worker_ssh is refused before ssh runs", async () => {

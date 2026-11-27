@@ -82,8 +82,11 @@ export class Workers {
   // is started on the first ship that needs it. Every other def uses the
   // ordinary worker, which does not have the values.
   async invoke(def, args, key) {
+    // A remote agent never starts on a mirror older than the clone.
+    if (this.remote && this.for(def) === this.agent) await this.moveMirror();
     const worker = await this.prepare(def);
     const run = await worker.invoke(def, args, key);
+    worker.invoked?.add(run.run_id);
     if (worker === this.ship) this.shipRuns.add(run.run_id);
     return run;
   }
@@ -169,11 +172,13 @@ export class Workers {
   // retired and is tried again on the next call.
   async retire(active) {
     const ids = new Set(active.map((entry) => entry.run_id));
+    const before = this.retired.length;
     for (const worker of [...this.retired]) {
       worker.runs = new Set([...worker.runs].filter((id) => ids.has(id) && this.byRun({ run_id: id }) === worker));
       if (worker.runs.size) continue;
       await this.stopRetired(worker, "its last run settled");
     }
+    if (this.remote && this.retired.length < before && this.agent.running) await this.serialMirror(() => this.pruneMirrors());
     this.capRetired();
   }
 
@@ -268,6 +273,44 @@ export class Workers {
     if (this.agent.starting) this.agent.immediate = true;
     else this.agent.triedAt = 0;
     return true;
+  }
+
+  // After a landing or a sync moved the clone: new runs go to a fresh agent
+  // worker on a mirror of the new HEAD. A run in flight keeps the worker, and
+  // the mirror, it started on. A worker that is down copies the clone when it
+  // starts.
+  async refreshMirror() {
+    if (!this.remote) return false;
+    try {
+      return await this.moveMirror();
+    } catch (error) {
+      this.log(`the copy of the clone on ${this.agent.host} is out of date: ${error.message}`);
+      return false;
+    }
+  }
+
+  // One mirror change at a time. True when the agent worker was replaced.
+  moveMirror() {
+    return this.serialMirror(async () => {
+      if (!this.agent.running) return false;
+      const moved = await this.agent.behind();
+      if (moved) await this.refreshAgent([...this.agent.invoked]);
+      await this.pruneMirrors();
+      return moved;
+    });
+  }
+
+  serialMirror(task) {
+    const next = (this.mirrorQueue ?? Promise.resolve()).then(task, task);
+    this.mirrorQueue = next.catch(() => {});
+    return next;
+  }
+
+  // Removes the mirror directories no worker serving a run has mounted: only
+  // the newest and those of the current and retired workers stay.
+  async pruneMirrors() {
+    const keep = [this.agent, ...this.retired].flatMap((worker) => [worker.mirrorDir, worker.mounted]).filter(Boolean).map((dir) => dir.split("/").pop());
+    await this.agent.prune([...new Set(keep)]).catch((error) => this.log(`old copies of the clone on ${this.agent.host} were not removed: ${error.message}`));
   }
 
   // Accepts the remote host's key on offer when `fingerprint` is the one

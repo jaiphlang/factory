@@ -18,7 +18,7 @@ const HEARTBEAT_STALE_MS = 90_000;
 const OUTPUT_LIMIT = 400_000;
 const STEP_CAPTURE = /^\d{6}-.+\.(out|err)$/;
 
-function parseLines(text) {
+export function parseLines(text) {
   const events = [];
   for (const line of text.split("\n")) {
     if (!line) continue;
@@ -71,12 +71,16 @@ export class RunsReader {
   }
 
   keys() {
-    if (!existsSync(this.dir)) return [];
+    return this.keysIn(this.dir);
+  }
+
+  keysIn(dir) {
+    if (!existsSync(dir)) return [];
     const keys = [];
-    for (const date of readdirSync(this.dir).filter((entry) => DATE_DIR.test(entry)).sort().reverse()) {
+    for (const date of readdirSync(dir).filter((entry) => DATE_DIR.test(entry)).sort().reverse()) {
       let names;
       try {
-        names = readdirSync(join(this.dir, date)).sort().reverse();
+        names = readdirSync(join(dir, date)).sort().reverse();
       } catch {
         continue;
       }
