@@ -11,8 +11,7 @@ import { referencedAttachments, rewriteAttachments } from "../core/attachments.m
 import { byPriority } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { riskTier } from "./agent-policy.mjs";
-import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks } from "./intake.mjs";
+import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, riskTier } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
 // A run stored before the rename names the check "merge" (stored stage id).

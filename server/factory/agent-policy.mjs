@@ -34,7 +34,7 @@ export function stageOfDef(def) {
   return DEF_STAGE[def] ?? "";
 }
 
-const CONST = /^const\s+([a-z_][a-z0-9_]*)\s*=\s*"([^"\n]*)"\s*$/gm;
+const CONST = /^const\s+([a-z_][a-z0-9_]*)\s*=\s*"([^"\n]*)"[ \t]*(?:#.*)?$/gm;
 
 // { name: value } of every one-line `const name = "value"` in `text`.
 export function parsePolicy(text) {

@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { SERVED_ENTRY } from "../workspace/runs.mjs";
+import { SERVED_ENTRY } from "../workspace/index.mjs";
 import { stageOfDef } from "./agent-policy.mjs";
 
 const DAY_MS = 24 * 3600 * 1000;

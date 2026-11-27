@@ -42,18 +42,19 @@ This factory's own repository restarts after a ship. Add the restart to `after_p
 
 ## Agents, tiers and effort
 
-`lib/agents.jh` is the one file that knows models and backends. Its `roster` lists, for each tier of work, the agents in order of preference as `backend:model`, and `|` means OR: the first agent with capacity takes the work. `claude_max_percent` is how much of Claude's session or week may be used before Claude counts as full.
+`lib/agents.jh` is the one file that knows models, backends and limits. Its `roster` lists, for each tier of work, the agents in order of preference as `backend:model`, and `|` means OR: the first agent that is logged in, not out of quota and within every limit takes the work. The limits are named constants: `claude_session_max_percent` (90) and `claude_week_max_percent` (95) for every tier, `deep_claude_week_max_percent` (85) for deep work, which stops earlier in the week, and the same three for Cursor, which apply once a Cursor reading reports usage. `deep_from_risk` (7) and the time budgets `budget_<stage>_minutes` are in the same file (see [Usage and budgets](contract.md#conventions)).
 
 ```
 deep: claude:opus | cursor:grok-4.7
 quick: claude:sonnet | cursor:grok-4.6
 ```
 
-- **Triage picks a tier** (`quick` or `deep`) and an effort (`low`, `medium` or `high`) for each task. The issue page shows both. Triage, workflow edits, the audits and the agent test use the deep tier (the test the quick one).
-- **Each agent def picks its own agent.** It takes `readings` and asks `agents.backend_for` and `agents.model_for`, then runs through a small `*_on` helper in `factory.jh` that sets `agent.backend` and `agent.model`: Jaiph lets only the entry file choose a backend. With empty `readings`, as when you run a def by hand, each tier uses its first agent.
-- **Effort** has no Jaiph option, so it is stated in the agent's prompt.
+- **The tier follows the risk.** Build runs on the deep tier when the issue's risk is at least `deep_from_risk`, and on quick below it; the factory reads the constant from the clone's `agents.jh` and passes `tier`. A workflow edit is always risk 10, so rewire runs deep. Triage, the audits, the Help assistant, the doctor and the agent test run on quick. Triage still picks a tier and an effort (`low`, `medium` or `high`) for each task; the issue page shows both, and the effort is passed to build.
+- **Review is a cross review.** It runs on the other tier from the build (a deep build gets a quick review and the other way round), or on another provider of the build's tier when the other tier has no room (`agents.cross_pick`).
+- **Each stage file picks its own agent.** `factory.jh` passes the contract parameters, `readings` included, to the stage's `main`, which asks `agents.pick` (or `cross_pick`) and runs through a small `*_on` helper that sets `agent.backend` and `agent.model` in its own config block. Jaiph applies a backend or agent flags from an imported file only when `JAIPH_AGENT_BACKEND_IMPORT_UNLOCK`, `JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK` and `JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK` are `1`; both workers set them. With empty `readings`, as when you run a def by hand or the capacity check is off, each tier uses its first agent. When no agent of the tier has room, the stage fails with `waiting for capacity: <the rule that failed>`, and the factory puts the issue back in line and reads capacity again.
+- **Effort and the time budget** have no Jaiph option, so both are stated in the agent's prompt.
 
-To add an agent, change the order or move the threshold, edit `lib/agents.jh`; nothing in the control plane changes. A backend must be one Jaiph supports (`claude`, `cursor`, `codex`) and one `lib/usage.jh` can read: Claude's usage, or whether Cursor can log in.
+To add an agent, change the order, move a limit or a budget, edit `lib/agents.jh`; nothing in the control plane changes. A backend must be one Jaiph supports (`claude`, `cursor`, `codex`) and one `lib/usage.jh` can read: Claude's usage, or whether Cursor can log in.
 
 ## Editing workflows
 

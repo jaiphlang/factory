@@ -41,7 +41,7 @@ test("a change to agents.jh applies at once", () => {
   const factory = clone('const budget_triage_minutes = "10"\n');
   assert.equal(budgetMinutes(factory, "triage"), 10);
   const file = join(factory.config.cloneDir, "flows", "lib", "agents.jh");
-  writeFileSync(file, 'const budget_triage_minutes = "15"   \n// longer now\n');
+  writeFileSync(file, 'const budget_triage_minutes    = "15"   # longer now\n');
   assert.equal(agentPolicy(factory).budget_triage_minutes, "15");
   assert.equal(budgetMinutes(factory, "triage"), 15);
 });

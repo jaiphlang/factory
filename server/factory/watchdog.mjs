@@ -28,7 +28,6 @@
 // silence a symptom reports overlaps a pause, and the doctor never gets one.
 
 import { explainError } from "../core/explain.mjs";
-import { overBudget, stopOverBudget } from "./budget.mjs";
 import { clip } from "../core/text.mjs";
 import { forgetOutput, lastOutput, lastWait } from "./liveness.mjs";
 import { describePause, inGrace, notePause, pausedWithin, resumedAt } from "./pause.mjs";
@@ -247,7 +246,7 @@ function runs(factory, state, symptoms, now) {
       const agent = beats ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
       symptoms.push({ type: "stalled", ...run, text: `No new event from ${name} for ${minutes(quiet)} minutes${agent}.` });
     }
-    const budget = overBudget(factory, entry, ran - span.ms);
+    const budget = factory.overBudget?.(entry, ran - span.ms);
     if (budget) over.push(budget);
     const stageLimit = STAGE_LIMIT_MINUTES[stageKey(entry.stage)];
     if (stageLimit && ran >= stageLimit * 60000) {
@@ -322,7 +321,8 @@ export async function watch(factory, now = Date.now(), mono = null) {
   orphans(factory, state, seen, now);
   staleRuns(factory);
   await revive(factory, state, symptoms, now);
-  await stopOverBudget(factory, runs(factory, state, symptoms, now));
+  const over = runs(factory, state, symptoms, now);
+  if (over.length) await factory.stopOverBudget(over);
   if (!inGrace(state.pauses, now)) idle(factory, state, seen, symptoms, now);
   if (factory.errorRun && now - factory.errorRun.since >= REPEAT_MS) {
     symptoms.push({ type: "tick_error", text: `The same tick error has repeated for ${minutes(now - factory.errorRun.since)} minutes: ${factory.lastError}` });

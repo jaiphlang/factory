@@ -59,7 +59,10 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `dependents.mjs` | The issues that wait for one (`after`, down the chain), and what happens to them when it closes without landing. |
 | `assistant.mjs` | The Help page's assistant: its snapshot of issues and settings, its limits, starting the `ask` run and reading its answer. |
 | `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except landing. |
-| `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on. |
+| `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on with `out_of_quota` and `spend` added. |
+| `spend.mjs` | Each provider's prompt minutes per stage, today and this week, from the run journals; not a topic. |
+| `agent-policy.mjs` | The constants the factory reads from the workflows' `lib/agents.jh`: `deep_from_risk` and the stage budgets; not a topic. |
+| `budget.mjs` | Stopping a run past its time budget, keeping its partial work, and leaving its issue for a person. |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
 | `doctor.mjs` | The doctor: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
 | `run-dir.mjs` | Which directory is the run the factory dispatched: the one its worker reported, kept on the active entry, else the lookup by id ([Finding a run by its id](ledger.md#finding-a-run-by-its-id)); not a topic. |

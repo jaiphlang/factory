@@ -10,6 +10,9 @@ import { normalizeRisk } from "../core/risk.mjs";
 import { clip } from "../core/text.mjs";
 import { auditOrigin } from "./audits.mjs";
 
+// For stages.mjs, which is at its import cap: the tier build and review get.
+export { riskTier } from "./agent-policy.mjs";
+
 // States after which nothing more happens to an issue.
 export const CLOSED_STATES = ["done", "reverted", "rejected", "split"];
 

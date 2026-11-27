@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { RunsReader } from "../workspace/index.mjs";
+import { overBudget, stopOverBudget } from "./budget.mjs";
 import { needsAttention } from "./settle.mjs";
 import { watch } from "./watchdog.mjs";
 
@@ -59,6 +60,8 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
     log() {}, setup: () => [], idleReason: () => null, laneBusy: () => false, repo: { needsSync: () => false }, syncProblem: () => "",
   };
   factory.needsAttention = (target, from, message, note) => needsAttention(factory, target, from, message, note);
+  factory.overBudget = (entry, worked) => overBudget(factory, entry, worked);
+  factory.stopOverBudget = (found) => stopOverBudget(factory, found);
   return { factory, issue, cancelled, root, run };
 }
 

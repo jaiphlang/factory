@@ -10,8 +10,8 @@
 // else can clear it. An audit past its budget is cancelled the same way and
 // its schedule shows the failure. A batch check is left to its own limits.
 //
-// The watchdog calls overBudget on every pass and stopOverBudget with what
-// it found (watchdog.mjs).
+// A topic: the watchdog calls factory.overBudget for each run on every pass
+// and factory.stopOverBudget with what it found (watchdog.mjs).
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";

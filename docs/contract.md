@@ -74,7 +74,7 @@ Approved-by: <person, only when a person approved>
 Built-by: claude:opus
 ```
 
-**Usage and budgets.** The factory passes `readings` to every agent stage: per provider, whether it is logged in, the `quota` the provider reports (Claude's session and week percentages), `out_of_quota` when a prompt failed on quota, and the `spend` it counted from run journals per stage, today and this week. Your policy is named constants in `flows/lib/agents.jh`, for example:
+**Usage and budgets.** The factory passes `readings` to every agent stage: per provider, `{logged_in, quota: {session, week}, out_of_quota, spend}`. That is whether it is logged in, the `quota` the provider reports (Claude's session and week percentages), `out_of_quota` for 30 minutes after a prompt failed on quota, and the `spend` it counted from run journals per stage (prompt minutes), `{today, week}`. Your policy is named constants in `flows/lib/agents.jh`, for example:
 
 ```jaiph
 const claude_session_max_percent = "90"
@@ -84,7 +84,7 @@ const deep_from_risk             = "7"      # build on the deep tier from this r
 const budget_build_minutes       = "60"     # told to the agent, enforced on the run
 ```
 
-A step takes the first provider in its tier that is logged in, not out of quota and within every limit; otherwise it waits, with the rule that failed as the reason. A run that passes its time budget is stopped, not retried, and waits for you with its partial work kept.
+The factory reads `deep_from_risk` and the `budget_<stage>_minutes` constants from that file in its clone: it passes build and review `tier` by the issue's risk, and the review runs on the other tier. A step takes the first provider in its tier that is logged in, not out of quota and within every limit; otherwise it fails with `waiting for capacity: <the rule that failed>`, and the issue waits for capacity. A run that passes its time budget is stopped, not retried, and waits for you with its partial work kept as a run artifact ([capacity](capacity.md#capacity-gate)).
 
 **Changing the contract.** A workflow change that removes a stage def or changes its parameters is refused before it lands, with the stage and parameter named. Results may carry extra fields; the factory reads only those listed here.
 
