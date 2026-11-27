@@ -1151,6 +1151,14 @@ table.calibrate .num {
   border-style: dashed;
 }
 
+/* Done is always green, with or without issues; it follows the tone rules. */
+.station.done .lamp {
+  color: var(--green);
+  border-color: var(--green);
+  border-style: solid;
+  background: color-mix(in oklch, var(--green) var(--tint), var(--surface));
+}
+
 /* The new-issue button: a dark lamp and a white plus, in both themes. Primary
    tokens flip in dark mode; station tone rules would otherwise paint the
    glyph as body text or faint. `button` in the selector beats those. */

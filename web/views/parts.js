@@ -267,8 +267,8 @@ export function line(issues, policy, active = "", hold = null) {
     const body = [
       h("span", { class: "lamp" }, here.length), h("b", {}, ...stationLabel(station)),
       h("span", { class: "dots", "aria-hidden": "true" },
-        dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
-        dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null)];
+        RECENT_ONLY.includes(station.key) ? null : dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
+        !RECENT_ONLY.includes(station.key) && dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null)];
     const classes = `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`;
     // The hold sentence is tied to the station key, not the label.
     const held = hold?.text && hold.stations?.includes(station.key) ? hold.text : "";

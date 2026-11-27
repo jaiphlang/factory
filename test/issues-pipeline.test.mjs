@@ -284,3 +284,17 @@ test("a station's circles run full, then dotted, then the rest", () => {
   const circles = build.all((node) => node.tag === "i").map((node) => node.className);
   assert.deepEqual(circles, ["running", "running", "blocked", "queued", "queued"]);
 });
+
+test("Done and Closed show no circles or +N count; other stations still do", () => {
+  const now = new Date().toISOString();
+  const many = (state, n) => Array.from({ length: n }, (_, i) => ({ id: `I-${state}${i}`, title: "x", state, created_at: "1", updated_at: now }));
+  const chart = line([...many("done", 12), ...many("closed", 12), ...many("building", 12)], status.policy);
+  const at = (key) => chart.all((node) => node.className.split(" ").includes("station") && node.className.split(" ").includes(key))[0];
+  for (const key of ["done", "closed"]) {
+    assert.equal(at(key).all((node) => node.tag === "i").length, 0);
+    assert.ok(!/\+\d/.test(at(key).textContent));
+    assert.equal(at(key).all((node) => node.className === "dots").length, 1);
+  }
+  assert.ok(at("build").all((node) => node.tag === "i").length > 0);
+  assert.match(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8"), /\.station\.done \.lamp \{[^}]*var\(--green\)/);
+});
