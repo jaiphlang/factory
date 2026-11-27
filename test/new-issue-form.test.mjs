@@ -63,7 +63,7 @@ globalThis.fetch = async (url) => {
 };
 
 const { issuesView } = await import("../web/views/issues.js");
-const { view, ui, forgetSignature, hooks } = await import("../web/lib/state.js");
+const { view, ui, forgetSignature, hooks, arriveAtIssues } = await import("../web/lib/state.js");
 
 test("the New issue form is a message box with a green Send button", async () => {
   ui.newIssue = true;
@@ -326,6 +326,51 @@ test("empty Needs you offers Show open and New issue", async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(ui.newIssue, true);
   assert.ok(view.querySelector("#body"));
+});
+
+test("opening Issues from elsewhere closes the New issue form", async () => {
+  ui.newIssue = true;
+  ui.createAnother = false;
+  ui.focusNewIssue = false;
+  arriveAtIssues("floor/");
+  assert.equal(ui.newIssue, false);
+  assert.equal(ui.createAnother, true);
+  forgetSignature();
+  await issuesView();
+  assert.equal(view.querySelector("#body"), null);
+});
+
+test("n from another page opens the New issue form after navigating to Issues", async () => {
+  const { buildCommands } = await import("../web/views/commands.js");
+  hooks.commands = buildCommands();
+  hooks.refresh = async () => { await issuesView(); };
+  location.hash = "#/floor";
+  ui.newIssue = false;
+  ui.focusNewIssue = false;
+  const open = hooks.commands.find((command) => command.id === "new-issue");
+  open.run();
+  assert.equal(ui.newIssue, true);
+  assert.equal(ui.focusNewIssue, true);
+  assert.equal(location.hash, "#/issues");
+  arriveAtIssues("floor/");
+  assert.equal(ui.newIssue, true);
+  forgetSignature();
+  await issuesView();
+  assert.ok(view.querySelector("#body"));
+});
+
+test("a poll redraw while the New issue form is open keeps it open", async () => {
+  ui.newIssue = true;
+  ui.createAnother = true;
+  forgetSignature();
+  await issuesView();
+  assert.ok(view.querySelector("#body"));
+  arriveAtIssues("issues/");
+  assert.equal(ui.newIssue, true);
+  forgetSignature();
+  await issuesView();
+  assert.ok(view.querySelector("#body"));
+  assert.equal(ui.createAnother, true);
 });
 
 test("Cancel's Esc hint is struck through while the New issue form holds typed text", async () => {

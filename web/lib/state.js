@@ -36,6 +36,16 @@ export function route() {
   return { name: name || "floor", arg: rest.map(decodeURIComponent).join("/") };
 }
 
+// Arriving at Issues from elsewhere closes the New issue form. Entry points
+// (n, the + lamp) set focusNewIssue first so that navigation keeps it open.
+// A poll on the same page does not call this, so typing is undisturbed.
+export function arriveAtIssues(previousRoute) {
+  if (String(previousRoute || "").startsWith("issues/")) return;
+  if (ui.focusNewIssue) return;
+  ui.newIssue = false;
+  ui.createAnother = true;
+}
+
 let lastSignature = "";
 
 export function forgetSignature() {

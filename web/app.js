@@ -3,7 +3,7 @@
 // is under lib/.
 
 import { clearRefreshError } from "./lib/dom.js";
-import { forgetSignature, hooks, route, ui } from "./lib/state.js";
+import { arriveAtIssues, forgetSignature, hooks, route, ui } from "./lib/state.js";
 import { CHORD_TIMEOUT_MS, matchKey, pendingScope } from "./lib/shortcuts.js";
 import { loginFromLink, renderChrome, showLogin, showRefreshError } from "./views/chrome.js";
 import { buildCommands } from "./views/commands.js";
@@ -18,10 +18,12 @@ async function refresh(force = false) {
   const { name, arg } = route();
   const here = `${name}/${arg}`;
   if (here !== currentRoute) {
+    const previous = currentRoute;
     currentRoute = here;
     forgetSignature();
     ui.step = null;
     if (name === "run") ui.runTab = "steps";
+    if (name === "issues") arriveAtIssues(previous);
     window.scrollTo(0, 0);
   }
   if (force) forgetSignature();
