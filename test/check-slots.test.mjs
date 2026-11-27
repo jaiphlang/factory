@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -29,7 +29,9 @@ async function until(what, check, ms = 30000) {
 function runCheck(root, scratch, contract, command) {
   const work = join(root, "work");
   mkdirSync(work, { recursive: true });
-  writeFileSync(join(root, "check.jh"), `import "${join(FLOWS, "lib/tests.jh")}" as tests\nexport def main() {\n  const out = tests.run_check("${work}", "${command}", "I-0007")\n  log "\${out}"\n}\n`);
+  // Jaiph refuses imports from outside the workspace: use a copy inside it.
+  cpSync(FLOWS, join(root, "flows"), { recursive: true });
+  writeFileSync(join(root, "check.jh"), `import "./flows/lib/tests.jh" as tests\nexport def main() {\n  const out = tests.run_check("${work}", "${command}", "I-0007")\n  log "\${out}"\n}\n`);
   const child = spawn(JAIPH.split(" ")[0], [...JAIPH.split(" ").slice(1), "run", "--env", `FACTORY_JAIPH=${JAIPH}`, "--env", `FACTORY_SCRATCH=${scratch}`, "--env", `FACTORY_CONTRACT=${contract}`, join(root, "check.jh")], {
     cwd: root, env: { ...process.env, JAIPH_RUNS_DIR: join(root, "runs") }, stdio: ["ignore", "pipe", "pipe"],
   });

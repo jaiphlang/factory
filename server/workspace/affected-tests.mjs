@@ -208,7 +208,16 @@ export function select(root, files, options = {}) {
   const flowFiles = changed.filter((file) => isFlow(file, flowsRel));
   const flows = flowFiles.length ? `${flowFiles.join(", ")} changed` : "";
   if (tests.length === 0 && !flows) return full("code changed and no test was selected");
-  return { mode: "affected", reason: "", tests, flows };
+  return { mode: "affected", reason: "", tests, flows, flowsDir: flows ? flowsDirOf(root, flowFiles, flowsRel) : "" };
+}
+
+// The workflows directory `jaiph test` runs on: the one a changed file is in,
+// else (contract.json) the first that exists. An installation keeps them in
+// .jaiph/factory/flows, this repository in flows/.
+function flowsDirOf(root, flowFiles, flowsRel) {
+  const dirs = [bare(flowsRel ?? ""), ...FLOW_DIRS].filter(Boolean);
+  const present = dirs.filter((dir) => existsSync(join(root, dir)));
+  return present.find((dir) => flowFiles.some((file) => file.startsWith(`${dir}/`))) ?? present[0] ?? "flows";
 }
 
 export function summary(decision) {
@@ -335,7 +344,7 @@ async function runAffected(root, decision) {
   if (decision.tests.length) code = await runTests(root, decision.tests.map((item) => item.file));
   if (code === 0 && decision.flows) {
     const [command, ...prefix] = (process.env.FACTORY_JAIPH || "jaiph").split(" ").filter(Boolean);
-    code = (await runCommand(command, [...prefix, "test", "flows"], root)).code;
+    code = (await runCommand(command, [...prefix, "test", decision.flowsDir || "flows"], root)).code;
   }
   return code;
 }

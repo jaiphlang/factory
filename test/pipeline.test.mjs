@@ -303,7 +303,10 @@ test("a failing check is repaired by the agent before the Check step", async () 
   const build = done.runs.find((run) => run.def === "build");
   const run = (await api(`/api/runs/${encodeURIComponent(build.key)}`)).json;
   const checks = run.steps.filter((step) => step.name.endsWith("run_check"));
-  assert.deepEqual(checks.map((step) => step.status === 0), [false, true], "first check fails, the retry passes");
+  // The run_check def and the script inside it both end in run_check, so
+  // each check shows up twice: the first fails, the last (the retry) passes.
+  const passed = checks.map((step) => step.status === 0);
+  assert.deepEqual([passed[0], passed.at(-1)], [false, true], "first check fails, the retry passes");
 });
 
 test("an approval survives Integrate's replay when it changed nothing, or only the lines around it", async () => {

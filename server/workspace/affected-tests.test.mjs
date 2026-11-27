@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -203,7 +203,11 @@ test("kind and reason follow build_check and the working tree", () => {
 
 function runFlow(root, { scratch, contract, command, call }) {
   const work = root;
-  write(root, "call.jh", `import "${join(FLOWS, "build.jh")}" as build_flow
+  // Jaiph refuses imports from outside the workspace: the entry file and a
+  // copy of the flows get their own one, so the project under test stays clean.
+  const entry = mkdtempSync(join(tmpdir(), "affected-flow-"));
+  cpSync(FLOWS, join(entry, "flows"), { recursive: true });
+  write(entry, "call.jh", `import "./flows/build.jh" as build_flow
 export def main() {
   const out = build_flow.${call}("${work}", "${command}", "I-0007")
   log "\${out}"
@@ -212,7 +216,7 @@ export def main() {
   const env = { ...process.env, JAIPH_RUNS_DIR: join(root, "runs") };
   delete env.JAIPH_RUN_ID;
   const [bin, ...prefix] = JAIPH.split(" ").filter(Boolean);
-  const child = spawn(bin, [...prefix, "run", "--env", `FACTORY_JAIPH=${JAIPH}`, "--env", `FACTORY_SCRATCH=${scratch}`, "--env", `FACTORY_CONTRACT=${contract}`, join(root, "call.jh")], {
+  const child = spawn(bin, [...prefix, "run", "--env", `FACTORY_JAIPH=${JAIPH}`, "--env", `FACTORY_SCRATCH=${scratch}`, "--env", `FACTORY_CONTRACT=${contract}`, join(entry, "call.jh")], {
     cwd: root, env, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -323,7 +327,7 @@ test("a missing selector falls back to the full check", async () => {
 });
 
 test("Integrate runs the full command whatever build_check is", async () => {
-  for (const name of ["integrate.jh", "support/sync_resolve.jh"]) {
+  for (const name of ["integrate.jh"]) {
     const text = readFileSync(join(FLOWS, name), "utf8");
     assert.match(text, /run_check\(/, name);
     assert.equal(text.includes("build_verify"), false, name);

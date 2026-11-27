@@ -221,7 +221,7 @@ export function useFactory() {
   after(async () => {
     await app?.stop();
     githubServer.close();
-    rmSync(repo, { recursive: true, force: true });
-    rmSync(related, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(related, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 }
