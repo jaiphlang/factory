@@ -115,6 +115,9 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     await tick.call(this);
     for (const look of [...looks]) look();
   };
+  // The fake clock below runs past the build's time budget; this test is
+  // about the doctor, so the budget is left out (test/budget.test.mjs).
+  app.factory.overBudget = () => null;
   const { id } = await newIssue("DEMO_HANG Hangs until the doctor comes");
   // The demo agent writes <clone>.hang with its run id while it holds, and
   // goes on when the test writes <clone>.release.
@@ -165,6 +168,7 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     assert.equal((await afterTicks(() => issueOf().state !== "building" && issueOf())).state, "reviewed");
     assert.equal((await act(id, "reject")).status, 200);
   } finally {
+    delete app.factory.overBudget;
     // No hung demo build outlives the test, whatever it ended on.
     if (issueOf().state !== "rejected") {
       await act(id, "cancel");
@@ -187,6 +191,9 @@ test("the doctor kills a hung build's process, the run ends and the build starts
 });
 
 test("a build whose agent prints for longer than stall_minutes is neither flagged nor handed to the doctor", async () => {
+  // The fake clock runs past the build's time budget; the budget is not
+  // what this test is about.
+  app.factory.overBudget = () => null;
   const { id } = await newIssue("DEMO_TRICKLE Prints slowly while it works");
   // Only the test's fake clock reaches the watchdog and the doctor.
   app.factory.watch = async () => {};
@@ -215,6 +222,7 @@ test("a build whose agent prints for longer than stall_minutes is neither flagge
   } finally {
     delete app.factory.watch;
     delete app.factory.consultDoctor;
+    delete app.factory.overBudget;
     await act(id, "cancel");
     for (const item of app.store.state.active.filter((other) => other.issue === id)) {
       await app.factory.workers.byRun(item).cancel(item.run_id).catch(() => {});

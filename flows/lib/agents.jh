@@ -114,15 +114,18 @@ script choose = python3'''
           return f"{name}'s {window} is at {used:g}% (limit {most:g}%{' for ' + tier + ' work' if own else ''})"
       return ""
 
+  # A fallback that is not logged in is not news: only the tier's first
+  # agent being logged out is a reason.
   def first(tier, skip=""):
-      for option in roster.get(tier, []):
+      for place, option in enumerate(roster.get(tier, [])):
           backend = option.split(":", 1)[0]
           if backend == skip:
               continue
           rule = refusal(tier, backend)
           if not rule:
               return option
-          why.append(rule)
+          if place == 0 or " is not logged in" not in rule:
+              why.append(rule)
       return ""
 
   if wanted and wanted not in roster:
@@ -154,7 +157,7 @@ script chosen_agent = python3'''
   choice = json.loads(sys.argv[1])
   agent = next(iter(choice["tiers"].values()), "")
   if not agent:
-      sys.exit("waiting for capacity: " + (choice["why"] or "no agent in the roster") + " (no agent is within its usage limits)")
+      sys.exit("waiting for capacity: " + (choice["why"] or "no agent is logged in") + " (no agent is within its usage limits)")
   print(agent, end="")
 '''
 

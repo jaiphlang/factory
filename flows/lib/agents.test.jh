@@ -35,7 +35,7 @@ test "quick work stops at the week limit" {
   const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 97}}, \"cursor\": {\"logged_in\": false, \"error\": \"not logged in\"}}")
   expect_contain out "\"ok\": false"
   expect_contain out "Claude's week is at 97% (limit 95%)"
-  expect_contain out "Cursor is not logged in (not logged in)"
+  expect_not_contain out "Cursor"
 }
 
 test "an unreadable Claude reading counts as no capacity" {
@@ -67,7 +67,7 @@ test "pick treats an unknown tier as deep" {
 
 test "pick refuses with the rule that failed, as a wait for capacity" {
   const out = agents.pick("deep", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 86}}, \"cursor\": {\"logged_in\": false}}") allow_failure
-  expect_contain out "waiting for capacity: Claude's week is at 86% (limit 85% for deep work); Cursor is not logged in"
+  expect_contain out "waiting for capacity: Claude's week is at 86% (limit 85% for deep work) (no agent is within its usage limits)"
 }
 
 test "a deep build gets a quick review" {
