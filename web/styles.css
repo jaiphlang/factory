@@ -1203,6 +1203,17 @@ table.calibrate .num {
 .line-legend i.running {
   background: var(--blue);
   border-color: var(--blue);
+  animation: pulse-fill 1.4s ease-in-out infinite;
+}
+
+/* Same rhythm as pulse, but only the fill fades so the border stays solid. */
+@keyframes pulse-fill {
+  50% { background-color: color-mix(in srgb, var(--blue) 25%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots i.running,
+  .line-legend i.running { animation: none; }
 }
 
 .dots i.yours,
