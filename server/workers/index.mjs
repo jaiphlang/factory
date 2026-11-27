@@ -53,8 +53,10 @@ export class Workers {
     this.host = new Worker(config, this.split ? "host" : "all", log);
     this.agent = this.split ? this.newAgent(log) : this.host;
     // Agent containers replaced while they had runs in flight. Each keeps
-    // serving those runs (worker.runs) until they settle, then stops.
+    // only the runs it is serving (worker.runs) until they settle, then stops.
     this.retired = [];
+    // Last overflow line, so a count still over the cap is not logged again.
+    this.overCap = "";
     // The ship run, when ship_env has a value: a local serve that alone
     // holds those credentials. Null until the first such ship.
     this.ship = null;
@@ -116,12 +118,15 @@ export class Workers {
     return this.retired.find((worker) => worker.runs.has(entry?.run_id)) ?? this.agent;
   }
 
-  // A fresh agent container for changed workflows. Runs in flight (`running`)
-  // finish on the old one, which retire() stops once they all settle. When
-  // the fresh one cannot start at all, the old one keeps serving what it has
-  // and this throws, so the caller tries again later. `quiet`: the caller
-  // reports that failure itself, and the old one is not marked as unable to
-  // load the workflows (the doctor's restart_worker, in doctor.mjs).
+  // A fresh agent container for changed workflows. Runs this container is
+  // serving finish on it; retire() stops it once they settle. `running` is
+  // every in-flight agent run, but only the ones this container serves are
+  // recorded, so a later refresh does not pin an idle one to a build that
+  // lives on an older container. When the fresh one cannot start at all,
+  // the old one keeps serving what it has and this throws, so the caller
+  // tries again later. `quiet`: the caller reports that failure itself, and
+  // the old one is not marked as unable to load the workflows (the doctor's
+  // restart_worker, in doctor.mjs).
   async refreshAgent(running, { quiet = false } = {}) {
     const fresh = this.newAgent();
     const old = this.agent;
@@ -136,8 +141,9 @@ export class Workers {
       this.log(`${fresh.error}; the running agent worker keeps the workflows it has`);
       throw new Error(fresh.error || error.message);
     }
+    const served = running.filter((id) => this.byRun({ run_id: id }) === old);
     this.agent = fresh;
-    old.runs = new Set(running);
+    old.runs = new Set(served);
     this.retired.push(old);
     if (running.length === 0) await this.stopRetired(old, "replaced with no runs in flight");
   }
@@ -149,14 +155,36 @@ export class Workers {
     if (this.retired.includes(worker)) worker.runs.add(runId);
   }
 
-  // Stops the replaced containers whose runs have all settled. One that
-  // Docker fails to stop stays retired and is tried again on the next call.
+  // On each tick: a retired container keeps a run id only when that run is
+  // still in `active` and this container is the one serving it (the oldest
+  // retired that has the id, the same choice byRun makes). Copied ids and
+  // finished, cancelled, interrupted or cleared runs are dropped. With no
+  // run left it stops. Then if the current plus retired exceed the slots
+  // in effect plus one (`maxConcurrent`), extras that still have a live
+  // run stay and that is logged. One that Docker fails to stop stays
+  // retired and is tried again on the next call.
   async retire(active) {
     const ids = new Set(active.map((entry) => entry.run_id));
     for (const worker of [...this.retired]) {
-      if ([...worker.runs].some((id) => ids.has(id))) continue;
+      worker.runs = new Set([...worker.runs].filter((id) => ids.has(id) && this.byRun({ run_id: id }) === worker));
+      if (worker.runs.size) continue;
       await this.stopRetired(worker, "its last run settled");
     }
+    this.capRetired();
+  }
+
+  // When the current agent plus retired ones exceed maxConcurrent + 1,
+  // idle retired containers (no live run) are already stopped above. A
+  // retired one that still serves a live run stays; if the count is still
+  // over the cap, one log line says so (not again while it stays over)
+  // and the extras stay.
+  capRetired() {
+    if (!this.split) return;
+    const cap = this.config.maxConcurrent + 1;
+    const n = this.retired.length + 1;
+    const note = n > cap ? `${n} agent containers running, over the cap of ${cap}` : "";
+    if (note && note !== this.overCap) this.log(note);
+    this.overCap = note;
   }
 
   // Ends the `docker run` process, then makes sure Docker stopped the

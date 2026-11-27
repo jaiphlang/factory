@@ -3,7 +3,7 @@
 // never one this factory process did not start or another factory owns.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
 import { PROCESS, PROCESS_LABEL, STATE_LABEL, labelArgs } from "./containers.mjs";
 import { Worker, Workers } from "./index.mjs";
@@ -22,17 +22,19 @@ function fakeDocker(containers = [], failing = new Set()) {
   return { docker, calls, stops: () => calls.filter((args) => args[0] === "stop").map((args) => args[1]) };
 }
 
-function setup(t, fake) {
+function setup(t, fake, extra = {}) {
   let made = 0;
   t.mock.method(Worker.prototype, "start", async function () { if (this.role === "agent") this.container = `jaiph-factory-${++made}`; });
   t.mock.method(Worker.prototype, "stop", async function () {});
   // The image check would call docker itself.
   t.mock.method(Workers.prototype, "startAgent", async function () { await this.agent.start(); });
   const lines = [];
-  const workers = new Workers(config, (line) => lines.push(line));
+  const workers = new Workers({ ...config, ...extra }, (line) => lines.push(line));
   workers.runDocker = fake.docker;
   return { workers, lines };
 }
+
+describe("replaced and orphan agent containers", { concurrency: false }, () => {
 
 test("agent containers are labelled with this factory's state directory and process", async () => {
   const { args } = await new Worker(config, "agent").dockerCommand();
@@ -46,19 +48,104 @@ test("a retired container is stopped after its last run settles, not before, and
   const { workers, lines } = setup(t, fake);
   await workers.start();
   const old = workers.agent;
+  const current = () => workers.agent;
   await workers.refreshAgent(["run-a", "run-b"]);
+  const fresh = current();
 
   await workers.retire([{ run_id: "run-a" }, { run_id: "run-b" }]);
   await workers.retire([{ run_id: "run-b" }]);
   assert.deepEqual(fake.stops(), [], "a container with a run in flight is never stopped");
   assert.equal(workers.byRun({ run_id: "run-b" }), old);
+  assert.equal(current(), fresh, "the current container is never stopped");
 
   await workers.retire([{ run_id: "run-c" }]);
   assert.deepEqual(fake.stops(), [old.container]);
   assert.ok(lines.includes(`stopped agent container ${old.container}: its last run settled`), lines.join("\n"));
   assert.deepEqual(workers.retired, []);
+  assert.equal(current(), fresh);
   await workers.retire([]);
   assert.equal(fake.stops().length, 1, "stopped once");
+});
+
+test("a retired container whose run left the active set, including after a cancel or interruption, is stopped; the current container is not", async (t) => {
+  const fake = fakeDocker();
+  const { workers, lines } = setup(t, fake);
+  await workers.start();
+  const old = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  const fresh = workers.agent;
+
+  await workers.retire([]);
+  assert.deepEqual(fake.stops(), [old.container]);
+  assert.ok(lines.includes(`stopped agent container ${old.container}: its last run settled`), lines.join("\n"));
+  assert.equal(workers.agent, fresh);
+  assert.ok(!fake.stops().includes(fresh.container));
+  assert.deepEqual(workers.retired, []);
+});
+
+test("after a second workflow refresh, a retired container that only lists a run an older container is serving is stopped on the next tick", async (t) => {
+  const fake = fakeDocker();
+  const { workers, lines } = setup(t, fake);
+  await workers.start();
+  const older = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  const idle = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  assert.equal(workers.byRun({ run_id: "run-a" }), older);
+  assert.equal(idle.runs.has("run-a"), false, "a refresh records only the runs this container is serving");
+  idle.runs.add("run-a");
+  const fresh = workers.agent;
+
+  await workers.retire([{ run_id: "run-a" }]);
+  assert.deepEqual(fake.stops(), [idle.container]);
+  assert.equal(lines.filter((line) => line.startsWith("stopped agent container")).length, 1, "one log line per stop");
+  assert.ok(lines.includes(`stopped agent container ${idle.container}: its last run settled`), lines.join("\n"));
+  assert.deepEqual(workers.retired.map((worker) => worker.container), [older.container]);
+  assert.equal(workers.byRun({ run_id: "run-a" }), older);
+  assert.equal(workers.agent, fresh);
+  assert.ok(!fake.stops().includes(fresh.container));
+  assert.ok(!fake.stops().includes(older.container));
+});
+
+test("over the cap, retired containers with no live run are stopped and ones with a live run stay", async (t) => {
+  const fake = fakeDocker();
+  const { workers, lines } = setup(t, fake, { maxConcurrent: 1 });
+  await workers.start();
+  const live = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  const idle = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  const fresh = workers.agent;
+  assert.equal(workers.retired.length + 1, 3, "current plus two retired, over the cap of 2");
+
+  await workers.retire([{ run_id: "run-a" }]);
+  assert.deepEqual(fake.stops(), [idle.container]);
+  assert.equal(lines.filter((line) => line.startsWith("stopped agent container")).length, 1, "one log line per stop");
+  assert.ok(lines.includes(`stopped agent container ${idle.container}: its last run settled`), lines.join("\n"));
+  assert.deepEqual(workers.retired.map((worker) => worker.container), [live.container]);
+  assert.equal(workers.agent, fresh);
+  assert.ok(!fake.stops().includes(fresh.container));
+  assert.equal(lines.some((line) => line.includes("over the cap")), false, "at the cap after the idle stop, no overflow line");
+});
+
+test("over the cap, extra containers that still have a live run stay and that is logged", async (t) => {
+  const fake = fakeDocker();
+  const { workers, lines } = setup(t, fake, { maxConcurrent: 1 });
+  await workers.start();
+  const first = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  const second = workers.agent;
+  await workers.refreshAgent(["run-a", "run-b"]);
+  const fresh = workers.agent;
+
+  await workers.retire([{ run_id: "run-a" }, { run_id: "run-b" }]);
+  assert.deepEqual(fake.stops(), []);
+  assert.deepEqual(workers.retired.map((worker) => worker.container), [first.container, second.container]);
+  assert.equal(workers.agent, fresh);
+  assert.equal(lines.filter((line) => line.includes("over the cap")).length, 1);
+  assert.ok(lines.includes("3 agent containers running, over the cap of 2"), lines.join("\n"));
+  await workers.retire([{ run_id: "run-a" }, { run_id: "run-b" }]);
+  assert.equal(lines.filter((line) => line.includes("over the cap")).length, 1, "a count still over the cap is not logged again");
 });
 
 test("a container replaced with no runs in flight is stopped at once", async (t) => {
@@ -110,4 +197,6 @@ test("host isolation never calls docker at start", async (t) => {
   workers.runDocker = fake.docker;
   await workers.start();
   assert.deepEqual(fake.calls, []);
+});
+
 });

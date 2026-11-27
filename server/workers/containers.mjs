@@ -1,6 +1,7 @@
 // The agent containers' lifecycle in Docker: the labels that say which
-// factory started one, stopping a replaced one once its runs settle, and,
-// at start, stopping those an earlier process of this factory left behind.
+// factory started one, stopping a replaced one once it has no live run,
+// and, at start, stopping those an earlier process of this factory left
+// behind.
 //
 // `docker` runs one docker command: (args) => Promise<{ ok, stdout, stderr }>.
 // Tests pass a stand-in.

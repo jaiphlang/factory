@@ -2,7 +2,7 @@
 // pulls one, and a missing image stops the start with a clear error.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -137,6 +137,8 @@ test("a missing worker image leaves the agent down with the reason, and the fact
   assert.equal(await workers.revive(Date.now()), false, "not tried again within a minute");
 });
 
+describe("agent container refresh", { concurrency: false }, () => {
+
 test("changed workflows get a fresh agent container while runs in flight finish on the old one", async (t) => {
   const started = [];
   const stopped = [];
@@ -159,6 +161,27 @@ test("changed workflows get a fresh agent container while runs in flight finish 
   await workers.retire([]);
   assert.deepEqual(stopped, [old]);
   assert.equal(workers.byRun({ role: "agent", run_id: "run-a" }), workers.agent);
+});
+
+test("a second workflow refresh records only the runs the container is serving", async (t) => {
+  const stopped = [];
+  t.mock.method(Worker.prototype, "start", async function () {});
+  t.mock.method(Worker.prototype, "stop", async function () { stopped.push(this); });
+  t.mock.method(Worker.prototype, "restart", async function () { throw new Error("must not drain"); });
+  const workers = new Workers(config("worker:1"));
+  const older = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  const idle = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  assert.equal(workers.byRun({ role: "agent", run_id: "run-a" }), older);
+  assert.equal(idle.runs.has("run-a"), false, "a refresh records only the runs this container is serving");
+  const fresh = workers.agent;
+  await workers.retire([{ run_id: "run-a" }]);
+  assert.deepEqual(stopped, [idle]);
+  assert.deepEqual(workers.retired, [older]);
+  assert.equal(workers.agent, fresh);
+});
+
 });
 
 test("keys newer workflows declare are granted empty, so the worker still starts", async () => {
