@@ -58,84 +58,19 @@ export script merge_json = python3'''
   print(json.dumps(merged))
 '''
 
-# Reads the score an agent put in its answer (stdin), leniently: the last
-# JSON object in it that has the field $1 ("confidence" or "quality").
-# Prints one JSON object of strings; the score is "" when the answer has
-# none, or none from 1 to 10. Never fails.
-script score_script = python3'''
+# Merges the JSON object $2 into the JSON object in the file $1 (later
+# keys win) and writes it back. A build keeps its typed answer in a file so
+# a repair's answer replaces its scores and excerpts.
+export script update_json_file = python3'''
   import json
   import sys
 
-  FIELDS = {
-      "confidence": ("confidence", "confidence_reason", "confidence_note", "assumptions"),
-      "quality": ("quality", "quality_note", "confidence_agreement"),
-  }
-
-  def last_object(text, key):
-      decoder = json.JSONDecoder()
-      found = None
-      for at, char in enumerate(text):
-          if char != "{":
-              continue
-          try:
-              value, _ = decoder.raw_decode(text, at)
-          except ValueError:
-              continue
-          if isinstance(value, dict) and key in value:
-              found = value
-      return found or {}
-
-  def score(value):
-      text = str(value).strip() if isinstance(value, (int, str)) and not isinstance(value, bool) else ""
-      return text if text.isdigit() and 1 <= int(text) <= 10 else ""
-
-  def text_of(value):
-      return value.strip() if isinstance(value, str) else ""
-
-  def read(answer, key):
-      found = last_object(answer, key)
-      result = {name: text_of(found.get(name)) for name in FIELDS[key]}
-      result[key] = score(found.get(key))
-      if key == "confidence":
-          raw = found.get("assumptions")
-          items = raw if isinstance(raw, list) else [raw] if isinstance(raw, str) and raw.strip() else []
-          items = [item.strip() for item in items if isinstance(item, str) and item.strip()]
-          result["assumptions"] = json.dumps(items[:10])
-          reason = result["confidence_reason"].lower()
-          result["confidence_reason"] = reason if reason in ("requirements", "implementation", "none") else ""
-          # Any open assumption about the requirements caps the confidence.
-          if reason == "requirements" and items and result["confidence"]:
-              result["confidence"] = str(min(int(result["confidence"]), 5))
-      return result
-
-  key = sys.argv[1] if sys.argv[1:] in (["confidence"], ["quality"]) else "confidence"
-  try:
-      print(json.dumps(read(sys.stdin.read(), key)))
-  except Exception:
-      print(json.dumps({name: "" for name in FIELDS[key]}))
-'''
-
-# The score in an agent's `answer`, as score_script prints it. A score that
-# cannot be read is "not scored", which the control plane holds for a
-# human; it never fails the run.
-export def score_of(answer, key) {
-  const score = stdin answer -> score_script(key)
-  return score
-}
-
-# Writes the score object $2 to the file $1 when its field $3 holds a score,
-# so a repair that scored again replaces the build's score and one that did
-# not leaves it. Never fails.
-export script keep_score = python3'''
-  import json
-  import sys
-
-  try:
-      if json.loads(sys.argv[2]).get(sys.argv[3]):
-          with open(sys.argv[1], "w", encoding="utf-8") as handle:
-              handle.write(sys.argv[2])
-  except (OSError, ValueError, AttributeError):
-      pass
+  path, update = sys.argv[1], json.loads(sys.argv[2])
+  with open(path, encoding="utf-8") as handle:
+      merged = json.load(handle)
+  merged.update(update)
+  with open(path, "w", encoding="utf-8") as handle:
+      json.dump(merged, handle)
 '''
 
 # Prints the JSON object in the file $1, or $2 when it cannot be read.

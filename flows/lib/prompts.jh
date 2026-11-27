@@ -1,7 +1,7 @@
 #
 # Shared roles and rules the steps interpolate into prompts.
 # One wording each: AGENT.md repeats ui_text_rules, and the score rubric
-# is the contract score_of reads back.
+# explains the fields of the build's typed answer (build.jh).
 #
 export script effort_note = '''
   case "$1" in
@@ -39,9 +39,8 @@ export script ui_text_rules = '''
 
 export script confidence_rubric = '''
   cat <<'TEXT'
-  End your answer with your confidence in this patch: one JSON object, on a
-  line of its own, with these fields.
-  - confidence: a whole number from 1 to 10.
+  Score your confidence in this patch in your JSON answer:
+  - confidence_score: a whole number from 1 to 10.
     9-10: the request is unambiguous, and the change is complete and proven
     by tests that cover it.
     7-8: you understood the request and the change works, with a small gap
@@ -56,9 +55,8 @@ export script confidence_rubric = '''
     "none".
   - confidence_note: one to three sentences saying why; the first line is
     what a human reads in a list.
-  - assumptions: a JSON array of what you had to guess about the
-    requirements, one short line each; [] when you guessed nothing.
-  Example:
-  {"confidence": 8, "confidence_reason": "implementation", "confidence_note": "The new limit is tested; the retry path is not.", "assumptions": []}
+  - assumptions: what you had to guess about the requirements, one item
+    {"text": "..."} per guess, one short line each; [] when you guessed
+    nothing.
   TEXT
 '''

@@ -64,7 +64,8 @@ test("the stand-in agent fails on cue, and a build appends its marker once", () 
 });
 
 test("the stand-in agent reads the kind of prompt and the issue from its title", () => {
-  assert.equal(promptKind("- decision: plan"), "triage");
+  assert.equal(promptKind('- status: "planned", "split"'), "triage");
+  assert.equal(promptKind('- status: "approve", "reject"'), "review");
   assert.equal(promptKind("<approved_plan>"), "build");
   assert.equal(promptKind("<merge_conflict>"), "conflict");
   assert.deepEqual(chaosTitle("<title>chaos f2-r3-1 @f2.md</title>\n- I-0001 chaos f1-r1-1 @SHARED.md"), { key: "f2-r3-1", file: "f2.md" });

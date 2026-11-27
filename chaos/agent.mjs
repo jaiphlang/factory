@@ -20,8 +20,8 @@ import { agentFault } from "./plan.mjs";
 
 // The same order as demo/fake-agent, which answers what this one passes on.
 export function promptKind(prompt) {
-  if (prompt.includes("- decision:")) return "triage";
-  if (prompt.includes("- recommendation:")) return "review";
+  if (prompt.includes('- status: "planned"')) return "triage";
+  if (prompt.includes('- status: "approve"')) return "review";
   if (prompt.includes("Replaying it on the current commit") || prompt.includes("<merge_conflict")) return "conflict";
   if (prompt.includes("<flow_edit")) return "flow_edit";
   if (prompt.includes("check command failed")) return "repair";
@@ -81,7 +81,7 @@ function main() {
     const text = existsSync(file) ? readFileSync(file, "utf8") : "";
     if (!text.split("\n").includes(patchMarker(key))) appendFileSync(file, `${patchMarker(key)}\n`);
     // Scored like the demo agent's builds, so patches merge as before scores.
-    process.stdout.write(`Implemented the plan.\n${JSON.stringify({ confidence: 9, confidence_reason: "none", confidence_note: "Chaos: one marker line.", assumptions: [] })}\n`);
+    process.stdout.write(`Implemented the plan.\n${JSON.stringify({ status: "built", reason: "", question: "", confidence_score: 9, confidence_reason: "none", confidence_note: "Chaos: one marker line.", assumptions: [], key_changes: [] })}\n`);
     return;
   }
   const demo = spawnSync("python3", [join(run.home, "demo", "fake-agent")], { input: prompt, encoding: "utf8" });

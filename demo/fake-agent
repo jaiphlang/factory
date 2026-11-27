@@ -14,7 +14,9 @@ risk, DEMO_SPLIT makes it split the item into two ordered issues, and
 DEMO_COMBINE folds it into the oldest open issue that is not built yet
 (DEMO_COMBINE:I-0007 names the issue).
 In the task title, DEMO_REVIEW_REJECT makes the reviewing agent
-recommend against merging, DEMO_OTHER_FILE makes the build write
+reject the patch, DEMO_REVIEW_UNSURE makes it unsure, DEMO_BUILD_FAILED
+makes the builder answer failed and DEMO_BUILD_ASK makes it ask a
+question, DEMO_OTHER_FILE makes the build write
 OTHER_DEMO.md instead of FACTORY_DEMO.md (DEMO_FILE_3 writes only DEMO_3.md,
 for patches that touch no file in common), DEMO_SENSITIVE makes it touch
 package.json, DEMO_RELATED makes it list the related repositories it was
@@ -36,12 +38,14 @@ assistant containing DEMO_ASSISTANT_EMPTY gets an empty answer. The doctor
 kills every process of the run it is shown, else removes a stale
 index.lock, else leaves the run alone.
 
-Builds and reviews end with scores: confidence 9 and quality 9 unless the
-task title says otherwise. DEMO_CONFIDENCE_5 sets the builder's confidence
-(any 1-10), DEMO_GUESS makes the builder guess about the requirements
-(confidence 4) until triage has an answer, DEMO_BAD_SCORE makes its score
-malformed, DEMO_QUALITY_4 sets the reviewer's quality (any 1-10), and
-DEMO_REPLAN makes the reviewer say the plan is wrong. When the review
+Every answer to a prompt with a typed result ends with one line of JSON in
+that shape (docs/contract.md). Builds and reviews carry scores: confidence 9
+and quality 9 unless the task title says otherwise. DEMO_CONFIDENCE_5 sets
+the builder's confidence (any 1-10), DEMO_GUESS makes the builder guess
+about the requirements (confidence 4) until triage has an answer,
+DEMO_BAD_SCORE makes its score 11 (out of range, so not scored),
+DEMO_BAD_SCHEMA makes the builder's answer miss a field (the run fails),
+and DEMO_QUALITY_4 sets the reviewer's quality (any 1-10). When the review
 prompt carries the UI text check, the reviewer quotes each changed panel's
 text and rejects one with an internal term.
 """
@@ -164,24 +168,35 @@ def marked(name):
 
 
 def confidence(note="Demo: a one-line change the check command covers."):
-    """The builder's score line, as the confidence rubric asks for it."""
+    """The builder's typed answer fields, as the build's returns schema asks for them."""
     if "DEMO_BAD_SCORE" in title():
-        return '{"confidence": "very high", "confidence_note": '
+        return {"confidence_score": 11, "confidence_reason": "none", "confidence_note": "", "assumptions": []}
     if "DEMO_GUESS" in title() and "The requester answered" not in prompt:
-        score = {"confidence": 4, "confidence_reason": "requirements",
-                 "confidence_note": "The plan does not say where the line goes.",
-                 "assumptions": ["The line goes at the end of FACTORY_DEMO.md.", "Plain text, no Markdown."]}
-    else:
-        level = marked("CONFIDENCE")
-        score = {"confidence": level or 9, "confidence_reason": "implementation" if level else "none",
-                 "confidence_note": "Demo: the builder asked for a low score." if level else note, "assumptions": []}
-    return json.dumps(score)
+        return {"confidence_score": 4, "confidence_reason": "requirements",
+                "confidence_note": "The plan does not say where the line goes.",
+                "assumptions": [{"text": "The line goes at the end of FACTORY_DEMO.md."}, {"text": "Plain text, no Markdown."}]}
+    level = marked("CONFIDENCE")
+    return {"confidence_score": level or 9, "confidence_reason": "implementation" if level else "none",
+            "confidence_note": "Demo: the builder asked for a low score." if level else note, "assumptions": []}
+
+
+def built(note="Demo: a one-line change the check command covers."):
+    """A build's or a flow edit's final answer line."""
+    answer = {"status": "built", "reason": "", "question": "", **confidence(note), "key_changes": []}
+    if "DEMO_BAD_SCHEMA" in title():
+        del answer["confidence_note"]
+    return json.dumps(answer)
+
+
+def repaired(note):
+    """A repair's final answer line: its scores and excerpts again."""
+    return json.dumps({**confidence(note), "key_changes": []})
 
 
 def quality():
     level = marked("QUALITY")
     note = "Demo: the reviewer asked for a low score." if level else "A one-line change with nothing extra."
-    return {"quality": level or 9, "quality_note": note, "confidence_agreement": "agree"}
+    return {"quality_score": level or 9, "quality_note": note, "confidence_agreement": "agree", "key_changes": []}
 
 
 if "<assistant_question>" in prompt:  # the Help page's assistant
@@ -201,12 +216,11 @@ elif "<doctor_facts>" in prompt:  # the watchdog's doctor
                                     "cleaned": "A stale git index lock blocks the run's scratch clone.",
                                     "none": "The run shows no hung process or stale lock."}[action],
                       "details": f"Demo doctor: run processes {pids or 'none'}."}))
-elif "- decision:" in prompt:  # triage
+elif '- status: "planned"' in prompt:  # triage
     answered = "Human (answer)" in prompt
     item = prompt.split("<context>")[0]
     if "DEMO_DECLINE" in item:
-        result = {"decision": "decline", "risk": "2", "tasks": "", "question": "",
-                  "summary": "This is outside what this repository does."}
+        result = {"status": "declined", "reason": "This is outside what this repository does."}
     elif ("DEMO_ASK" in item or "DEMO_FORM" in item or "DEMO_BAD_FORM" in item) and not answered:
         form = ""
         if "DEMO_FORM" in item:
@@ -218,15 +232,15 @@ elif "- decision:" in prompt:  # triage
             ])
         elif "DEMO_BAD_FORM" in item:
             form = json.dumps([{"id": "module", "label": "<b>Which</b>", "type": "slider", "options": []}])
-        result = {"decision": "ask", "risk": "5", "tasks": "", "form": form,
+        result = {"status": "needs_info", "form": form,
                   "question": "Which module should this change live in?",
-                  "summary": "The request does not say where the change belongs."}
+                  "reason": "The request does not say where the change belongs."}
     else:
-        risk = "10" if "DEMO_HIGH_RISK" in item else "2"
+        risk = 10 if "DEMO_HIGH_RISK" in item else 2
 
         def task(name, **extra):
-            return {"title": name[:70], "kind": "chore", "risk": risk, "tier": "quick", "effort": "low", "summary": f"Demo plan for: {name}",
-                    "existing": "", "after": "",
+            return {"title": name[:70], "kind": "chore", "risk": risk, "tier": "quick", "effort": "low", "priority": "",
+                    "summary": f"Demo plan for: {name}", "existing": "", "after": "", "child": "",
                     "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
                              "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
                              "### Tests\n- The project's check command still passes.\n\n"
@@ -234,10 +248,10 @@ elif "- decision:" in prompt:  # triage
                              "### Out of scope\n- Everything else."), **extra}
 
         tasks = [task(title())]
-        summary = f"Demo plan for: {title()}"
+        result = {"status": "planned", "reason": ""}
         if "DEMO_SPLIT" in item:
             tasks = [task(f"{title()} (part 1)"), task(f"{title()} (part 2)", after="1")]
-            summary = "Two independent parts; the second builds on the first."
+            result = {"status": "split", "reason": "Two independent parts; the second builds on the first."}
         elif "DEMO_COMBINE" in item:
             backlog = prompt.split("Open:")[-1].split("Recently done:")[0]
             match = re.findall(r"^- (I-\d+) \[(?:queued|needs_info|plan_review|ready)\] (.*)$", backlog, re.M)
@@ -247,40 +261,34 @@ elif "- decision:" in prompt:  # triage
             if match:
                 target, name = match[-1]
                 tasks = [task(f"{name} and {title()}", existing=target)]
-                summary = f"Belongs with {target}, so it was folded in."
-        result = {"decision": "plan", "risk": risk, "question": "", "summary": summary, "tasks": json.dumps(tasks)}
-    if answered and result.get("tasks"):
-        # The builder's guesses were answered: the next plan says so.
-        planned = json.loads(result["tasks"])
-        for task in planned:
-            task["plan"] += "\n\nThe requester answered the builder's questions."
-        result["tasks"] = json.dumps(planned)
-    print(json.dumps({"kind": "chore", "tier": "quick", "effort": "low", "priority": "", "title": title()[:70], "form": "", **result}))
-elif "- recommendation:" in prompt:  # review & merge step
+                result = {"status": "split", "reason": f"Belongs with {target}, so it was folded in."}
+        if answered:
+            # The builder's guesses were answered: the next plan says so.
+            for planned in tasks:
+                planned["plan"] += "\n\nThe requester answered the builder's questions."
+        result["tasks"] = tasks
+    print(json.dumps({"status": result["status"], "reason": "", "question": "", "form": "", "tasks": [], **result}))
+elif '- status: "approve"' in prompt:  # review
+    def verdict(status, reason, summary="Appends a line to FACTORY_DEMO.md.", notes=""):
+        print(json.dumps({"status": status, "reason": reason, "summary": summary, "notes": notes, **quality()}))
+
     unmet = unmet_requests()
     if unmet:
-        notes = "\n".join(f"An earlier change request is no longer met: DEMO_REQUIRE:{word}" for word in unmet)
-        print(json.dumps({"recommendation": "reject", "verdict_reason": "The patch drops what an earlier change request asked for.",
-                          "summary": "Appends a line to FACTORY_DEMO.md.", "notes": notes, "highlights": "[]"}))
+        verdict("reject", "The patch drops what an earlier change request asked for.",
+                notes="\n".join(f"An earlier change request is no longer met: DEMO_REQUIRE:{word}" for word in unmet))
     elif "<ui_text_review>" in prompt:
         with open(re.search(r"git patch in the file (\S+)\.$", prompt, re.M).group(1), encoding="utf-8") as handle:
             panels, terms = panel_review(handle.read())
-        verdict = {"recommendation": "reject", "verdict_reason": "A changed panel shows an internal term."} if terms else {
-            "recommendation": "merge", "verdict_reason": "The changed panel follows the UI text rules."}
-        print(json.dumps({**verdict, "summary": "Adds a demo panel under web/.", "notes": "\n".join(terms + panels),
-                          "highlights": "[]", **quality()}))
+        status, reason = ("reject", "A changed panel shows an internal term.") if terms else (
+            "approve", "The changed panel follows the UI text rules.")
+        verdict(status, reason, summary="Adds a demo panel under web/.", notes="\n".join(terms + panels))
     elif "DEMO_REVIEW_REJECT" in prompt:
-        print(json.dumps({"recommendation": "reject", "verdict_reason": "The demo asked for a rejected review.", "summary": "Appends a line to FACTORY_DEMO.md.",
-                          "notes": "The demo asked for a rejected review.", "highlights": "[]", **quality()}))
-    elif "DEMO_REPLAN" in title():
-        print(json.dumps({"recommendation": "replan", "verdict_reason": "The demo asked for a new plan.", "summary": "Appends a line to FACTORY_DEMO.md.",
-                          "notes": "The plan records the task in the wrong file.", "highlights": "[]", **quality()}))
+        verdict("reject", "The demo asked for a rejected review.", notes="The demo asked for a rejected review.")
+    elif "DEMO_REVIEW_UNSURE" in title():
+        verdict("unsure", "The demo asked for an unsure review.", notes="The demo cannot tell.")
     else:
-        print(json.dumps({"recommendation": "merge", "notes": "",
-                          "verdict_reason": "A one-line change that the check command passed.",
-                          "summary": "Appends one line to FACTORY_DEMO.md naming the task. "
-                                     "The check command passed on the rebased tree.",
-                          "highlights": "[]", **quality()}))
+        verdict("approve", "A one-line change that the check command passed.",
+                summary="Appends one line to FACTORY_DEMO.md naming the task. The check command passed on the rebased tree.")
 elif "Replaying it on the current commit" in prompt or "<merge_conflict" in prompt:  # conflict resolution
     root = directory("Task directory")
     for folder, dirs, files in os.walk(root):
@@ -317,11 +325,17 @@ elif "<flow_edit" in prompt:  # edit the factory's workflows
             text = handle.read()
         with open(usage, "w", encoding="utf-8") as handle:
             handle.write(re.sub(r"^(script read_usage use [^=]*?)\s*=", r"\1 FACTORY_NOT_GRANTED =", text, count=1, flags=re.M))
-    print("Edited the workflows.\n" + confidence("Demo: one comment line in triage.jh."))
+    print("Edited the workflows.\n" + built("Demo: one comment line in triage.jh."))
 elif "check command failed" in prompt:
     append_work("check repaired")
-    print("Repaired.\n" + confidence("Demo: repaired what the check command reported."))
+    print("Repaired.\n" + repaired("Demo: repaired what the check command reported."))
 elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
+    if "DEMO_BUILD_FAILED" in title():
+        print(json.dumps({"status": "failed", "reason": "The demo asked for a failed build.", "question": "", **confidence(), "key_changes": []}))
+        sys.exit(0)
+    if "DEMO_BUILD_ASK" in title() and "The requester answered" not in prompt:
+        print(json.dumps({"status": "needs_info", "reason": "", "question": "Which file should the line go in?", **confidence(), "key_changes": []}))
+        sys.exit(0)
     if "DEMO_TRICKLE" in title():
         import time
         parent = os.getppid()
@@ -359,7 +373,7 @@ elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
         write(os.path.join(directory("Task directory"), ".jaiph", "factory", "flows", "note.md"), "agents were here\n")
     if "DEMO_SENSITIVE" in prompt:
         write(os.path.join(directory("Task directory"), "package.json"), "{}\n")
-    print("Implemented the plan.\n" + confidence())
+    print("Implemented the plan.\n" + built())
 elif "FULL AUDIT MODE" in prompt:  # security-audit skill
     out = directory("Output directory")
     write(os.path.join(out, "REPORT.md"), "# Security audit (demo)\n\nOne confirmed finding.\n")
