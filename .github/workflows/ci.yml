@@ -37,7 +37,7 @@ jobs:
       - name: Install Jaiph
         uses: jaiphlang/jaiph/actions/setup-jaiph@494a316db6b5538267b13bfa5fd18d58e78f36be # v0.16.0
         with:
-          version: 0.16.0
+          version: 0.16.2
 
       # The tests commit to scratch repositories.
       - name: Git identity

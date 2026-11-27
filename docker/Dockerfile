@@ -18,7 +18,8 @@
 # from the registry (docker buildx imagetools inspect <name>:<tag>) and change
 # tag and digest together; the launcher rebuilds when this file changes.
 
-ARG JAIPH_RUNTIME=ghcr.io/jaiphlang/jaiph-runtime:0.16.0@sha256:ef71dc88b7db352ffea64dcef614cd6c828d6e482ea0a6ef54a137026aee7b3f
+# TODO(release): add @sha256 digest once jaiph 0.16.2 is published (docker buildx imagetools inspect).
+ARG JAIPH_RUNTIME=ghcr.io/jaiphlang/jaiph-runtime:0.16.2
 ARG NODE_IMAGE=node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
 
 FROM ${NODE_IMAGE} AS node
