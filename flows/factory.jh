@@ -32,7 +32,6 @@ import "./ship.jh" as ship_stage
 import "./sync.jh" as sync_stage
 import "./undo.jh" as undo_stage
 import "./steps/land.jh" as land_step
-import "./steps/batch.jh" as batch_flow
 import "./schedules/security_audit.jh" as security_flow
 import "./schedules/docs_parity.jh" as docs_flow
 import "./schedules/improvement_audit.jh" as improvement
@@ -111,39 +110,44 @@ def rewire_on(backend, model, id, instruction, feedback, prior_patch) {
   return rewire_stage.main(id, instruction, feedback, prior_patch)
 }
 
-# Review a checked patch on the replay the check passed, outside the
-# lane, so several reviews run at once. `check` is that check's result
-# on this tree. Returns {recommendation, verdict_reason, summary, notes,
-# quality, quality_note, confidence_agreement}, and key_changes when the
-# reviewer replaces the builder's list.
-export def review(id, title, plan, patch, base_sha, check, tier, effort, readings) {
+# Review the builder's patch on the commit it was built on, right after
+# the build, so several reviews run at once. `tests` is the builder's
+# outcome of the tests that cover the change. Returns {recommendation,
+# verdict_reason, summary, notes, quality, quality_note,
+# confidence_agreement}, and key_changes when the reviewer replaces the
+# builder's list.
+export def review(id, title, plan, patch, base_sha, tests, tier, effort, readings) {
   const chosen = agents.tier(tier)
   const backend = agents.backend_for(chosen, readings)
   const model = agents.model_for(chosen, readings)
-  return review_on(backend, model, id, title, plan, patch, base_sha, check, effort)
+  return review_on(backend, model, id, title, plan, patch, base_sha, tests, effort)
 }
 
-def review_on(backend, model, id, title, plan, patch, base_sha, check, effort) {
+def review_on(backend, model, id, title, plan, patch, base_sha, tests, effort) {
   config {
     agent.backend = "${backend}"
   }
-  return review_stage.main(id, title, plan, patch, base_sha, check, model, effort)
+  return review_stage.main(id, title, plan, patch, base_sha, tests, model, effort)
 }
 
-# Replay a patch on the current commit, resolve conflicts, rerun the check,
-# and recommend whether to merge.
-export def integrate(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
+# The merge queue: replay approved patches onto base_sha, resolve a
+# conflict with an agent, run the full tests once, bisect a failing batch,
+# and commit each passing patch. `ids`, `patches` (patch files) and `plans`
+# (plan files) hold one line per issue, in landing order. Returns {status,
+# commits, base_sha, failed_id, output, changed, bundle}; the landed
+# commits are the artifact landed.bundle.
+export def integrate(ids, patches, plans, base_sha, tier, effort, readings) {
   const chosen = agents.tier(tier)
   const backend = agents.backend_for(chosen, readings)
   const model = agents.model_for(chosen, readings)
-  return integrate_on(backend, model, id, title, plan, patch, check_cmd, mode, effort)
+  return integrate_on(backend, model, ids, patches, plans, base_sha, effort)
 }
 
-def integrate_on(backend, model, id, title, plan, patch, check_cmd, mode, effort) {
+def integrate_on(backend, model, ids, patches, plans, base_sha, effort) {
   config {
     agent.backend = "${backend}"
   }
-  return integrate_stage.main(id, title, plan, patch, check_cmd, mode, model, effort)
+  return integrate_stage.main(ids, patches, plans, base_sha, model, effort)
 }
 
 # Pulls into your checkout.
@@ -233,18 +237,12 @@ def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
   return doctor_flow.run(symptom, run_id, run_def, issue, tail)
 }
 
-# Internal, not contract. Check several reviewed patches at once, scripts
-# only. Returns JSON {base_sha, applied, conflicts, check, failure, output,
-# check_seconds}.
-export def check_batch(ids, patches, check_cmd) {
-  return batch_flow.run(ids, patches, check_cmd)
-}
-
-# Internal, not contract. Host def. Commit a reviewed patch onto the clone,
-# which must still be at base_sha. kind "flows" validates the workflows and
-# rolls back when they are invalid. Returns JSON {commit}.
-export def land(id, patch, base_sha, kind) {
-  return land_step.land(id, patch, base_sha, kind)
+# Internal, not contract. Host def. After the factory fast-forwarded the
+# clone from base_sha to landed commits that change the workflows: validate
+# them, and roll the clone back to base_sha when they are invalid. Returns
+# JSON {commit}.
+export def validate_landed(id, base_sha) {
+  return land_step.validate_landed(id, base_sha)
 }
 
 # Internal, not contract. Resolve a sync conflict: merge your commit

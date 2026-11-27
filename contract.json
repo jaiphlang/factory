@@ -32,18 +32,16 @@
       "plan",
       "patch",
       "base_sha",
-      "check",
+      "tests",
       "tier",
       "effort",
       "readings"
     ],
     "integrate": [
-      "id",
-      "title",
-      "plan",
-      "patch",
-      "check_cmd",
-      "mode",
+      "ids",
+      "patches",
+      "plans",
+      "base_sha",
       "tier",
       "effort",
       "readings"
@@ -104,12 +102,6 @@
       "key_changes"
     ],
     "review": [
-      "quality",
-      "quality_note",
-      "confidence_agreement",
-      "key_changes"
-    ],
-    "integrate": [
       "quality",
       "quality_note",
       "confidence_agreement",

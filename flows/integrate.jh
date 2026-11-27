@@ -1,20 +1,30 @@
 #
-# Integrate: replay a patch on the current commit, resolve conflicts, run
-# the test recipe, and recommend whether to merge. An agent runs only when
-# the replay conflicts. factory.jh's integrate calls main.
+# Integrate: the merge queue. The factory hands it approved patches in
+# landing order, one or a batch, and the clone's current commit. main
+# replays them onto that commit in a scratch clone (git am -3), lets an
+# agent resolve a conflict (recover), runs the full tests once on the
+# combined tree (lib/tests.jh) and the contract check, and bisects a failing
+# batch over its prefixes to find the first failing patch. Each patch that
+# lands is one commit, with the message the factory wrote into its patch.
+# The landed commits are published as the artifact landed.bundle; the
+# factory fast-forwards its clone to them. An agent runs only when a replay
+# conflicts. factory.jh's integrate calls main.
+#
+# A patch whose own added or removed lines changed while its conflict was
+# resolved (not only the code around them) does not land: what was
+# approved is no longer what would land. It and the patches after it are
+# left out, and it is returned in `changed` with its replayed patch.
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 import "./lib/contract.jh" as contract
-import "./lib/excerpts.jh" as excerpts
-import "./build.jh" as build_flow
-import "./review.jh" as review_flow
 import "./lib/tests.jh" as tests
+import "./steps/land.jh" as land_step
 
 const resolver_role = """
   You are a senior engineer in an autonomous software factory. You finish
-  replaying an already-written change on newer code. You add nothing of
-  your own.
+  replaying an already-written and approved change on newer code. You add
+  nothing of your own.
 
   Rules:
   - Work only inside the task directory given below. Change into it first.
@@ -23,15 +33,269 @@ const resolver_role = """
   - Do not change anything under .jaiph/ unless the patch itself does.
 """
 
-# One sentence for the agents that work on a rebase: the full suite runs once,
-# in Check, on the tree that lands.
-const rebase_test_rule = "Testing: when the replay applied cleanly, run no tests; when you resolved conflicts, run only the tests for the files you touched while resolving, never npm test as a whole; Check runs the full suite afterwards."
+# One sentence for the agent that resolves a conflict: the full suite runs
+# once, here in Integrate, on the tree that lands.
+const recover_test_rule = "Testing: run only the tests for the files you touched while resolving, never npm test as a whole; Integrate runs the full suite afterwards."
 
-export def rebase_rule() {
-  return rebase_test_rule
+export def recover_rule() {
+  return recover_test_rule
 }
 
-def resolve_conflicts(id, title, plan, dir, patch, model, effort) {
+# The replay, step by step, kept in $2/integrate-state.json. $1 is the step:
+#   start <out> <dir> <base> <ids> <patches>: check out base in scratch
+#     clone dir and remember the batch; prints the number of patches.
+#   replay <out>: replays the next patches with git am -3 until one
+#     conflicts (left with conflict markers for recover); prints its id,
+#     or nothing when every patch is replayed or the replay stopped.
+#   patch_of <out> <id>: the patch file of an issue.
+#   resolved <out>: commits the resolved conflict with the patch's message;
+#     prints "resolved", or "changed" when the patch's own lines changed
+#     (then it is undone, and the replay stops before it).
+#   unresolved <out>: undoes the conflict; the replay stops (stdin: why).
+#   count <out>: how many patches are committed.
+#   scope <out> <flows>: "flows" when the batch changes only .jaiph/ and the
+#     workflows directory, else "full".
+#   checkout <out> <k>: checks out the commit after the first k patches.
+#   record <out> <k> <what>: keeps the last lines of a failure (stdin).
+#   middle <lo> <hi>: the prefix between two, or nothing when adjacent.
+#   finish <out> <tested> <culprit>: writes landed.bundle and prints the
+#     result.
+export script integrate_step = python3'''
+  import json
+  import os
+  import re
+  import subprocess
+  import sys
+  import tempfile
+
+  step = sys.argv[1]
+  args = sys.argv[2:]
+
+  if step == "middle":
+      lo, hi = int(args[0]), int(args[1])
+      print((lo + hi) // 2 if hi - lo > 1 else "", end="")
+      sys.exit(0)
+
+  out = args[0]
+  state_file = os.path.join(out, "integrate-state.json")
+
+  def load():
+      with open(state_file, encoding="utf-8") as handle:
+          return json.load(handle)
+
+  def save(state):
+      with open(state_file, "w", encoding="utf-8") as handle:
+          json.dump(state, handle)
+
+  def git(state, *argv, check=True, env=None, stdin=None):
+      return subprocess.run(["git", "-C", state["dir"], *argv], capture_output=True, text=True, check=check, env=env, input=stdin)
+
+  def rev(state, name):
+      return git(state, "rev-parse", name).stdout.strip()
+
+  # No signature, notes, cover letter, attachment, extra headers or base
+  # info, and always a/ and b/ prefixes, as git.write_patch writes.
+  FORM = ["-c", "format.signature=", "-c", "format.signatureFile=", "-c", "diff.noprefix=false",
+          "-c", "diff.mnemonicPrefix=false", "format-patch", "--no-signature", "--no-notes",
+          "--no-cover-letter", "--no-attach", "--no-add-header", "--no-base",
+          "--src-prefix=a/", "--dst-prefix=b/", "--stdout"]
+
+  def mail(state, patch):
+      # The author, date and message git am would take from the mail.
+      with tempfile.TemporaryDirectory() as scratch:
+          with open(patch, encoding="utf-8") as handle:
+              info = subprocess.run(["git", "mailinfo", os.path.join(scratch, "msg"), os.path.join(scratch, "patch")],
+                                    input=handle.read(), capture_output=True, text=True, check=True, cwd=state["dir"]).stdout
+          with open(os.path.join(scratch, "msg"), encoding="utf-8") as handle:
+              body = handle.read().strip()
+      field = lambda name: (re.search(rf"^{name}: (.*)$", info, re.M) or [None, ""])[1].strip()
+      message = "\n\n".join(part for part in (field("Subject"), body) if part)
+      return {"name": field("Author") or "Jaiph Factory", "email": field("Email") or "factory@jaiph.org",
+              "date": field("Date"), "message": message or "Untitled"}
+
+  def as_author(info):
+      # The commit is the author's: committer and author are the same.
+      env = dict(os.environ, GIT_AUTHOR_NAME=info["name"], GIT_AUTHOR_EMAIL=info["email"],
+                 GIT_COMMITTER_NAME=info["name"], GIT_COMMITTER_EMAIL=info["email"])
+      if info["date"]:
+          env["GIT_AUTHOR_DATE"] = info["date"]
+      return env
+
+  # A patch's own change: each file's header and its added and removed
+  # lines in order, with a mark between runs that unchanged lines or a hunk
+  # boundary separate. Context and line numbers are left out, so a replay
+  # that moved only the code around a change keeps it (the factory's
+  # compareReplay, server/core/patch.mjs, reads it the same way).
+  HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+  HASHED = re.compile(r"^(new file mode|deleted file mode|rename from|rename to|old mode|new mode|Binary files)")
+
+  def change_of(text):
+      parts, state, run = [], "preamble", "none"
+      old = new = 0
+      for line in text.split("\n"):
+          if state == "hunk":
+              if line.startswith("+"):
+                  new -= 1
+              elif line.startswith("-"):
+                  old -= 1
+              elif line.startswith(" ") or line == "":
+                  old -= 1
+                  new -= 1
+                  if run == "in":
+                      run = "apart"
+              if line[:1] in ("+", "-"):
+                  if run == "apart":
+                      parts.append("~")
+                  run = "in"
+                  parts.append(line.rstrip())
+              elif line.startswith("\\") and run == "in":
+                  parts.append(line.rstrip())
+              if old <= 0 and new <= 0:
+                  state = "after"
+              continue
+          if line.startswith("diff --git "):
+              parts.append(line)
+              state, run = "header", "none"
+              continue
+          if state == "preamble":
+              continue
+          if line == "-- ":
+              state = "trailer"
+              continue
+          if state == "trailer":
+              continue
+          counts = HUNK.match(line)
+          if counts:
+              old = 1 if counts.group(1) is None else int(counts.group(1))
+              new = 1 if counts.group(2) is None else int(counts.group(2))
+              state = "hunk" if old or new else "after"
+              if run == "in":
+                  run = "apart"
+              continue
+          if state == "header" and HASHED.match(line):
+              parts.append(line)
+          elif line == "GIT binary patch" or re.match(r"^(literal|delta) \d+$", line) or (state == "binary" and line):
+              parts.append(line)
+              state = "binary"
+      return "\n".join(parts)
+
+  def read(path):
+      with open(path, encoding="utf-8") as handle:
+          return handle.read()
+
+  if step == "start":
+      dir, base, ids, patches = args[1:5]
+      ids = [line for line in ids.splitlines() if line]
+      patches = [line for line in patches.splitlines() if line]
+      if len(ids) != len(patches) or not ids:
+          sys.exit("a batch needs one patch file per issue id")
+      if any(not re.fullmatch(r"[A-Za-z0-9_-]+", id) for id in ids):
+          sys.exit("issue ids may hold only letters, digits, - and _")
+      state = {"dir": dir, "base": base, "ids": ids, "patches": patches, "next": 0, "pending": "",
+               "commits": [], "changed": [], "stop": None}
+      done = git(state, "checkout", "--quiet", "-B", "integrate", base, check=False)
+      if done.returncode != 0:
+          sys.exit(f"the clone does not have the commit to integrate onto, {base}: {done.stderr.strip()}")
+      save(state)
+      print(len(ids), end="")
+  elif step == "replay":
+      state = load()
+      while state["next"] < len(state["ids"]):
+          id, patch = state["ids"][state["next"]], state["patches"][state["next"]]
+          if not os.path.isfile(patch) or os.path.getsize(patch) == 0:
+              sys.exit(f"patch file is missing or empty for {id}: {patch}")
+          info = mail(state, patch)
+          if git(state, "am", "--quiet", "-3", patch, check=False, env=as_author(info)).returncode == 0:
+              state["commits"].append({"id": id, "commit": rev(state, "HEAD")})
+              state["next"] += 1
+              continue
+          git(state, "am", "--abort", check=False)
+          git(state, "reset", "--quiet", "--hard", check=False)
+          # What a three-way apply can do, with conflict markers where it
+          # cannot, for the agent to finish.
+          git(state, "apply", "--3way", patch, check=False)
+          state["pending"] = id
+          save(state)
+          print(id, end="")
+          sys.exit(0)
+      save(state)
+  elif step == "patch_of":
+      state = load()
+      print(state["patches"][state["ids"].index(args[1])], end="")
+  elif step == "resolved":
+      state = load()
+      id = state["pending"]
+      patch = state["patches"][state["ids"].index(id)]
+      info = mail(state, patch)
+      before = rev(state, "HEAD")
+      git(state, "add", "-A")
+      git(state, "commit", "--quiet", "--no-verify", "--allow-empty", "-F", "-", env=as_author(info), stdin=info["message"] + "\n")
+      replayed = git(state, *FORM, f"{before}..HEAD").stdout
+      state["pending"] = ""
+      if change_of(replayed) != change_of(read(patch)):
+          name = f"{id}.replayed.patch"
+          with open(os.path.join(out, name), "w", encoding="utf-8") as handle:
+              handle.write(replayed)
+          git(state, "reset", "--quiet", "--hard", before)
+          state["changed"].append({"id": id, "patch": name})
+          state["stop"] = {"kind": "changed", "id": id, "output": ""}
+          state["next"] = len(state["ids"])
+          save(state)
+          print("changed", end="")
+      else:
+          state["commits"].append({"id": id, "commit": rev(state, "HEAD")})
+          state["next"] += 1
+          save(state)
+          print("resolved", end="")
+  elif step == "unresolved":
+      state = load()
+      git(state, "reset", "--quiet", "--hard", "HEAD", check=False)
+      git(state, "clean", "-fdq", check=False)
+      state["stop"] = {"kind": "unresolved", "id": state["pending"], "output": sys.stdin.read().strip()[-6000:]}
+      state["pending"] = ""
+      state["next"] = len(state["ids"])
+      save(state)
+  elif step == "count":
+      print(len(load()["commits"]), end="")
+  elif step == "scope":
+      state = load()
+      flows = args[1].strip("/")
+      paths = [path for path in git(state, "diff", "--name-only", state["base"], "HEAD").stdout.splitlines() if path]
+      inside = lambda path: path.startswith(".jaiph/") or path.startswith(flows + "/")
+      print("flows" if paths and all(inside(path) for path in paths) else "full", end="")
+  elif step == "checkout":
+      state = load()
+      k = int(args[1])
+      target = state["base"] if k == 0 else state["commits"][k - 1]["commit"]
+      git(state, "checkout", "--quiet", "--force", "--detach", target)
+      git(state, "clean", "-fdq", check=False)
+  elif step == "record":
+      with open(os.path.join(out, f"failure-{args[1]}.txt"), "w", encoding="utf-8") as handle:
+          handle.write(args[2] + "\n\n" + sys.stdin.read().strip()[-6000:])
+  elif step == "finish":
+      state = load()
+      tested, culprit = args[1], (args[2] if len(args) > 2 else "")
+      commits, stop = state["commits"], state["stop"] or {}
+      status, failed, output, landed = "landed", "", "", len(commits)
+      if tested == "failed":
+          k = int(culprit)
+          status, failed, landed = "failed", commits[k - 1]["id"], k - 1
+          output = read(os.path.join(out, f"failure-{k}.txt"))
+      elif stop.get("kind") == "unresolved":
+          status, failed, output = "unresolved", stop["id"], stop["output"]
+      bundle = ""
+      if landed:
+          tip = commits[landed - 1]["commit"]
+          git(state, "branch", "--force", "landed", tip)
+          git(state, "bundle", "create", "--quiet", os.path.join(out, "landed.bundle"), f"{state['base']}..landed")
+          bundle = "landed.bundle"
+      print(json.dumps({"status": status, "commits": commits[:landed], "base_sha": state["base"], "failed_id": failed,
+                        "output": output, "changed": state["changed"], "bundle": bundle}))
+  else:
+      sys.exit(f"unknown step: {step}")
+'''
+
+def resolve_conflicts(id, dir, patch, plan, model, effort) {
   config {
     agent.model = "${model}"
   }
@@ -45,11 +309,8 @@ def resolve_conflicts(id, title, plan, dir, patch, model, effort) {
     <task id="${id}">
     ${effort_line}
     Task directory: ${dir}
-    Title: ${title}
 
-    <approved_plan>
-    ${plan}
-    </approved_plan>
+    The approved plan of this change is in the file ${plan}.
 
     The change for this task was written against an older commit. The
     patch is in the file ${patch}. Replaying it on the current commit
@@ -59,94 +320,131 @@ def resolve_conflicts(id, title, plan, dir, patch, model, effort) {
     Make the task directory contain the patch's change on top of the
     current code. Keep both sides' intent: the newer code that landed
     first, and this task's change. Remove every conflict marker. Do not
-    add anything the patch did not contain.
+    add anything the patch did not contain, and keep the patch's own added
+    and removed lines as they are: a change to them sends the patch back
+    to review.
 
-    ${rebase_test_rule}
+    ${recover_test_rule}
     </task>
   """
   git.conflicts_gone(dir) catch (err) {
     fail "the conflicts could not be resolved automatically: ${err}"
   }
-  return "resolved"
 }
 
-# Runs the check on the rebased tree. A failure here is an integration
-# problem, not something to patch over: it is reported, not repaired.
-def check_rebased(id, dir, check_cmd) {
-  if check_cmd == "" {
-    fail "no check command is configured; the factory does not merge without one"
+# The plan file of issue $3: the line of $2 at the position of $3 in $1.
+script plan_of = python3'''
+  import sys
+
+  ids = [line for line in sys.argv[1].splitlines() if line]
+  plans = [line for line in sys.argv[2].splitlines() if line]
+  at = ids.index(sys.argv[3]) if sys.argv[3] in ids else -1
+  print(plans[at] if 0 <= at < len(plans) else "(no plan file)", end="")
+'''
+
+# Replays the patches in order; each conflict is given to recover. One it
+# cannot resolve stops the replay there.
+def replay_all(dir, out, ids, plans, model, effort) {
+  const pending = integrate_step("replay", out)
+  if pending == "" {
+    return "done"
   }
-  tests.run_check(dir, check_cmd, id) catch (failure) {
-    const tail = stdin failure -> common.tail_lines("60")
-    logerr "Check failed on the rebased patch:"
-    logerr tail
+  const patch = integrate_step("patch_of", out, pending)
+  const plan = plan_of(ids, plans, pending)
+  resolve_conflicts(pending, dir, patch, plan, model, effort) catch (err) {
+    logerr "${err}"
+    stdin err -> integrate_step("unresolved", out)
+    return "unresolved"
+  }
+  const how = integrate_step("resolved", out)
+  if how == "changed" {
+    logwarn "Resolving the conflict changed the patch's own lines; it goes back to review."
+  }
+  return replay_all(dir, out, ids, plans, model, effort)
+}
+
+# The tests for this batch: the flow tests when it changes only the
+# workflows, else the project's check command (lib/tests.jh).
+def run_tests(dir, scope, flows) {
+  if scope == "flows" {
+    land_step.flow_tests("${dir}/${flows}")
+    return "passed"
+  }
+  const command = tests.check_command()
+  tests.run_check(dir, command, "integrate")
+  return "passed"
+}
+
+# Checks out the first `k` patches and runs the tests and the contract
+# check there. Returns "passed" or "failed"; a failure's output is kept.
+export def test_prefix(dir, out, base, k, scope, flows) {
+  integrate_step("checkout", out, k)
+  run_tests(dir, scope, flows) catch (failure) {
+    logerr "The tests fail with the first ${k} patch(es)."
+    stdin failure -> integrate_step("record", out, k, "The tests fail once this patch is replayed on the current commit. The last lines of their output:")
+    return "failed"
+  }
+  const broken = contract.broken_in(dir, base, "")
+  if broken != "" {
+    logerr "${broken}"
+    stdin broken -> integrate_step("record", out, k, "The patch changes a def the running factory calls, so landing would refuse it. Never remove a required def or change its parameters: add a new optional def instead, or make the change in two steps.")
     return "failed"
   }
   return "passed"
 }
 
-# Replay one patch on the clone's current commit and check it. `patch` is
-# the path of the patch file. `model` and `effort` come from triage; ""
-# keeps the defaults. `mode` is "rebase" when a separate review reads this
-# replay, or the change was already reviewed: the reviewer then runs only
-# when conflicts had to be resolved. "review" always reviews, which is how
-# workflows with no review def still judge the patch. In both modes a
-# patch that breaks the running factory's contract is rejected like a
-# failing check, naming the def, and goes back to build.
-export def main(id, title, plan, patch, check_cmd, mode, model, effort) {
-  const before = common.worktree_fingerprint()
-  const dir = git.open_scratch("check-${id}")
-  const base = git.head(dir)
-  const out = common.artifacts_dir()
+# The first failing patch, by its position: prefix `lo` passes (0 is the
+# commit integrated onto) and prefix `hi` fails.
+export def bisect(dir, out, base, scope, flows, lo, hi) {
+  const middle = integrate_step("middle", lo, hi)
+  if middle == "" {
+    return hi
+  }
+  const tested = test_prefix(dir, out, base, middle, scope, flows)
+  if tested == "passed" {
+    return bisect(dir, out, base, scope, flows, middle, hi)
+  }
+  return bisect(dir, out, base, scope, flows, lo, middle)
+}
 
-  const applied = git.apply_patch(dir, patch)
-  const conflicts = match applied {
-    "clean" => "none"
-    _ => resolve_conflicts(id, title, plan, dir, patch, model, effort)
-  }
-  const check = check_rebased(id, dir, check_cmd)
-  const stats = git.write_patch(dir, base, title, id, out, ".jaiph/factory")
-  common.assert_untouched(before, "The check")
-
-  if check == "failed" {
-    git.drop_scratch("check-${id}")
-    return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "reject", "verdict_reason", "The check command fails once this patch is replayed on the current commit.", "summary", "The check command fails once this patch is replayed on the current commit.", "notes", "See the check output in this run's log.", "highlights", "[]")
-  }
-  const broken = contract.broken_in(dir, base, "")
-  if broken != "" {
-    logerr "${broken}"
-    git.drop_scratch("check-${id}")
-    const reason = "The patch changes a def the running factory calls, so landing would refuse it."
-    const notes = """
-      ${broken}
-      Never remove a required def or change its parameters: add a new optional def instead, or make the change in two steps.
-    """
-    return build_flow.patch_result(stats, "check", "failed", "conflicts", conflicts, "recommendation", "reject", "verdict_reason", reason, "summary", reason, "notes", notes, "highlights", "[]")
-  }
-  if mode == "rebase" {
-    if conflicts == "none" {
-      git.drop_scratch("check-${id}")
-      return build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", "merge", "verdict_reason", "Replayed on the new base without conflicts, and the check command passes.", "summary", "Replayed on the new base without conflicts; the check command passes.", "notes", "", "highlights", "[]")
+def require_command(scope) {
+  if scope == "full" {
+    const command = tests.check_command()
+    if command == "" {
+      fail "no check command is configured; the factory does not land without one"
     }
   }
+}
 
-  const rule = match mode {
-    "rebase" => "- ${rebase_test_rule}"
-    _ => ""
+# Integrate the approved patches in `patches` (one file per line, in
+# landing order) onto `base_sha`. `ids` names each one's issue and `plans`
+# each one's plan file, line by line in the same order. `model` and
+# `effort` are for recover; "" keeps the defaults. Returns {status:
+# landed | failed | unresolved, commits: [{id, commit}], base_sha,
+# failed_id, output, changed: [{id, patch}], bundle}.
+export def main(ids, patches, plans, base_sha, model, effort) {
+  const before = common.worktree_fingerprint()
+  const dir = git.open_scratch("integrate")
+  const out = common.artifacts_dir()
+  const flows = land_step.flows_dir()
+  const count = integrate_step("start", out, dir, base_sha, ids, patches)
+  log "Integrating ${count} patch(es) onto ${base_sha}."
+  replay_all(dir, out, ids, plans, model, effort)
+  const applied = integrate_step("count", out)
+  const scope = integrate_step("scope", out, flows)
+  if applied != "0" {
+    require_command(scope)
   }
-  const facts = """
-    - check command result on this exact tree: ${check}
-    - conflicts while replaying on the current commit: ${conflicts}
-    ${rule}
-  """
-  const verdict = review_flow.review(id, title, plan, dir, "${out}/changes.patch", facts, model, effort)
-  common.assert_untouched(before, "The check")
-  git.drop_scratch("check-${id}")
-  const recommendation = review_flow.field(verdict, "recommendation")
-  const verdict_reason = review_flow.field(verdict, "verdict_reason")
-  const summary = review_flow.field(verdict, "summary")
-  const notes = review_flow.field(verdict, "notes")
-  log "Task ${id}: check ${check}, conflicts ${conflicts}, agent recommends ${recommendation}"
-  const result = build_flow.patch_result(stats, "check", check, "conflicts", conflicts, "recommendation", recommendation, "verdict_reason", verdict_reason, "summary", summary, "notes", notes, "highlights", "[]")
-  return common.merge_json(result, review_flow.quality_of(verdict), excerpts.key_changes_of(verdict))
+  const tested = match applied {
+    "0" => "none"
+    _ => test_prefix(dir, out, base_sha, applied, scope, flows)
+  }
+  const culprit = match tested {
+    "failed" => bisect(dir, out, base_sha, scope, flows, "0", applied)
+    _ => "none"
+  }
+  const result = integrate_step("finish", out, tested, culprit)
+  common.assert_untouched(before, "Integrate")
+  git.drop_scratch("integrate")
+  return result
 }

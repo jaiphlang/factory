@@ -1,11 +1,10 @@
 #
-# The test recipe Build, Check and a sync resolution run.
+# The test recipe Build, Integrate and a sync resolution run.
 #
-# It runs the check command the factory passes in (factory.json "check",
-# the same string those steps already receive). It does not copy that
-# command: this factory's check is a temporary no-op while merges speed up,
-# and a hard-coded copy would leave the real check off. A later change
-# replaces this body with full and affected scopes.
+# It runs the project's check command (factory.json "check"): Build and a
+# sync resolution receive it as a parameter, and Integrate reads it with
+# check_command. It does not copy that command: a hard-coded copy would
+# leave a changed setting off.
 #
 # Runs the project's check command ($2) inside scratch clone $1 for issue
 # $3. With the installation's check-slots.mjs (beside its contract.json),
@@ -19,4 +18,20 @@ export script run_check use FACTORY_SCRATCH FACTORY_CONTRACT = '''
     exec node "$slots" "$FACTORY_SCRATCH/.check-slots" "${3:-}" "${JAIPH_ARTIFACTS_DIR:-}" "$2" 2>&1
   fi
   bash -c "$2" 2>&1
+'''
+
+# The project's check command: "check" in the factory's settings
+# (.jaiph/factory/factory.json in the workspace), or "" when none is set.
+# Integrate reads it here, so the full suite is the one the settings name.
+export script check_command = python3'''
+  import json
+  import os
+
+  path = os.path.join(os.environ.get("JAIPH_WORKSPACE") or os.getcwd(), ".jaiph", "factory", "factory.json")
+  try:
+      with open(path, encoding="utf-8") as handle:
+          value = json.load(handle).get("check", "")
+  except (OSError, ValueError, AttributeError):
+      value = ""
+  print(value if isinstance(value, str) else "", end="")
 '''

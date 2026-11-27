@@ -1,9 +1,9 @@
 #
-# Review: the review stage. Read a checked patch and recommend whether it should land.
-# main runs once the check has passed, many at a time: it applies
-# the replayed patch on the tree the check passed and asks a reviewing
-# agent whether that change should be merged. Check calls review again
-# after a replay that had to be resolved.
+# Review: the review stage. Read the builder's patch and recommend whether
+# it should land. main runs right after a build, many at a time: it applies
+# the patch on the commit it was built on and asks a reviewing agent
+# whether that change should be merged. Integrate replays and tests it
+# afterwards.
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
@@ -103,7 +103,7 @@ export def review(id, title, plan, dir, patch_file, facts, model, effort) {
     The complete change is the git patch in the file ${patch_file}.
     The changed tree is checked out at ${dir}; read surrounding code there
     when the patch alone is not enough. Do not modify any file, and do not
-    run the project's check command: the factory has run it.
+    run the project's check command: the factory runs it.
 
     Facts established by the factory, not by the author:
     ${facts}
@@ -178,18 +178,19 @@ export script quality_of = python3'''
   print(json.dumps({key: verdict.get(key, "") for key in keys}))
 '''
 
-# Review the replayed patch in the file `patch` on `base`, the commit the
-# check passed on, outside the lane. `check` is that check's result, on
-# this exact tree. Returns {recommendation, verdict_reason, summary, notes,
+# Review the builder's patch in the file `patch` on `base`, the commit it
+# was built on. `tests` is the builder's outcome of the tests that cover
+# the change. Returns {recommendation, verdict_reason, summary, notes,
 # quality, quality_note, confidence_agreement}, and key_changes when the
 # reviewer replaces the builder's list.
-export def main(id, title, plan, patch, base, check, model, effort) {
+export def main(id, title, plan, patch, base, tests, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("review-${id}")
   git.apply_at_base(dir, base, patch)
   const facts = """
-    - the check already passed on this exact replayed tree, the one
-      that will land: ${check}
+    - the builder ran the tests that cover this change: ${tests}
+    - Integrate replays the patch on the newest commit and runs the full
+      tests before it lands; nothing lands that fails them
   """
   const verdict = review(id, title, plan, dir, patch, facts, model, effort)
   common.assert_untouched(before, "The review")

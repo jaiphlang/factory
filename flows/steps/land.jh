@@ -1,6 +1,8 @@
 #
-# Land [host]: commit a reviewed patch onto the factory's clone, and land a
-# resolved sync as a merge. Also the load check those commits run first.
+# Land [host]: the checks a landing that changes the workflows runs on the
+# factory's clone, and landing a resolved sync as a merge. Integrate lands
+# patches itself (integrate.jh); the factory fast-forwards the clone to
+# them and then calls validate_landed when they changed the workflows.
 #
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git
@@ -9,7 +11,7 @@ import "../lib/contract.jh" as contract
 # Runs the flow tests of the workflows in the clone ($1) before they go
 # live; the compile and contract checks before it are in lib/contract.jh.
 # FACTORY_JAIPH is the jaiph command, granted by the operator.
-script flow_tests use FACTORY_JAIPH = python3'''
+export script flow_tests use FACTORY_JAIPH = python3'''
   import os
   import shlex
   import subprocess
@@ -206,15 +208,14 @@ export def validated_or_rollback(expected) {
   }
 }
 
-# Commit a reviewed patch onto the clone. `kind` "flows" validates the
-# workflows first and rolls the clone back when they are invalid.
-export def land(id, patch, base_sha, kind) {
+# Validates the workflows after a landing changed them: the clone was
+# fast-forwarded from base_sha to the landed commits. Invalid workflows roll
+# the clone back to base_sha. Returns JSON {commit}, the clone's head.
+export def validate_landed(id, base_sha) {
   git.in_repo()
-  const commit = git.land(patch, base_sha)
-  if kind == "flows" {
-    validated_or_rollback(base_sha)
-  }
-  log "Landed ${id} as ${commit}"
+  validated_or_rollback(base_sha)
+  const commit = git.head(".")
+  log "Validated the workflows ${id} changed, at ${commit}"
   return common.to_json("commit", commit)
 }
 

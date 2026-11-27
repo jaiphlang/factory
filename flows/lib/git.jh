@@ -125,26 +125,6 @@ export def rebase_latest(dir, base) {
   return rebase_latest_script(dir, base)
 }
 
-# Applies patch $2 on top of scratch clone $1 for the check. Prints
-# "clean" when it applied as a commit, or "conflicts" when the tree was left
-# with whatever a three-way apply could do, for an agent to finish.
-script apply_patch_script = '''
-  cd "$1"
-  [ -s "$2" ] || { echo "patch file is missing or empty: $2" >&2; exit 1; }
-  if git am --quiet -3 "$2" >/dev/null 2>&1; then
-    printf clean
-    exit 0
-  fi
-  git am --abort >/dev/null 2>&1 || true
-  git reset --quiet --hard
-  git apply --3way "$2" >&2 2>&1 || true
-  printf conflicts
-'''
-
-export def apply_patch(dir, patch) {
-  return apply_patch_script(dir, patch)
-}
-
 # Fails while scratch clone $1 still has conflict markers in a changed file
 # or an unmerged path.
 script conflicts_gone_script = '''
@@ -253,42 +233,6 @@ script sync_script = '''
 
 export def sync(upstream, branch) {
   return sync_script(upstream, branch)
-}
-
-# Commits reviewed patch $1 onto the clone. $2 is the commit the patch was
-# merged against; the clone must still be there, so what was reviewed is
-# exactly what lands. Prints the new commit.
-script land_script = '''
-  set -euo pipefail
-  patch="$1"; expected="$2"
-  [ -s "$patch" ] || { echo "patch file is missing or empty: $patch" >&2; exit 1; }
-  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-    echo "the factory clone has uncommitted changes" >&2; exit 1
-  fi
-  head="$(git rev-parse HEAD)"
-  if [ "$head" != "$expected" ]; then
-    echo "base moved: the clone is at $head but the patch was merged against $expected" >&2
-    exit 1
-  fi
-  # git am applies every mail in the file; the checks read one.
-  split="$(mktemp -d)"
-  mails="$(git mailsplit -o"$split" "$patch" 2>/dev/null || true)"
-  rm -rf "$split"
-  if [ "$mails" != 1 ]; then
-    echo "the patch is not exactly one mail (found ${mails:-none})" >&2
-    exit 1
-  fi
-  if ! git -c user.name="Jaiph Factory" -c user.email=no-reply@jaiph.org \
-      -c commit.gpgsign=false am --quiet "$patch" >&2; then
-    git am --abort >&2 || true
-    echo "the patch does not apply to $head" >&2
-    exit 1
-  fi
-  git rev-parse HEAD
-'''
-
-export def land(patch, expected) {
-  return land_script(patch, expected)
 }
 
 # Starts merging commit $2 (kept in the clone as refs/factory/upstream) into
