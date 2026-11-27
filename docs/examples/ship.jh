@@ -1,10 +1,11 @@
 #
 # Restart this factory after Ship. init does not install it.
-# Add this after_pull to ship.jh (an installation's copy is
-# .jaiph/factory/flows/ship.jh). The file already pulls with
-# git.pull_into and stops when that is refused, so do not copy this over
-# the whole file: a second ship_refusal script would clash with the one
-# already there. Imports are ./lib/, the same paths the real file uses.
+# Add this step to ship.jh (an installation's copy is
+# .jaiph/factory/flows/ship.jh) and call it from main after the pull. The
+# file already pulls and stops when the pull is refused, so do not copy
+# this over the whole file: a second ship_refusal script would clash with
+# the one already there. Imports are ./lib/, the same paths the real file
+# uses.
 # Set the first line of the comment above ship in factory.jh to
 # "Pulls and restarts the factory."
 #
@@ -24,7 +25,7 @@ script restart_factory = '''
 '''
 
 # Pulls and restarts the factory.
-def after_pull(target, head) {
+def restart_step(target, head) {
   log "Restarting the factory after ship to ${head}"
   return restart_factory(target)
 }

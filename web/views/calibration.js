@@ -15,7 +15,7 @@ function table(title, bands) {
     h("thead", {}, h("tr", {},
       h("th", {}, "Band"),
       h("th", { class: "num" }, "Check failed"),
-      h("th", { class: "num" }, "Reverted"))),
+      h("th", { class: "num" }, "Undone"))),
     h("tbody", {}, bands.map((band) => h("tr", {},
       h("td", {}, needed(band)),
       h("td", { class: "num" }, String(band.merge_check_failed)),

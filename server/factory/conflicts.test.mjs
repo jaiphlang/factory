@@ -74,7 +74,7 @@ test("a pending sync conflict names the issue on the idle reason and on the appr
   assert.equal(conflict.waiting, undefined);
   assert.equal(idleReason(factory).text, TEXT);
   assert.equal(conflictHoldText(factory, conflict), TEXT);
-  assert.deepEqual(laneHoldStatus(factory), { text: TEXT, stations: ["check", "land"] });
+  assert.deepEqual(laneHoldStatus(factory), { text: TEXT, stations: ["integrate"] });
 
   factory.repo = { needsSync: () => false, head: () => "head", replaysCleanly: () => false };
   factory.syncProblem = () => "";

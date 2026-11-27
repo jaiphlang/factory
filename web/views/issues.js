@@ -6,7 +6,7 @@ import { imageField } from "../lib/attach.js";
 import { emptyState, h, icon, toast } from "../lib/dom.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
-import { commandButton, issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, positions, prioritySelect, STATIONS } from "./parts.js";
+import { commandButton, issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, OLD_STATION_HREFS, positions, prioritySelect, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -37,8 +37,7 @@ function atStation(station, issues, policy) {
   const building = here.filter((issue) => issue.state === "building").length;
   const how = {
     build: `${building} of ${policy.max_parallel_builds} building at once`,
-    check: "One patch at a time",
-    land: "One patch at a time; a moved base goes back to the check",
+    integrate: "Approved patches in landing order; the full tests run once, then each passing patch lands",
   }[station.key];
   return [
     h("div", { class: "row station-bar" }, h("b", {}, station.label), h("span", { class: "muted" }, how ?? station.caption),
@@ -72,7 +71,7 @@ const toggleForm = () => {
 export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
-  const station = STATIONS.find((entry) => entry.href === `#/issues/${arg}`);
+  const station = STATIONS.find((entry) => entry.href === `#/issues/${OLD_STATION_HREFS[arg] ?? arg}`);
   paint([issues, arg, ui.listFilter, ui.issueLimit, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing, status.lane_hold], () => {
     const shown = issues.filter(FILTERS[ui.listFilter][1]);
     const submit = (event) => {

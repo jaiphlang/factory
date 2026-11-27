@@ -1,7 +1,7 @@
 // Settings shows the agent slots as the server computes them: the split,
 // why the number in effect differs from the saved one, and a warning when
-// builds are allowed more than the slots. The Floor names a check that
-// needs no agent.
+// builds are allowed more than the slots. The Floor tags an Integrate run
+// integrate.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -65,7 +65,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 const agents = { max: 2, saved: 4, text: "2 agents, shared by priority, then stage in turn, then age", note: "Set by FACTORY_MAX_CONCURRENT=2; the saved 4 is not used", builds_warning: "Above the 2 agents: at most 2 build at once" };
 const status = {
   counts: {}, needs_you: [], paused: false, setup: [], last_error: null, demo: true, check: "npm test", context: [], project: "demo",
-  in_flight: [{ def: "review_merge", issue: "I-0007", title: "Fix the footer", label: "check-only", started_at: new Date().toISOString(), key: "k1" }],
+  in_flight: [{ def: "integrate", issue: "I-0007", title: "Fix the footer", label: "check-only", started_at: new Date().toISOString(), key: "k1" }],
   policy: { max_parallel_builds: 3, max_agents: 4, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
   agents,
   budget: { used: 1, limit: 80, exhausted: false },
@@ -114,42 +114,33 @@ function runningRow() {
   return { row, tag: row.all().find((node) => node.className.startsWith("chip")) };
 }
 
-test("the Floor tags a check that needs no agent on its Running now row, from the key or the old stored words", async () => {
-  for (const label of ["check-only", "merge (check only)", "Checking"]) {
+test("the Floor tags an Integrate run integrate on its Running now row, whatever label older factories stored", async () => {
+  for (const label of ["integrate (batch of 2)", "check-only", "merge (check only)", "Checking", "rebase", "rebase (off the lane)", "Rebasing"]) {
     status.in_flight = [{ ...status.in_flight[0], label }];
     forgetSignature();
     await floorView();
-    const { tag } = runningRow();
-    assert.equal(tag.textContent, "check");
-    assert.equal(tag.attrs.title, "Replaying the patch on the newest code and running the check.");
+    const { row, tag } = runningRow();
+    assert.equal(tag.textContent, "integrate", label);
+    assert.doesNotMatch(row.textContent, /check only|Checking|Rebasing|off the lane/);
   }
-  for (const label of ["rebase", "rebase (off the lane)", "Rebasing"]) {
-    status.in_flight = [{ ...status.in_flight[0], label }];
-    forgetSignature();
-    await floorView();
-    const { tag } = runningRow();
-    assert.equal(tag.textContent, "rebase");
-    assert.equal(tag.attrs.title, "The patch no longer applies to the newest code; an agent is updating it.");
-  }
+  status.in_flight = [{ ...status.in_flight[0], label: "integrate (batch of 2)" }];
+  forgetSignature();
+  await floorView();
+  assert.match(runningRow().tag.attrs.title, /batch of 2 approved patches/);
   status.in_flight = [{ ...status.in_flight[0], label: undefined }];
   forgetSignature();
   await floorView();
   const { row, tag } = runningRow();
-  assert.equal(tag.textContent, "check", "without a label, the stage its def belongs to");
+  assert.equal(tag.textContent, "integrate", "without a label, the stage its def belongs to");
   assert.doesNotMatch(row.textContent, /check only|\(/);
 });
 
-test("the issue's history tags the run of a check that needs no agent", async () => {
+test("the issue's history tags an Integrate run integrate, stored labels and def names included", async () => {
   const { timeline } = await import("../web/views/timeline.js");
-  const run = { run_id: "r1", def: "review_merge", status: "running", started_at: new Date().toISOString(), label: "merge (check only)" };
+  const run = { run_id: "r1", def: "review_merge", status: "running", started_at: new Date().toISOString(), label: "merge (check only)" }; // stored def name
   const tagOf = (entry) => timeline({ history: [], thread: [], runs: [entry] }).all().find((node) => node.tag === "summary").children[1];
-  for (const label of ["check-only", "merge (check only)", "Checking"]) {
-    const tag = tagOf({ ...run, label });
-    assert.equal(tag.textContent, "check");
-    assert.match(tag.attrs.title, /Replaying the patch/);
-  }
-  assert.equal(tagOf({ ...run, label: "rebase (off the lane)" }).textContent, "rebase");
-  assert.equal(tagOf({ ...run, label: "merge" }).textContent, "check", "the old merge label follows the def");
-  assert.equal(tagOf({ ...run, def: "land_merge", label: "merge" }).textContent, "land");
+  for (const label of ["check-only", "merge (check only)", "Checking", "rebase (off the lane)", "merge"]) assert.equal(tagOf({ ...run, label }).textContent, "integrate", label);
+  assert.equal(tagOf({ ...run, def: "integrate", label: "integrate (batch of 3)" }).textContent, "integrate");
+  assert.equal(tagOf({ ...run, def: "land_merge", label: "merge" }).textContent, "sync");
   assert.doesNotMatch(timeline({ history: [], thread: [], runs: [{ ...run, label: undefined }] }).textContent, /check only|\(/);
 });

@@ -1069,18 +1069,18 @@ table.calibrate .num {
 
 .line {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   position: relative;
 }
 
 /* The rule runs from New's centre to Done's. Done and Closed are two
    separate endings, so no rule joins them: it stops one and a half columns
-   (of nine) before the right edge. */
+   (of eight) before the right edge. */
 .line::before {
   content: "";
   position: absolute;
-  left: calc(100% / 18);
-  right: calc(100% * 3 / 18);
+  left: calc(100% / 16);
+  right: calc(100% * 3 / 16);
   top: 19px;
   border-top: 1px solid var(--line);
 }

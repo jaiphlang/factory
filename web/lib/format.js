@@ -20,43 +20,36 @@ export const STATE = {
   delegated: ["Delegated", "run", "build"],
   built: ["Waiting for agent review", "", "review"],
   reviewing: ["Agent review", "run", "review"],
-  reviewed: ["Waiting for the check", "", "check"],
-  merging: ["Integrating", "run", "check"],
+  reviewed: ["Waiting for agent review", "", "review"], // stored by older factories; migration 0006 moves it to built
   review: ["Changes to review", "you", "review"],
-  approved: ["Approved, waiting for Integrate", "", "land"],
-  landing: ["Landing", "run", "land"],
+  approved: ["Approved, waiting for Integrate", "", "integrate"],
+  merging: ["Integrating", "run", "integrate"],
+  landing: ["Integrating", "run", "integrate"],
   done: ["Done", "ok", "done"],
-  reverted: ["Reverted", "", "closed"],
+  reverted: ["Undone", "", "closed"],
   rejected: ["Rejected", "", "closed"],
   split: ["Split", "", "closed"],
   attention: ["Needs attention", "bad", ""],
 };
 
 // The stages of the line, in order: key and name. New is where an issue
-// comes in; Done and Closed are where it ends. Shipping is the Ready to
-// ship panel, not a station.
-export const STAGE_NAMES = [["new", "New"], ["triage", "Triage"], ["plan", "Plan"], ["build", "Build"], ["check", "Check"], ["review", "Review"], ["land", "Land"], ["done", "Done"], ["closed", "Closed"]];
+// comes in; Done and Closed are where it ends. Approving a plan happens in
+// Plan and approving a patch in Review. Shipping is the Ready to ship
+// panel, not a station.
+export const STAGE_NAMES = [["new", "New"], ["triage", "Triage"], ["plan", "Plan"], ["build", "Build"], ["review", "Review"], ["integrate", "Integrate"], ["done", "Done"], ["closed", "Closed"]];
 
 // The states at a station, from STATE.
 export const statesAt = (station) => Object.keys(STATE).filter((state) => STATE[state][2] === station);
 
-// A run's stored label (a key) as a one-word tag, named like its stage, with
-// its explanation. Labels stored before the keys existed show the same words.
-const REBASE = ["rebase", "The patch no longer applies to the newest code; an agent is updating it."];
-const CHECK = ["check", "Replaying the patch on the newest code and running the check."];
-export const RUN_LABELS = {
-  rebase: REBASE, "check-only": CHECK,
-  "rebase (off the lane)": REBASE, Rebasing: REBASE,
-  "merge (check only)": CHECK, Checking: CHECK,
-};
-
-// { text, title } for a run's label, or null when it has none. The old label
-// "merge" belonged to review_merge and land_merge runs (stored def name): the def names the stage.
+// A run's tag: the stage its def belongs to, one lowercase word, with the
+// stored label's explanation on hover. A batch of Integrate is labelled
+// "integrate (batch of N)"; labels stored by older factories name the same
+// stage, so the def decides the word.
 export function runTag(label, def) {
   if (!label) return null;
-  if (label === "merge") return { text: phaseOf(def), title: "" };
-  const [text, title] = RUN_LABELS[label] ?? [String(label), ""];
-  return { text, title };
+  const batch = /^integrate \(batch of (\d+)\)$/.exec(String(label));
+  const title = batch ? `A batch of ${batch[1]} approved patches, replayed onto the newest code, tested once and landed together.` : "";
+  return { text: phaseOf(def), title };
 }
 
 export const RUN_TONE = { running: "run", succeeded: "ok", failed: "bad", interrupted: "bad", cancelled: "" };
@@ -231,8 +224,9 @@ export function neighbourNeedsYou(needsYou, currentId) {
 
 // The pipeline phase a running def belongs to; other defs keep their own name.
 const PHASES = {
-  triage: "triage", plan: "plan", build: "build", review: "review", integrate: "check", land_merge: "land",
-  review_patch: "review", check_patch: "check", review_merge: "check", // stored def name
+  triage: "triage", plan: "plan", build: "build", rewire: "build", review: "review", integrate: "integrate",
+  validate_landed: "integrate", land_merge: "sync", resolve_sync: "sync",
+  edit_flows: "build", review_patch: "review", check_patch: "integrate", review_merge: "integrate", // stored def name
 };
 export const phaseOf = (def) => PHASES[def] ?? def ?? "running";
 // The same, as a stage word for people: Build, Review. Other defs keep their name.

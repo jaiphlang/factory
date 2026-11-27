@@ -33,7 +33,7 @@ Ship fast-forwards your checkout and then runs the steps that repository's ship 
 | `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
 | `validate_landed` | **no** | Internal: after Integrate landed a patch that changes the workflows, validates them on the host and rolls the clone back when they would not load. |
 | `land_merge` | **no** | Lands an approved conflict resolution as a merge commit of the clone's commit and yours, and validates the workflows. |
-| `sync`, `undo`, `ship`, `save_files` | **no** | Take your new commits; undo a landed issue; run Ship (or `pull_into`, the fast-forward, when `ship` is absent); commit a file edited in the UI. |
+| `sync`, `undo`, `ship`, `save_files` | **no** | Take your new commits; undo a landed issue; run Ship; commit a file edited in the UI. |
 | `import_github_issues`, `comment_github_issue` | **no** | [Import schedules](schedules.md#import-schedules): list a tracker's issues; comment on one. Customization, not contract. |
 | `security_audit` | yes, read-only | Runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
 | `docs_parity`, `dependency_audit`, `code_health`, `improvement_audit`, `chaos_check` | yes, read-only | The other scheduled audits; `improvement_audit` mines run journals ([schedules](schedules.md#the-improvement-audit)); `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
@@ -63,6 +63,23 @@ queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─a
 ```
 
 **Order.** Build, then Review (an agent first, then a person when the gates ask), then Integrate. The agent review reads the builder's patch while it is fresh, without waiting for any replay. Approve with the gates satisfied, or a person's approve, makes the patch approved: it waits for Integrate. Integrate takes approved patches in landing order as one batch, replays them on the newest code, tests the combined tree once and lands the ones that pass ([Checking and landing](checking-and-landing.md#checking-and-landing)). A patch that fails there goes back to Build; one whose conflict resolution changed its own lines goes back to the agent review. The slot rotation is triage, build, agent review, Integrate, agent schedules; Integrate takes a slot because recover may call an agent. Stored state ids are kept: `built` waits for the agent review, `approved` waits for Integrate, and `merging` is Integrate running. A ledger from an older factory is migrated once on start: an issue that waited for the old check goes to the agent review on its patch.
+
+### The line on the Floor
+
+The Floor shows eight stations, in this order: New, Triage, Plan, Build, Review, Integrate, Done and Closed. The rule joins New to Done; Closed stands apart, with no line to it. There is no station for approving, checking, landing or shipping: approving a plan happens in Plan, approving a patch in Review, Integrate replays, resolves, runs the full tests once and lands, and shipping is the Ready to ship panel. Each stored state is at exactly one station (`STATE` in `web/lib/format.js`):
+
+| Station | Stored states, as the UI names them |
+|---|---|
+| New | none: the plus opens a new issue, which goes straight to Triage |
+| Triage | `queued` (Queued), `triaging` (Triaging), `needs_info` (Needs your answer) |
+| Plan | `plan_review` (Plan to approve) |
+| Build | `ready` (Ready to build), `building` (Building), `delegated` (Delegated) |
+| Review | `built` (Waiting for agent review), `reviewing` (Agent review), `review` (Changes to review). You approve a patch here. |
+| Integrate | `approved` (Approved, waiting for Integrate), `merging` (Integrating), and `landing` (Integrating) while a resolved sync lands |
+| Done | `done` (Done), from the last 7 days |
+| Closed | `rejected` (Rejected), `reverted` (Undone), `split` (Split), from the last 7 days |
+
+`attention` (Needs attention) has no station of its own: the line shows it at the station it failed from. A run's tag in Running now and on the issue page is the stage its def belongs to, in lower case: `triage`, `build`, `review`, `integrate`. An older ledger's `reviewed` shows at Review.
 
 **Every new issue starts in `queued`**, waiting for triage, whichever way it came in: the UI, the API, the drop folder, a [submitted patch](intake.md#submitted-patches), an import schedule (untrusted authors too), an audit, or a split. Nothing waits to be accepted first. A workflow edit has no triage and starts in `ready`. Older ledgers kept some issues in a `proposed` state until a human accepted them; on start, the factory moves each one to `queued` (a workflow edit to `ready`) and records that in its history.
 
