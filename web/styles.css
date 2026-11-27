@@ -1073,12 +1073,14 @@ table.calibrate .num {
   position: relative;
 }
 
-/* New to Closed: the rule runs from the first lamp's centre to the last. */
+/* The rule runs from New's centre to Done's. Done and Closed are two
+   separate endings, so no rule joins them: it stops one and a half columns
+   (of nine) before the right edge. */
 .line::before {
   content: "";
   position: absolute;
   left: calc(100% / 18);
-  right: calc(100% / 18);
+  right: calc(100% * 3 / 18);
   top: 19px;
   border-top: 1px solid var(--line);
 }
