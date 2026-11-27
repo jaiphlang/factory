@@ -157,6 +157,27 @@ test("the top bar shows Search and the demo chip, not Pause, theme, or isolation
   assert.doesNotMatch(side, /☀|☾/);
 });
 
+test("the top bar is Floor Issues Schedules Resources Flows Help then More with Factories Runs Settings", () => {
+  ui.status = { ...status };
+  location.hash = "#/";
+  renderChrome();
+  const nav = slots.nav;
+  const top = nav.children.map((node) => (node.tag === "a" ? node.textContent : node.tag === "details" ? "More" : node.textContent));
+  assert.deepEqual(top, ["Floor", "Issues", "Schedules", "Resources", "Flows", "Help", "More"]);
+  const more = nav.children.find((node) => node.tag === "details" && node.className.split(/\s+/).includes("menu"));
+  assert.ok(more);
+  assert.equal(more.children[0].tag, "summary");
+  assert.equal(more.children[0].textContent, "More");
+  assert.deepEqual(more.children.slice(1).map((node) => node.textContent), ["Factories", "Runs", "Settings"]);
+  assert.equal(more.children.slice(1).find((node) => node.textContent === "Factories").attrs.href, "#/factories");
+  location.hash = "#/factories";
+  renderChrome();
+  const again = slots.nav.children.find((node) => node.tag === "details");
+  assert.equal(again.children[0].attrs["aria-current"], "true");
+  assert.equal(again.children.slice(1).find((node) => node.textContent === "Factories").attrs["aria-current"], "page");
+  location.hash = "#/";
+});
+
 test("without the demo agent the top bar is Search only", () => {
   ui.status = { ...status, demo: false, paused: false };
   renderChrome();
@@ -281,17 +302,23 @@ test("Settings no longer shows related repositories: they moved to Resources", a
   assert.doesNotMatch(view.textContent, /Related repositories/);
 });
 
-test("Settings has no collapsible sections and groups limits under their own heading", async () => {
+test("Settings keeps Check, Landing, Agents and Where agents run open; folds the rest", async () => {
+  status.health = { findings: [], interventions: [], idle: null };
   forgetSignature();
   await settingsView();
-  assert.equal(view.all().filter((node) => node.tag === "details" || node.tag === "summary").length, 0);
+  delete status.health;
   const headings = view.all().filter((node) => node.tag === "h2").map((node) => node.textContent);
-  for (const heading of ["Check command", "Landing without you", "Agents and limits", "Where agents run", "Where things are"]) {
+  for (const heading of ["Check command", "Landing without you", "Agents and limits", "Where agents run", "Health", "Usage"]) {
     assert.ok(headings.includes(heading), heading);
   }
   assert.ok(!headings.includes("Gates"));
   assert.ok(!headings.includes("Scores"));
+  const folded = view.all().filter((node) => node.tag === "details" && node.className.split(/\s+/).includes("more"));
+  const labels = folded.map((node) => node.children[0]?.textContent);
+  assert.deepEqual(labels, ["Health", "Usage", "Appearance (light)", "Where things are"]);
+  for (const node of folded) assert.equal(node.attrs.open, undefined, "folded sections stay closed");
   assert.match(view.textContent, /Agent runs per 24 hours/);
+  assert.match(view.textContent, /Isolation/);
   assert.doesNotMatch(view.textContent, / · parent| · own/, "a factory with no parent does not label sources");
 });
 

@@ -125,9 +125,12 @@ test("ariaKeys names single keys only", () => {
   assert.equal(ariaKeys(commands, "nope"), null);
 });
 
-test("the tab bar reads Floor, Issues, Schedules, Resources, Factories, Flows, Runs, Settings, Help", async () => {
-  const { LINKS } = await import("../web/lib/shortcuts.js");
-  assert.deepEqual(LINKS.map(([, label]) => label), ["Floor", "Issues", "Schedules", "Resources", "Factories", "Flows", "Runs", "Settings", "Help"]);
+test("LINKS lists every page; More holds Factories, Runs and Settings", async () => {
+  const { LINKS, MORE_NAV } = await import("../web/lib/shortcuts.js");
+  assert.deepEqual(LINKS.map(([, label]) => label), ["Floor", "Issues", "Schedules", "Resources", "Flows", "Help", "Factories", "Runs", "Settings"]);
+  assert.deepEqual([...MORE_NAV], ["factories", "runs", "settings"]);
+  assert.deepEqual(LINKS.filter(([name]) => !MORE_NAV.has(name)).map(([, label]) => label),
+    ["Floor", "Issues", "Schedules", "Resources", "Flows", "Help"]);
 });
 
 test("go-to letters are unique and sit inside each tab label", async () => {
@@ -137,6 +140,8 @@ test("go-to letters are unique and sit inside each tab label", async () => {
   assert.equal(GO_KEYS.floor, "f");
   assert.equal(GO_KEYS.flows, "l");
   assert.equal(GO_KEYS.runs, "u");
+  assert.equal(GO_KEYS.factories, "a");
+  assert.equal(GO_KEYS.help, "h");
   for (const [name, label] of LINKS) {
     const [before, letter, after] = underlineKey(label, GO_KEYS[name]);
     assert.equal(letter.toLowerCase(), GO_KEYS[name]);

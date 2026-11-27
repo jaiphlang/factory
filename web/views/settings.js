@@ -94,8 +94,6 @@ export async function settingsView() {
                   onchange: (event) => { if (event.target.value !== "") save(withWhere({ policy: { stall_minutes: Number(event.target.value) } }, event.target, "machine"), event.target); } }),
                 "Flags a quiet run for the doctor", "policy.stall_minutes"))),
         h("div", { class: "stack" },
-          healthPanel(status),
-          usagePanel(status),
           h("section", { class: "panel" }, h("h2", {}, "Where agents run"),
             h("dl", { class: "facts" },
               h("dt", {}, "Isolation"), h("dd", {}, isolationText(status)),
@@ -109,17 +107,25 @@ export async function settingsView() {
               status.agent && !status.agent.ok ? [h("dt", {}, ""), h("dd", { class: "mono" }, status.agent.detail)] : null,
               status.code ? [h("dt", {}, "Running code"), h("dd", { class: "mono" }, `${short(status.code.running)} · workflows ${short(status.code.workflows)}`)] : null),
             h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION; SSH workers are experimental")),
+          fold("Health", healthPanel(status)),
+          fold("Usage", usagePanel(status)),
           appearancePanel(gate),
-          h("section", { class: "panel" }, h("h2", {}, "Where things are"),
-            h("dl", { class: "facts" },
-              h("dt", {}, "Repository"), h("dd", { class: "mono" }, status.clone.workspace),
-              h("dt", {}, "Branch"), h("dd", { class: "mono" }, status.base_branch),
-              h("dt", {}, "Factory copy"), h("dd", { class: "mono" }, status.clone.path),
-              h("dt", {}, "Ledger"), h("dd", { class: "mono" }, status.ledger),
-              h("dt", {}, "Drop folder"), h("dd", { class: "mono" }, status.drop_folder),
-              h("dt", {}, "Config"), h("dd", { class: "mono" }, status.config_file))))),
+          h("section", { class: "panel" },
+            h("details", { class: "more" }, h("summary", {}, "Where things are"),
+              h("dl", { class: "facts" },
+                h("dt", {}, "Repository"), h("dd", { class: "mono" }, status.clone.workspace),
+                h("dt", {}, "Branch"), h("dd", { class: "mono" }, status.base_branch),
+                h("dt", {}, "Factory copy"), h("dd", { class: "mono" }, status.clone.path),
+                h("dt", {}, "Ledger"), h("dd", { class: "mono" }, status.ledger),
+                h("dt", {}, "Drop folder"), h("dd", { class: "mono" }, status.drop_folder),
+                h("dt", {}, "Config"), h("dd", { class: "mono" }, status.config_file)))))),
     ];
   });
+}
+
+// Closed by default on Settings only; Floor keeps usagePanel open.
+function fold(label, panel) {
+  return panel ? h("details", { class: "more" }, h("summary", {}, label), panel) : null;
 }
 
 const short = (sha) => String(sha).slice(0, 7);
@@ -276,17 +282,18 @@ function appearancePanel(gate) {
   from.addEventListener("input", change);
   to.addEventListener("input", change);
   paintPreview();
-  return h("section", { class: "panel" }, h("h2", {}, `Appearance (${theme})`),
-    gate("Theme", select(theme, [["light", "Light"], ["dark", "Dark"]], (value) => {
-      toggleTheme(value);
-      toast("Saved");
-    })),
-    gate("Background start", from), gate("Background end", to), gate("Angle", angle), preview,
-    imageControl(gate),
-    h("button", { class: "small", onclick: () => {
-      resetBackground(theme);
-      from.value = fallback.from; to.value = fallback.to; angle.value = String(fallback.angle);
-      paintPreview();
-      toast("Saved");
-    } }, "Reset to default"));
+  return h("section", { class: "panel" },
+    h("details", { class: "more" }, h("summary", {}, `Appearance (${theme})`),
+      gate("Theme", select(theme, [["light", "Light"], ["dark", "Dark"]], (value) => {
+        toggleTheme(value);
+        toast("Saved");
+      })),
+      gate("Background start", from), gate("Background end", to), gate("Angle", angle), preview,
+      imageControl(gate),
+      h("button", { class: "small", onclick: () => {
+        resetBackground(theme);
+        from.value = fallback.from; to.value = fallback.to; angle.value = String(fallback.angle);
+        paintPreview();
+        toast("Saved");
+      } }, "Reset to default")));
 }
