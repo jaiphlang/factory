@@ -25,6 +25,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { takeKeyChanges } from "../core/key-changes.mjs";
 import { compareReplay, inspectPatch } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
 import { INTEGRATE_DEF } from "./integrate.mjs";
@@ -121,6 +122,7 @@ async function landed(factory, issue, commit, base) {
 function toReview(factory, issue, run, artifact, base, why) {
   const tests = issue.patch?.check ?? "";
   factory.takePatch(issue, run, { base_sha: base, check: tests }, "merged", artifact);
+  issue.key_changes = takeKeyChanges(issue.key_changes, {}, factory.store.readPatch(issue.id) ?? "", "patch");
   issue.review = null;
   issue.quality = null;
   issue.merge = null;
@@ -253,6 +255,7 @@ function holdText(factory, issue, run, text, base) {
   factory.store.savePatch(issue.id, text);
   const facts = inspectPatch(text);
   issue.patch = { ...issue.patch, stage: "merged", base_sha: base, files: facts.paths.length, insertions: facts.insertions, deletions: facts.deletions, paths: facts.paths.slice(0, 200), id: facts.id, change_id: facts.change, run_id: run.run_id };
+  issue.key_changes = takeKeyChanges(issue.key_changes, {}, text, "patch");
   issue.review = null;
   issue.quality = null;
   issue.merge = null;

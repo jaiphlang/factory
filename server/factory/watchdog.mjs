@@ -137,7 +137,8 @@ function held(state, seen, id, now, ms) {
 }
 
 function orphans(factory, state, seen, now) {
-  const running = new Set(factory.store.state.active.map((entry) => entry.issue).filter(Boolean));
+  // An Integrate run holds every issue of its batch.
+  const running = new Set(factory.store.state.active.flatMap((entry) => [entry.issue, ...(entry.batch ?? [])]).filter(Boolean));
   for (const issue of factory.store.listIssues()) {
     const stage = DURING[issue.state];
     if (!stage || running.has(issue.id)) continue;

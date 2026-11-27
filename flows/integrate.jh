@@ -54,7 +54,8 @@ export def recover_rule() {
 #   unresolved <out>: undoes the conflict; the replay stops (stdin: why).
 #   count <out>: how many patches are committed.
 #   scope <out> <flows>: "flows" when the batch changes only .jaiph/ and the
-#     workflows directory, else "full".
+#     workflows directory, "both" when it changes the workflows and more,
+#     else "full".
 #   checkout <out> <k>: checks out the commit after the first k patches.
 #   record <out> <k> <what>: keeps the last lines of a failure (stdin).
 #   middle <lo> <hi>: the prefix between two, or nothing when adjacent.
@@ -114,9 +115,10 @@ export script integrate_step = python3'''
               "date": field("Date"), "message": message or "Untitled"}
 
   def as_author(info):
-      # The commit is the author's: committer and author are the same.
+      # The mail's author is the commit's author; the factory is always
+      # the committer (the scratch clone's identity).
       env = dict(os.environ, GIT_AUTHOR_NAME=info["name"], GIT_AUTHOR_EMAIL=info["email"],
-                 GIT_COMMITTER_NAME=info["name"], GIT_COMMITTER_EMAIL=info["email"])
+                 GIT_COMMITTER_NAME="Jaiph Factory", GIT_COMMITTER_EMAIL="factory@jaiph.org")
       if info["date"]:
           env["GIT_AUTHOR_DATE"] = info["date"]
       return env
@@ -262,7 +264,11 @@ export script integrate_step = python3'''
       flows = args[1].strip("/")
       paths = [path for path in git(state, "diff", "--name-only", state["base"], "HEAD").stdout.splitlines() if path]
       inside = lambda path: path.startswith(".jaiph/") or path.startswith(flows + "/")
-      print("flows" if paths and all(inside(path) for path in paths) else "full", end="")
+      workflows = [path for path in paths if path.startswith(flows + "/")]
+      if paths and all(inside(path) for path in paths):
+          print("flows", end="")
+      else:
+          print("both" if workflows else "full", end="")
   elif step == "checkout":
       state = load()
       k = int(args[1])
@@ -363,11 +369,14 @@ def replay_all(dir, out, ids, plans, model, effort) {
   return replay_all(dir, out, ids, plans, model, effort)
 }
 
-# The tests for this batch: the flow tests when it changes only the
-# workflows, else the project's check command (lib/tests.jh).
+# The tests for this batch: the flow tests when it changes the workflows
+# (the host does not run them again after landing), and the project's
+# check command (lib/tests.jh) unless it changes only the workflows.
 def run_tests(dir, scope, flows) {
-  if scope == "flows" {
+  if scope != "full" {
     land_step.flow_tests("${dir}/${flows}")
+  }
+  if scope == "flows" {
     return "passed"
   }
   const command = tests.check_command()
@@ -408,7 +417,7 @@ export def bisect(dir, out, base, scope, flows, lo, hi) {
 }
 
 def require_command(scope) {
-  if scope == "full" {
+  if scope != "flows" {
     const command = tests.check_command()
     if command == "" {
       fail "no check command is configured; the factory does not land without one"

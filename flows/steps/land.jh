@@ -189,7 +189,7 @@ export def flows_dir() {
 }
 
 # Compiles, checks the running factory's contract (the same contract check
-# as the Check step) and runs the flow tests, then loads the workflows as the
+# as Integrate) and runs the flow tests, then loads the workflows as the
 # workers will (load_workflows), within 60 seconds.
 export def validate() {
   const flows = flows_dir()
@@ -208,12 +208,27 @@ export def validated_or_rollback(expected) {
   }
 }
 
+# Compiles and checks the running factory's contract, then loads the
+# workflows as the workers will. No flow tests: Integrate ran them on this
+# exact tree before it landed.
+export def validate_loaded() {
+  const flows = flows_dir()
+  const matched = contract.contract_script("check", flows)
+  const grants = granted_env()
+  const loaded = load_workflows(flows, "60", grants)
+  return "${matched}; ${loaded}"
+}
+
 # Validates the workflows after a landing changed them: the clone was
 # fast-forwarded from base_sha to the landed commits. Invalid workflows roll
 # the clone back to base_sha. Returns JSON {commit}, the clone's head.
 export def validate_landed(id, base_sha) {
   git.in_repo()
-  validated_or_rollback(base_sha)
+  const flows = flows_dir()
+  validate_loaded() catch (problem) {
+    git.rollback(base_sha, flows)
+    fail "the landing was rolled back because the workflows would be invalid: ${problem}"
+  }
   const commit = git.head(".")
   log "Validated the workflows ${id} changed, at ${commit}"
   return common.to_json("commit", commit)

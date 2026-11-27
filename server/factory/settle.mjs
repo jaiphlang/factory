@@ -137,7 +137,10 @@ export function settleBuild(factory, issue, result, run) {
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
   delete issue.conflict_note;
-  issue.built_by = builtBy(result);
+  // Kept only when known: the ledger does not store an empty field.
+  const by = builtBy(result);
+  if (by) issue.built_by = by;
+  else delete issue.built_by;
   factory.scoreBuild(issue, result);
   issue.key_changes = takeKeyChanges(null, result, factory.store.readPatch?.(issue.id) ?? "", "build");
   if (factory.refusesPaths(issue, facts, "build")) return;

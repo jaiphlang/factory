@@ -16,7 +16,9 @@ function alreadyFinished(error) {
 
 // Stops the run in flight on an issue, if any, and forgets it.
 export async function cancelActiveRun(factory, issue) {
-  const entry = factory.store.state.active.find((item) => item.issue === issue.id);
+  // An Integrate run holds every issue of its batch; cancelling it puts the
+  // others back in approved when it settles.
+  const entry = factory.store.state.active.find((item) => item.issue === issue.id || item.batch?.includes(issue.id));
   if (!entry) return false;
   try {
     await factory.workers.byRun(entry).cancel(entry.run_id);
@@ -235,7 +237,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
 export async function cancelIssue(factory, id) {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
-  const entry = factory.store.state.active.find((item) => item.issue === id);
+  const entry = factory.store.state.active.find((item) => item.issue === id || item.batch?.includes(id));
   if (!entry) throw new ActionError(`${id} has no run in flight`);
   // Marked first, so settling reads it as your cancel, not as a failure.
   entry.cancelled_by = "human";

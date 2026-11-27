@@ -4,7 +4,7 @@
 
 Four places are yours to change. The rest is the factory's own recipe.
 
-- [`lib/tests.jh`](lib/tests.jh) runs the check command the factory passes in. Build, Integrate and a sync resolution call it.
+- [`lib/tests.jh`](lib/tests.jh) runs the project's check command. Build and a sync resolution get it passed in; Integrate reads it from factory.json (`check_command`).
 - [`lib/agents.jh`](lib/agents.jh) chooses which agent takes which work.
 - [`ship.jh`](ship.jh) is what Ship does after the pull.
 - [`schedules/`](schedules) holds the scheduled jobs.
@@ -21,9 +21,9 @@ One file per stage, at the top of `flows/`, each with `export def main`. In pipe
 
 **Rewire** — [`rewire.jh`](rewire.jh) — agent. Build for the factory's own workflows: changes only the workflows, from a written instruction.
 
-**Integrate** — [`integrate.jh`](integrate.jh) — agent only when the replay conflicts. Inputs: id, title, plan, patch, the check command, mode (`review` or `rebase`), model, effort. Output: patch stats, check, conflicts, recommendation. It runs [`lib/tests.jh`](lib/tests.jh) on the replayed tree. The UI still calls this station Check. Several patches at once are [`steps/batch.jh`](steps/batch.jh): still the full recipe, no agent.
+**Review** — [`review.jh`](review.jh) — agent, read-only. Inputs: id, title, plan, the builder's patch, the commit it was built on, the builder's tests outcome, model, effort. Output: recommendation, verdict, summary, notes, highlights, quality. Runs right after the build.
 
-**Review** — [`review.jh`](review.jh) — agent, read-only. Inputs: id, title, plan, patch, the commit the check passed on, that check's result on this tree, model, effort. Output: recommendation, verdict, summary, notes, highlights, quality. Integrate calls it again after a resolved replay.
+**Integrate** — [`integrate.jh`](integrate.jh) — the merge queue; an agent only when a replay conflicts. Inputs: issue ids, patch files and plan files (one line each, in landing order), the commit to integrate onto, model, effort. Replays the patches, resolves a conflict (`recover`), runs [`lib/tests.jh`](lib/tests.jh) once on the combined tree (the check command from factory.json, or the flow tests when only the workflows change) and the contract check, bisects a failing batch. Output: status (`landed`, `failed`, `unresolved`), commits, base, failed id, output, changed; the landed commits are the artifact `landed.bundle`.
 
 **Ship** — [`ship.jh`](ship.jh) — **[host]**. Inputs: your checkout and branch. Output: `{head, refused, steps}`. The default only fast-forwards. A refused pull stops the flow before `after_pull`. The first line of the comment above `ship` in `factory.jh` is the button's subtitle.
 
@@ -35,8 +35,7 @@ One file per stage, at the top of `flows/`, each with `export def main`. In pipe
 
 Not contract defs: the control plane still calls them through `factory.jh` until the stages take their work over.
 
-- [`steps/land.jh`](steps/land.jh) — **[host]**. `land` commits a checked patch; `land_merge` lands a resolved sync as a merge and validates. Inputs: id, patch, base commit, kind (`flows` validates the workflows first). Output: `{commit}`.
-- [`steps/batch.jh`](steps/batch.jh) — no agent. `check_batch`: several patches at once.
+- [`steps/land.jh`](steps/land.jh) — **[host]**. `validate_landed` validates the workflows after Integrate landed a change to them, rolling the clone back when they would not load; `land_merge` lands a resolved sync as a merge and validates. The validation is also what Settings saves run.
 - [`support/sync_resolve.jh`](support/sync_resolve.jh) — agent. `resolve_sync`: resolves a sync conflict in a scratch clone and runs the test recipe.
 - [`host/pull_into.jh`](host/pull_into.jh) — **[host]**. The fast-forward Ship falls back to when `ship` is not served. Output: `{head}`.
 
@@ -70,7 +69,7 @@ Not stages.
 - [`lib/tests.jh`](lib/tests.jh) — the check command, as the factory passes it. Do not paste a command into this file.
 - [`lib/agents.jh`](lib/agents.jh) — roster, backends, models.
 - [`lib/usage.jh`](lib/usage.jh) — reads Claude's usage and whether Cursor can log in.
-- [`lib/git.jh`](lib/git.jh) — scratch clones, patches, land, sync, pull.
+- [`lib/git.jh`](lib/git.jh) — scratch clones, patches, sync, merges, pull.
 - [`lib/common.jh`](lib/common.jh) — JSON, scores, skills index.
 - [`lib/prompts.jh`](lib/prompts.jh) — shared wording: effort, writing style, UI text rules, confidence rubric.
 - [`lib/contract.jh`](lib/contract.jh) — the running factory's def contract, checked before a workflow change lands.
