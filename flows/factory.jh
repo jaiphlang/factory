@@ -24,8 +24,8 @@
 # flags unless JAIPH_AGENT_BACKEND_IMPORT_UNLOCK,
 # JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK and
 # JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK are 1; both workers set them
-# (server/workers/commands.mjs, docker/worker-entrypoint.sh). integrate and
-# resolve_sync still choose here until their stages are rewritten.
+# (server/workers/commands.mjs, docker/worker-entrypoint.sh). integrate
+# still chooses here until its stage is rewritten.
 #
 import "./triage.jh" as triage_stage
 import "./build.jh" as build_stage
@@ -41,10 +41,8 @@ import "./schedules/docs_parity.jh" as docs_flow
 import "./schedules/improvement_audit.jh" as improvement
 import "./schedules/chaos.jh" as chaos
 import "./schedules/github_issues.jh" as github
-import "./host/pull_into.jh" as pull_flow
 import "./host/save_files.jh" as save_flow
 import "./host/capacity.jh" as capacity_flow
-import "./support/sync_resolve.jh" as sync_resolve
 import "./support/assistant.jh" as assistant
 import "./support/doctor.jh" as doctor_flow
 import "./support/runtime.jh" as runtime
@@ -117,20 +115,25 @@ def integrate_on(backend, model, ids, patches, plans, base_sha, effort) {
 # Pulls into your checkout.
 # Host def: the Ship button and Ship schedules run it; the steps are in
 # ship.jh. The first line above is the button's subtitle. Returns JSON
-# {head, refused, steps}.
-export def ship(target, branch) {
-  return ship_stage.main(target, branch)
+# {status: shipped | refused | failed, commit, steps, reason}.
+export def ship(commit, target, branch) {
+  return ship_stage.main(commit, target, branch)
 }
 
-# Host def. Bring the factory's clone up to date with your checkout.
-# Prints "status|head|upstream".
-export def sync(upstream, branch) {
-  return sync_stage.main(upstream, branch)
+# Bring your main (commit `upstream` of `branch`, fetched into the clone)
+# into the factory's clone with linear history: fast-forward, or rebase the
+# unshipped commits with an agent's recover on a conflict. Returns JSON
+# {status: in-sync | fast-forwarded | rebased | unresolved, head,
+# rewritten, summary, bundle}; the factory moves the clone.
+export def sync(upstream, branch, feedback, readings) {
+  return sync_stage.main(upstream, branch, feedback, readings)
 }
 
-# Host def. Undo a landed commit with a revert commit. Returns JSON {commit}.
-export def undo(id, commit) {
-  return undo_stage.main(id, commit)
+# Undo a landed issue's commit: drop it when it is unshipped, else return
+# the inverse patch. Returns JSON {status: undone | needs_change, rewritten,
+# patch, …}; the factory moves the clone or files the patch.
+export def undo(id, commit, shipped, readings) {
+  return undo_stage.main(id, commit, shipped, readings)
 }
 
 # Host def. Commit files edited in the UI (under .jaiph/ only) after
@@ -167,41 +170,12 @@ export def doctor(symptom, run_id, run_def, issue, tail, readings) {
   return doctor_flow.main(symptom, run_id, run_def, issue, tail, readings)
 }
 
-# Internal, not contract. Host def. After the factory fast-forwarded the
-# clone from base_sha to landed commits that change the workflows: validate
-# them, and roll the clone back to base_sha when they are invalid. Returns
-# JSON {commit}.
+# Internal, not contract. Host def. After the factory moved the clone from
+# base_sha to commits that change the workflows (Integrate's, a sync's or
+# an undo's): validate them, and roll the clone back to base_sha when they
+# are invalid. Returns JSON {commit}.
 export def validate_landed(id, base_sha) {
   return land_step.validate_landed(id, base_sha)
-}
-
-# Internal, not contract. Resolve a sync conflict: merge your commit
-# `upstream` into a scratch clone and resolve the conflicts. Returns the
-# same shape as build, plus conflicts and summary.
-export def resolve_sync(id, upstream, check_cmd, feedback, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return resolve_sync_on(backend, model, id, upstream, check_cmd, feedback)
-}
-
-def resolve_sync_on(backend, model, id, upstream, check_cmd, feedback) {
-  config {
-    agent.backend = "${backend}"
-  }
-  return sync_resolve.run(id, upstream, check_cmd, feedback, model, "high")
-}
-
-# Internal, not contract. Host def. Land a resolved sync conflict as a merge
-# commit of the clone's commit base_sha and your commit upstream. Returns
-# JSON {commit}.
-export def land_merge(id, patch, base_sha, upstream) {
-  return land_step.land_merge(id, patch, base_sha, upstream)
-}
-
-# Internal, not contract. Host def. Fast-forward your checkout to the clone.
-# Refuses unless the checkout is clean and on `branch`. Returns JSON {head}.
-export def pull_into(target, branch) {
-  return pull_flow.pull_into(target, branch)
 }
 
 # Host def, for an import schedule. List the open GitHub issues of `project`

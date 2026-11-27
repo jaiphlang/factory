@@ -1,0 +1,335 @@
+#
+# Rewriting the factory's own history, for sync.jh and undo.jh. Both replay
+# commits onto another commit in a scratch clone: sync replays the
+# factory's unshipped commits onto your main, undo replays the commits
+# after the one it drops onto that commit's parent. A replay that conflicts
+# is given to an agent (resolve); one the agent cannot resolve stops the
+# rewrite. The rewritten commits are published as a git bundle artifact;
+# the factory checks its clone is still where the rewrite started, fetches
+# the bundle and moves the clone. The clone itself is never written here:
+# in Docker isolation it is mounted read-only.
+#
+import "./common.jh" as common
+import "./git.jh" as git
+import "./agents.jh" as agents
+
+# The rewrite, step by step, kept in $2/history-state.json. $1 is the step:
+#   plan <dir> <upstream>: what syncing scratch clone dir with your commit
+#     upstream takes: "in-sync" (the clone has it already), "fast-forward"
+#     or "rebase". Fails when the clone does not have the commit.
+#   sync <out> <dir> <upstream>: start replaying the clone's commits that
+#     your main lacks (merge commits left out: your main has what they
+#     merged) onto upstream; prints how many.
+#   drop <out> <dir> <commit>: start replaying the commits after commit
+#     onto its parent; prints how many. Exit 3: it cannot be dropped (it is
+#     not in the clone's history, is the first commit or a merge, or a merge
+#     follows it).
+#   replay <out>: replays the next commits until one conflicts (left with
+#     conflict markers for an agent); prints its hash, or nothing when
+#     every commit is replayed. A commit whose change is already there is
+#     not kept: it maps to the commit that holds its change.
+#   conflict <out>: the conflicting commit's subject and files, for the agent.
+#   resolved <out> [note]: commits the resolution with the commit's message
+#     and author; note is the agent's summary.
+#   unresolved <out>: undoes the conflict and stops the rewrite (stdin: why).
+#   inverse <out> <dir> <commit> <subject>: writes undo.patch, a commit that
+#     takes commit out, as one mail: on the clone's head when that applies
+#     cleanly, else on commit itself (Integrate replays it). Prints the
+#     commit it is written on.
+#   finish <out> <bundle> <status>: writes the bundle when there are new
+#     commits and prints the result: {status (status, or "unresolved"),
+#     head, rewritten: {old: new}, summary, bundle, conflict}.
+export script history_step = python3'''
+  import json
+  import os
+  import subprocess
+  import sys
+
+  step, args = sys.argv[1], sys.argv[2:]
+  FACTORY = {"GIT_COMMITTER_NAME": "Jaiph Factory", "GIT_COMMITTER_EMAIL": "no-reply@jaiph.org"}
+
+  def git(dir, *argv, check=True, stdin=None, env=None):
+      done = subprocess.run(["git", "-C", dir, *argv], capture_output=True, text=True, input=stdin,
+                            env=dict(os.environ, **(env or {})))
+      if check and done.returncode != 0:
+          sys.exit(f"git {' '.join(argv[:2])} failed: {(done.stderr or done.stdout).strip()}")
+      return done
+
+  def rev(dir, name):
+      return git(dir, "rev-parse", "--verify", "--quiet", name).stdout.strip()
+
+  def ancestor(dir, one, other):
+      return git(dir, "merge-base", "--is-ancestor", one, other, check=False).returncode == 0
+
+  def has_commit(dir, name):
+      return git(dir, "cat-file", "-e", f"{name}^{{commit}}", check=False).returncode == 0
+
+  if step == "plan":
+      dir, upstream = args
+      if not has_commit(dir, upstream):
+          sys.exit(f"the factory's clone does not have your commit {upstream}; the factory fetches it before a sync")
+      head = rev(dir, "HEAD")
+      if ancestor(dir, upstream, head):
+          print("in-sync", end="")
+      elif ancestor(dir, head, upstream):
+          print("fast-forward", end="")
+      else:
+          print("rebase", end="")
+      sys.exit(0)
+
+  out = args[0]
+  state_file = os.path.join(out, "history-state.json")
+
+  def load():
+      with open(state_file, encoding="utf-8") as handle:
+          return json.load(handle)
+
+  def save(state):
+      with open(state_file, "w", encoding="utf-8") as handle:
+          json.dump(state, handle)
+
+  def lines(text):
+      return [line for line in text.splitlines() if line]
+
+  def begin(dir, onto, commits, before):
+      git(dir, "checkout", "--quiet", "--force", "-B", "rewrite", onto)
+      save({"dir": dir, "onto": onto, "before": before, "commits": commits, "next": 0, "pending": "",
+            "rewritten": {}, "notes": [], "stop": None})
+      print(len(commits), end="")
+
+  def clear(dir):
+      # Leaves no cherry-pick in progress, whatever git version this is.
+      git(dir, "cherry-pick", "--quit", check=False)
+      head = git(dir, "rev-parse", "--git-path", "CHERRY_PICK_HEAD").stdout.strip()
+      path = head if os.path.isabs(head) else os.path.join(dir, head)
+      if os.path.exists(path):
+          os.remove(path)
+
+  def keep(state, commit):
+      # Commits what the index holds with the message and author of commit;
+      # nothing to commit means its change is already there.
+      dir = state["dir"]
+      clear(dir)
+      git(dir, "add", "-A")
+      if git(dir, "diff", "--cached", "--quiet", check=False).returncode == 0:
+          state["rewritten"][commit] = rev(dir, "HEAD")
+          return
+      git(dir, "commit", "--quiet", "--no-verify", "--allow-empty", "-C", commit, env=FACTORY)
+      state["rewritten"][commit] = rev(dir, "HEAD")
+
+  if step == "sync":
+      dir, upstream = args[1:3]
+      head = rev(dir, "HEAD")
+      commits = lines(git(dir, "rev-list", "--reverse", "--no-merges", f"{upstream}..{head}").stdout)
+      begin(dir, upstream, commits, head)
+  elif step == "drop":
+      dir, commit = args[1:3]
+      head = rev(dir, "HEAD")
+      full = rev(dir, f"{commit}^{{commit}}") if has_commit(dir, commit) else ""
+      why = ""
+      if not full or not ancestor(dir, full, head):
+          why = f"{commit} is not in the factory's clone's history"
+      else:
+          parents = git(dir, "rev-list", "--parents", "-n", "1", full).stdout.split()[1:]
+          if len(parents) != 1:
+              why = f"{commit[:10]} is {'the first commit' if not parents else 'a merge commit'}"
+          elif lines(git(dir, "rev-list", "--merges", f"{full}..{head}").stdout):
+              why = f"a merge commit follows {commit[:10]}"
+      if why:
+          print(why, file=sys.stderr)
+          sys.exit(3)
+      commits = lines(git(dir, "rev-list", "--reverse", f"{full}..{head}").stdout)
+      begin(dir, parents[0], commits, head)
+  elif step == "replay":
+      state = load()
+      dir = state["dir"]
+      while state["next"] < len(state["commits"]):
+          commit = state["commits"][state["next"]]
+          picked = git(dir, "cherry-pick", "--no-commit", "--allow-empty", commit, check=False)
+          unmerged = lines(git(dir, "diff", "--name-only", "--diff-filter=U").stdout)
+          if picked.returncode != 0 and not unmerged:
+              sys.exit(f"replaying {commit[:10]} failed: {(picked.stderr or picked.stdout).strip()}")
+          if unmerged:
+              state["pending"] = commit
+              save(state)
+              print(commit, end="")
+              sys.exit(0)
+          keep(state, commit)
+          state["next"] += 1
+      save(state)
+  elif step == "conflict":
+      state = load()
+      dir, commit = state["dir"], state["pending"]
+      subject = git(dir, "log", "-1", "--format=%s", commit).stdout.strip()
+      files = lines(git(dir, "diff", "--name-only", "--diff-filter=U").stdout)
+      print(f"{commit} {subject}\nFiles with conflicts:\n" + "\n".join(f"- {name}" for name in files), end="")
+  elif step == "resolved":
+      state = load()
+      commit = state["pending"]
+      keep(state, commit)
+      note = args[1].strip() if len(args) > 1 else ""
+      state["notes"].append(f"{commit[:10]}: {note or 'resolved'}")
+      state["pending"] = ""
+      state["next"] += 1
+      save(state)
+  elif step == "unresolved":
+      state = load()
+      dir, commit = state["dir"], state["pending"]
+      subject = git(dir, "log", "-1", "--format=%s", commit).stdout.strip()
+      files = lines(git(dir, "diff", "--name-only", "--diff-filter=U").stdout)
+      clear(dir)
+      git(dir, "reset", "--quiet", "--hard", "HEAD", check=False)
+      git(dir, "clean", "-fdq", check=False)
+      why = sys.stdin.read().strip()[-3000:]
+      state["stop"] = {"commit": commit, "subject": subject, "files": files, "why": why}
+      state["pending"] = ""
+      state["next"] = len(state["commits"])
+      save(state)
+  elif step == "inverse":
+      dir, commit, subject = args[1:4]
+      message = f"Undo \"{subject}\"\n\nThis takes {commit} out."
+      head = rev(dir, "HEAD")
+      base = head
+      clear(dir)
+      if git(dir, "revert", "--no-commit", commit, check=False).returncode != 0:
+          # It does not come out cleanly on the head: written on the
+          # commit itself, Integrate replays it onto the head.
+          git(dir, "revert", "--abort", check=False)
+          clear(dir)
+          git(dir, "reset", "--quiet", "--hard", head)
+          git(dir, "checkout", "--quiet", "--force", "--detach", commit)
+          base = rev(dir, "HEAD")
+          git(dir, "revert", "--no-commit", commit)
+      git(dir, "commit", "--quiet", "--no-verify", "--allow-empty", "-m", message, env=FACTORY)
+      mail = git(dir, "-c", "format.signature=", "-c", "format.signatureFile=", "-c", "diff.noprefix=false",
+                 "-c", "diff.mnemonicPrefix=false", "format-patch", "--no-signature", "--no-notes",
+                 "--no-cover-letter", "--no-attach", "--no-add-header", "--no-base", "--src-prefix=a/",
+                 "--dst-prefix=b/", "--binary", "--stdout", "-1", "HEAD").stdout
+      with open(os.path.join(out, "undo.patch"), "w", encoding="utf-8") as handle:
+          handle.write(mail)
+      print(base, end="")
+  elif step == "finish":
+      state = load()
+      dir, name, status = state["dir"], args[1], args[2]
+      stop = state["stop"]
+      if stop:
+          files = ", ".join(stop["files"]) or "no file listed"
+          summary = (f"{stop['commit'][:10]} ({stop['subject']}) conflicts in {files}, and it could not be "
+                     f"resolved: {stop['why'] or 'no reason given'}")
+          print(json.dumps({"status": "unresolved", "head": state["before"], "rewritten": {}, "summary": summary,
+                            "bundle": "", "conflict": stop}))
+          sys.exit(0)
+      head = rev(dir, "HEAD")
+      bundle = ""
+      if head != state["onto"]:
+          git(dir, "branch", "--force", "rewritten", head)
+          git(dir, "bundle", "create", "--quiet", os.path.join(out, name), f"{state['onto']}..rewritten")
+          bundle = name
+      kept = len(set(state["rewritten"].values()) - {state["onto"]})
+      summary = f"Replayed {len(state['commits'])} commit(s) onto {state['onto'][:10]}"
+      if state["notes"]:
+          summary += "; resolved conflicts: " + "; ".join(state["notes"])
+      print(json.dumps({"status": status, "head": head, "rewritten": state["rewritten"], "summary": summary,
+                        "bundle": bundle, "conflict": None}))
+  else:
+      sys.exit(f"unknown step: {step}")
+'''
+
+const resolver_role = """
+  You are a senior engineer in an autonomous software factory. You finish
+  replaying a commit that is already written onto newer code: the factory
+  is rewriting its own history and one commit no longer applies cleanly.
+  You add nothing of your own.
+
+  Rules:
+  - Work only inside the task directory given below, a private clone with
+    the replay in progress. Change into it first. Never modify any other
+    directory.
+  - Edit the conflicting files until no conflict markers remain. Do not
+    run git commit, git push, git merge, git rebase, git cherry-pick or git
+    checkout: the factory commits your resolution.
+  - Keep both sides' intent: the code the commit is replayed onto, and the
+    commit's own change.
+  - Do not add secrets, and do not read or print environment variables.
+  - Testing: run only the tests for the files you touched while resolving,
+    never the whole suite.
+"""
+
+def resolve_on(backend, model, dir, out, purpose, conflict, feedback, budget) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  const answer = prompt """
+    <role>
+    ${resolver_role}
+    </role>
+
+    <history_conflict>
+    ${budget}
+    Task directory: ${dir}
+    What the factory is doing: ${purpose}
+
+    The commit being replayed, and where it conflicts:
+    ${conflict}
+
+    Use `git log` and `git show` to understand the commit and the code it
+    is replayed onto before you combine them.
+
+    <maintainer_note>
+    ${feedback}
+    </maintainer_note>
+    When the maintainer left a note on an earlier attempt, follow it.
+    </history_conflict>
+
+    Answer with one or two sentences: what conflicted and how you combined it.
+  """
+  returns "{ summary: string }"
+  git.conflicts_gone(dir) catch (err) {
+    fail "conflicts remain after the agent's resolution: ${err}"
+  }
+  history_step("resolved", out, "${answer.summary}")
+}
+
+# recover for a conflicting replay: the deep tier's agent resolves it, told
+# the budget of `stage` (sync or undo), and the resolution is committed.
+# Fails when no agent has capacity or the conflict is still there.
+def resolve(dir, out, stage, purpose, feedback, readings) {
+  const conflict = history_step("conflict", out)
+  logwarn "A replayed commit conflicts; asking an agent to resolve it: ${conflict}"
+  const agent = agents.pick("deep", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  const budget = agents.budget_note(stage)
+  resolve_on(backend, model, dir, out, purpose, conflict, feedback, budget)
+}
+
+# Replays the commits the rewrite started with; each conflict goes to
+# resolve. One it cannot resolve stops the rewrite. Returns "done" or
+# "unresolved".
+export def replay(dir, out, stage, purpose, feedback, readings) {
+  const pending = history_step("replay", out)
+  if pending == "" {
+    return "done"
+  }
+  resolve(dir, out, stage, purpose, feedback, readings) catch (err) {
+    logerr "${err}"
+    stdin err -> history_step("unresolved", out)
+    return "unresolved"
+  }
+  return replay(dir, out, stage, purpose, feedback, readings)
+}
+
+# A fresh scratch clone named `name` at the clone's head, for a rewrite.
+export def open(name) {
+  return git.open_scratch(name)
+}
+
+export def close(name) {
+  git.drop_scratch(name)
+}
+
+# Fails when the factory's clone changed while a rewrite ran.
+export def untouched(before, what) {
+  common.assert_untouched(before, what)
+}

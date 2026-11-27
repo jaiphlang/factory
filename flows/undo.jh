@@ -1,13 +1,94 @@
 #
-# Undo [host]: the undo stage. Take a landed commit out with a revert
-# commit.
+# Undo: the undo stage, the Undo action on a landed issue. An unshipped
+# commit is dropped from the factory's history: the commits after it are
+# replayed onto its parent in a scratch clone, and a conflict goes to an
+# agent (recover, lib/history.jh). A shipped commit cannot be rewritten, so
+# undo returns the inverse patch instead, as the artifact undo.patch; the
+# factory files it as an "Undo I-x" issue that goes Review -> Integrate like
+# any change. So does an unshipped commit whose drop could not be resolved.
+# The clone itself is read-only here: the factory moves it to the result.
 #
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
+import "./lib/history.jh" as history
 
-export def main(id, commit) {
+# Adds the needs_change fields to a result ($1, JSON): the patch artifact,
+# the commit it is written on ($2) and why ($3).
+script needs_change = python3'''
+  import json
+  import sys
+
+  result = json.loads(sys.argv[1]) if sys.argv[1].strip() else {}
+  print(json.dumps({"status": "needs_change", "head": result.get("head", ""), "rewritten": {}, "patch": "undo.patch",
+                    "base_sha": sys.argv[2], "summary": sys.argv[3]}))
+'''
+
+script undone = python3'''
+  import json
+  import sys
+
+  result = json.loads(sys.argv[1])
+  result["patch"] = ""
+  print(json.dumps(result))
+'''
+
+script subject_of = 'git log -1 --format=%s "$1"'
+
+# The inverse of `commit` as undo.patch, in a fresh scratch clone.
+def inverse(id, commit, why) {
+  const out = common.artifacts_dir()
+  const dir = history.open("undo-${id}")
+  const subject = subject_of(commit)
+  const base = history.history_step("inverse", out, dir, commit, subject)
+  history.close("undo-${id}")
+  const head = git.head(".")
+  const where = common.to_json("head", head)
+  return needs_change(where, base, why)
+}
+
+# Drops `commit`, replaying the commits after it. Returns the result, or ""
+# when it cannot be dropped or a conflict stayed unresolved.
+def drop(id, commit, readings) {
+  const out = common.artifacts_dir()
+  const dir = history.open("undo-${id}")
+  history.history_step("drop", out, dir, commit) catch (why) {
+    history.close("undo-${id}")
+    logwarn "${commit} cannot be dropped: ${why}"
+    return ""
+  }
+  const purpose = "dropping ${id}'s commit ${commit} from the factory's unshipped history; the commits after it are replayed without it"
+  const feedback = "(none)"
+  const how = history.replay(dir, out, "undo", purpose, feedback, readings)
+  const result = history.history_step("finish", out, "undone.bundle", "undone")
+  history.close("undo-${id}")
+  if how == "unresolved" {
+    logwarn "Dropping ${commit} stopped on a conflict; undo sends the inverse patch instead."
+    return ""
+  }
+  return undone(result)
+}
+
+# Takes issue `id`'s landed `commit` out. `shipped` is "true" when your
+# checkout already has the commit. Returns {status: undone, head, rewritten:
+# {old: new}, summary, bundle} (the new commits are the artifact
+# undone.bundle), or {status: needs_change, patch: "undo.patch", base_sha,
+# summary} with the inverse patch as the artifact undo.patch, written on
+# base_sha.
+export def main(id, commit, shipped, readings) {
   git.in_repo()
-  const reverted = git.revert(commit)
-  log "Reverted ${id} (${commit}) with ${reverted}"
-  return common.to_json("commit", reverted)
+  const before = common.worktree_fingerprint()
+  if shipped == "true" {
+    const result = inverse(id, commit, "${commit} is already in your checkout, so it is taken out with a new commit")
+    history.untouched(before, "An undo")
+    return result
+  }
+  const dropped = drop(id, commit, readings)
+  if dropped != "" {
+    history.untouched(before, "An undo")
+    log "Dropped ${id} (${commit}) from the factory's history."
+    return dropped
+  }
+  const result = inverse(id, commit, "${commit} could not be dropped from the factory's history, so it is taken out with a new commit")
+  history.untouched(before, "An undo")
+  return result
 }

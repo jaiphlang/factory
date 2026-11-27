@@ -55,6 +55,10 @@ const budget_integrate_minutes = "45"
 
 const budget_audit_minutes = "30"
 
+const budget_sync_minutes = "30"
+
+const budget_undo_minutes = "30"
+
 # Chooses agents from the roster, the limits and the readings.
 # argv: roster, limits ("<tier or *> <provider> <window> <percent>" lines),
 # mode, "r:" + readings. mode is "t:" for every tier (has_capacity),
@@ -227,7 +231,7 @@ export def model_of(agent) {
 }
 
 # The backend and model for a tier, for the defs that still set both in
-# factory.jh (integrate, resolve_sync).
+# factory.jh (integrate).
 export def backend_for(tier, readings) {
   const agent = pick(tier, readings)
   const backend = agent_part(agent, "backend")
@@ -240,8 +244,8 @@ export def model_for(tier, readings) {
   return model
 }
 
-# A stage's budget in minutes: triage, build, rewire, review, integrate or
-# audit.
+# A stage's budget in minutes: triage, build, rewire, review, integrate,
+# audit, sync or undo.
 export def budget_minutes(stage) {
   return match stage {
     "triage" => budget_triage_minutes
@@ -250,6 +254,8 @@ export def budget_minutes(stage) {
     "review" => budget_review_minutes
     "integrate" => budget_integrate_minutes
     "audit" => budget_audit_minutes
+    "sync" => budget_sync_minutes
+    "undo" => budget_undo_minutes
     _ => fail "no budget for this stage"
   }
 }
