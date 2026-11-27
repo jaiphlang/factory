@@ -82,9 +82,15 @@ function followRewrite(factory, rewritten) {
 
 // Starts validate_landed after a rewrite that changed the workflows, or
 // returns false when the workflows did not change (or cannot be validated).
+// When validate_landed cannot start, the clone goes back and this throws.
 async function validateRewrite(factory, link) {
   if (!flowsMoved(factory, link.base_sha, link.head) || !factory.serves("validate_landed")) return false;
-  await factory.dispatch("validate_landed", { id: link.issue || "sync", base_sha: link.base_sha }, { by: "factory", lane: true, ...link });
+  try {
+    await factory.dispatch("validate_landed", { id: link.issue || "sync", base_sha: link.base_sha }, { by: "factory", lane: true, ...link });
+  } catch (error) {
+    git(factory, "reset", "--quiet", "--hard", link.base_sha);
+    throw new Error(`the workflows it changes could not be validated, so the clone went back: ${error.message}`);
+  }
   return true;
 }
 
@@ -162,7 +168,11 @@ export async function settleSync(factory, entry, run, status, text) {
   }
   const link = { validates: "sync", base_sha: base, head, upstream, rewritten, result_status: kind, summary };
   // Your commits alone are yours; a rebase combines them with the factory's.
-  if (kind === "rebased" && await validateRewrite(factory, link)) return;
+  try {
+    if (kind === "rebased" && await validateRewrite(factory, link)) return;
+  } catch (error) {
+    return recordSync(factory, { status: "failed", error: error.message, upstream });
+  }
   finishSync(factory, link);
 }
 
