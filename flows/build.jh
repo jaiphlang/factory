@@ -280,8 +280,11 @@ def ask_builder(kept, id, title, plan, feedback, check_cmd, prior, dir, effort_l
 
     Build it in the task directory. When the previous attempt is "applied",
     the directory already holds your earlier work: keep what was right and
-    address every requested change. Images linked in the plan are files you
-    can open.
+    address every requested change. When it is "dropped" or "none", there is
+    no earlier work: build the whole plan from the task directory as it is,
+    and read requested changes that mention an earlier patch as what this
+    build must also get right. Images linked in the plan are files you can
+    open.
 
     The requested changes list every request since the plan was approved,
     oldest first. Earlier requests still apply unless a later one replaces
@@ -290,8 +293,9 @@ def ask_builder(kept, id, title, plan, feedback, check_cmd, prior, dir, effort_l
     When the plan ends with a "Submitted patch" section, the previous
     attempt is a patch a human submitted ready-made. Keep it, and change
     only what the check command or the requested changes need. Never build
-    it again from the plan's description: if the previous attempt is not
-    "applied", change nothing and answer "failed" saying why.
+    it again from the plan's description: for such a plan only, if the
+    previous attempt is not "applied", change nothing and answer "failed"
+    saying why.
 
     Run only the tests that cover what you changed (the test files for the
     files you touched, and the flow tests for flows you touched) and fix
