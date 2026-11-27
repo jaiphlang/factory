@@ -1,10 +1,9 @@
 // Schedules through the control API: adding, changing and removing one is a
 // commit to factory.json; a schedule runs a def of the workflows on the
-// worker it names, and the shipped run_command example runs a shell command
-// in a scratch clone.
+// worker it names.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { api, app, git, inClone, useFactory, waitFor } from "./harness.mjs";
@@ -48,39 +47,14 @@ test("schedules from an existing factory.json load unchanged", async () => {
   assert.equal(security.enabled, true);
 });
 
-test("a command runs through the shipped run_command def: in a scratch clone on the agent worker, free, and in the run history", async () => {
-  assert.equal(app.workers.roleOf("run_command"), "agent", "a schedule runs where agents run unless it names the host");
-  const command = "test -f README.md && touch made-by-command && echo \"out-$((40 + 2))\" && echo \"token=${GITHUB_TOKEN:-none}\"";
-  await change("/api/schedules", { id: "nightly", title: "Nightly", cron: "0 3 * * *", def: "run_command", args: { command } });
-  assert.deepEqual(inFile().find((entry) => entry.id === "nightly"), { id: "nightly", title: "Nightly", cron: "0 3 * * *", def: "run_command", args: { command } });
+test("a schedule names a def and its args, and is kept as written in factory.json", async () => {
+  const args = { project: "acme/widgets", label: "factory" };
+  await change("/api/schedules", { id: "nightly", title: "Nightly", cron: "0 3 * * *", def: "import_github_issues", args, worker: "host", enabled: false });
+  assert.deepEqual(inFile().find((entry) => entry.id === "nightly"), { id: "nightly", title: "Nightly", cron: "0 3 * * *", def: "import_github_issues", args, worker: "host", enabled: false });
   const schedule = await one("nightly");
-  assert.equal(schedule.def, "run_command");
-  assert.deepEqual(schedule.args, { command });
-  assert.ok(schedule.next_run_at);
-
-  const last = await runNow("nightly");
-  assert.equal(last.status, "succeeded", last.summary);
-  assert.match(last.summary, /out-42/);
-  assert.match(last.summary, /token=none/, "the command gets no tracker token");
-  assert.ok(!existsSync(inClone("made-by-command")), "the command does not write to the clone");
-
-  const dispatch = app.store.dispatches().find((entry) => entry.run_id === last.run_id);
-  assert.equal(dispatch.def, "run_command");
-  assert.equal(dispatch.schedule, "nightly");
-  assert.equal(dispatch.kind, "system", "a def that takes no readings uses no agent budget");
-  const { runs } = (await api("/api/runs?limit=200")).json;
-  assert.ok(runs.some((run) => run.run_id === last.run_id && run.def === "run_command"), "the run is in the run history");
-  const { events } = (await api("/api/activity")).json;
-  assert.ok(events.some((event) => event.run_id === last.run_id && /nightly/.test(event.text)));
-});
-
-test("a failing command fails its run", async () => {
-  await change("/api/schedules", { id: "broken", cron: "0 3 * * *", def: "run_command", args: { command: "echo nope; exit 3" }, enabled: false });
-  const last = await runNow("broken");
-  assert.equal(last.status, "failed");
-  assert.match(last.summary, /nope/);
-  await change("/api/schedules/broken", { id: "still-broken" });
-  assert.equal((await one("still-broken")).last.run_id, last.run_id, "the last run moves with a rename");
+  assert.equal(schedule.def, "import_github_issues");
+  assert.deepEqual(schedule.args, args);
+  assert.equal(schedule.worker, "host");
 });
 
 test("a flow schedule is added with its args and still runs as an audit", async () => {
@@ -94,22 +68,17 @@ test("a flow schedule is added with its args and still runs as an audit", async 
 });
 
 test("an edit changes id, title, cron, def and worker", async () => {
-  await change("/api/schedules", { id: "edit-me", cron: "0 1 * * *", def: "run_command", args: { command: "true" } });
+  await change("/api/schedules", { id: "edit-me", cron: "0 1 * * *", def: "import_github_issues", args: { project: "acme/widgets" } });
   await change("/api/schedules/edit-me", { id: "edited", title: "Edited", cron: "15 2 * * 1-5", def: "docs_parity", args: { docs_paths: "README.md" } });
   assert.equal(await one("edit-me"), undefined);
   let schedule = await one("edited");
   assert.deepEqual([schedule.title, schedule.cron, schedule.def], ["Edited", "15 2 * * 1-5", "docs_parity"]);
   assert.deepEqual(schedule.args, { docs_paths: "README.md" });
 
-  await change("/api/schedules/edited", { def: "run_command", args: { command: "echo back" }, worker: "host" });
+  await change("/api/schedules/edited", { def: "import_github_issues", args: { project: "acme/back" }, worker: "host" });
   schedule = await one("edited");
-  assert.deepEqual([schedule.def, schedule.args, schedule.worker], ["run_command", { command: "echo back" }, "host"]);
-  assert.deepEqual(inFile().find((entry) => entry.id === "edited"), { id: "edited", cron: "15 2 * * 1-5", def: "run_command", args: { command: "echo back" }, title: "Edited", worker: "host" });
-  const last = await runNow("edited");
-  assert.equal(last.status, "succeeded", last.summary);
-  const dispatch = app.store.dispatches().find((entry) => entry.run_id === last.run_id);
-  assert.equal(dispatch.kind, "system");
-  assert.equal(app.store.state.schedules.edited.last.run_id, last.run_id);
+  assert.deepEqual([schedule.def, schedule.args, schedule.worker], ["import_github_issues", { project: "acme/back" }, "host"]);
+  assert.deepEqual(inFile().find((entry) => entry.id === "edited"), { id: "edited", cron: "15 2 * * 1-5", def: "import_github_issues", args: { project: "acme/back" }, title: "Edited", worker: "host" });
 
   await change("/api/schedules/edited", { worker: "agent" });
   assert.equal((await one("edited")).worker, undefined, "back to the default");
@@ -118,7 +87,7 @@ test("an edit changes id, title, cron, def and worker", async () => {
 });
 
 test("a delete removes the schedule from factory.json", async () => {
-  await change("/api/schedules", { id: "doomed", cron: "0 1 * * *", def: "run_command", args: { command: "true" } });
+  await change("/api/schedules", { id: "doomed", cron: "0 1 * * *", def: "import_github_issues", args: { project: "acme/widgets" } });
   await change("/api/schedules/doomed/delete", {});
   assert.equal(await one("doomed"), undefined);
   assert.equal(inFile().some((entry) => entry.id === "doomed"), false);
@@ -134,7 +103,7 @@ test("invalid schedules are refused with a message and change nothing", async ()
     assert.match(response.json.error, pattern);
   };
   const base = { id: "bad", cron: "0 3 * * *" };
-  const run = { def: "run_command", args: { command: "true" } };
+  const run = { def: "import_github_issues", args: { project: "acme/widgets" } };
   await refused("/api/schedules", { ...base, cron: "0 3 * *", ...run }, /schedule "bad" cron: .*5 fields/);
   await refused("/api/schedules", { ...base, cron: "61 3 * * *", ...run }, /minute field out of range/);
   await refused("/api/schedules", { ...base, cron: "0 3 * 13 *", ...run }, /month field out of range/);
@@ -163,7 +132,7 @@ test("the list names the flows a schedule may run and whether each calls an agen
   assert.equal(app.workers.roleOf("import_github_issues"), "agent", "the factory does not know the import: its schedule names the host");
   assert.ok(flows.find((flow) => flow.name === "security_audit").params.includes("profile"));
   assert.equal(flows.find((flow) => flow.name === "security_audit").agent, true);
-  assert.equal(flows.find((flow) => flow.name === "run_command").agent, false);
+  assert.equal(flows.find((flow) => flow.name === "import_github_issues").agent, false);
 });
 
 test("the chaos check is added through the API as a flow schedule, disabled, and it is an audit def", async () => {
