@@ -9,6 +9,7 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { agentSlots, fillSlots, queueSchedules, waitingWork } from "./slots.mjs";
 import { buildOverlap } from "./overlap.mjs";
 import { STAGES } from "./stages.mjs";
+import { tierFull, workTier } from "./usage.mjs";
 
 // Just enough of the factory: `workers` is the worker's own limit, which
 // refuses a start past it as the real worker does. Starts are recorded.
@@ -67,6 +68,23 @@ test("free slots go round the stages; nothing is kept for triage", async () => {
   await fill(factory, issues);
   assert.deepEqual(started, ["triage I-5", "build I-1", "review I-4", "build I-2"]);
   assert.equal(factory.rotation, 2, "the next slot looks at review first");
+});
+
+test("a full deep tier holds high-risk builds while quick work starts", async () => {
+  const issues = [
+    { id: "I-1", state: "ready", risk: 8 }, { id: "I-2", state: "ready", risk: 2 },
+    { id: "I-3", state: "queued" }, { id: "I-4", state: "built", risk: 8 },
+  ];
+  const { factory, started } = slotFactory(issues, { slots: 4 });
+  const last = { ok: true, why: "Claude's week is at 88% (limit 85% for deep work)", tiers: { deep: "", quick: "claude:sonnet" } };
+  factory.usage = () => ({ state: "open", last });
+  factory.tierFull = (tier) => tierFull(factory, tier);
+  factory.workTier = (stage, issue) => workTier(factory, stage, issue);
+  await fill(factory, issues);
+  assert.deepEqual(started.sort(), ["build I-2", "review I-4", "triage I-3"]);
+  assert.equal(issues[0].state, "ready");
+  assert.match(issues[0].waiting, /^waiting for capacity: no deep agent has room \(Claude's week is at 88%/);
+  assert.equal(issues[0].wait_kind, "capacity");
 });
 
 test("with only builds waiting, builds take every slot", async () => {

@@ -40,7 +40,9 @@ export function waitingWork(factory, issues, { ready, toIntegrate }) {
     if (!current?.enabled) factory.dueSchedules.delete(schedule.id);
     else if (!current.running) work.push({ stage: "schedule", schedule: current });
   }
-  return work;
+  // Work on a tier with no agent in its limits waits in line, instead of
+  // starting and failing on "waiting for capacity" (usage.mjs tierFull).
+  return work.filter((item) => !factory.tierFull?.(factory.workTier?.(item.stage, item.issue)));
 }
 
 // The runs that hold an agent slot, whatever started them.

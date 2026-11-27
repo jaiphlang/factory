@@ -74,6 +74,9 @@ export function waitReason(factory, issue) {
   if (overlap) return { kind: "blocked", text: overlapText(overlap) };
   const capacity = capacityText(factory);
   if (capacity) return { kind: "capacity", text: capacity };
+  const stage = issue.state === "queued" ? "triage" : issue.state === "ready" ? "build" : "";
+  const full = stage ? factory.tierFull?.(factory.workTier?.(stage, issue)) : "";
+  if (full) return { kind: "capacity", text: `waiting for capacity: ${full}` };
   if (issue.state === "approved" && factory.laneBusy?.()) return { kind: "lane", text: laneText(factory) };
   const agents = (factory.store.state.active ?? []).filter((entry) => entry.role === "agent");
   const max = factory.config?.maxConcurrent;
