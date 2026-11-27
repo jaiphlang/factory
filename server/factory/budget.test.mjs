@@ -8,9 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { RunsReader } from "../workspace/index.mjs";
-import { overBudget, stopOverBudget } from "./budget.mjs";
+import { Repo, RunsReader } from "../workspace/index.mjs";
+import { keepPartialWork, overBudget, stopOverBudget } from "./budget.mjs";
 import { needsAttention } from "./settle.mjs";
+import { authoredPatch } from "./submit.mjs";
 import { watch } from "./watchdog.mjs";
 
 const T0 = Date.parse("2026-11-27T10:00:00Z");
@@ -21,7 +22,7 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
   const root = mkdtempSync(join(tmpdir(), "budget-"));
   const cloneDir = join(root, "clone");
   mkdirSync(join(cloneDir, "flows", "lib"), { recursive: true });
-  writeFileSync(join(cloneDir, "flows", "lib", "agents.jh"), 'const budget_build_minutes = "60"\nconst budget_audit_minutes = "30"\n');
+  writeFileSync(join(cloneDir, "flows", "lib", "agents.jh"), 'const budget_build_minutes = "60"\nconst budget_rewire_minutes = "60"\nconst budget_audit_minutes = "30"\n');
   const runsDir = join(root, "runs");
   const run = join(runsDir, "2026-11-27", "10-00-00-factory.jh");
   mkdirSync(run, { recursive: true });
@@ -45,6 +46,9 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
       target.history.push({ from: target.state, to, by, note });
       target.state = to;
     },
+    patches: {},
+    savePatch: (id, text) => { store.patches[id] = text; },
+    readPatch: (id) => store.patches[id] ?? null,
     removeActive(runId) {
       store.state.active = store.state.active.filter((entry) => entry.run_id !== runId);
     },
@@ -60,6 +64,8 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
     slots: slotWaits ? { waitNote: (_key, now) => (slotWaits(now) ? "waiting for a check slot: 2 of 2 in use" : "") } : null,
     log() {}, setup: () => [], idleReason: () => null, laneBusy: () => false, repo: { needsSync: () => false }, syncProblem: () => "",
   };
+  factory.repo = Object.assign(new Repo(factory.config), { needsSync: () => false });
+  factory.authoredPatch = (target, text, stage, base) => authoredPatch(factory, target, text, stage, base);
   factory.needsAttention = (target, from, message, note) => needsAttention(factory, target, from, message, note);
   factory.overBudget = (entry, worked) => overBudget(factory, entry, worked);
   factory.stopOverBudget = (found) => stopOverBudget(factory, found);
@@ -141,4 +147,106 @@ test("a scheduled run that calls an agent has the audit budget: past it, it is c
   assert.equal(factory.store.state.active[0].cancelled_by, "budget", "left for settling, which records the schedule's failure");
   assert.match(factory.store.activity.at(-1).note, /docs_parity run run-1 ran over its 30-minute budget/);
   assert.ok(!existsSync(join(factory.config.scratchDir)));
+});
+
+// A clone of the factory's clone, the way a build opens its scratch clone.
+// The clone has one commit; `earlier` replays work already committed on it,
+// the way a requested-changes rebuild does.
+function realScratch(root, name, { earlier = false } = {}) {
+  const cloneDir = join(root, "clone");
+  const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { stdio: "ignore" });
+  if (!existsSync(join(cloneDir, ".git"))) {
+    git(cloneDir, "init", "-q");
+    writeFileSync(join(cloneDir, "a.txt"), "one\n");
+    git(cloneDir, "add", "-A");
+    git(cloneDir, "commit", "-qm", "base");
+  }
+  const dir = join(root, "scratch", name);
+  mkdirSync(join(root, "scratch"), { recursive: true });
+  git(root, "clone", "-q", "--shared", cloneDir, dir);
+  if (earlier) {
+    writeFileSync(join(dir, "earlier.txt"), "earlier work\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "earlier attempt");
+  }
+  writeFileSync(join(dir, "a.txt"), "two\n");
+  return { cloneDir, dir };
+}
+
+const replay = (cloneDir, root, patch) => {
+  const dir = join(root, "replay");
+  execFileSync("git", ["clone", "-q", cloneDir, dir], { stdio: "ignore" });
+  const file = join(root, "partial.patch");
+  writeFileSync(file, patch);
+  execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "am", "-q", "-3", file], { stdio: "ignore" });
+  return dir;
+};
+
+test("a build stopped for time stores its partial work as the issue's previous attempt, one git am replays", async () => {
+  const { factory, issue, root } = setup();
+  const { cloneDir } = realScratch(root, "build-I-0001");
+  await watch(factory, T0 + 61 * MINUTE);
+  const stored = factory.store.readPatch("I-0001");
+  assert.match(stored, /^From [0-9a-f]{40} /, "a mail, not a plain diff");
+  assert.equal(issue.patch.stage, "partial");
+  assert.deepEqual(issue.patch.paths, ["a.txt"]);
+  assert.match(issue.patch.base_sha, /^[0-9a-f]{40}$/);
+  assert.equal(issue.patch.files, 1);
+  assert.match(issue.error, /Retry to continue the build from its partial work, add a note, or reject the issue\./);
+  assert.equal(readFileSync(join(replay(cloneDir, root, stored), "a.txt"), "utf8"), "two\n");
+});
+
+test("work replayed from an earlier attempt stays in the stored partial patch", async () => {
+  const { factory, issue, root } = setup();
+  const { cloneDir } = realScratch(root, "build-I-0001", { earlier: true });
+  await watch(factory, T0 + 61 * MINUTE);
+  assert.deepEqual(issue.patch.paths.sort(), ["a.txt", "earlier.txt"], "the earlier work and the new work, against the base");
+  const dir = replay(cloneDir, root, factory.store.readPatch("I-0001"));
+  assert.equal(readFileSync(join(dir, "earlier.txt"), "utf8"), "earlier work\n");
+  assert.equal(readFileSync(join(dir, "a.txt"), "utf8"), "two\n");
+});
+
+test("a rewire\'s partial work is stored under the workflows rules", async () => {
+  const { factory, issue, root } = setup({ def: "rewire" });
+  issue.type = "flows";
+  const { dir } = realScratch(root, "flows-I-0001");
+  mkdirSync(join(dir, ".jaiph"));
+  writeFileSync(join(dir, ".jaiph", "x.jh"), "x\n");
+  const entry = factory.store.state.active[0];
+  assert.equal(keepPartialWork(factory, entry, issue).stored, false, "a.txt is not the workflows' to change");
+  writeFileSync(join(dir, "a.txt"), "one\n");
+  await watch(factory, T0 + 61 * MINUTE);
+  assert.deepEqual(issue.patch.paths, [".jaiph/x.jh"]);
+});
+
+test("partial work that touches .jaiph/ on an ordinary issue is only an artifact", async () => {
+  const { factory, issue, root, run } = setup();
+  const { dir } = realScratch(root, "build-I-0001");
+  mkdirSync(join(dir, ".jaiph"));
+  writeFileSync(join(dir, ".jaiph", "x.jh"), "x\n");
+  await watch(factory, T0 + 61 * MINUTE);
+  assert.equal(issue.patch, undefined);
+  assert.equal(factory.store.readPatch("I-0001"), null);
+  assert.ok(existsSync(join(run, "artifacts", "partial-build-I-0001.patch")));
+  assert.match(issue.error, /Retry to run the build again/);
+  assert.doesNotMatch(issue.error, /partial work\b(?! is kept)/);
+});
+
+test("partial work over the size limit is not stored", async () => {
+  const { factory, root } = setup();
+  realScratch(root, "build-I-0002");
+  const entry = { run_id: "run-1", def: "build", stage: "build", key: "2026-11-27~10-00-00-factory.jh" };
+  const issue = { id: "I-0002", title: "t", type: "change" };
+  assert.equal(keepPartialWork(factory, entry, issue, { limit: 50 }).stored, false);
+  assert.equal(issue.patch, undefined);
+});
+
+test("a patch git would not write is not stored", async () => {
+  const { factory, issue, root } = setup();
+  realScratch(root, "build-I-0001");
+  factory.repo.squashDiffs = () => ({ text: "not a mail\n", stat: [] });
+  await watch(factory, T0 + 61 * MINUTE);
+  assert.equal(issue.patch, undefined);
+  assert.equal(factory.store.readPatch("I-0001"), null);
+  assert.match(issue.error, /Retry to run the build again/);
 });

@@ -5,6 +5,8 @@
 // list. The builder and the reviewers see the whole list, oldest first, so a
 // rebuild after a second request keeps what the first asked for.
 
+import { resumesPartial } from "./intake.mjs";
+
 export const REQUESTS_HEADING = "Change requests so far (all still apply unless a later one says otherwise)";
 
 // The list stays under this many characters: older requests are clipped to
@@ -60,9 +62,13 @@ export function builderFeedback(factory, issue) {
   const list = requestsText(factory, issue);
   const latest = changeRequests(issue).at(-1);
   const notes = issue.feedback && issue.feedback !== latest?.text ? issue.feedback : "";
-  if (!list) return issue.feedback ?? "";
-  return notes ? `${list}\n\nNotes on the last attempt:\n${notes}` : list;
+  const text = !list ? issue.feedback ?? "" : notes ? `${list}\n\nNotes on the last attempt:\n${notes}` : list;
+  return resumesPartial(issue) ? [text, UNFINISHED].filter(Boolean).join("\n\n") : text;
 }
+
+// Said to the builder next to "Previous attempt in the task directory:",
+// which tells whether the work could be replayed.
+export const UNFINISHED = "The previous attempt was stopped at its time budget and is unfinished. When the previous attempt is \"applied\", its work is in the task directory: finish it, and do not start over. When it is \"dropped\" or \"none\", build the whole plan from the task directory as it is.";
 
 // The plan a reviewer reads: the approved plan, then the list.
 export function withRequests(factory, issue, plan) {

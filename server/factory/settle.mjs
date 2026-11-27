@@ -7,14 +7,14 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
+import { PATCH_MAX_BYTES, inspectPatch, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
 import { clip, megabytes } from "../core/text.mjs";
+import { DEFAULT_FLOWS, forbiddenPaths, recordPatch } from "./patch-record.mjs";
 import { noteRunDir, runKey } from "./run-dir.mjs";
 import { waitsForWriter } from "./settle-wait.mjs";
 import { STAGES, stageKey, stageLabel, statusOf } from "./stages.mjs";
 
-// Where init puts the workflows; the "flows" setting can move them.
-export const DEFAULT_FLOWS = ".jaiph/factory/flows";
+export { DEFAULT_FLOWS };
 
 const MAX_INTERRUPTIONS = 3;
 // What the worker reports for a run whose service process died with it.
@@ -82,23 +82,7 @@ export function takePatch(factory, issue, run, result, stage, artifact = "change
   const text = factory.authoredPatch(issue, factory.runs.readArtifact(key, artifact, PATCH_MAX_BYTES), stage, String(result.base_sha ?? ""));
   const facts = inspectPatch(text);
   if (facts.paths.length === 0 && !facts.malformed) throw new Error("the run produced a patch that changes no file");
-  factory.store.savePatch(issue.id, text);
-  issue.patch = {
-    stage,
-    base_sha: String(result.base_sha ?? ""),
-    files: facts.paths.length,
-    insertions: facts.insertions,
-    deletions: facts.deletions,
-    paths: facts.paths.slice(0, 200),
-    check: String(result.check ?? ""),
-    id: facts.id,
-    change_id: facts.change,
-    run_id: run.run_id,
-    // Too large to show by default: the page says so and offers it anyway.
-    oversize: found.size > PATCH_SHOW_LIMIT
-      ? { bytes: found.size, limit: PATCH_SHOW_LIMIT, largest: patchFileSizes(text).slice(0, 3) }
-      : null,
-  };
+  recordPatch(factory, issue, text, facts, { stage, base_sha: String(result.base_sha ?? ""), check: String(result.check ?? ""), run_id: run.run_id, bytes: found.size });
   return facts;
 }
 
@@ -121,7 +105,7 @@ export function refusesPaths(factory, issue, facts, stage) {
   if (factory.refusesMalformed(issue, facts, stage)) return true;
   const flows = issue.type === "flows";
   const flowsRel = factory.config?.flowsRel ?? DEFAULT_FLOWS;
-  const bad = flows ? forbiddenForFlows(facts.paths, flowsRel) : forbiddenForChange(facts.paths);
+  const bad = forbiddenPaths(factory, issue, facts);
   if (bad.length === 0) return false;
   factory.needsAttention(
     issue,

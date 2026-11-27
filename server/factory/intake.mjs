@@ -76,6 +76,11 @@ export const FOLDABLE = ["queued", "needs_info", "plan_review", "ready"];
 // (A child factory's failure also lands in needs_info; its old patch, if
 // any, is not this kind of work, so it may be delegated again.)
 export const holdsPatch = (issue) => issue.state === "needs_info" && Boolean(issue.patch) && !issue.delegated;
+
+// Whether the issue's stored patch is the work a build left when it was
+// stopped at its time budget, and the next build starts from it. A build
+// from a clean base (`fresh`) does not.
+export const resumesPartial = (issue) => issue.patch?.stage === "partial" && !issue.fresh;
 export const MAX_TASKS = 8;
 
 const TIERS = ["quick", "deep"];

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { act } from "./actions.mjs";
 import { settleTriage, triageTasks } from "./intake.mjs";
-import { REQUESTS_HEADING, builderFeedback, requestsText, withRequests } from "./requests.mjs";
+import { REQUESTS_HEADING, UNFINISHED, builderFeedback, requestsText, withRequests } from "./requests.mjs";
 import { agentPlan, stageCall } from "./stages.mjs";
 
 // Just enough of the factory for the actions, triage and the stage calls.
@@ -128,4 +128,40 @@ test("a long list clips older requests to their first lines and keeps the newest
   const tight = requestsText(factory, issue, 3700);
   assert.match(tight, /^Change requests so far .*:\n\n\(1 earlier request left out for length; the issue's thread has them\)\n\n2\. Requested/);
   assert.ok(tight.includes("third line 40"));
+});
+
+test("a patch left by a build stopped for time is the previous attempt, with a note that it is unfinished", () => {
+  const issue = { ...planned(), state: "ready", feedback: "", patch: { stage: "partial", id: "p1" } };
+  const factory = fakeFactory(issue);
+  const { feedback, prior_patch: prior } = stageCall(factory, "build", issue)[1];
+  assert.equal(prior, "/handoff/I-1.patch");
+  assert.equal(feedback, UNFINISHED);
+  assert.match(feedback, /stopped at its time budget and is unfinished/);
+  assert.match(feedback, /"dropped"/, "it does not claim the work is there when the replay was dropped");
+  issue.type = "flows";
+  assert.equal(stageCall(factory, "build", issue)[1].prior_patch, "/handoff/I-1.patch", "a rewire continues too");
+});
+
+test("without a stored partial patch, or on a build from a clean base, there is no previous attempt", () => {
+  const issue = { ...planned(), state: "ready", feedback: "", patch: { stage: "built", id: "p1" } };
+  const factory = fakeFactory(issue);
+  assert.equal(stageCall(factory, "build", issue)[1].prior_patch, "");
+  assert.equal(stageCall(factory, "build", issue)[1].feedback, "");
+  issue.patch.stage = "partial";
+  issue.fresh = true;
+  assert.equal(stageCall(factory, "build", issue)[1].prior_patch, "");
+  assert.equal(stageCall(factory, "build", issue)[1].feedback, "");
+});
+
+test("a requested-changes round after a partial patch keeps both texts, and a built patch replaces the note", async () => {
+  const issue = { ...planned(), patch: { stage: "partial", id: "p1" } };
+  const factory = fakeFactory(issue);
+  await act(factory, issue.id, "approve_plan");
+  issue.state = "review";
+  await act(factory, issue.id, "request_changes", { text: "Add a test." });
+  const feedback = builderFeedback(factory, issue);
+  assert.match(feedback, /Add a test\./);
+  assert.ok(feedback.endsWith(UNFINISHED));
+  issue.patch.stage = "built";
+  assert.doesNotMatch(builderFeedback(factory, issue), /unfinished/);
 });

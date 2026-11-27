@@ -7,7 +7,10 @@
 // "over its N-minute budget". Partial work is kept where it exists: what a
 // scratch clone named "<anything>-<issue id>" holds (the build's and the
 // rewire's) is written as a patch into the run's artifacts before anything
-// else can clear it. A scheduled run that calls an agent has the audit
+// else can clear it. A build's or a rewire's partial work that is a patch the
+// usual gates accept (well-formed, nothing the issue may not touch, within
+// the size limit) is also stored as the issue's previous attempt, so Retry
+// continues from it (stages.mjs). A scheduled run that calls an agent has the audit
 // budget (budget_audit_minutes); past it, it is cancelled the same way and
 // its schedule shows the failure. A batch check is left to its own limits.
 //
@@ -18,8 +21,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { PATCH_MAX_BYTES, inspectPatch } from "../core/patch.mjs";
 import { budgetMinutes, stageOfRun } from "./agent-policy.mjs";
 import { runKey } from "./run-dir.mjs";
+import { forbiddenPaths, recordPatch } from "./patch-record.mjs";
 import { STAGES, stageKey, stageLabel } from "./stages.mjs";
 
 const short = (runId) => String(runId).slice(0, 8);
@@ -33,42 +38,82 @@ export function overBudget(factory, entry, worked) {
   return { entry, minutes };
 }
 
-// `git diff` of the uncommitted work in a scratch clone, as a patch, or "".
-// A clone made in the agent container borrows objects from /repo, which is
-// the clone on this machine: GIT_ALTERNATE_OBJECT_DIRECTORIES points there.
-// A private index leaves a lock a killed git process left alone.
-export function scratchDiff(factory, dir) {
-  const index = join(dir, ".git", "factory-budget-index");
+// The scratch clone's own git, with a private index (a lock a killed git
+// process left stays alone). A clone made in the agent container borrows
+// objects from /repo, which is the clone on this machine:
+// GIT_ALTERNATE_OBJECT_DIRECTORIES points there.
+function scratchGit(factory, dir) {
   const env = {
     ...process.env,
-    GIT_INDEX_FILE: index,
+    GIT_INDEX_FILE: join(dir, ".git", "factory-budget-index"),
     GIT_ALTERNATE_OBJECT_DIRECTORIES: join(factory.config.cloneDir, ".git", "objects"),
   };
-  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  return (...args) => execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+}
+
+// The commit a scratch clone started from, or "": what it was cloned at.
+// A replayed earlier attempt is committed on top of it, so the clone's head
+// is not the base.
+export function scratchBase(factory, dir) {
+  const git = scratchGit(factory, dir);
+  for (const find of [() => git("rev-parse", "--verify", "origin/HEAD^{commit}"), () => git("reflog", "--format=%H", "HEAD").trim().split("\n").at(-1)]) {
+    try {
+      const base = find().trim();
+      if (/^[0-9a-f]{40,64}$/.test(base)) return base;
+    } catch { /* try the next */ }
+  }
+  return "";
+}
+
+// `git diff` of the work in a scratch clone since `base` (its head when
+// none), committed or not, as a patch, or "".
+export function scratchDiff(factory, dir, base = "HEAD") {
+  const git = scratchGit(factory, dir);
   try {
     git("read-tree", "HEAD");
     git("add", "-A");
-    return git("diff", "--cached", "--binary", "HEAD");
+    return git("diff", "--cached", "--binary", base);
   } catch {
     return "";
   }
 }
 
-// Writes the partial work of `issueId`'s scratch clones into the run's
-// artifacts. Returns the artifact names written.
-export function keepPartialWork(factory, entry, issueId) {
+// Stores `diff` (the work since `base`) as the issue's previous attempt when
+// it passes the gates a built patch passes. Returns whether it did. The mail
+// is written the way a build writes its patch, so git am replays it. `limit`
+// is the size limit, a parameter for tests.
+export function storePartialPatch(factory, issue, runId, diff, base, limit = PATCH_MAX_BYTES) {
+  if (!base || !diff.trim() || Buffer.byteLength(diff) > limit) return false;
+  try {
+    const message = `${issue.title}\n\nBuilt by jaiph-factory task ${issue.id}.`;
+    const { text: mail } = factory.repo.squashDiffs(base, [diff], { message });
+    const text = factory.authoredPatch(issue, mail, "built", base);
+    const facts = inspectPatch(text);
+    const bytes = Buffer.byteLength(text);
+    if (bytes > limit || facts.malformed || facts.paths.length === 0 || forbiddenPaths(factory, issue, facts).length > 0) return false;
+    recordPatch(factory, issue, text, facts, { stage: "partial", base_sha: base, check: "", run_id: runId, bytes });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Writes the partial work of `issue`'s scratch clones into the run's
+// artifacts, and stores a build's or rewire's as the issue's previous
+// attempt. Returns { kept: the artifact names written, stored }.
+export function keepPartialWork(factory, entry, issue, { limit } = {}) {
   const root = factory.config.scratchDir;
-  if (!root || !issueId) return [];
+  const result = { kept: [], stored: false };
+  if (!root || !issue?.id) return result;
   let names = [];
   try {
-    names = readdirSync(root).filter((name) => name.endsWith(`-${issueId}`));
+    names = readdirSync(root).filter((name) => name.endsWith(`-${issue.id}`));
   } catch {
-    return [];
+    return result;
   }
   const key = runKey(factory, entry.run_id, entry);
   const path = key ? factory.runs.resolve(key) : null;
-  if (!path) return [];
-  const kept = [];
+  if (!path) return result;
   for (const name of names) {
     const dir = join(root, name);
     try {
@@ -76,14 +121,16 @@ export function keepPartialWork(factory, entry, issueId) {
     } catch {
       continue;
     }
-    const diff = scratchDiff(factory, dir);
+    const base = scratchBase(factory, dir);
+    const diff = scratchDiff(factory, dir, base || "HEAD");
     if (!diff.trim()) continue;
     const artifact = `partial-${name}.patch`;
     mkdirSync(join(path, "artifacts"), { recursive: true });
     writeFileSync(join(path, "artifacts", artifact), diff);
-    kept.push(artifact);
+    result.kept.push(artifact);
+    if (stageKey(entry.stage) === "build" && name === `${entry.def === "rewire" ? "flows" : "build"}-${issue.id}`) result.stored = storePartialPatch(factory, issue, entry.run_id, diff, base, limit);
   }
-  return kept;
+  return result;
 }
 
 // One line in Activity. The issue's own note is its needs-attention reason.
@@ -112,7 +159,7 @@ export async function stopOverBudget(factory, found) {
       tell(factory, null, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it.`);
       continue;
     }
-    const kept = keepPartialWork(factory, entry, issue.id);
+    const { kept, stored } = keepPartialWork(factory, entry, issue);
     factory.store.removeActive(entry.run_id);
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = "cancelled";
@@ -121,7 +168,7 @@ export async function stopOverBudget(factory, found) {
       ? ` Its partial work is kept in the run's artifacts: ${kept.join(", ")} (run ${short(entry.run_id)}).`
       : " It left no partial work to keep.";
     factory.needsAttention(issue, STAGES[stage].from,
-      `The ${label} ran over its ${minutes}-minute budget, so the factory stopped it and did not retry.${partial} Retry to run the ${label} again, add a note, or reject the issue. The budget is budget_${stageOfRun(factory, entry)}_minutes in the workflows' lib/agents.jh.`,
+      `The ${label} ran over its ${minutes}-minute budget, so the factory stopped it and did not retry.${partial} ${stored ? `Retry to continue the ${label} from its partial work` : `Retry to run the ${label} again`}, add a note, or reject the issue. The budget is budget_${stageOfRun(factory, entry)}_minutes in the workflows' lib/agents.jh.`,
       `${label} over its ${minutes}-minute budget`);
     tell(factory, issue, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it; the issue waits for you.`);
   }

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { referencedAttachments, rewriteAttachments } from "../core/attachments.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, riskTier } from "./intake.mjs";
+import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, resumesPartial, riskTier } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
 // The statuses each stage returns first in its result, for settle.mjs.
@@ -205,7 +205,8 @@ export function stageCall(factory, stage, issue) {
   if (stage === "build") {
     const def = issue.type === "flows" ? "rewire" : "build";
     // A submitted patch is always the previous attempt: the build keeps it.
-    const prior = issue.type === "patch" || (issue.feedback && !issue.fresh) ? factory.handoff(issue, def) : "";
+    // So is the partial work of a build stopped at its time budget (budget.mjs).
+    const prior = issue.type === "patch" || (issue.feedback && !issue.fresh) || resumesPartial(issue) ? factory.handoff(issue, def) : "";
     if (def === "rewire") {
       return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(factory.builderFeedback(issue), def), prior_patch: prior }];
     }
