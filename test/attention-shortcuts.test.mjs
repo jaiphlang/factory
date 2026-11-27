@@ -55,7 +55,7 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 const issue = {
   id: "I-1", title: "Add a thing", state: "attention", risk: 5, error: "the build failed", failed_from: "ready",
   plan: "Do the thing.", question: "Which API?", patch: { check: "passed" },
-  review: { recommendation: "merge", summary: "Looks fine." },
+  review: { status: "approve", summary: "Looks fine." },
   type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };

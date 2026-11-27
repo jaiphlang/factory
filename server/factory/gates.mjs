@@ -9,14 +9,9 @@ import { auditOrigin } from "./audits.mjs";
 import { DEFAULT_FLOWS } from "./settle.mjs";
 import { PARENT_UNREAD } from "./tighten.mjs";
 
-function recommendationReason(recommendation) {
-  if (recommendation === "replan") return "the reviewing agent says the plan itself is wrong (\"replan\")";
-  return `the reviewing agent says "${recommendation}"`;
-}
-
 // Decides whether a reviewed patch may land with no human. Every
 // condition here is computed by the control plane; none is agent output
-// except the recommendation and the two scores, which can only say no.
+// except the review's status and the two scores, which can only say no.
 export function mergeDecision(factory, issue, facts) {
   const policy = factory.policy;
   const reasons = [];
@@ -31,7 +26,7 @@ export function mergeDecision(factory, issue, facts) {
   const audited = auditOrigin(issue);
   if (audited === issue.id) reasons.push(`it was filed by the ${issue.source.slice("audit:".length)} audit, and audit findings need a human to approve the patch`);
   else if (audited) reasons.push(`it includes input from ${audited}, which an audit filed, and audit findings need a human to approve the patch`);
-  if (issue.review.recommendation !== "merge") reasons.push(recommendationReason(issue.review.recommendation));
+  if (issue.review.status !== "approve") reasons.push(`the reviewing agent says "${issue.review.status}"`);
   // The builder's tests; Integrate runs the full tests before anything lands.
   if (issue.patch.check === "failed") reasons.push("the tests that cover the change failed in the build");
   if (facts.lines > policy.auto_land_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_land_max_lines}`);

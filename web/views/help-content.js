@@ -10,7 +10,7 @@ const STAGES = [
   ["Plan", "A plan waits for you when its risk is above the threshold in Settings; a lower-risk plan goes on by itself. You can approve it, answer questions, or ask for changes."],
   ["Build", "An agent works in a throwaway copy and leaves one git patch, with its confidence in it. The check command runs on it."],
   ["Check", "The patch is replayed on the newest code and the full check runs on that tree, one at a time. An agent is called only when the replay conflicts."],
-  ["Review", "A second agent scores the patch's quality and recommends merge, reject, replan, or unsure; you decide when the gates ask."],
+  ["Review", "A second agent scores the patch's quality and answers approve, reject, or unsure; you decide when the gates ask."],
   ["Land", "A script, with no agent, commits the patch to the factory copy. The issue is Done; it can be undone with a revert commit."],
   ["Done", "Landed issues from the last 7 days. Ready to ship on the Floor lists what the next ship carries."],
   ["Closed", "Rejected, reverted, split or folded, from the last 7 days."],

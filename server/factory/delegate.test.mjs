@@ -134,7 +134,7 @@ const MARK = /is an audit finding\. web cannot record that, so the patch could m
 function childDecision(filed) {
   return mergeDecision(
     { policy: AUTO },
-    { id: filed.id, type: "change", source: filed.source, risk: 1, external: null, untrusted: "", audited: "", review: { recommendation: "merge" }, patch: { check: "passed" } },
+    { id: filed.id, type: "change", source: filed.source, risk: 1, external: null, untrusted: "", audited: "", review: { status: "approve" }, patch: { check: "passed" } },
     { lines: 4, paths: ["src/a.js"] },
   );
 }

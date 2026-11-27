@@ -57,7 +57,7 @@ const SCORED = {
 const issue = {
   id: "I-1", title: "Add a thing", state: "review", risk: 5,
   patch: { files: 1, insertions: 2, deletions: 0, check: "passed", base_sha: "abc1234567" },
-  review: { recommendation: "merge", summary: "Looks fine.", notes: "Small notes." },
+  review: { status: "approve", summary: "Looks fine.", notes: "Small notes." },
   merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "change", kind: "feature",
   tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },

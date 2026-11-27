@@ -57,13 +57,47 @@ test("quality 4 goes back to build automatically, and to a human after max_revie
   assert.equal((await act(id, "reject")).status, 200);
 });
 
-test("a malformed score never fails the build, and the issue shows it is not scored", async () => {
+test("a score out of range never fails the build, and the issue shows it is not scored", async () => {
   const { id } = await newIssue("DEMO_BAD_SCORE Record a change with a broken score");
   const held = await waitForState(id, ["review"]);
   assert.equal(held.patch.check, "passed");
   assert.equal(held.confidence.score, null);
   assert.match(held.history.find((entry) => entry.to === "built").note, /confidence not scored/);
   assert.deepEqual(held.merge.reasons, ["the builder's confidence is not scored: its answer had no score from 1 to 10"]);
+  assert.equal((await act(id, "reject")).status, 200);
+});
+
+test("a builder's answer outside its schema fails the build, and the issue says why", async () => {
+  const { id } = await newIssue("DEMO_BAD_SCHEMA Record a change with an answer missing a field");
+  const failed = await waitForState(id, ["attention"]);
+  assert.equal(failed.failed_from, "ready");
+  assert.match(failed.error, /The agent's answer did not have the shape the build asks for/);
+  assert.match(failed.error, /confidence_note/);
+  assert.equal(failed.patch ?? null, null, "no patch is taken from a failed run");
+  assert.equal((await act(id, "reject")).status, 200);
+});
+
+test("a builder that answers failed goes to Needs attention with its reason; one that answers needs_info asks", async () => {
+  const failing = await newIssue("DEMO_BUILD_FAILED Record a change the builder cannot make");
+  const failed = await waitForState(failing.id, ["attention"]);
+  assert.match(failed.error, /The builder could not build this: The demo asked for a failed build\./);
+  assert.equal((await act(failing.id, "reject")).status, 200);
+
+  const asking = await newIssue("DEMO_BUILD_ASK Record a change in a file the plan does not name");
+  const asked = await waitForState(asking.id, ["needs_info"]);
+  assert.equal(asked.history.at(-1).from, "building");
+  assert.equal(asked.question, "Which file should the line go in?");
+  assert.equal((await act(asking.id, "answer", { text: "FACTORY_DEMO.md" })).status, 200);
+  await waitForState(asking.id, ["done"]);
+});
+
+test("an unsure reviewer leaves the patch for you in Review", async () => {
+  const { id } = await newIssue("DEMO_REVIEW_UNSURE Record a change the reviewer cannot judge");
+  const held = await waitForState(id, ["review"]);
+  assert.equal(held.review.status, "unsure");
+  assert.equal(held.review.reason, "The demo asked for an unsure review.");
+  assert.equal(held.review_fixes ?? 0, 0, "unsure is not sent back to build");
+  assert.deepEqual(held.merge.reasons, ["the reviewing agent says \"unsure\""]);
   assert.equal((await act(id, "reject")).status, 200);
 });
 

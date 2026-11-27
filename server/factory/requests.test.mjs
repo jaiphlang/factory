@@ -88,7 +88,7 @@ test("approving the plan starts a fresh list", async () => {
 
 test("a new triage starts a fresh list", async () => {
   const { issue, factory } = await twoRequests();
-  settleTriage(factory, issue, { decision: "plan", kind: "chore", risk: "5", summary: "s", title: "t", plan: "### Goal\nAgain." });
+  settleTriage(factory, issue, { status: "planned", reason: "", question: "", form: "", tasks: [{ kind: "chore", risk: 5, summary: "s", title: "t", plan: "### Goal\nAgain." }] });
   assert.equal(requestsText(factory, issue), "");
 });
 

@@ -105,7 +105,7 @@ test("a malformed patch is refused with the reason, and never merges alone", () 
   assert.equal(refusesPaths(refusing().factory, { type: "change" }, { ...facts, malformed: "" }, "build"), false);
 
   const policy = { auto_land: "low", risk_threshold: 10, auto_land_max_lines: 200, sensitive_paths: [] };
-  const issue = { type: "change", risk: 1, review: { recommendation: "merge" }, patch: { check: "passed" } };
+  const issue = { type: "change", risk: 1, review: { status: "approve" }, patch: { check: "passed" } };
   const decision = mergeDecision({ policy }, issue, facts);
   assert.equal(decision.auto, false);
   assert.match(decision.reasons[0], /malformed/);
@@ -114,7 +114,7 @@ test("a malformed patch is refused with the reason, and never merges alone", () 
 test("a second mail needs a human; an ordinary patch merges as before", () => {
   const mail = (file) => `From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\nFrom: t <t@example.invalid>\nSubject: [PATCH] x\n\n---\ndiff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-old\n+new\n-- \n2.39.0\n\n`;
   const policy = { auto_land: "low", risk_threshold: 10, auto_land_max_lines: 200, sensitive_paths: [] };
-  const issue = { type: "change", risk: 1, review: { recommendation: "merge" }, patch: { check: "passed" } };
+  const issue = { type: "change", risk: 1, review: { status: "approve" }, patch: { check: "passed" } };
   const ordinary = inspectPatch(mail("src/a.js"));
   assert.equal(ordinary.id, "37bcbb453e031c60c4386c8e83e56877", "the id it was stored with");
   assert.equal(mergeDecision({ policy }, issue, ordinary).auto, true);

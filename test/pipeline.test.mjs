@@ -23,7 +23,7 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.deepEqual([done.tier, done.effort], ["quick", "low"], "triage's choice is kept on the issue");
   assert.equal(done.patch.check, "passed");
   assert.equal(done.patch.files, 1);
-  assert.equal(done.review.recommendation, "merge");
+  assert.equal(done.review.status, "approve");
   assert.deepEqual(done.merge, { auto: true, reasons: [] });
   assert.equal((await api("/api/status")).json.idle, null, "nothing is left to start, so nothing is explained");
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
@@ -181,7 +181,7 @@ test("a high-risk plan waits for approval, and its patch always comes to a human
   assert.match(first.plan, /edited by a human/);
   assert.equal(first.merge.auto, false);
   assert.match(first.merge.reasons.join(";"), /risk 10 is above/);
-  assert.equal(first.review.recommendation, "merge");
+  assert.equal(first.review.status, "approve");
   const head = cloneGit("rev-parse", "HEAD");
 
   assert.equal((await act(created.id, "request_changes")).status, 409, "feedback is required");
@@ -208,10 +208,10 @@ test("the reviewing agent rejects a rebuild that drops an earlier change request
       return issue.state === "review" && issue.attempts === attempts ? issue : null;
     });
     await act(id, "request_changes", { text: "Record DEMO_REQUIRE:alpha." });
-    assert.equal((await rebuilt(2)).review.recommendation, "merge");
+    assert.equal((await rebuilt(2)).review.status, "approve");
     await act(id, "request_changes", { text: "Now record DEMO_REQUIRE:beta too." });
     const dropped = await rebuilt(3);
-    assert.equal(dropped.review.recommendation, "reject");
+    assert.equal(dropped.review.status, "reject");
     assert.match(dropped.review.notes, /earlier change request is no longer met: DEMO_REQUIRE:alpha/);
     assert.doesNotMatch(dropped.review.notes, /beta/);
     await act(id, "reject");
@@ -248,7 +248,7 @@ test("guardrails send large patches and sensitive paths to a human", async () =>
 test("a reviewing agent that says no sends the patch back to build, then to a human", async () => {
   const { id } = await newIssue("DEMO_REVIEW_REJECT polish");
   const held = await waitForState(id, ["review"]);
-  assert.equal(held.review.recommendation, "reject");
+  assert.equal(held.review.status, "reject");
   assert.match(held.merge.reasons.join(";"), /reviewing agent says "reject"/);
   assert.equal(held.review_fixes, 2, "the default budget is two rounds");
   // The agent review reads each attempt right after its build; nothing is
@@ -294,7 +294,7 @@ test("a rejected workflow edit goes to a human without looping", async () => {
   const edit = (await api("/api/files/prompt", { instruction: "DEMO_REVIEW_REJECT Add a note to triage." })).json;
   const held = await waitForState(edit.id, ["review"]);
   assert.equal(held.review_fixes, 0);
-  assert.equal(held.review.recommendation, "reject");
+  assert.equal(held.review.status, "reject");
   assert.equal(held.thread.filter((item) => item.kind === "review rejected").length, 0);
   await act(edit.id, "reject");
 });

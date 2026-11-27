@@ -116,7 +116,7 @@ test("a rejection with no dependents is just a rejection", async (t) => {
 });
 
 test("a request triage declines sends its dependents back to triage", async (t) => {
-  const { store, factory, issue } = setup(t, { decision: "decline", kind: "", risk: "1", summary: "a duplicate of I-0001" });
+  const { store, factory, issue } = setup(t, { status: "declined", reason: "a duplicate of I-0001", question: "", form: "", tasks: [] });
   const a = issue("A", { state: "triaging" });
   const b = issue("B", { after: a.id, state: "plan_review" });
   const entry = { issue: a.id, run_id: "run-2", stage: "triage" };
@@ -135,7 +135,7 @@ test("a request triage folds into another issue sends its dependents back to tri
   const b = issue("B", { after: a.id });
   factory.config.policy = { risk_threshold: 3 };
   const tasks = [{ title: "Target and A", plan: "Do both.", existing: target.id, risk: 2 }, { title: "The rest", plan: "Do the rest.", risk: 2 }];
-  factory.workers.byRun().getRun = async (runId) => ({ run_id: runId, status: "succeeded", result_text: JSON.stringify({ decision: "plan", risk: "2", summary: "", tasks: JSON.stringify(tasks) }) });
+  factory.workers.byRun().getRun = async (runId) => ({ run_id: runId, status: "succeeded", result_text: JSON.stringify({ status: "split", reason: "", question: "", form: "", tasks }) });
   const entry = { issue: a.id, run_id: "run-3", stage: "triage" };
   store.addActive(entry);
   await factory.settle(entry);

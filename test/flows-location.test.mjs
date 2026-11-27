@@ -34,7 +34,7 @@ function factoryWith(flowsRel) {
   };
 }
 
-const lowRisk = { type: "change", risk: 1, review: { recommendation: "merge" }, patch: { check: "passed", paths: ["flows/lib/agents.jh"] } };
+const lowRisk = { type: "change", risk: 1, review: { status: "approve" }, patch: { check: "passed", paths: ["flows/lib/agents.jh"] } };
 
 test("a change to the served workflows never merges without a human", () => {
   const decision = mergeDecision(factoryWith("flows"), lowRisk, { paths: ["flows/lib/agents.jh"], lines: 2 });

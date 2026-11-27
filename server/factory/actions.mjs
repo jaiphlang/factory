@@ -110,6 +110,13 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // An answer takes back an issue a child factory did not finish: it is triaged here.
       issue.delegated = null;
       factory.store.say(issue, actor, "answer", note);
+      if (issue.type === "flows") {
+        // A workflow edit skips triage: the answer goes to its next attempt.
+        issue.feedback = `You asked: ${issue.question}\nAnswer: ${note}`;
+        issue.question = "";
+        factory.store.transition(issue, "ready", actor, "question answered");
+        break;
+      }
       factory.store.transition(issue, "queued", actor, "question answered");
       break;
     case "approve_plan":
