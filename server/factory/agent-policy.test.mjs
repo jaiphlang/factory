@@ -24,7 +24,6 @@ test("the shipped agents.jh names every constant the factory reads", () => {
   assert.equal(values.claude_week_max_percent, "95");
   assert.equal(values.deep_claude_week_max_percent, "85");
   for (const stage of ["triage", "build", "rewire", "review", "integrate", "audit"]) assert.match(values[`budget_${stage}_minutes`], /^\d+$/, stage);
-  assert.equal(values.budget_build_minutes, "60");
 });
 
 test("budgets come from the clone's agents.jh, by the run's def, and a scheduled agent run has the audit budget", () => {

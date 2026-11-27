@@ -197,7 +197,7 @@ export async function usageAllows(factory, now = Date.now()) {
     await factory.refreshUsage(now);
     return true;
   }
-  await factory.probeQuota(now);
+  await factory.probeQuota?.(now);
   const due = !usage.last || usage.last.stale || now - Date.parse(usage.last.at) >= PROBE_EVERY_MS;
   // Without the capacity def the gate stays shut, and the status says why.
   if (due && !usage.probing && factory.needsDef("capacity")) await probe(factory, "factory");
