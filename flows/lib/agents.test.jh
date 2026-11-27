@@ -114,7 +114,7 @@ test "backend_for and model_for read the same choice" {
 test "each stage has its budget" {
   const build = agents.budget_minutes("build")
   const triage = agents.budget_minutes("triage")
-  expect_equal build "60"
+  expect_equal build "90"
   expect_equal triage "10"
 }
 

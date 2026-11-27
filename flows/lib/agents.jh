@@ -45,7 +45,7 @@ const deep_from_risk = "7"
 # and leaves the issue for a person, with any partial work kept.
 const budget_triage_minutes = "10"
 
-const budget_build_minutes = "60"
+const budget_build_minutes = "90"
 
 const budget_rewire_minutes = "30"
 
