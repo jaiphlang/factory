@@ -41,8 +41,8 @@ export async function schedulesView() {
                   h("div", { class: "muted clip" }, last.summary.slice(0, 220)))
               : h("span", { class: "muted" }, "never")),
             h("td", {}, h("div", { class: "row" },
-              schedule.running ? null : h("button", { class: "small", onclick: () => attempt(() => api(`/schedules/${schedule.id}/run`, {}), schedule.def === "ship" ? "Ship queued" : "Started") }, "Run now"),
               h("details", { class: "menu" }, h("summary", { "aria-label": `More for ${schedule.title}` }, "More"),
+                schedule.running ? null : h("button", { class: "small", onclick: () => attempt(() => api(`/schedules/${schedule.id}/run`, {}), schedule.def === "ship" ? "Ship queued" : "Started") }, "Run now"),
                 h("button", { class: "small", "data-edit": schedule.id, onclick: () => open(schedule.id) }, "Edit"),
                 h("button", { class: "small", "data-delete": schedule.id, onclick: () => {
                   if (confirm(`Delete the ${schedule.title} schedule?`)) attempt(() => saved(`/schedules/${schedule.id}/delete`, {}), "Schedule deleted");

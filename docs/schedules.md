@@ -77,7 +77,7 @@ A change is refused with a message, and the file stays as it was, when the resul
 
 ## The Schedules page
 
-The page lists the schedules and edits them through the API above: **New schedule**, per row **Edit** and **Delete** (with a confirm), and the [suggested schedules](#suggested-schedules). The form takes a title, an id (set at creation, then renamed through Edit), the flow, the timing and **Enabled** (on for a new schedule).
+The page lists the schedules and edits them through the API above: **New schedule**, per row a **More** menu with **Run now**, **Edit** and **Delete** (with a confirm), and the [suggested schedules](#suggested-schedules). The form takes a title, an id (set at creation, then renamed through Edit), the flow, the timing and **Enabled** (on for a new schedule).
 
 - **Flow.** A dropdown of the `flows` the API offers, the worker (Agent worker or Host worker; not for Ship), a note saying whether the flow calls an agent (it waits for capacity and counts against the daily budget) or not, and one field per parameter of the chosen flow.
 - **Timing.** A cron builder with presets (hourly, daily, weekdays, weekly, monthly), a time picker, day-of-week toggles and an Advanced field holding the raw cron, kept in sync. Under it: a plain-English description and the next run times. A cron the presets cannot express opens in the raw field only.

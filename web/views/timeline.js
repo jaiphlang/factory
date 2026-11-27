@@ -86,31 +86,46 @@ function groupedTags(fields) {
   return tags;
 }
 
+// One History row: a run, a message, or a state/field change.
+function entryRow({ kind, entry, fields }) {
+  if (kind === "run") return h("li", {}, h("span", { class: "pin run" }), h("div", {}, h("time", {}, clock(entry.started_at)), runCard(entry)));
+  if (kind === "message") {
+    return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
+      h("div", {}, h("time", {}, clock(entry.at)),
+        h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${entry.by} · ${entry.kind}`), prose(entry.text))));
+  }
+  if (kind === "field") {
+    return h("li", {}, h("span", { class: "pin" }),
+      h("div", { class: "what" }, fieldTag(entry.field, entry.from), " -> ", fieldTag(entry.field, entry.to),
+        h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at))));
+  }
+  const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
+  const tags = fields ? groupedTags(fields) : [];
+  const note = fields ? stripRiskNote(entry.note) : entry.note;
+  return h("li", {}, h("span", { class: `pin ${tone}` }),
+    h("div", { class: "what" }, h("strong", {}, label), note ? ` · ${note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at)),
+      tags.length ? h("div", { class: "tags" }, tags) : null));
+}
+
+// How many events stay open at the bottom of History (the latest ones).
+const VISIBLE = 3;
+
 // State changes, messages and runs, oldest first. Field changes one actor
 // wrote in a settle fold into that state entry (web/lib/settle-fold.js).
+// More than three events: the earlier ones sit behind a closed details.
 export function timeline(issue) {
   const entries = [
     ...issue.history.map((entry, index) => ({ at: entry.at, order: index, kind: entry.field ? "field" : "state", entry })),
     ...issue.thread.map((entry, index) => ({ at: entry.at, order: index, kind: "message", entry })),
     ...issue.runs.map((entry, index) => ({ at: entry.started_at, order: index, kind: "run", entry })),
   ].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1));
-  return h("ul", { class: "feed" }, foldSettle(entries).map(({ kind, entry, fields }) => {
-    if (kind === "run") return h("li", {}, h("span", { class: "pin run" }), h("div", {}, h("time", {}, clock(entry.started_at)), runCard(entry)));
-    if (kind === "message") {
-      return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
-        h("div", {}, h("time", {}, clock(entry.at)),
-          h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${entry.by} · ${entry.kind}`), prose(entry.text))));
-    }
-    if (kind === "field") {
-      return h("li", {}, h("span", { class: "pin" }),
-        h("div", { class: "what" }, fieldTag(entry.field, entry.from), " -> ", fieldTag(entry.field, entry.to),
-          h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at))));
-    }
-    const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
-    const tags = fields ? groupedTags(fields) : [];
-    const note = fields ? stripRiskNote(entry.note) : entry.note;
-    return h("li", {}, h("span", { class: `pin ${tone}` }),
-      h("div", { class: "what" }, h("strong", {}, label), note ? ` · ${note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at)),
-        tags.length ? h("div", { class: "tags" }, tags) : null));
-  }));
+  const rows = foldSettle(entries).map(entryRow);
+  if (rows.length <= VISIBLE) return h("ul", { class: "feed" }, rows);
+  const earlier = rows.slice(0, -VISIBLE);
+  const latest = rows.slice(-VISIBLE);
+  return h("div", {},
+    h("details", { class: "more" },
+      h("summary", {}, `${earlier.length} earlier`),
+      h("ul", { class: "feed" }, earlier)),
+    h("ul", { class: "feed" }, latest));
 }

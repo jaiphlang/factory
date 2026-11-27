@@ -1,5 +1,6 @@
 // History field-change rows: one line with field, from → to and who, in
 // time order with the other entries. An old issue with none still renders.
+// More than three events: the latest three stay open; earlier ones open on click.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -21,6 +22,13 @@ class Element extends FakeNode {
   }
   get textContent() { return this.children.map((child) => child.textContent).join(""); }
   set textContent(text) { this.children = [new Text(text)]; }
+  all() { return this.children.flatMap((child) => (child instanceof Element ? [child, ...child.all()] : [])); }
+  matches(selector) {
+    if (selector.startsWith(".")) return this.className.split(/\s+/).includes(selector.slice(1));
+    return this.tag === selector;
+  }
+  querySelector(selector) { return this.all().find((node) => node.matches(selector)) ?? null; }
+  querySelectorAll(selector) { return this.all().filter((node) => node.matches(selector)); }
 }
 
 globalThis.Node = FakeNode;
@@ -73,4 +81,39 @@ test("a field-change entry appears in time order with the other events", () => {
   const change = text.indexOf("Medium priority -> Low priority");
   const triaging = text.indexOf("Triaging");
   assert.ok(queued >= 0 && change > queued && triaging > change);
+});
+
+test("three or fewer history events stay fully open with no fold control", () => {
+  const node = timeline(issue([
+    { at: "2026-01-01T00:00:00Z", from: "", to: "queued", by: "human", note: "created" },
+    { at: "2026-01-01T00:00:01Z", from: "queued", to: "triaging", by: "factory", note: "starting" },
+    { at: "2026-01-01T00:00:02Z", from: "triaging", to: "ready", by: "triage", note: "plan" },
+  ]));
+  assert.equal(node.tag, "ul");
+  assert.equal(node.querySelector("details"), null);
+  assert.equal(node.querySelectorAll("li").length, 3);
+});
+
+test("more than three history events show the latest three; earlier ones open on click", () => {
+  const node = timeline(issue([
+    { at: "2026-01-01T00:00:00Z", from: "", to: "queued", by: "human", note: "created" },
+    { at: "2026-01-01T00:00:01Z", from: "queued", to: "triaging", by: "factory", note: "starting" },
+    { at: "2026-01-01T00:00:02Z", from: "triaging", to: "ready", by: "triage", note: "plan" },
+    { at: "2026-01-01T00:00:03Z", from: "ready", to: "building", by: "factory", note: "build" },
+    { at: "2026-01-01T00:00:04Z", from: "building", to: "built", by: "agent", note: "done" },
+  ]));
+  const fold = node.querySelector("details");
+  assert.ok(fold);
+  assert.equal(fold.querySelector("summary").textContent, "2 earlier");
+  const earlier = fold.querySelectorAll("li").map((li) => li.textContent);
+  assert.match(earlier[0], /Queued/);
+  assert.match(earlier[1], /Triaging/);
+  assert.equal(earlier.length, 2);
+  const open = node.children.find((child) => child.tag === "ul" && !fold.all().includes(child));
+  const visible = open.querySelectorAll("li").map((li) => li.textContent);
+  assert.equal(visible.length, 3);
+  assert.match(visible[0], /Ready to build/);
+  assert.match(visible[1], /Building/);
+  assert.match(visible[2], /Waiting for agent review/);
+  assert.match(node.textContent, /Queued.*Triaging.*Ready to build.*Building.*Waiting for agent review/s);
 });

@@ -236,3 +236,15 @@ test("the flows screens keep spacing in the scale and show save errors inline", 
   assert.match(flows, /flow\.saveError = error\.message/);
   assert.equal((flows.match(/class: "primary"/g) ?? []).length, 1);
 });
+
+test("the drift banner keeps Keep mine as primary and puts shipped files under Compare", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const flows = await readFile(new URL("../web/views/flows.js", import.meta.url), "utf8");
+  const start = flows.indexOf("listing.drift.length");
+  const end = flows.indexOf("promptForm", start);
+  const drift = flows.slice(start, end);
+  assert.match(drift, /class: "small primary"[^]*Keep mine/s);
+  assert.match(drift, /h\("details", \{ class: "menu" \}, h\("summary", \{\}, "Compare"\)/);
+  assert.ok(drift.indexOf("Keep mine") < drift.indexOf('"Compare"'));
+  assert.match(drift, /Compare[\s\S]*listing\.drift\.map/);
+});

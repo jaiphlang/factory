@@ -303,6 +303,24 @@ test("without suggestions the Suggested list is not drawn", async () => {
   choices.suggestions = kept;
 });
 
+test("Run now sits inside More; More is the only visible row action", async () => {
+  schedules = [nightly];
+  ui.scheduleForm = null;
+  await schedulesView();
+  const more = view.querySelectorAll("details").find((node) => node.className === "menu");
+  assert.ok(more);
+  assert.equal(text(more.querySelector("summary")), "More");
+  const run = more.querySelectorAll("button").find((node) => text(node) === "Run now");
+  assert.ok(run, "Run now is under More");
+  assert.ok(more.querySelectorAll("button").some((node) => text(node) === "Edit"));
+  assert.ok(more.querySelectorAll("button").some((node) => text(node) === "Delete"));
+  assert.equal(
+    view.querySelectorAll("button").filter((node) => text(node) === "Run now" && !more.all().includes(node)).length,
+    0,
+    "no free-standing Run now",
+  );
+});
+
 test("Run now on a Ship schedule queues the ship: no run id comes back, and the page says it is queued", async () => {
   const ship = { id: "ship", title: "Ship every hour", cron: "0 * * * *", def: "ship", args: {}, enabled: false, next_run_at: null, last: null, running: false };
   schedules = [ship];
