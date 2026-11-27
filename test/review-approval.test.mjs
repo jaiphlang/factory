@@ -126,7 +126,7 @@ test("approval meta chips drop the state and label risk, type, agent, and author
   await load();
   const meta = view.all().find((node) => node.className.includes("meta"));
   assert.deepEqual(chips(meta), ["Risk: 5", "Type: feature", "Agent: deep · high", "Created by: human"]);
-  assert.ok(!meta.textContent.includes("Review changes"));
+  assert.ok(!meta.textContent.includes("Changes to review"));
   assert.ok(meta.textContent.includes("opened"));
 });
 

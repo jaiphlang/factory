@@ -114,7 +114,7 @@ export async function settingsView() {
             h("dl", { class: "facts" },
               h("dt", {}, "Repository"), h("dd", { class: "mono" }, status.clone.workspace),
               h("dt", {}, "Branch"), h("dd", { class: "mono" }, status.base_branch),
-              h("dt", {}, "Factory's clone"), h("dd", { class: "mono" }, status.clone.path),
+              h("dt", {}, "Factory copy"), h("dd", { class: "mono" }, status.clone.path),
               h("dt", {}, "Ledger"), h("dd", { class: "mono" }, status.ledger),
               h("dt", {}, "Drop folder"), h("dd", { class: "mono" }, status.drop_folder),
               h("dt", {}, "Config"), h("dd", { class: "mono" }, status.config_file))))),

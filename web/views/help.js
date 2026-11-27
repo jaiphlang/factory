@@ -47,7 +47,7 @@ export async function helpView() {
       oninput: (event) => { query = event.target.value; list.replaceChildren(results(sections)); },
     });
     return [
-      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "An orchestration layer for agents: orchestration, human–agent communication, progress tracking. How this factory decides things."))),
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Help"), h("p", {}, "How this factory decides things."))),
       h("div", { class: "help-layout" },
         h("div", { class: "stack" }, h("label", { class: "search-field grow" }, "Search", search), list),
         h("aside", { class: "help-side", "aria-label": "Assistant" }, assistantPanel(status.budget))),

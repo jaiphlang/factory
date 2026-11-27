@@ -3,7 +3,7 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { clock, live, priorityChip, prose, riskChip, runChip, runTag, span, STATE, took } from "../lib/format.js";
+import { clock, live, priorityChip, prose, riskChip, runChip, runTag, span, STATE, stageWord, took } from "../lib/format.js";
 import { foldSettle, stripRiskNote } from "../lib/settle-fold.js";
 import { hooks, ui } from "../lib/state.js";
 
@@ -46,7 +46,7 @@ function runCard(run) {
       });
     }
   } },
-    h("summary", {}, h("strong", { class: "mono" }, run.def), runLabel(run.label, run.def), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
+    h("summary", {}, h("strong", { class: "mono" }, stageWord(run.def)), runLabel(run.label, run.def), runChip(summary?.status ?? run.status), h("span", { class: "muted" }, facts)),
     h("div", { class: "inner" },
       steps
         ? steps.map((step) => {

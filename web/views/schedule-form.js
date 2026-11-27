@@ -41,7 +41,7 @@ export function scheduleForm(schedule, choices) {
   const command = h("textarea", { id: "sched-command", "aria-label": "Command", rows: "2", class: "mono", "data-keep": "sched-command" }, "");
   command.value = start.command ?? "";
   const params = h("div", {});
-  const note = h("div", { class: "hint" }, "Runs in the worker sandbox, in a scratch clone");
+  const note = h("div", { class: "hint" }, "Runs in the worker sandbox, in a scratch copy");
   const title = h("input", { type: "text", id: "sched-title", "data-keep": "sched-title", value: start.title ?? "", autocomplete: "off" });
   const id = h("input", { type: "text", id: "sched-id", "data-keep": "sched-id", value: start.id ?? "", autocomplete: "off", placeholder: "from the title" });
   const enabled = h("input", { type: "checkbox", id: "sched-enabled", onchange: () => { draft.enabled = enabled.checked; } });

@@ -87,7 +87,7 @@ function relatedPanel(status) {
       ? h("dl", { class: "facts" }, repos.map((entry) => [
           h("dt", {}, entry.name),
           h("dd", {},
-            entry.error ? chip("failed", "bad") : entry.note ? chip("not mounted", "") : entry.commit ? chip(`${entry.branch} ${entry.commit.slice(0, 8)}`, "ok") : chip(entry.syncing ? "cloning" : "not checked out", entry.syncing ? "run" : ""),
+            entry.error ? chip("failed", "bad") : entry.note ? chip("not mounted", "") : entry.commit ? chip(`${entry.branch} ${entry.commit.slice(0, 8)}`, "ok") : chip(entry.syncing ? "copying" : "not checked out", entry.syncing ? "run" : ""),
             entry.synced_at ? h("span", { class: "muted" }, ` refreshed ${ago(entry.synced_at)}`) : null, " ",
             open === entry.name ? null : h("button", { class: "small", onclick: () => setForm(entry.name) }, "Edit"),
             h("div", { class: "mono muted caption wrap" }, entry.source, entry.seen_at ? ` → ${entry.seen_at}` : ""),
@@ -96,7 +96,7 @@ function relatedPanel(status) {
         ]))
       : open === "new" ? null : emptyState("No related repositories."),
     open === "new" ? repoForm(null) : null,
-    h("p", { class: "muted hint" }, "Prefer a local directory. A git URL is cloned with the host's git credentials; none are stored here."),
+    h("p", { class: "muted hint" }, "Prefer a local directory. A git URL is copied with the host's git credentials; none are stored here."),
     h("p", { class: "muted hint" }, status.isolation === "docker"
       ? "Agents see them read-only at /context. Refreshed every 15 minutes."
       : "In host mode a directory checkout is writable. A sibling snapshot rejects writes."));

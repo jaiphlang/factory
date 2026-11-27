@@ -259,7 +259,7 @@ function decision(issue) {
       }
       return h("section", { class: "panel" },
         h("div", { class: "row between" },
-          h("span", {}, chip("landed", "ok"), " Commit ", h("code", {}, String(issue.commit).slice(0, 12)), ` on ${issue.base_branch}, `,
+          h("span", {}, chip("Done", "ok"), " Commit ", h("code", {}, String(issue.commit).slice(0, 12)), ` on ${issue.base_branch}, `,
             issue.merge?.auto ? "landed without review." : "after your approval."),
           h("button", { "data-cmd": "undo", class: "danger small", title: "Adds a revert commit; history is kept", onclick: () => act("undo", {}, "Reverting") }, "Undo")));
     case "reverted":
@@ -386,7 +386,7 @@ export async function issueView(id) {
               placeholder: issue.state === "delegated" ? "Add a note" : "Add a note for triage",
               hint: issue.state === "delegated"
                 ? "Stays delegated; the child keeps the work"
-                : "Moves the issue back to triage, which may send it on immediately to Approve scope or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
+                : "Moves the issue back to triage, which may send it on immediately to plan approval or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
             }),
             h("div", { class: "after" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
     ];

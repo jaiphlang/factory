@@ -14,7 +14,7 @@ export const STATE = {
   queued: ["Queued", "", "triage"],
   triaging: ["Triaging", "run", "triage"],
   needs_info: ["Needs your answer", "you", "triage"],
-  plan_review: ["Approve scope", "plan", "plan"],
+  plan_review: ["Plan to approve", "plan", "plan"],
   ready: ["Ready to build", "", "build"],
   building: ["Building", "run", "build"],
   delegated: ["Delegated", "run", "build"],
@@ -22,7 +22,7 @@ export const STATE = {
   reviewing: ["Agent review", "run", "review"],
   reviewed: ["Waiting for the check", "", "check"],
   merging: ["Checking", "run", "check"],
-  review: ["Review changes", "you", "review"],
+  review: ["Changes to review", "you", "review"],
   approved: ["Approved", "", "land"],
   landing: ["Landing", "run", "land"],
   done: ["Done", "ok", "done"],
@@ -232,3 +232,5 @@ export function neighbourNeedsYou(needsYou, currentId) {
 // The pipeline phase a running def belongs to; other defs keep their own name.
 const PHASES = { triage: "triage", plan: "plan", build: "build", review_patch: "review", check_patch: "check", review_merge: "check", land_merge: "land" };
 export const phaseOf = (def) => PHASES[def] ?? def ?? "running";
+// The same, as a stage word for people: Build, Review. Other defs keep their name.
+export const stageWord = (def) => (PHASES[def] ? PHASES[def][0].toUpperCase() + PHASES[def].slice(1) : def ?? "Running");

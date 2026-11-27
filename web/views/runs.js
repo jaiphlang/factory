@@ -28,7 +28,7 @@ export async function runsView() {
       h("p", {}, `${list.total} on disk, newest first, including runs started from the command line.`))),
     h("section", { class: "panel" },
       list.runs.length ? h("table", {},
-        h("thead", {}, h("tr", {}, ["Started", "Issue", "Def", "Source", "Status", "Steps", "Took"].map((label) => h("th", {}, label)))),
+        h("thead", {}, h("tr", {}, ["Started", "Issue", "Flow", "Source", "Status", "Steps", "Took"].map((label) => h("th", {}, label)))),
         h("tbody", {}, list.runs.map((run) =>
           h("tr", { class: "link", onclick: () => (location.hash = `#/run/${encodeURIComponent(run.key)}`) },
             h("td", {}, h("a", { href: `#/run/${encodeURIComponent(run.key)}` }, clock(run.started_at))),
@@ -103,7 +103,7 @@ export async function runView(key) {
                 output.includes(null) ? h("p", { class: "note error", role: "status" }, "Output could not be read. Select the step again to retry.") : null,
                 h("label", {}, "stdout"), h("pre", { class: "out fit" }, output[0]?.text || "(empty)"),
                 output[1]?.text ? [h("label", { class: "spaced" }, "stderr"), h("pre", { class: "out fit" }, output[1].text)] : null,
-              ] : h("p", { class: "muted" }, "A def has no output of its own. Select one of its steps.")]
+              ] : h("p", { class: "muted" }, "This flow has no output of its own. Select one of its steps.")]
           : emptyState("Select a step to read its output.")));
     };
     return [

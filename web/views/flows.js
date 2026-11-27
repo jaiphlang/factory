@@ -169,7 +169,7 @@ export async function flowsView(arg) {
       body = [
         h("div", { class: "row between heading" },
           h("span", { class: "row" },
-            h("label", { class: "inline" }, "Def ", h("select", { onchange: (event) => { flow.def = event.target.value; hooks.refresh(true); } }, defs.map((def) => h("option", { value: def.name, selected: def.name === flow.def }, def.name)))),
+            h("label", { class: "inline" }, "Flow ", h("select", { onchange: (event) => { flow.def = event.target.value; hooks.refresh(true); } }, defs.map((def) => h("option", { value: def.name, selected: def.name === flow.def }, def.name)))),
             h("span", { class: "mono muted" }, `(${chosen?.params ?? ""})`)),
           h("span", { class: "row" },
             h("label", { class: "depth-control inline" }, "Depth ", h("select", { onchange: (event) => { flow.depth = event.target.value; hooks.refresh(true); } }, ["1", "2", "3", "all"].map((depth) => h("option", { value: depth, selected: depth === flow.depth }, depth)))),
@@ -180,7 +180,7 @@ export async function flowsView(arg) {
       ];
     } else {
       const failed = flow.save && flow.save.status !== "running" && flow.save.status !== "succeeded";
-      const saveFailure = flow.saveError || (failed ? "Not saved. The clone is unchanged." : "");
+      const saveFailure = flow.saveError || (failed ? "Not saved. The factory copy is unchanged." : "");
       body = [
         editor(flow),
         h("div", { class: "row between top actions" },
@@ -193,7 +193,7 @@ export async function flowsView(arg) {
           failed && !flow.saveError ? failureText(flow.save.error) : flow.saveError ? " Your edits are kept." : null) : null),
         h("p", { class: "note" }, flow.path.startsWith(`${flow.flowsDir}/`)
           ? "Saving checks the workflows, then commits. An invalid edit is refused."
-          : "Saving commits this file to the factory's clone."),
+          : "Saving commits this file to the factory copy."),
       ];
       queueMicrotask(() => {
         renderDiagnostics();
@@ -236,7 +236,7 @@ export async function flowsView(arg) {
             // Filled here, not only by the editor, so the header keeps its height on
             // both tabs.
             h("span", { id: "file-state" }, flow.loaded ? (flow.draft !== flow.content ? chip("unsaved changes", "you") : chip("saved", "ok")) : null)),
-          defs.length ? h("div", { class: "tabs", role: "tablist" }, tab("edit", "Editor"), tab("graph", `Graph (${defs.length} defs)`)) : null,
+          defs.length ? h("div", { class: "tabs", role: "tablist" }, tab("edit", "Editor"), tab("graph", `Graph (${defs.length} flows)`)) : null,
           body)),
     ];
   });

@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { STATE } from "../web/lib/format.js";
 
 test("the plan and review states are labelled by their action and have different tones", () => {
-  assert.equal(STATE.plan_review[0], "Approve scope");
-  assert.equal(STATE.review[0], "Review changes");
+  assert.equal(STATE.plan_review[0], "Plan to approve");
+  assert.equal(STATE.review[0], "Changes to review");
   assert.notEqual(STATE.plan_review[1], STATE.review[1]);
 });
 

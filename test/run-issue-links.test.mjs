@@ -129,7 +129,7 @@ function issueLinks() {
   return view.querySelectorAll("a").filter((node) => (node.attrs.href ?? "").startsWith("#/issue/"));
 }
 
-test("clicking a Running now row goes to the issue; the def name goes to the run", async () => {
+test("clicking a Running now row goes to the issue; the stage word goes to the run", async () => {
   forgetSignature();
   location.hash = "#/";
   await floorView();
@@ -143,7 +143,7 @@ test("clicking a Running now row goes to the issue; the def name goes to the run
   location.hash = "#/";
   const def = defLink(issueRow);
   assert.equal(def.attrs.href, issueRunHref);
-  assert.equal(def.textContent, "build");
+  assert.equal(def.textContent, "Build");
   def.click();
   assert.equal(location.hash, issueRunHref);
   assert.notEqual(location.hash, "#/issue/I-0001");
@@ -161,7 +161,7 @@ test("the Runs list and run page link to the issue for an issue run, and not for
   location.hash = "#/";
   await runsView();
   const headers = view.querySelector("thead").all().filter((node) => node.tag === "th").map((node) => node.textContent);
-  assert.deepEqual(headers, ["Started", "Issue", "Def", "Source", "Status", "Steps", "Took"]);
+  assert.deepEqual(headers, ["Started", "Issue", "Flow", "Source", "Status", "Steps", "Took"]);
   const rows = view.querySelector("tbody").children.filter((node) => node.tag === "tr");
   assert.equal(rows[0].children[1].textContent, "I-0001");
   assert.equal(rows[1].children[1].textContent, "—");

@@ -8,10 +8,10 @@ const STAGES = [
   ["New", "Every request starts here, from the UI, the API, the drop folder, a submitted patch, an import or an audit."],
   ["Triage", "Reads each request against the backlog and rates its risk from 1 to 10. It can plan the request as one issue, split it into several, or fold it into an issue that has not been built yet."],
   ["Plan", "A plan waits for you when its risk is above the threshold in Settings; a lower-risk plan goes on by itself. You can approve it, answer questions, or ask for changes."],
-  ["Build", "An agent works in a throwaway clone and leaves one git patch, with its confidence in it. The check command runs on it."],
+  ["Build", "An agent works in a throwaway copy and leaves one git patch, with its confidence in it. The check command runs on it."],
   ["Check", "The patch is replayed on the newest code and the full check runs on that tree, one at a time. An agent is called only when the replay conflicts."],
   ["Review", "A second agent scores the patch's quality and recommends merge, reject, replan, or unsure; you decide when the gates ask."],
-  ["Land", "A script, with no agent, commits the patch to the factory's clone. The issue is Done; it can be undone with a revert commit."],
+  ["Land", "A script, with no agent, commits the patch to the factory copy. The issue is Done; it can be undone with a revert commit."],
   ["Done", "Landed issues from the last 7 days. Ready to ship on the Floor lists what the next ship carries."],
   ["Closed", "Rejected, reverted, split or folded, from the last 7 days."],
 ];
@@ -45,12 +45,12 @@ function faqEntries(status) {
   const entry = (title, lines) => ({ title, lines });
   return [
     entry("From request to patch", [
-      "Every build happens in a throwaway clone and leaves one git patch. Nothing an agent writes reaches the repository directly.",
+      "Every build happens in a throwaway copy and leaves one git patch. Nothing an agent writes reaches the repository directly.",
       "",
       "- **Check** replays the patch on the newest commit and reruns the check, one issue at a time. A failure goes back to the builder before anyone reviews it. An agent is called only when the replay conflicts: it resolves them, and the reviewer looks at the combined change.",
       "- **Agent review** reads that replay once the check has passed, several at a time: a second agent recommends merge, reject, or unsure. A rejected patch goes back to the builder with the reviewer's notes.",
       "- The Patch panel shows the builder's excerpts above the full diff. An older patch still shows the marked files first.",
-      "- **Land** is a script with no agent. It commits the reviewed patch to the factory's clone.",
+      "- **Land** is a script with no agent. It commits the reviewed patch to the factory copy.",
       "",
       "You can download any issue's patch from its page.",
       "",
@@ -77,7 +77,7 @@ function faqEntries(status) {
       `**Scores.** The builder rates its confidence in the patch from 1 to 10 (a guess about what you want caps it at 5), and the reviewer rates its quality: correctness, tests, fit, docs and scope. Each comes with a note. When the builder's doubt is about the requirements, the issue asks you first, with its guesses as the question. Below quality **${policy.rebuild_below_quality}** the patch goes back to build with the reviewer's notes. A score missing from an answer is *not scored* and waits for you. Scores only add reasons to wait; set them under Settings, Landing without you, where a table per score band shows how they turned out.`,
     ]),
     entry("Where the work lands", [
-      `The factory never commits to the checkout you work in; shipping only fast-forwards it. It keeps its own clone and commits there on ${code(status.base_branch)}:`,
+      `The factory never commits to the checkout you work in; shipping only fast-forwards it. It keeps its own copy and commits there on ${code(status.base_branch)}:`,
       "",
       "```",
       status.clone.path,

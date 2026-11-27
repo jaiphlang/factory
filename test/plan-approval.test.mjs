@@ -180,7 +180,7 @@ test("plan-approval meta chips drop the state and label risk, type, agent, and a
   await load();
   const meta = view.all().find((node) => node.className.includes("meta"));
   assert.deepEqual(chips(meta), ["Risk: 5", "Type: feature", "Agent: deep · high", "Created by: human"]);
-  assert.ok(!meta.textContent.includes("Approve scope"));
+  assert.ok(!meta.textContent.includes("Plan to approve"));
 });
 
 test("typing feedback swaps Approve for Send feedback", async () => {
@@ -237,7 +237,7 @@ test("the history note is indented with the feed and warns that triage may advan
   assert.ok(compose, "the note sits in the feed content column");
   const hint = compose.all().find((node) => node.className.split(/\s+/).includes("hint") && node.textContent.includes("triage"));
   assert.match(hint.textContent, /back to triage/);
-  assert.match(hint.textContent, /Approve scope/);
+  assert.match(hint.textContent, /plan approval/);
   assert.match(hint.textContent, /Drop or paste images/);
   assert.ok(compose.querySelector("#note-comment"));
   assert.ok(compose.all().some((node) => node.tag === "button" && node.textContent === "Add note"));
