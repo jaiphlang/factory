@@ -154,27 +154,6 @@ test "a conflict resolved by recover is committed with the commit's message, and
   expect_contain out "kept both lines"
 }
 
-def unresolved() {
-  const root = history_scratch("conflict")
-  const mine = rev(root, "mine")
-  const before = rev(root, "main")
-  history.history_step("sync", "${root}/out", "${root}/repo", mine)
-  history.history_step("replay", "${root}/out")
-  const why = "waiting for capacity: no agent is within its usage limits"
-  stdin why -> history.history_step("unresolved", "${root}/out")
-  const result = history.history_step("finish", "${root}/out", "synced.bundle", "rebased")
-  drop_dir(root)
-  return "before=${before} ${result}"
-}
-
-test "a conflict recover cannot resolve leaves the clone's head and says which commit and why" {
-  const out = unresolved()
-  expect_contain out "\"status\": \"unresolved\""
-  expect_contain out "\"rewritten\": {}"
-  expect_contain out "(F2) conflicts in a.txt"
-  expect_contain out "waiting for capacity"
-}
-
 def recover_fails() {
   const root = history_scratch("conflict")
   const mine = rev(root, "mine")
@@ -186,13 +165,16 @@ def recover_fails() {
   return "how=${how} ${result}"
 }
 
-test "the replay gives a conflict to recover and stops the rewrite when recover fails" {
+test "a conflict recover cannot resolve stops the rewrite, keeps the clone's head and says which commit and why" {
   mock def history.resolve(dir, out, stage, purpose, feedback, readings) {
-    fail "no agent could resolve it"
+    fail "waiting for capacity: no agent is within its usage limits"
   }
   const out = recover_fails()
   expect_contain out "how=unresolved"
-  expect_contain out "no agent could resolve it"
+  expect_contain out "\"status\": \"unresolved\""
+  expect_contain out "\"rewritten\": {}"
+  expect_contain out "(F2) conflicts in a.txt"
+  expect_contain out "waiting for capacity"
 }
 
 def drop(stacked, line) {
@@ -202,6 +184,7 @@ def drop(stacked, line) {
   }
   const onto = rev(root, "main~2")
   const first = rev(root, "main~1")
+  const root_commit = drop_refused(root, onto)
   history.history_step("drop", "${root}/out", "${root}/repo", first)
   const pending = history.history_step("replay", "${root}/out")
   if pending != "" {
@@ -212,12 +195,21 @@ def drop(stacked, line) {
   const result = history.history_step("finish", "${root}/out", "undone.bundle", "undone")
   const out = history_summary(root, result, onto)
   drop_dir(root)
-  return "conflict=${pending} ${out}"
+  return "conflict=${pending} ${out} first=${root_commit}"
 }
 
-test "dropping an unshipped commit replays the ones after it onto its parent" {
+# Why the drop of `commit` is refused, or "dropped".
+def drop_refused(root, commit) {
+  history.history_step("drop", "${root}/out", "${root}/repo", commit) catch (err) {
+    return "${err}"
+  }
+  return "dropped"
+}
+
+test "dropping an unshipped commit replays the ones after it onto its parent; the first commit cannot be dropped" {
   const out = drop("no", "")
   expect_contain out "conflict= status=undone log=F2 bundle=ok rewritten=1 mapped=yes linear=yes a=one,two,three,four"
+  expect_contain out "is the first commit"
 }
 
 test "dropping a commit a later one builds on goes to recover" {
@@ -226,22 +218,6 @@ test "dropping a commit a later one builds on goes to recover" {
 }
 
 script undo_patch = 'cat "$1/out/undo.patch"'
-
-def drop_first() {
-  const root = history_scratch()
-  const first = rev(root, "main~2")
-  history.history_step("drop", "${root}/out", "${root}/repo", first) catch (err) {
-    drop_dir(root)
-    return "${err}"
-  }
-  drop_dir(root)
-  return "dropped"
-}
-
-test "the first commit cannot be dropped" {
-  const why = drop_first()
-  expect_contain why "is the first commit"
-}
 
 script same = 'if [ "$1" = "$2" ]; then printf head; else printf commit; fi'
 
@@ -259,15 +235,12 @@ def inverse(which, stacked) {
   return "on=${on} ${patch}"
 }
 
-test "the inverse of a commit is written on the head when it comes out cleanly" {
-  const out = inverse("main~1", "no")
-  expect_contain out "on=head"
-  expect_contain out "Subject: [PATCH] Undo \"F\""
-  expect_contain out "deleted file mode"
-}
-
-test "the inverse of a commit a later one builds on is written on the commit itself, for Integrate to replay" {
-  const out = inverse("main~1", "yes")
-  expect_contain out "on=commit"
-  expect_contain out "-four"
+test "the inverse of a commit is written on the head when it comes out cleanly, else on the commit itself for Integrate to replay" {
+  const clean = inverse("main~1", "no")
+  expect_contain clean "on=head"
+  expect_contain clean "Subject: [PATCH] Undo \"F\""
+  expect_contain clean "deleted file mode"
+  const stacked = inverse("main~1", "yes")
+  expect_contain stacked "on=commit"
+  expect_contain stacked "-four"
 }
