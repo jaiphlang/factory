@@ -15,13 +15,13 @@ const flows = join(root, "flows");
 const read = (path) => readFileSync(join(root, path), "utf8");
 
 const STAGES = ["triage.jh", "build.jh", "rewire.jh", "review.jh", "integrate.jh", "ship.jh", "sync.jh", "undo.jh"];
-const STEPS = ["land.jh", "batch.jh"];
+const STEPS = ["land.jh"];
 const SCHEDULES = ["security_audit.jh", "docs_parity.jh", "improvement_audit.jh", "chaos.jh", "github_issues.jh"];
 const HOST = ["pull_into.jh", "save_files.jh", "capacity.jh"];
 const SUPPORT = ["doctor.jh", "assistant.jh", "sync_resolve.jh", "runtime.jh"];
 const LIB = ["tests.jh", "agents.jh", "usage.jh", "git.jh", "common.jh", "prompts.jh"];
 const GONE = ["merge.jh", "check.jh", "check_step.jh", "host.jh", "agents.jh", "audits.jh", "chaos.jh", "doctor.jh", "assistant.jh", "usage.jh", "github_issues.jh", "flow_edit.jh", "sync_resolve.jh", "batch.jh", "revert.jh",
-  "steps/triage.jh", "steps/build.jh", "steps/check.jh", "steps/review.jh", "steps/ship.jh", "host/sync.jh", "host/revert.jh", "support/flow_edit.jh"];
+  "steps/batch.jh", "steps/triage.jh", "steps/build.jh", "steps/check.jh", "steps/review.jh", "steps/ship.jh", "host/sync.jh", "host/revert.jh", "support/flow_edit.jh"];
 // The contract stages, in contract.json order, and the file each one calls.
 const CONTRACT = JSON.parse(read("contract.json"));
 const STAGE_DEFS = { triage: "triage", build: "build", rewire: "rewire", review: "review", integrate: "integrate", ship: "ship", sync: "sync", undo: "undo" };
@@ -83,7 +83,7 @@ test("factory.jh only wires the contract: no scripts, one call each", () => {
   const source = read("flows/factory.jh");
   assert.doesNotMatch(source, /^(export )?script /m);
   const bodies = defs(source);
-  assert.ok(bodies.length >= 29, "every contract, internal and schedule def stays exported");
+  assert.ok(bodies.length >= 28, "every contract, internal and schedule def stays exported");
   for (const [name, body] of bodies) {
     const returns = body.match(/\breturn\b/g) ?? [];
     if (name === "main") {
@@ -112,7 +112,7 @@ test("host work is called from the host stages, land or host, and the test recip
   const bodies = Object.fromEntries(defs(source));
   const calls = {
     sync: "sync_stage.main",
-    land: "land_step.land",
+    validate_landed: "land_step.validate_landed",
     land_merge: "land_step.land_merge",
     undo: "undo_stage.main",
     pull_into: "pull_flow.pull_into",

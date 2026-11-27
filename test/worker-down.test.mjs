@@ -1,6 +1,7 @@
 // An agent worker that cannot start does not stop the factory: its UI and
 // API come up, the status says in one sentence why agent work waits, and the
-// host worker still syncs and lands. Runs its own factory under Docker
+// host worker still syncs. Integrate runs on the agent worker, so an approved
+// patch waits for it. Runs its own factory under Docker
 // isolation with an image that is not there.
 
 import assert from "node:assert/strict";
@@ -67,10 +68,10 @@ test("the factory starts and serves its UI when the agent worker cannot start", 
   assert.equal(after.last_error, "");
 });
 
-test("with only the agent worker down, a land and a sync still run", async () => {
+test("with only the agent worker down, a sync still runs and an approved patch waits for Integrate", async () => {
   const clone = app.config.cloneDir;
   const inClone = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: clone, encoding: "utf8" }).trim();
-  // An approved patch on the clone's commit, as a check leaves it.
+  // An approved patch on the clone's commit.
   const head = inClone("rev-parse", "HEAD");
   const scratch = mkdtempSync(join(tmpdir(), "factory-down-patch-"));
   execFileSync("git", ["clone", "--quiet", clone, scratch]);
@@ -84,18 +85,15 @@ test("with only the agent worker down, a land and a sync still run", async () =>
   app.store.saveIssue(issue);
   rmSync(scratch, { recursive: true, force: true });
 
-  const landed = await waitFor(async () => {
-    const current = (await (await fetch(`${base}/api/issues/${issue.id}`)).json());
-    return current.state === "done" ? current : null;
-  });
-  assert.equal(inClone("show", "HEAD:LANDED.md"), "landed");
 
   // A commit on your branch: the sync brings it into the clone.
   writeFileSync(join(repo, "SYNCED.md"), "synced\n");
   git("add", "SYNCED.md");
   git("commit", "--quiet", "-m", "Add SYNCED.md");
   await waitFor(async () => inClone("ls-files", "SYNCED.md") === "SYNCED.md");
-  assert.ok(landed.commit, "the landing recorded its commit");
+  const waiting = await (await fetch(`${base}/api/issues/${issue.id}`)).json();
+  assert.equal(waiting.state, "approved", "Integrate needs the agent worker");
+  assert.equal(inClone("ls-files", "LANDED.md"), "");
   const status = await (await fetch(`${base}/api/status`)).json();
   assert.equal(status.worker.problems[0].role, "agent", "the agent worker is still down");
   assert.equal(status.last_error, "");
