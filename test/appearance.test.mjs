@@ -151,3 +151,21 @@ test("Floor Activity Load more indents to the title column", () => {
   assert.match(read("web/views/floor.js"), /class: "feed-more"/);
   assert.match(read("web/views/floor.js"), /class: "link"/);
 });
+
+test("styles cap prose and form fields at --read-width, not tables, diagrams or code", () => {
+  const css = read("web/styles.css");
+  assert.match(css, /--read-width: 72ch;/);
+  const field = css.match(/:where\(([^{]*)\) \{\s*max-width: var\(--read-width\);/);
+  assert.ok(field, "field cap rule");
+  for (const sel of ["input:not([type])", 'input[type="text"]', "select", "textarea", ".field > .hint"]) {
+    assert.ok(field[1].includes(sel), sel);
+  }
+  assert.match(css, /\.grow,\s*\.editor textarea \{\s*max-width: none;/);
+  const prose = css.match(/(\.prose > :is\([^{]*\)) \{\s*max-width: var\(--read-width\);/);
+  assert.ok(prose, "prose cap rule");
+  assert.match(prose[1], /ul:not\(:has\(pre, table, \.diagram\)\)/);
+  assert.match(prose[1], /ol:not\(:has\(pre, table, \.diagram\)\)/);
+  // Only p, lists and headings are capped; pre, table and .diagram are never in the :is() list.
+  assert.doesNotMatch(prose[1].replace(/:not\(:has\([^)]*\)\)/g, ""), /pre|table|diagram/);
+  assert.match(css, /\.anno-row \.prose > :is\(p, ul, ol, h3, h4\) \{\s*max-width: none;/);
+});
