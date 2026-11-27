@@ -15,7 +15,7 @@ Phases (commit each, run touched tests + full suite at the end on macOS):
 6. [ ] Typed results via jaiph `returns` enums/arrays. Jaiph landed it in def0ef25 (2026-11-27 11:50); ~/.local/bin/jaiph 0.16.1 built 11:51 has it (enum + [{...}] compile; malformed enum is E_PARSE). CHECK: the Docker worker image's jaiph must have it too (rebuild image or mount host jaiph) before relying on it.
 7. [x] Customization: github import/comment, run_command, audits out of contract.json (server keeps generic schedule dispatch; write-back via API/outcomes).
 8. [x] docs/contract.md written; README index. [ ] pipeline/workflows/checking-and-landing docs updated to match.
-9. [ ] Add the @sha256 digest to docker/Dockerfile JAIPH_RUNTIME (0.16.2, tag-only pin in f6daf3b) and bump the setup-jaiph action pin in ci.yml to the v0.16.2 commit. Full suite on macOS, merge to main (factory paused), ship + restart, one real issue end to end.
+9. [ ] (digest + setup-jaiph pin done) Full suite on macOS, merge to main (factory paused), ship + restart, one real issue end to end.
 
 Decisions log:
 - State ids stay (stored); meanings remap: built = waiting for agent review; reviewing; approved = waiting for Integrate; merging = integrating; review = waits for you.
