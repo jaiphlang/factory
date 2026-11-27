@@ -217,13 +217,6 @@ export def import_github_issues(project, label, trusted_authors, write_back) {
   return github.import_issues(project, label, trusted_authors, write_back)
 }
 
-# Customization: run a shell command in a scratch clone, without an agent
-# credential, on the agent worker (the default). Schedule it with
-# args {"command": "…"}.
-export def run_command(command) {
-  return runtime.run_command(command)
-}
-
 # Customization: the audits. Each returns {source, summary, findings[]};
 # the factory files every finding for triage as an "audit:<source>" issue,
 # which never merges without a person.
@@ -265,5 +258,5 @@ export def chaos_check(readings) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; stages: triage, build, rewire, review, integrate, ship, sync, undo; factory: save_files, capacity, selfcheck, agent_ping, ask, doctor; customization: security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, run_command, import_github_issues."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; stages: triage, build, rewire, review, integrate, ship, sync, undo; factory: save_files, capacity, selfcheck, agent_ping, ask, doctor; customization: security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, import_github_issues."
 }

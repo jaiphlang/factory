@@ -170,15 +170,14 @@ test("the shipped and this repository's factory.json load their schedules unchan
   }
 });
 
-test("a schedule runs a def, on the agent worker unless it names the host, and a command is refused with the fix", () => {
-  assert.deepEqual(load([{ id: "lint", cron: "0 1 * * *", def: "run_command", args: { command: "npm run lint" } }]),
-    [{ id: "lint", title: "lint", def: "run_command", args: { command: "npm run lint" }, cron: "0 1 * * *", enabled: true }]);
+test("a schedule runs a def, on the agent worker unless it names the host", () => {
+  assert.deepEqual(load([{ id: "docs", cron: "0 1 * * *", def: "docs_parity", args: { docs_paths: "docs" } }]),
+    [{ id: "docs", title: "docs", def: "docs_parity", args: { docs_paths: "docs" }, cron: "0 1 * * *", enabled: true }]);
   assert.deepEqual(load([{ id: "gh", cron: "0 1 * * *", def: "import_issues", worker: "host" }]),
     [{ id: "gh", title: "gh", def: "import_issues", args: {}, worker: "host", cron: "0 1 * * *", enabled: true }]);
   assert.deepEqual(load([{ id: "a", cron: "0 1 * * *", def: "code_health", worker: "agent" }])[0].worker, undefined, "agent is the default and is not kept");
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health", worker: "elsewhere" }]), /worker must be "agent" or "host"/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *" }]), /needs def/);
-  assert.throws(() => load([{ id: "x", cron: "0 1 * * *", command: "npm run lint" }]), /has a command; a schedule runs a def now: set def to a def of factory\.jh that runs the command, and pass the command in args/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: ["code_health"] }]), /def must be the name/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health", args: [] }]), /args must be an object/);
 });

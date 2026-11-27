@@ -47,21 +47,6 @@ export def selfcheck() {
   return environment_report()
 }
 
-script scheduled_command use FACTORY_SCRATCH = '''
-  set -uo pipefail
-  root="${FACTORY_SCRATCH:?FACTORY_SCRATCH is not set}"
-  mkdir -p "$root"
-  dir="$(mktemp -d "$root/command-XXXXXX")"
-  trap 'rm -rf "$dir"' EXIT
-  git clone --quiet --shared "$JAIPH_WORKSPACE" "$dir/repo" >&2 || exit 1
-  cd "$dir/repo"
-  bash -c "$1" 2>&1
-'''
-
-export def run_command(command) {
-  git.in_repo()
-  return scheduled_command(command)
-}
 
 # The Settings health check, on the quick tier.
 export def agent_ping(readings) {

@@ -26,7 +26,7 @@ test("a listed value reaches ship only; an unlisted declared key is empty", () =
   assert.equal(grantedValue("ship", "SHIP_TOKEN", names, env), SECRET);
   assert.equal(grantedValue("ship", "UNLISTED", names, env), "");
   assert.equal(grantedValue("ship", "SHIP_TOKEN", names, {}), "");
-  for (const def of ["pull_into", "sync", "build", "land", "run_command"]) {
+  for (const def of ["pull_into", "sync", "build", "land", "import_github_issues"]) {
     assert.equal(grantedValue(def, "SHIP_TOKEN", names, env), "", def);
   }
   assert.deepEqual(shipGrantMap(names, env), { SHIP_TOKEN: SECRET });

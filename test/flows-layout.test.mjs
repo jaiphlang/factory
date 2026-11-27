@@ -83,7 +83,7 @@ test("factory.jh only wires the contract: no scripts, one call each", () => {
   const source = read("flows/factory.jh");
   assert.doesNotMatch(source, /^(export )?script /m);
   const bodies = defs(source);
-  assert.ok(bodies.length >= 27, "every contract and internal def, and the customization examples, stay exported");
+  assert.ok(bodies.length >= 26, "every contract and internal def, and the customization examples, stay exported");
   for (const [name, body] of bodies) {
     const returns = body.match(/\breturn\b/g) ?? [];
     if (name === "main") {

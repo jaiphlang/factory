@@ -63,7 +63,7 @@ Not stages.
 
 - [`support/assistant.jh`](support/assistant.jh) — agent, no tools. The Help page's question. `ask` in `factory.jh` sets the flags that remove the tools.
 - [`support/doctor.jh`](support/doctor.jh) — agent, no tools. One diagnosis of a hung run.
-- [`support/runtime.jh`](support/runtime.jh) — no agent. `selfcheck`, `run_command` (an example a schedule names to run a shell command in a scratch clone, without a credential), and `agent_ping`.
+- [`support/runtime.jh`](support/runtime.jh) — no agent. `selfcheck` and `agent_ping`.
 
 ## Lib
 

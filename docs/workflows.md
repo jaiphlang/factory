@@ -29,7 +29,7 @@ The engine is the product; the workflows are free to change. Any set of workflow
 
 The shipped stages get the status and the other agent fields from Jaiph's typed `prompt … returns "{…}"`, with enums for status-like fields and arrays of records for lists, so Jaiph checks the answer's shape. An answer that does not match fails the step without a retry, and the issue goes to **Needs attention** with the field Jaiph named; the builder alone is first asked once to restate its answer, so a build's work is not lost to one wrong field. A `*.test.jh` that mocks such a prompt must return JSON that matches its schema.
 
-Everything else in `factory.jh` is customization: the defs your schedules name (the GitHub import, the command runner, the audits) are examples the factory knows nothing about. A schedule in `factory.json` names the def and the worker it runs on, and a flow that files issues or reports outcomes calls the [HTTP API](api.md#issues) ([schedules](schedules.md)). Add, change or delete them without touching the factory.
+Everything else in `factory.jh` is customization: the defs your schedules name (the GitHub import, the audits) are examples the factory knows nothing about. A schedule in `factory.json` names the def and the worker it runs on, and a flow that files issues or reports outcomes calls the [HTTP API](api.md#issues) ([schedules](schedules.md)). Add, change or delete them without touching the factory.
 
 The first rule is checked every time a workflow changes, and already in Integrate for a patch that changes the workflows ([the pipeline](capacity.md#what-runs-at-once)). The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 

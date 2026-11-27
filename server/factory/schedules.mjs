@@ -1,7 +1,7 @@
 // Schedules: what the factory starts on a cron clock. Each runs one
 // exported def of the served workflows with its `args`, on the worker it
 // names ("worker": "host", or the agent worker by default). The factory
-// knows no schedule def by name: an import, a write-back, a command runner
+// knows no schedule def by name: an import, a write-back
 // or an audit is the workflows' own flow, and one that files issues does
 // it through the HTTP API (docs/schedules.md). A def that takes `readings`
 // calls an agent: it waits for capacity and counts against the daily

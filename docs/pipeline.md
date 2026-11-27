@@ -37,7 +37,6 @@ Ship fast-forwards your checkout and then runs the steps that repository's ship 
 | `import_github_issues` | **no**, on the host worker | Customization, not contract: [the GitHub import](schedules.md#the-github-import-and-write-back) files a tracker's issues through the API and writes their outcomes back. |
 | `security_audit` | yes, read-only | Customization: runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
 | `docs_parity`, `dependency_audit`, `code_health`, `improvement_audit`, `chaos_check` | yes, read-only | Customization: the other example audits; `improvement_audit` mines run journals ([schedules](schedules.md#the-improvement-audit)); `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
-| `run_command` | no | Customization: runs a shell command in a scratch clone for a schedule that names it; see [Schedules](schedules.md#the-command-runner). |
 | `ask` | yes, no tools | Answers a question from the Help page's assistant with the quick tier, from a snapshot the control plane passes; see [The assistant](assistant.md). Optional in the contract. |
 | `doctor` | yes, no tools | Diagnoses a hung run from the facts a script gathers and names one fix; see [the doctor](watchdog.md#the-doctor). Optional in the contract. |
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `lib/agents.jh` whether an agent can take work. Runs on the host. |

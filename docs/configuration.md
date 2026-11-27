@@ -29,7 +29,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   "schedules": [
     { "id": "security", "def": "security_audit", "cron": "0 2 * * *",
       "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } },
-    { "id": "lint", "cron": "30 1 * * *", "def": "run_command", "args": { "command": "npm ci && npm run lint" } }
+    { "id": "docs", "cron": "30 1 * * *", "def": "docs_parity", "args": { "docs_paths": "docs" } }
   ],
   "context": [
     { "name": "chaincode", "path": "~/work/chaincode" },
@@ -78,7 +78,7 @@ Pause is a Settings control. Appearance (theme and background) is kept in this b
 | `policy.max_runs_per_day` | Caps agent runs in any 24 hours; the doctor's runs count (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40). Settings takes any positive integer. |
 | `base_branch` | Defaults to the branch your checkout is on when the factory first starts. |
 | `commit_author` | The author of each commit Integrate lands, as `"Name <email>"` (default `Jaiph Factory <factory@jaiph.org>`). The factory is always the committer, and a submitted patch keeps its own author. The subject and trailers are in [the contract](contract.md#conventions). |
-| `schedules` | Each runs a def of the workflows (`def` with `args`) on a five-field `cron` in the server's local time zone, on the agent worker unless `"worker": "host"`. A shell command is the `run_command` example def with `args` `{command}`. The keys, the two workers, the API that adds, changes and removes them, and the shipped examples are in [Schedules](schedules.md). |
+| `schedules` | Each runs a def of the workflows (`def` with `args`) on a five-field `cron` in the server's local time zone, on the agent worker unless `"worker": "host"`. The keys, the two workers, the API that adds, changes and removes them, and the shipped examples are in [Schedules](schedules.md). |
 | `run_retention_days` | How long a finished run stays in the runs directory before it moves to the [run archive](ledger.md#the-run-archive), at start and then daily (positive integer, default 14). Runs in flight, runs of an open issue and each schedule's last run stay whatever their age. |
 | `run_archive_max_gb` | Caps the archive (positive number, default none). Over it, the oldest days are compressed, one `tar.gz` per day; nothing is deleted. Without it the archive only grows. |
 | `run_archive_delete` | `true` or `false` (default `false`): lets the oldest compressed days be deleted once every day is compressed and the archive is still over `run_archive_max_gb`. It is never implied by the cap; each deletion is an Activity entry. |

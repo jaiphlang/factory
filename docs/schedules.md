@@ -1,6 +1,6 @@
 # Schedules
 
-**Summary.** A schedule runs one def of the served workflows on a cron clock, with its arguments, on the worker it names. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. The factory knows no schedule def by name: the GitHub import, the command runner and the audits are example flows in your workflows ([customization, not contract](contract.md#customization-not-contract)), and a flow that files issues does it through the [HTTP API](api.md#issues) like any client. This page is the owner of the schedule keys, their API, the two workers a schedule can run on, how a scheduled flow reaches the API, the shipped examples (the GitHub import and write-back, the command runner, the audits), and the weekly improvement audit.
+**Summary.** A schedule runs one def of the served workflows on a cron clock, with its arguments, on the worker it names. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. The factory knows no schedule def by name: the GitHub import and the audits are example flows in your workflows ([customization, not contract](contract.md#customization-not-contract)), and a flow that files issues does it through the [HTTP API](api.md#issues) like any client. This page is the owner of the schedule keys, their API, the two workers a schedule can run on, how a scheduled flow reaches the API, the shipped examples (the GitHub import and write-back, the audits), and the weekly improvement audit.
 
 ## In factory.json
 
@@ -8,8 +8,6 @@
 "schedules": [
   { "id": "security", "title": "Security audit", "cron": "0 2 * * *",
     "def": "security_audit", "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } },
-  { "id": "lint", "title": "Nightly lint", "cron": "30 1 * * *",
-    "def": "run_command", "args": { "command": "npm ci && npm run lint" } },
   { "id": "github-issues", "title": "Check GitHub issues every 15 minutes", "cron": "*/15 * * * *",
     "def": "import_github_issues", "worker": "host", "enabled": false,
     "args": { "project": "owner/repo", "label": "factory", "trusted_authors": "you, a-colleague", "write_back": "no" } }
@@ -23,7 +21,7 @@
 - `worker`: optional, `"agent"` (the default) or `"host"`. See [the two workers](#the-two-workers).
 - `enabled`: optional, default `true`.
 
-A schedule naming a def that `factory.jh` does not export stops the factory at start. Command schedules are gone: an entry with `command` is refused with the fix, which is to name a def that runs the command, such as the shipped `run_command`, and pass the command in `args` (`"def": "run_command", "args": {"command": "…"}`).
+A schedule naming a def that `factory.jh` does not export stops the factory at start.
 
 ## The two workers
 
@@ -39,17 +37,6 @@ A flow on the host worker reads `FACTORY_API`: the path of a file in the state d
 ## Results
 
 The Schedules page shows each schedule's last run: its status and a summary. The summary is the result's `summary` field when the flow returns one, otherwise the end of its output. A result with a `findings` list has each finding filed for triage as an issue from `audit:<source>` (the result's `source`, else the def), whose patch always waits for a human; a finding with the same `fingerprint` as an open issue is not filed again, and the row shows how many findings there were and how many were new. That is the convention the shipped audits use, so their agent output never holds an API token. A flow can file issues itself instead, through the API.
-
-## The command runner
-
-`run_command(command)`, exported from the shipped `factory.jh`, runs a shell command:
-
-- on the worker the schedule names; on the agent worker (the default) in Docker isolation it runs inside the agent container with the repository mounted read-only ([isolation](isolation.md)). In host isolation it runs on this machine, like the agents.
-- in a fresh scratch clone at the factory clone's current commit, removed when it ends, so it cannot change the clone. Its product is its output; it has no patch.
-- with none of the agent credentials or tracker tokens: Jaiph scripts get only the variables they declare and are granted.
-- Output (stdout and stderr) is the run's result; a non-zero exit fails the run. The run is in the run history and the activity feed like any other.
-
-It takes no `readings`, so it calls no agent and is free.
 
 ## The GitHub import and write-back
 
@@ -86,7 +73,7 @@ Each write is validated as a whole file and committed to `.jaiph/factory/factory
 
 Routes, fields and status codes: [HTTP API](api.md#schedules). In short: `POST /api/schedules/<id>` changes the fields it names, `id` among them; `worker` `""`, `null` or `"agent"` goes back to the agent worker; a rename keeps the last run. A Ship schedule run answers `{queued: true}` and has no run id until the lane starts the flow.
 
-A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field (`command` among them), no `def`, a `def` the served workflows do not export, an argument the def does not take, a `worker` other than `agent` or `host`, a `worker` on a Ship schedule, or a def the factory itself runs on the host worker other than `ship`. These answer `409`; an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
+A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, no `def`, a `def` the served workflows do not export, an argument the def does not take, a `worker` other than `agent` or `host`, a `worker` on a Ship schedule, or a def the factory itself runs on the host worker other than `ship`. These answer `409`; an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
 
 ## The Schedules page
 

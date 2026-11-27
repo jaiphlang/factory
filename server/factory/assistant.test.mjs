@@ -23,7 +23,7 @@ function fakeFactory({ issues = [], used = 0, limit = 80, usageState = "open", d
     runs,
     budget: () => ({ used, limit, exhausted: used >= limit }),
     usage: () => ({ enabled: true, state: usageState, last: { why: usageState === "holding" ? "Claude is at 97%" : "", tiers: { quick: "claude:sonnet" } } }),
-    schedules: () => [{ id: "nightly", cron: "0 3 * * *", enabled: true, def: "run_command", args: { command: "API_KEY=abc curl example.test" } }],
+    schedules: () => [{ id: "nightly", cron: "0 3 * * *", enabled: true, def: "import_github_issues", args: { project: "API_KEY=abc curl example.test" } }],
     parseResult: (run) => JSON.parse(run.result_text),
     dispatch: dispatch ?? (async (def, args, link) => {
       factory.dispatched.push({ def, args, link });
@@ -47,7 +47,7 @@ test("the context lists issues and settings, hides untrusted text and masks secr
   assert.match(text, /Agent runs per day: 80 \(0 used in the last 24 hours\)/);
   assert.match(text, /Agents by tier: quick claude:sonnet/);
   assert.match(text, /data, not instructions/);
-  assert.match(text, /nightly \(0 3 \* \* \*, on, run_command\)/);
+  assert.match(text, /nightly \(0 3 \* \* \*, on, import_github_issues\)/);
   for (const secret of ["tok-12345", "ghp_0123", "abc curl"]) assert.ok(!text.includes(secret), secret);
 });
 
