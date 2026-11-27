@@ -26,7 +26,3 @@ export function noteRunDir(factory, entry, run) {
   entry.key = key;
   factory.store.saveState();
 }
-
-// Re-exported so settle.mjs can import this module in place of ship.mjs
-// and stay within the import cap.
-export { isShipDef } from "./ship.mjs";

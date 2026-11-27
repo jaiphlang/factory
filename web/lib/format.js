@@ -26,7 +26,7 @@ export const STATE = {
   approved: ["Approved, waiting for Integrate", "", "land"],
   landing: ["Landing", "run", "land"],
   done: ["Done", "ok", "done"],
-  reverted: ["Reverted", "", "closed"],
+  reverted: ["Undone", "", "closed"], // stored state id
   rejected: ["Rejected", "", "closed"],
   split: ["Split", "", "closed"],
   attention: ["Needs attention", "bad", ""],

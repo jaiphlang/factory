@@ -80,14 +80,7 @@ export function banners(...extra) {
         status.usage.probing ? "Checking…" : "Check now")));
   }
   if (status.budget.exhausted) out.push(h("div", { class: "banner" }, `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));
-  if (status.clone.sync_review && status.clone.sync_conflict) {
-    const id = status.clone.sync_conflict;
-    out.push(h("div", { class: "banner", role: "status" }, "Approve ", h("a", { href: `#/issue/${id}` }, id), " to unblock merging"));
-  } else if (status.clone.sync_conflict) {
-    const id = status.clone.sync_conflict;
-    out.push(h("div", { class: "banner" }, `Your ${status.base_branch} and the factory's commits change the same lines. An agent resolves it in `,
-      h("a", { href: `#/issue/${id}` }, id), "; checking and landing wait until you approve the resolution."));
-  } else if (status.clone.sync_error) {
+  if (status.clone.sync_error) {
     out.push(h("div", { class: "banner bad" }, `The factory's clone could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
       h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }

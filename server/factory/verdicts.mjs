@@ -51,7 +51,7 @@ export function sendBack(factory, issue) {
   const fixes = issue.review_fixes ?? 0;
   const { max_review_fixes: limit, rebuild_below_quality: rebuild } = factory.policy;
   const { recommendation, notes, summary } = issue.review;
-  const replan = recommendation === "replan" && !["patch", "sync"].includes(issue.type);
+  const replan = recommendation === "replan" && issue.type !== "patch";
   const lowQuality = belowRebuild(factory.policy, issue.quality);
   if (["flows", "patch"].includes(issue.type) || fixes >= limit || !(replan || lowQuality || recommendation === "reject")) return false;
   const quality = lowQuality ? `Quality ${issue.quality.score} of 10 is below ${rebuild}: ${issue.quality.note || "the reviewer gave no note."}` : "";

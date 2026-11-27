@@ -42,7 +42,7 @@ export function openingFields({ priority, risk, suggested_risk }) {
 const HEADER_FIELDS = [
   "id", "type", "title", "state", "source", "kind", "priority", "risk", "suggested_risk", "tier", "effort", "fingerprint", "summary",
   "attempts", "fresh", "review_fixes", "requests_from", "failed_from", "after_closed", "limit_retries", "interruptions", "interventions", "approved_patch_id", "approved_change_id", "commit", "landed_at", "reverted_by",
-  "patch", "submitted", "confidence", "quality", "review", "key_changes", "merge", "external", "parent", "children", "after", "child", "hold", "delegated", "untrusted", "audited", "upstream", "form", "created_at", "updated_at",
+  "patch", "submitted", "confidence", "quality", "review", "key_changes", "merge", "external", "parent", "children", "after", "child", "hold", "delegated", "untrusted", "audited", "upstream", "undoes", "form", "created_at", "updated_at",
 ];
 const MARK = "<!-- factory:";
 

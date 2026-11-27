@@ -194,8 +194,8 @@ export class Factory {
     return run;
   }
 
-  // The clone has one writer at a time: sync, Integrate, landing,
-  // undo, and saves all take this lane.
+  // The clone has one writer at a time: sync, Integrate, validating a
+  // landing, undo, and saves all take this lane.
   laneBusy() {
     return this.store.state.active.some((entry) => entry.lane);
   }
@@ -227,25 +227,13 @@ export class Factory {
   async driveLane(issues) {
     if (this.laneBusy()) return null;
     if (this.repo.needsSync()) {
-      // A sync that failed is not repeated until your branch moves again.
-      if (!this.syncProblem()) {
-        if (!this.needsDef("sync")) return null;
-        await this.dispatch("sync", { upstream: this.config.workspace, branch: this.baseBranch }, { by: "factory", lane: true });
-        return null;
-      }
-      // laneHeld (conflicts.mjs) is this stop: nothing else integrates or
-      // lands until the resolution is approved.
-      if (this.laneHeld(issues)) return null;
-      const resolved = issues.find((issue) => issue.type === "sync" && issue.state === "approved");
-      if (!resolved) return null;
-      if (resolved.patch.base_sha !== this.repo.head()) {
-        this.store.transition(resolved, "ready", "factory", "the clone moved since the resolution; resolving again");
-        return null;
-      }
-      await this.startStage("land", resolved);
+      // A sync that stopped is not repeated until you retry it or your
+      // branch moves; until then nothing integrates (laneHeld, conflicts.mjs).
+      if (this.syncProblem()) return null;
+      if (!this.needsDef("sync")) return null;
+      await this.startSync({ by: "factory" });
       return null;
     }
-    this.closeStaleConflict();
     return this.nextBatch(issues);
   }
 
@@ -321,7 +309,6 @@ export class Factory {
       // factory that keeps failing (watchdog.mjs).
       // Then the doctor, for the hung runs it found (doctor.mjs).
       this.noteWaitReasons(this.store.listIssues());
-      this.noteConflictApproval();
       await this.watch(now.getTime(), this.clock.mono())
         .then(() => this.consultDoctor(now.getTime()))
         .catch((error) => this.log(`watchdog: ${error.message}`));

@@ -256,7 +256,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       // may name; anything else is the human at this factory.
       const by = body.via === "parent" ? "parent" : "human";
       if (body.action === "cancel") await factory.cancelIssue(issue.id);
-      else if (body.action === "undo") await factory.undo(issue.id);
+      else if (body.action === "undo") await factory.undo(issue.id, by);
       else await factory.act(issue.id, body.action, { ...body, by });
       return send(200, store.getIssue(issue.id));
     }

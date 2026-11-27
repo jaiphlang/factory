@@ -82,7 +82,10 @@ test("a dependent with a run in flight has it cancelled first", async (t) => {
   const b = issue("B", { after: a.id, state: "building" });
   b.runs.push({ run_id: "run-1", def: "build", status: "running" });
   store.addActive({ issue: b.id, run_id: "run-1", stage: "build" });
-  await factory.settleRevert({ issue: a.id }, { result_text: '{"commit":"abc123"}' }, "succeeded", "");
+  // The Undo issue that takes it out landed.
+  const undo = issue("Undo A", { state: "done", undoes: a.id });
+  undo.commit = "abc123";
+  await factory.afterLanding(undo);
   assert.equal(a.state, "reverted");
   assert.deepEqual(cancelled, ["run-1"]);
   assert.equal(b.runs[0].status, "cancelled");

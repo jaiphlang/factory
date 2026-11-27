@@ -15,7 +15,6 @@ import { issueCard } from "./issues.mjs";
 
 export function status({ config, store, factory, workers, runs, repo, context }) {
   const issues = store.listIssues();
-  const conflict = factory.syncProblem() ? factory.conflictIssue() : null;
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
   const gate = factory.policyGate();
@@ -76,10 +75,9 @@ export function status({ config, store, factory, workers, runs, repo, context })
       last_ship: factory.lastShip(),
       needs_sync: repo.needsSync(),
       sync_error: factory.syncProblem(),
-      // The open conflict issue resolving it, when the problem is a conflict.
-      sync_conflict: conflict?.id ?? "",
-      // Set while that issue waits in review: the Floor banner asks for approval.
-      sync_review: conflict?.state === "review",
+      // The last sync: { at, ok, status (in-sync, fast-forwarded, rebased,
+      // unresolved, failed or invalid), error, summary, upstream }, or null.
+      sync: store.state.sync ?? null,
       // The last Ship and its outcome, or the one queued; ship: what the
       // Ship button runs and says it does.
       pull: store.state.pull ?? null,
@@ -106,7 +104,7 @@ export function status({ config, store, factory, workers, runs, repo, context })
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
     // The freeze sentence for the merge and land station keys, or null.
-    lane_hold: factory.laneHoldStatus(issues),
+    lane_hold: factory.laneHoldStatus(),
     // Findings, the last watchdog and doctor interventions, and why nothing runs.
     health: health({ store, factory }),
     // Landed and rejected issues by score band, for the Settings table.
@@ -168,8 +166,6 @@ export function activityEvents({ store }) {
   for (const issue of store.listIssues()) {
     for (const row of issueActivity(issue)) events.push(row);
   }
-  const notice = store.state?.conflict_approval;
-  if (notice?.text) events.push({ at: notice.at, issue: notice.issue, title: notice.title ?? "", by: "factory", text: notice.text });
   for (const entry of store.dispatches().slice(-200)) {
     if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
     else if (["child", "archive", "ship", "batch"].includes(entry.kind)) events.push({ at: entry.at, by: entry.by, text: entry.note });
@@ -270,7 +266,8 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     return send(202, { queued: true });
   }
   if (head === "clone" && id === "sync" && method === "POST") {
-    const run = await factory.retrySync();
+    // A note for the agent that resolves the conflict, when it stopped on one.
+    const run = await factory.retrySync(String(body?.feedback ?? ""));
     return send(202, { run_id: run.run_id });
   }
 

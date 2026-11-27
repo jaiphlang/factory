@@ -4,7 +4,7 @@
 // no history line per tick.
 
 import { stageKey } from "./stages.mjs";
-import { conflictHold, conflictHoldText } from "./conflicts.mjs";
+import { laneHeld, syncHoldText } from "./conflicts.mjs";
 import { buildOverlap, overlapText } from "./overlap.mjs";
 import { chainWait } from "./chain.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
@@ -49,21 +49,17 @@ function laneText(factory) {
   return `waiting for the lane: ${holder.issue} is ${doing}`;
 }
 
-// Approved patches wait on the conflict issue for the whole time the lane
-// is held.
-function conflictWait(factory, issue) {
-  if (issue.type === "sync") return null;
-  const hold = conflictHold(factory);
-  if (!hold) return null;
-  if (issue.state !== "approved") return null;
-  return { kind: "blocked", text: conflictHoldText(factory, hold) };
+// Approved patches wait on the sync for the whole time the lane is held.
+function syncWait(factory, issue) {
+  if (issue.state !== "approved" || !laneHeld(factory)) return null;
+  return { kind: "blocked", text: syncHoldText(factory) };
 }
 
 // { kind, text } for a waiting issue, or null when it is not waiting.
 export function waitReason(factory, issue) {
   if (String(issue.waiting ?? "").startsWith(WORKFLOWS_WAIT)) return { kind: "", text: issue.waiting };
-  const conflict = conflictWait(factory, issue);
-  if (conflict) return conflict;
+  const held = syncWait(factory, issue);
+  if (held) return held;
   // A part for a child waits on the part before it, not on a slot. The
   // sentence is the same blocked note as below.
   if (issue?.child && (issue.state === "ready" || issue.state === "plan_review")) return chainWait(factory, issue);

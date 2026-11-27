@@ -2,7 +2,7 @@
 // the status and the Floor say the same thing the scheduler does. Returns
 // null when work is running or there is nothing the factory could start.
 
-import { conflictHold, conflictHoldText } from "./conflicts.mjs";
+import { laneHeld, syncHoldText } from "./conflicts.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
 // Integrate (approved) may call an agent, so it waits like agent work.
@@ -51,9 +51,8 @@ export function idleReason(factory) {
   // The defs every other step waits for.
   const missing = ["sync", "capacity"].find((def) => factory.missingDefs?.has(def));
   if (missing) return reason("missing_def", factory.missingDefNote(missing));
-  const hold = conflictHold(factory, issues);
-  if (hold && open.some((issue) => LANE_STATES.includes(issue.state))) {
-    return reason("sync_conflict", conflictHoldText(factory, hold));
+  if (open.some((issue) => LANE_STATES.includes(issue.state)) && laneHeld(factory)) {
+    return reason("sync_conflict", syncHoldText(factory));
   }
   const agentWork = open.filter((issue) => AGENT_STATES.includes(issue.state));
   if (agentWork.length === 0) return null;

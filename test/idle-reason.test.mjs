@@ -7,18 +7,17 @@ import { test } from "node:test";
 import { idleReason } from "../server/factory/idle.mjs";
 import { noteWaitReasons } from "../server/factory/waiting.mjs";
 
-function fake({ issues = [], active = [], paused = false, restarting = false, sync = false, conflict = null, budget = false, usage = "open", missing = [] } = {}) {
+function fake({ issues = [], active = [], paused = false, restarting = false, sync = false, budget = false, usage = "open", missing = [] } = {}) {
   return {
     paused,
     missingDefs: new Set(missing),
     missingDefNote: (def) => `The workflows in the factory's clone have no ${def} def.`,
     config: { maxConcurrent: 4 },
-    store: { state: { active }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), saveIssue() {} },
+    store: { state: { active, sync: sync ? { ok: false, status: "unresolved", error: "conflict" } : null }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), saveIssue() {} },
     workers: { restarting },
     baseBranch: "main",
     repo: { needsSync: () => sync },
     syncProblem: () => (sync ? "conflict" : ""),
-    conflictIssue: () => conflict,
     budget: () => ({ exhausted: budget }),
     usage: () => ({ state: usage, last: usage === "holding" ? { why: "Claude is at 93% (limit 90%)" } : null }),
     laneBusy: () => false,
@@ -40,17 +39,15 @@ test("a worker restarting", () => {
   assert.equal(idleReason(fake({ issues: [issue("I-1", "queued")], restarting: true })).code, "worker_restarting");
 });
 
-test("merges held by a sync conflict name the issue resolving it", () => {
-  const conflict = issue("I-9", "building", "", { type: "sync" });
-  const reason = idleReason(fake({ issues: [issue("I-1", "approved"), conflict], sync: true }));
+test("merges held by a sync that stopped on a conflict say so", () => {
+  const reason = idleReason(fake({ issues: [issue("I-1", "approved")], sync: true }));
   assert.equal(reason.code, "sync_conflict");
-  assert.equal(reason.text, "Merging and landing wait for I-9, which resolves a conflict between your main and the factory's commits.");
+  assert.equal(reason.text, "Merging and landing wait: taking your main stopped on a conflict the agent could not resolve. Retry the sync, with a note for the agent if it helps.");
 });
 
-test("no sync-conflict idle reason without a conflict, or once the resolution is approved", () => {
-  assert.equal(idleReason(fake({ issues: [issue("I-1", "approved")], sync: true })), null);
-  const approved = issue("I-9", "approved", "", { type: "sync" });
-  assert.equal(idleReason(fake({ issues: [issue("I-1", "approved"), approved], sync: true })), null);
+test("no sync idle reason while nothing waits to integrate, or once your branch is taken", () => {
+  assert.equal(idleReason(fake({ issues: [issue("I-1", "done")], sync: true })), null);
+  assert.equal(idleReason(fake({ issues: [issue("I-1", "approved")] })), null);
 });
 
 test("daily budget used up", () => {

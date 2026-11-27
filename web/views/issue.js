@@ -262,9 +262,10 @@ function decision(issue) {
         h("div", { class: "row between" },
           h("span", {}, chip("Done", "ok"), " Commit ", h("code", {}, String(issue.commit).slice(0, 12)), ` on ${issue.base_branch}, `,
             issue.merge?.auto ? "landed without review." : "after your approval."),
-          h("button", { "data-cmd": "undo", class: "danger small", title: "Adds a revert commit; history is kept", onclick: () => act("undo", {}, "Reverting") }, "Undo")));
+          h("button", { "data-cmd": "undo", class: "danger small", title: "Not shipped yet: drops it from the factory's clone. Shipped: files an Undo issue that takes it out.", onclick: () => act("undo", {}, "Undoing") }, "Undo")));
     case "reverted":
-      return h("section", { class: "panel" }, chip("reverted"), " Landed as ", h("code", {}, String(issue.commit).slice(0, 12)), ", then reverted by ", h("code", {}, String(issue.reverted_by).slice(0, 12)), ".");
+      return h("section", { class: "panel" }, chip("reverted"), " Landed as ", h("code", {}, String(issue.commit).slice(0, 12)),
+        issue.reverted_by ? [", then undone by ", h("code", {}, String(issue.reverted_by).slice(0, 12)), "."] : ", then dropped from the factory's clone before it shipped.");
     case "split": {
       const children = issue.related.children;
       const folded = children.filter((child) => child.parent !== issue.id);

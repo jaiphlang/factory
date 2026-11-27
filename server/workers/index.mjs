@@ -7,8 +7,10 @@
 //     read-only, and can write only to a scratch directory and the runs
 //     directory. Agents run here.
 //   - the host worker is a local process with no agent credentials. It runs
-//     the scripts-only defs that write to the clone (sync, land, revert,
-//     save_files) or your checkout (pull_into, ship).
+//     the scripts-only defs that write to the clone (validate_landed,
+//     save_files) or your checkout (ship). Integrate, sync and undo run with
+//     the agents (recover may call one) and publish their commits as a
+//     bundle; the control plane moves the clone to them.
 //
 // worker.mjs is one process; commands.mjs builds its command line. A worker
 // that cannot load the clone's workflows serves the last good ones
@@ -35,7 +37,7 @@ export { RemoteWorker, Worker, WorkerBusy, imageExists };
 // capacity runs here too: a `claude setup-token` token can run agents but
 // cannot see the plan's usage, so the reading uses the stored `claude` and
 // `cursor-agent` logins on this machine.
-export const HOST_DEFS = ["sync", "validate_landed", "undo", "pull_into", "ship", "save_files", "import_github_issues", "comment_github_issue", "capacity", "land_merge"];
+export const HOST_DEFS = ["validate_landed", "ship", "save_files", "import_github_issues", "comment_github_issue", "capacity"];
 // How often a worker that could not start is tried again.
 export const REVIVE_MS = 60000;
 
