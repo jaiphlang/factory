@@ -1,0 +1,13 @@
+#
+# Undo [host]: the undo stage. Take a landed commit out with a revert
+# commit.
+#
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+
+export def main(id, commit) {
+  git.in_repo()
+  const reverted = git.revert(commit)
+  log "Reverted ${id} (${commit}) with ${reverted}"
+  return common.to_json("commit", reverted)
+}

@@ -116,30 +116,34 @@ test "the prompt listing names the required defs with their parameters" {
   expect_equal out "- land(id, patch, base_sha, kind)"
 }
 
-# A contract where check_patch and review_merge are optional with the same
-# parameters, and four workflow sets: only the new def, only the old one,
-# both, and one that changes the new def's parameters. Prints the directory.
-script merge_def_sets = python3'''
+# A contract shaped like contract.json: integrate required, doctor
+# optional, and a `retired` section from an older contract that the check
+# ignores. Five workflow sets: both defs, integrate alone, neither, doctor
+# with other parameters, and integrate with other parameters. Prints the
+# directory.
+script stage_def_sets = python3'''
   import json
   import os
   import tempfile
 
   params = ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"]
-  made = tempfile.mkdtemp(prefix="factory-merge-defs-")
+  doctor = ["symptom", "run_id"]
+  made = tempfile.mkdtemp(prefix="factory-stage-defs-")
   with open(os.path.join(made, "contract.json"), "w", encoding="utf-8") as handle:
-      json.dump({"defs": {"land": ["id"]}, "optional": {"check_patch": params, "review_merge": params}}, handle)
+      json.dump({"defs": {"integrate": params}, "optional": {"doctor": doctor},
+                 "retired": {"report_issue": ["connector"]}}, handle)
 
   def block(name, signature):
       return f"export def {name}{signature} {{\n  return \"ok\"\n}}\n"
 
-  land = block("land", "(id)")
   sig = "(" + ", ".join(params) + ")"
   wrong = "(" + ", ".join(params) + ", extra)"
   sets = {
-      "check_patch": land + block("check_patch", sig),
-      "review_merge": land + block("review_merge", sig),
-      "both": land + block("check_patch", sig) + block("review_merge", sig),
-      "bad": land + block("check_patch", wrong) + block("review_merge", sig),
+      "both": block("integrate", sig) + block("doctor", "(symptom, run_id)"),
+      "integrate": block("integrate", sig),
+      "neither": block("selfcheck", "()"),
+      "bad_optional": block("integrate", sig) + block("doctor", "(symptom)"),
+      "bad_required": block("integrate", wrong),
   }
   for name, body in sets.items():
       folder = os.path.join(made, name)
@@ -160,18 +164,22 @@ def check_flows(dir, name) {
   return "ok"
 }
 
-def merge_defs_checked() {
-  const made = merge_def_sets()
-  const only_new = check_flows(made, "check_patch")
-  const only_old = check_flows(made, "review_merge")
+def stage_defs_checked() {
+  const made = stage_def_sets()
   const both = check_flows(made, "both")
-  const bad = check_flows(made, "bad")
+  const alone = check_flows(made, "integrate")
+  const neither = check_flows(made, "neither")
+  const bad_optional = check_flows(made, "bad_optional")
+  const bad_required = check_flows(made, "bad_required")
   drop_tree(made)
-  return "${only_new}|${only_old}|${both}|${bad}"
+  return "${both}|${alone}|${neither}|${bad_optional}|${bad_required}"
 }
 
-test "the contract check accepts check_patch, review_merge, or both" {
-  const out = merge_defs_checked()
-  expect_contain out "ok|ok|ok|"
-  expect_contain out "check_patch: parameters changed"
+test "the contract check requires the stage defs, allows a missing optional one, and ignores retired" {
+  const out = stage_defs_checked()
+  expect_contain out "ok|ok|fail: "
+  expect_contain out "integrate: removed or no longer exported"
+  expect_contain out "doctor: parameters changed"
+  expect_contain out "integrate: parameters changed"
+  expect_not_contain out "report_issue"
 }

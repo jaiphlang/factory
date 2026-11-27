@@ -1,4 +1,4 @@
-// The shipped ship flow (flows/steps/ship.jh), run by jaiph on scratch
+// The shipped ship flow (flows/ship.jh), run by jaiph on scratch
 // repositories: by default it is the pull and nothing else, with pull_into's
 // refusals and result, and git's own reason for any other failure. A step a
 // repository adds runs after a successful pull, never after a refused one.
@@ -15,8 +15,8 @@ const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const root = mkdtempSync(join(tmpdir(), "factory-ship-"));
 const git = (cwd, ...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd, encoding: "utf8" }).trim();
 
-// Calls ship.run on one checkout and pull_into on a twin of it.
-const ENTRY = `import "./steps/ship.jh" as ship
+// Calls ship.main on one checkout and pull_into on a twin of it.
+const ENTRY = `import "./ship.jh" as ship
 import "./lib/git.jh" as git
 
 def pull_outcome(target, branch) {
@@ -27,7 +27,7 @@ def pull_outcome(target, branch) {
 }
 
 export def main(ship_target, pull_target, branch) {
-  const shipped = ship.run(ship_target, branch)
+  const shipped = ship.main(ship_target, branch)
   const pulled = pull_outcome(pull_target, branch)
   return "\${pulled}|\${shipped}"
 }
@@ -55,12 +55,11 @@ function scenario(name, arrange, { step = false } = {}) {
   git(clone, "commit", "--quiet", "-m", "v1");
   const flows = join(dir, "flows");
   mkdirSync(join(flows, "lib"), { recursive: true });
-  mkdirSync(join(flows, "steps"), { recursive: true });
   for (const file of ["common.jh", "git.jh", "prompts.jh"]) cpSync(join(home, "flows", "lib", file), join(flows, "lib", file));
-  const ship = readFileSync(join(home, "flows", "steps", "ship.jh"), "utf8");
+  const ship = readFileSync(join(home, "flows", "ship.jh"), "utf8");
   const custom = ship.replace(/def after_pull\(target, head\) \{\n {2}return ""\n\}/, MARK_STEP);
   assert.notEqual(custom, ship, "ship.jh has the after_pull this test replaces");
-  writeFileSync(join(flows, "steps", "ship.jh"), step ? custom : ship);
+  writeFileSync(join(flows, "ship.jh"), step ? custom : ship);
   writeFileSync(join(flows, "try.jh"), ENTRY);
   const targets = ["ship", "pull"].map((which) => {
     const target = join(dir, which);

@@ -1,15 +1,15 @@
 #
-# Check: replay a patch on the current commit, resolve conflicts, run the
-# test recipe, and recommend whether to merge. An agent runs only when the
-# replay conflicts. review_merge and check_patch both call run.
+# Integrate: replay a patch on the current commit, resolve conflicts, run
+# the test recipe, and recommend whether to merge. An agent runs only when
+# the replay conflicts. factory.jh's integrate calls main.
 #
-import "../lib/common.jh" as common
-import "../lib/git.jh" as git
-import "../lib/contract.jh" as contract
-import "../lib/excerpts.jh" as excerpts
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+import "./lib/contract.jh" as contract
+import "./lib/excerpts.jh" as excerpts
 import "./build.jh" as build_flow
 import "./review.jh" as review_flow
-import "../lib/tests.jh" as tests
+import "./lib/tests.jh" as tests
 
 const resolver_role = """
   You are a senior engineer in an autonomous software factory. You finish
@@ -90,10 +90,10 @@ def check_rebased(id, dir, check_cmd) {
 # keeps the defaults. `mode` is "rebase" when a separate review reads this
 # replay, or the change was already reviewed: the reviewer then runs only
 # when conflicts had to be resolved. "review" always reviews, which is how
-# workflows with no review_patch still judge the patch. In both modes a
+# workflows with no review def still judge the patch. In both modes a
 # patch that breaks the running factory's contract is rejected like a
 # failing check, naming the def, and goes back to build.
-export def run(id, title, plan, patch, check_cmd, mode, model, effort) {
+export def main(id, title, plan, patch, check_cmd, mode, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("check-${id}")
   const base = git.head(dir)

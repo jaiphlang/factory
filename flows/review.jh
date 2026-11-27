@@ -1,14 +1,14 @@
 #
-# Review: read a checked patch and recommend whether it should land.
-# review_alone runs once the check has passed, many at a time: it applies
+# Review: the review stage. Read a checked patch and recommend whether it should land.
+# main runs once the check has passed, many at a time: it applies
 # the replayed patch on the tree the check passed and asks a reviewing
 # agent whether that change should be merged. Check calls review again
 # after a replay that had to be resolved.
 #
-import "../lib/common.jh" as common
-import "../lib/git.jh" as git
-import "../lib/contract.jh" as contract
-import "../lib/excerpts.jh" as excerpts
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
+import "./lib/contract.jh" as contract
+import "./lib/excerpts.jh" as excerpts
 
 const reviewer_role = """
   You are the merge gate of an autonomous software factory. You did not
@@ -183,7 +183,7 @@ export script quality_of = python3'''
 # this exact tree. Returns {recommendation, verdict_reason, summary, notes,
 # quality, quality_note, confidence_agreement}, and key_changes when the
 # reviewer replaces the builder's list.
-export def review_alone(id, title, plan, patch, base, check, model, effort) {
+export def main(id, title, plan, patch, base, check, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("review-${id}")
   git.apply_at_base(dir, base, patch)

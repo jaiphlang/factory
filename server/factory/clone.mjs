@@ -86,7 +86,7 @@ export async function settleRevert(factory, entry, run, status, text) {
 // The runs that write to the clone, and shipping, which must not see it
 // change halfway. The check also holds the lane, but it works in a scratch
 // copy and only reads the clone.
-export const CLONE_WRITERS = ["sync", "land", "revert", "save_files", "pull_into", "ship"];
+export const CLONE_WRITERS = ["sync", "land", "undo", "save_files", "pull_into", "ship"];
 
 // Hands edited files to the host def that validates and commits them.
 // Returns the run to poll.
@@ -128,5 +128,5 @@ export async function undo(factory, id) {
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   if (issue.state !== "done" || !issue.commit) throw new ActionError(`${id} has not landed, so there is nothing to undo`);
   if (factory.laneBusy()) throw new ActionError("the factory is writing to its clone right now; try again in a moment");
-  return factory.dispatch("revert", { id: issue.id, commit: issue.commit }, { issue: issue.id, by: "human", lane: true });
+  return factory.dispatch("undo", { id: issue.id, commit: issue.commit }, { issue: issue.id, by: "human", lane: true });
 }

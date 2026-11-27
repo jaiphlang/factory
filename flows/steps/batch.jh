@@ -15,7 +15,7 @@
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git
 import "../lib/contract.jh" as contract
-import "./build.jh" as build_flow
+import "../build.jh" as build_flow
 import "../lib/tests.jh" as tests
 
 # Replays the patch files in $4 (one path per line) in scratch clone $1, in

@@ -313,7 +313,7 @@ test("check_batch caps the batch, and 1 merges each patch alone, as before batch
 test("without the check_batch def, or after a batch could not run on this head, each patch merges alone", async () => {
   const issues = ["I-1", "I-2"].map((id) => reviewed(id));
   const { factory, activity, dispatched } = batchFactory(issues);
-  factory.defParams = { review_merge: [] };
+  factory.defParams = { integrate: [] };
   assert.equal(batchToMerge(factory, issues, issues[0]), null);
   factory.defParams = {};
   await startBatch(factory, batchToMerge(factory, issues, issues[0]));

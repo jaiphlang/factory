@@ -1,10 +1,10 @@
 #
-# Sync [host]: bring the factory's clone up to date with your checkout.
+# Sync [host]: the sync stage. Bring the factory's clone up to date with your checkout.
 #
-import "../lib/git.jh" as git
+import "./lib/git.jh" as git
 
 # Bring the clone up to date with your checkout.
-export def sync(upstream, branch) {
+export def main(upstream, branch) {
   git.in_repo()
   const record = git.sync(upstream, branch)
   log "Sync with ${upstream} ${branch}: ${record}"

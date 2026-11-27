@@ -19,10 +19,10 @@ test "the doctor cleans nothing that is not there" {
 }
 
 test "the doctor passes an action for the control plane through" {
-  mock prompt "{\"diagnosis\":\"The flow loops.\",\"action\":\"open_issue\",\"details\":\"check_step.jh retries forever\",\"pids\":\"\",\"remove_lock\":\"no\",\"remove_clone\":\"no\"}"
-  const out = doctor.run("No new event for 11 minutes.", "no-such-run", "review_merge", "I-0002", "")
+  mock prompt "{\"diagnosis\":\"The flow loops.\",\"action\":\"open_issue\",\"details\":\"integrate.jh retries forever\",\"pids\":\"\",\"remove_lock\":\"no\",\"remove_clone\":\"no\"}"
+  const out = doctor.run("No new event for 11 minutes.", "no-such-run", "integrate", "I-0002", "")
   expect_contain out "\"action\": \"open_issue\""
-  expect_contain out "check_step.jh retries forever"
+  expect_contain out "integrate.jh retries forever"
 }
 
 test "the doctor turns an unknown action into none" {

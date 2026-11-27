@@ -204,21 +204,21 @@ export function stageCall(factory, stage, issue) {
     return ["land_merge", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, upstream: issue.upstream }];
   }
   if (stage === "build") {
-    const def = issue.type === "flows" ? "edit_flows" : "build";
+    const def = issue.type === "flows" ? "rewire" : "build";
     // A submitted patch is always the previous attempt: the build keeps it.
     const prior = issue.type === "patch" || (issue.feedback && !issue.fresh) ? factory.handoff(issue, def) : "";
-    if (def === "edit_flows") {
+    if (def === "rewire") {
       return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(factory.builderFeedback(issue), def), prior_patch: prior }];
     }
     const plan = withReferences(issue.type === "patch" ? `${issue.plan}\n\n${SUBMITTED_NOTE}` : issue.plan, factory.referencedIssues(issue));
     return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(plan, def), feedback: factory.forAgent(factory.builderFeedback(issue), def), check_cmd: factory.check, prior_patch: prior, tier: issue.tier ?? "", effort: issue.effort ?? "" }];
   }
   if (stage === "review") {
-    return ["review_patch", {
+    return ["review", {
       id: issue.id,
       title: issue.title,
-      plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), "review_patch"),
-      patch: factory.handoff(issue, "review_patch"),
+      plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), "review"),
+      patch: factory.handoff(issue, "review"),
       base_sha: issue.patch.base_sha ?? "",
       check: issue.patch.check || "not run",
       tier: issue.tier ?? "",
@@ -226,23 +226,19 @@ export function stageCall(factory, stage, issue) {
     }];
   }
   if (stageKey(stage) === "check") {
-    // check_patch when the workflows serve it; review_merge otherwise.
-    // serves() is true for every name until the defs are read, so an unread
-    // set keeps review_merge, the def older workflows have.
-    const known = Object.keys(factory.defParams ?? {}).length > 0;
-    const def = known && serves(factory, "check_patch") ? "check_patch" : "review_merge";
-    factory.log?.(`check uses ${def}`);
+    // The check calls the integrate stage.
+    const def = "integrate";
     return [def, {
       id: issue.id,
       title: issue.title,
       plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), def),
       patch: factory.handoff(issue, def),
       check_cmd: issue.type === "flows" ? "true" : factory.check,
-      // With review_patch, this check only resolves a conflict: the agent
+      // With a review def, this check only resolves a conflict: the agent
       // review runs after it, on the replay. Without that def, the check
       // reviews the patch, and a re-check of a stored review still only
       // calls an agent when the replay conflicts.
-      mode: (Object.keys(factory.defParams ?? {}).length > 0 && serves(factory, "review_patch")) || issue.approved_patch_id || issue.review || issue.review_before_check ? "rebase" : "review",
+      mode: (Object.keys(factory.defParams ?? {}).length > 0 && serves(factory, "review")) || issue.approved_patch_id || issue.review || issue.review_before_check ? "rebase" : "review",
       tier: issue.tier ?? "",
       effort: issue.effort ?? "",
     }];

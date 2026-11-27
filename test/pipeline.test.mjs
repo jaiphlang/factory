@@ -28,7 +28,7 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.equal((await api("/api/status")).json.idle, null, "nothing is left to start, so nothing is explained");
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
     ["queued", "triaging", "ready", "building", "reviewed", "merging", "built", "reviewing", "approved", "landing", "done"]);
-  const review = done.runs.find((run) => run.def === "review_patch");
+  const review = done.runs.find((run) => run.def === "review");
   assert.equal(done.review.run_id, review.run_id, "a clean replay keeps the agent's review; the check calls no agent");
 
   const patch = (await api(`/api/issues/${id}/patch`)).json;
@@ -253,7 +253,7 @@ test("a reviewing agent that says no sends the patch back to build, then to a hu
   // sees it. A rejection sends it back to build, so repeated rejections
   // cost one check each. Only the attempt that stays rejected waits for
   // a human. That is the intended cost of this order.
-  const attempt = ["build", "check_patch", "review_patch"];
+  const attempt = ["build", "integrate", "review"];
   const checked = (issue) => issue.runs.filter((run) => attempt.includes(run.def)).map((run) => run.def);
   const rounds = (n) => Array.from({ length: n }, () => attempt).flat();
   assert.deepEqual(checked(held), rounds(3), "each attempt is checked, the reviewer rejects it, and it goes back to build");

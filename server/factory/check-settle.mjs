@@ -53,10 +53,10 @@ export function settleMerge(factory, issue, result, run, artifact = "changes.pat
   // The first check of a patch, before any agent review. The check passed
   // on the replay that will land; the reviewing agent reads that replay.
   // review_before_check exempts only the patch already reviewed at the
-  // switch; a new build clears it. Workflows with no review_patch let this
+  // switch; a new build clears it. Workflows with no review def let this
   // check's own verdict decide.
   const known = Object.keys(factory.defParams ?? {}).length > 0;
-  const separate = !known || factory.serves?.("review_patch") !== false;
+  const separate = !known || factory.serves?.("review") !== false;
   if (!earlier && !issue.review_before_check && passed && separate) {
     issue.review = null;
     issue.quality = null;

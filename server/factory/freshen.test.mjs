@@ -32,7 +32,7 @@ function fakeFactory({ head = "h2", clean = false } = {}) {
         transitions.push(note);
       },
     },
-    stageCall: () => ["review_merge", { id: "I-1", patch: "/handoff/I-1.patch", check_cmd: "npm test", mode: "review" }],
+    stageCall: () => ["integrate", { id: "I-1", patch: "/handoff/I-1.patch", check_cmd: "npm test", mode: "review" }],
     dispatch: async (def, args, meta) => {
       dispatched.push({ def, args, meta });
       return { run_id: "run-9" };
@@ -78,7 +78,7 @@ test("a rebase runs the check's def in rebase mode, off the lane and without the
   const issue = reviewed();
   await startRebase(factory, issue);
   const [call] = factory.dispatched;
-  assert.equal(call.def, "review_merge");
+  assert.equal(call.def, "integrate");
   assert.equal(call.args.mode, "rebase");
   assert.equal(call.args.check_cmd, "true", "the lane runs the check on the tree that lands");
   assert.equal(call.meta.lane, false);

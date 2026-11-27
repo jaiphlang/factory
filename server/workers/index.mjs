@@ -35,7 +35,7 @@ export { RemoteWorker, Worker, WorkerBusy, imageExists };
 // capacity runs here too: a `claude setup-token` token can run agents but
 // cannot see the plan's usage, so the reading uses the stored `claude` and
 // `cursor-agent` logins on this machine.
-export const HOST_DEFS = ["sync", "land", "revert", "pull_into", "ship", "save_files", "import_github_issues", "comment_github_issue", "import_issues", "report_issue", "capacity", "land_merge"];
+export const HOST_DEFS = ["sync", "land", "undo", "pull_into", "ship", "save_files", "import_github_issues", "comment_github_issue", "capacity", "land_merge"];
 // How often a worker that could not start is tried again.
 export const REVIVE_MS = 60000;
 

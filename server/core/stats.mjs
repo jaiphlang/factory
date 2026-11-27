@@ -6,8 +6,9 @@ const FIELD_NOTE = /^(priority|after|tier|effort|risk) .* → /;
 const WAIT = ["queued", "ready", "plan_review", "review", "reviewed", "approved"];
 const STAGE_ORDER = ["triage", "plan", "build", "review", "rebase", "check", "land"];
 const DEF_STAGE = {
-  triage: "triage", plan: "plan", build: "build", review_patch: "review",
-  check_patch: "check", review_merge: "check", land: "land", land_merge: "land",
+  triage: "triage", plan: "plan", build: "build", review: "review",
+  integrate: "check", land: "land", land_merge: "land",
+  review_patch: "review", check_patch: "check", review_merge: "check", // stored def name
 };
 const OUTCOMES = ["failed", "interrupted", "cancelled"];
 

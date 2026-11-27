@@ -44,7 +44,7 @@ function laneText(factory) {
   if (holder?.batch) return `waiting for the lane: a batch of ${holder.batch.length} is being checked`;
   if (!holder?.issue) return "waiting for the lane";
   const doing = holder.stage === "land" || holder.def === "land" ? "landing"
-    : stageKey(holder.stage) === "check" || holder.def === "review_merge" || holder.def === "check_patch" ? "checking"
+    : stageKey(holder.stage) === "check" || holder.def === "integrate" || holder.def === "review_merge" || holder.def === "check_patch" ? "checking" // stored def name
     : "using the lane";
   return `waiting for the lane: ${holder.issue} is ${doing}`;
 }

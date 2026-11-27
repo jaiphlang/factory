@@ -163,7 +163,7 @@ test("a new build drops the in-flight mark, so the next check waits for an agent
   const { factory } = factoryWith();
   // The check only replays. A clean replay's recommendation is merge, and
   // no reviewing agent wrote it. The mark must not let that land.
-  factory.defParams = { review_patch: [], check_patch: [] };
+  factory.defParams = { review: [], integrate: [] };
   const issue = issueOf({
     state: "building",
     risk: 2,
@@ -175,9 +175,9 @@ test("a new build drops the in-flight mark, so the next check waits for an agent
   assert.equal(issue.review, null);
   assert.equal(issue.review_before_check, undefined);
 
-  factory.defParams = { check_patch: [] };
+  factory.defParams = { integrate: [] };
   assert.equal(factory.stageCall("check", issue)[1].mode, "review", "this patch is not forced through a check that skips the reviewer");
-  factory.defParams = { review_patch: [], check_patch: [] };
+  factory.defParams = { review: [], integrate: [] };
   assert.equal(factory.stageCall("check", issue)[1].mode, "rebase");
 
   issue.state = "merging";

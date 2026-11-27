@@ -1,5 +1,5 @@
 {
-  "note": "The defs the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes. A workflow edit that breaks this is refused before it goes live. The defs under optional are called only when a feature needs them (run_command: command schedules; ask: the Help page's assistant; doctor: the watchdog's diagnosis of a hung run; import_github_issues and comment_github_issue: a GitHub import schedule and its write-back; ship: the Ship button and Ship schedules, with pull_into as the fallback when it is missing; check_patch: the check, with review_merge as the fallback when check_patch is missing; review_merge stays optional for this release and is removed in a later one; check_batch: the check for several patches at once, without which each patch is merged alone; improvement_audit: the weekly improvement audit); when factory.jh exports one, it keeps these parameters. The defs under retired are no longer called; the shipped factory.jh still exports them with these parameters, because a factory running an older contract checks the workflows it lands against that one. grants lists the env keys both workers grant the workflows (values are set in server/workers/commands.mjs and docker/worker-entrypoint.sh); a workflow change that uses any other key is refused, because it would not load in the running workers. optional_results lists result fields a def may add: the builder's confidence and the reviewer's quality (docs/scores.md). A def that leaves them out is judged by the other gates alone; one that returns a field without a whole number from 1 to 10 in it is not scored, and the patch waits for a human.",
+  "note": "The stages the control plane calls in .jaiph/factory/flows/factory.jh, with the parameters it passes (docs/contract.md). factory.jh exports one def per stage, named as here, and each calls main in that stage's file under flows/ (triage.jh, build.jh, rewire.jh, review.jh, integrate.jh, ship.jh, sync.jh, undo.jh); what a stage file does is yours to change. save_files, capacity, selfcheck and agent_ping are what the factory itself needs. The defs under optional are called only when a feature needs them (ask: the Help page's assistant; doctor: the watchdog's diagnosis of a hung run); when factory.jh exports one, it keeps these parameters. Schedules and integrations (the GitHub import and write-back, command schedules, the audits) are customization, not contract: factory.jh may export them, and a schedule names them. A workflow edit that drops a def listed here or changes its parameters is refused before it goes live. grants lists the env keys both workers grant the workflows (values are set in server/workers/commands.mjs and docker/worker-entrypoint.sh); a workflow change that uses any other key is refused, because it would not load in the running workers. optional_results lists result fields a stage may add: the builder's confidence and the reviewer's quality (docs/scores.md). A stage that leaves them out is judged by the other gates alone; one that returns a field without a whole number from 1 to 10 in it is not scored, and the patch waits for a human.",
   "defs": {
     "triage": [
       "id",
@@ -19,7 +19,14 @@
       "effort",
       "readings"
     ],
-    "review_patch": [
+    "rewire": [
+      "id",
+      "instruction",
+      "feedback",
+      "prior_patch",
+      "readings"
+    ],
+    "review": [
       "id",
       "title",
       "plan",
@@ -30,43 +37,28 @@
       "effort",
       "readings"
     ],
-    "edit_flows": [
+    "integrate": [
       "id",
-      "instruction",
-      "feedback",
-      "prior_patch",
+      "title",
+      "plan",
+      "patch",
+      "check_cmd",
+      "mode",
+      "tier",
+      "effort",
       "readings"
     ],
-    "resolve_sync": [
-      "id",
-      "upstream",
-      "check_cmd",
-      "feedback",
-      "readings"
+    "ship": [
+      "target",
+      "branch"
     ],
     "sync": [
       "upstream",
       "branch"
     ],
-    "land": [
-      "id",
-      "patch",
-      "base_sha",
-      "kind"
-    ],
-    "land_merge": [
-      "id",
-      "patch",
-      "base_sha",
-      "upstream"
-    ],
-    "revert": [
+    "undo": [
       "id",
       "commit"
-    ],
-    "pull_into": [
-      "target",
-      "branch"
     ],
     "save_files": [
       "source_dir",
@@ -81,25 +73,11 @@
     ]
   },
   "optional": {
-    "run_command": [
-      "command"
-    ],
     "ask": [
       "question",
       "history",
       "context",
       "readings"
-    ],
-    "import_github_issues": [
-      "project",
-      "label",
-      "trusted_authors",
-      "write_back"
-    ],
-    "comment_github_issue": [
-      "project",
-      "number",
-      "message"
     ],
     "doctor": [
       "symptom",
@@ -108,55 +86,6 @@
       "issue",
       "tail",
       "readings"
-    ],
-    "ship": [
-      "target",
-      "branch"
-    ],
-    "check_patch": [
-      "id",
-      "title",
-      "plan",
-      "patch",
-      "check_cmd",
-      "mode",
-      "tier",
-      "effort",
-      "readings"
-    ],
-    "review_merge": [
-      "id",
-      "title",
-      "plan",
-      "patch",
-      "check_cmd",
-      "mode",
-      "tier",
-      "effort",
-      "readings"
-    ],
-    "check_batch": [
-      "ids",
-      "patches",
-      "check_cmd"
-    ],
-    "improvement_audit": [
-      "budget",
-      "window",
-      "readings"
-    ]
-  },
-  "retired": {
-    "import_issues": [
-      "connector",
-      "project",
-      "filter"
-    ],
-    "report_issue": [
-      "connector",
-      "project",
-      "external_id",
-      "message"
     ]
   },
   "optional_results": {
@@ -167,26 +96,20 @@
       "assumptions",
       "key_changes"
     ],
-    "edit_flows": [
+    "rewire": [
       "confidence",
       "confidence_reason",
       "confidence_note",
       "assumptions",
       "key_changes"
     ],
-    "review_patch": [
+    "review": [
       "quality",
       "quality_note",
       "confidence_agreement",
       "key_changes"
     ],
-    "check_patch": [
-      "quality",
-      "quality_note",
-      "confidence_agreement",
-      "key_changes"
-    ],
-    "review_merge": [
+    "integrate": [
       "quality",
       "quality_note",
       "confidence_agreement",

@@ -4,7 +4,7 @@
 
 ## Confidence, set by the builder
 
-`build` and `edit_flows` end their answer with one JSON object; the result carries its fields as strings:
+`build` and `rewire` end their answer with one JSON object; the result carries its fields as strings:
 
 | Field | Meaning |
 |---|---|
@@ -19,7 +19,7 @@ The reviewing agent sees the builder's score after the plan (a `builder_confiden
 
 ## Quality, set by the reviewer
 
-`review_patch`, and `check_patch` or `review_merge` when an agent reviews, add `quality` (1-10), `quality_note`, and `confidence_agreement` (`agree` or `disagree` with the builder's confidence, `""` with none). The rubric covers correctness, tests, fit with the codebase, docs and scope: 9-10 correct, tested where it matters, fits, docs updated, nothing unrelated; 7-8 small gaps a maintainer would accept; 5-6 a maintainer would ask for changes; 3-4 real problems (part of the goal missing, weak tests, unrelated changes); 1-2 wrong or harmful. When the reviewer's quality and the builder's confidence are 3 or more apart, its note says why. **A single blocking defect still means `reject`, whatever the score.**
+`review`, and `integrate` when an agent reviews, add `quality` (1-10), `quality_note`, and `confidence_agreement` (`agree` or `disagree` with the builder's confidence, `""` with none). The rubric covers correctness, tests, fit with the codebase, docs and scope: 9-10 correct, tested where it matters, fits, docs updated, nothing unrelated; 7-8 small gaps a maintainer would accept; 5-6 a maintainer would ask for changes; 3-4 real problems (part of the goal missing, weak tests, unrelated changes); 1-2 wrong or harmful. When the reviewer's quality and the builder's confidence are 3 or more apart, its note says why. **A single blocking defect still means `reject`, whatever the score.**
 
 ## Scored, not scored, and workflows that do not score
 

@@ -67,7 +67,7 @@ test("demo factory: the tick fills every slot by the picker, with none reserved 
   Object.assign(store.getIssue(building[0].id), { state: "built", patch: { base_sha: "a".repeat(40), check: "passed" } });
   store.saveIssue(store.getIssue(building[0].id));
   await factory.tick(new Date("2026-11-25T10:00:10Z"));
-  assert.deepEqual(invoked.slice(1), [`review_patch ${building[0].id}`]);
+  assert.deepEqual(invoked.slice(1), [`review ${building[0].id}`]);
 
   store.removeActive(`run-${building[1].id}`);
   store.getIssue(building[1].id).state = "done";

@@ -59,7 +59,7 @@ test("slot, lane and capacity reasons name the occupying issues", () => {
   });
   const named = fake({
     issues: [issue("I-9", "reviewed")],
-    active: [{ role: "agent", issue: "I-0182", def: "check_patch", lane: true }],
+    active: [{ role: "agent", issue: "I-0182", def: "integrate", lane: true }],
     lane: true,
     slots: 4,
   });

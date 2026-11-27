@@ -1,0 +1,15 @@
+#
+# A workflow edit names the workflows root. rewire.jh lives at that root,
+# so the directory it may change is its own, the same path Land uses.
+# The root is "flows" here and ".jaiph/factory/flows" in a copy init
+# installs; both end in flows, and neither is a subdirectory.
+#
+import "./steps/land.jh" as land
+import "./rewire.jh" as edit
+
+test "a workflow edit names the workflows root, not a subdirectory" {
+  const edit_root = edit.flows_dir()
+  const land_root = land.flows_dir()
+  expect_equal edit_root land_root
+  expect_not_contain edit_root "steps"
+}

@@ -8,7 +8,7 @@ With `--isolation docker` (the default when Docker is running):
 
 - Agents run in a container as your uid, with a read-only root filesystem, no capabilities, and `no-new-privileges`.
 - The repository is mounted **read-only**. Agents write only a scratch directory, the run journal, and `/tmp`.
-- Scripts that commit (`land`, `sync`, `revert`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
+- Scripts that commit (`land`, `sync`, `undo`, `save_files`) run on the host in a second worker that has no Claude credential. The container has no way to commit, and the commit scripts have no key.
 
 With `--isolation host` (the default without Docker) there is no sandbox: agents run as you. The patch rules still apply.
 

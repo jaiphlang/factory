@@ -1,8 +1,10 @@
 #
 # The running factory's contract: the defs its control plane calls in
 # factory.jh, with their parameters, from its contract.json
-# (FACTORY_CONTRACT). Landing (host.jh) and the check (check_step.jh) both
-# check workflows with the same script, so the two cannot disagree.
+# (FACTORY_CONTRACT). Landing (steps/land.jh) and Integrate (integrate.jh)
+# both check workflows with the same script, so the two cannot disagree.
+# Only "defs" (required) and "optional" are read; any other section, such
+# as the "retired" list of an older contract, is ignored.
 # Import as: import "./lib/contract.jh" as contract
 #
 # `contract_script list [file]` prints the required defs, one

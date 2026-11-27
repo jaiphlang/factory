@@ -1,5 +1,6 @@
-// flows/ is a recipe: factory.jh wires the contract, one file per stage, and
-// the host work lives in the host files. The test recipe runs the command
+// flows/ is a recipe: factory.jh is the registry of the contract, each stage
+// is one top-level file with a main def, and the rest of the host work lives
+// in the host files. The test recipe runs the command
 // the factory passes in; it does not copy that command. Script names are
 // unique across the tree: jaiph 0.16 writes same-named scripts to one file.
 
@@ -13,12 +14,17 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const flows = join(root, "flows");
 const read = (path) => readFileSync(join(root, path), "utf8");
 
-const STEPS = ["triage.jh", "build.jh", "check.jh", "review.jh", "land.jh", "ship.jh"];
+const STAGES = ["triage.jh", "build.jh", "rewire.jh", "review.jh", "integrate.jh", "ship.jh", "sync.jh", "undo.jh"];
+const STEPS = ["land.jh", "batch.jh"];
 const SCHEDULES = ["security_audit.jh", "docs_parity.jh", "improvement_audit.jh", "chaos.jh", "github_issues.jh"];
-const HOST = ["sync.jh", "revert.jh", "pull_into.jh", "save_files.jh", "capacity.jh"];
-const SUPPORT = ["doctor.jh", "assistant.jh", "flow_edit.jh", "sync_resolve.jh", "runtime.jh"];
+const HOST = ["pull_into.jh", "save_files.jh", "capacity.jh"];
+const SUPPORT = ["doctor.jh", "assistant.jh", "sync_resolve.jh", "runtime.jh"];
 const LIB = ["tests.jh", "agents.jh", "usage.jh", "git.jh", "common.jh", "prompts.jh"];
-const GONE = ["triage.jh", "build.jh", "merge.jh", "check_step.jh", "host.jh", "ship.jh", "agents.jh", "audits.jh", "chaos.jh", "doctor.jh", "assistant.jh", "usage.jh", "github_issues.jh", "flow_edit.jh", "sync_resolve.jh", "batch.jh"];
+const GONE = ["merge.jh", "check.jh", "check_step.jh", "host.jh", "agents.jh", "audits.jh", "chaos.jh", "doctor.jh", "assistant.jh", "usage.jh", "github_issues.jh", "flow_edit.jh", "sync_resolve.jh", "batch.jh", "revert.jh",
+  "steps/triage.jh", "steps/build.jh", "steps/check.jh", "steps/review.jh", "steps/ship.jh", "host/sync.jh", "host/revert.jh", "support/flow_edit.jh"];
+// The contract stages, in contract.json order, and the file each one calls.
+const CONTRACT = JSON.parse(read("contract.json"));
+const STAGE_DEFS = { triage: "triage", build: "build", rewire: "rewire", review: "review", integrate: "integrate", ship: "ship", sync: "sync", undo: "undo" };
 
 function defs(source) {
   const out = [];
@@ -49,22 +55,35 @@ function flowFiles(dir, prefix = "") {
   return out;
 }
 
-test("the recipe is one file per stage, and the old flat names are gone", () => {
+test("the recipe is one file per stage, and the old names are gone", () => {
   for (const name of STEPS) assert.ok(existsSync(join(flows, "steps", name)), name);
   for (const name of SCHEDULES) assert.ok(existsSync(join(flows, "schedules", name)), name);
   for (const name of HOST) assert.ok(existsSync(join(flows, "host", name)), name);
   for (const name of SUPPORT) assert.ok(existsSync(join(flows, "support", name)), name);
   for (const name of LIB) assert.ok(existsSync(join(flows, "lib", name)), name);
   for (const name of GONE) assert.equal(existsSync(join(flows, name)), false, name);
-  const top = readdirSync(flows).filter((name) => name.endsWith(".jh"));
-  assert.deepEqual(top, ["factory.jh"]);
+  const top = readdirSync(flows).filter((name) => name.endsWith(".jh") && !name.endsWith(".test.jh")).sort();
+  assert.deepEqual(top, ["factory.jh", ...STAGES].sort());
+});
+
+test("each stage file exports main, and factory.jh calls it from the def contract.json names", () => {
+  const source = read("flows/factory.jh");
+  for (const [def, file] of Object.entries(STAGE_DEFS)) {
+    assert.ok(def in CONTRACT.defs, `${def} is a contract def`);
+    assert.match(read(`flows/${file}.jh`), /^export def main\(/m, `${file}.jh exports main`);
+    assert.match(source, new RegExp(`^import "\\./${file}\\.jh" as (\\w+)$`, "m"), `factory.jh imports ${file}.jh`);
+    const alias = source.match(new RegExp(`^import "\\./${file}\\.jh" as (\\w+)$`, "m"))[1];
+    assert.match(source, new RegExp(`return ${alias}\\.main\\(`), `${def} calls ${file}.jh main`);
+  }
+  assert.deepEqual(Object.keys(CONTRACT.optional).sort(), ["ask", "doctor"]);
+  assert.equal("retired" in CONTRACT, false);
 });
 
 test("factory.jh only wires the contract: no scripts, one call each", () => {
   const source = read("flows/factory.jh");
   assert.doesNotMatch(source, /^(export )?script /m);
   const bodies = defs(source);
-  assert.ok(bodies.length >= 28, "every contract def stays exported");
+  assert.ok(bodies.length >= 29, "every contract, internal and schedule def stays exported");
   for (const [name, body] of bodies) {
     const returns = body.match(/\breturn\b/g) ?? [];
     if (name === "main") {
@@ -79,25 +98,25 @@ test("factory.jh only wires the contract: no scripts, one call each", () => {
 
 test("README names every file, the host work, and the customisation points", () => {
   const readme = read("flows/README.md");
-  for (const name of [...STEPS, ...SCHEDULES, ...HOST, ...SUPPORT, ...LIB]) {
+  for (const name of [...STAGES, ...STEPS, ...SCHEDULES, ...HOST, ...SUPPORT, ...LIB]) {
     assert.match(readme, new RegExp(name.replaceAll(".", "\\.")), name);
   }
   assert.match(readme, /\[host\]/);
-  for (const point of ["lib/tests.jh", "lib/agents.jh", "steps/ship.jh", "schedules/"]) {
+  for (const point of ["lib/tests.jh", "lib/agents.jh", "ship.jh", "schedules/"]) {
     assert.match(readme, new RegExp(point.replaceAll(".", "\\.")));
   }
 });
 
-test("host work is called from land, ship or host, and the test recipe runs the given command", () => {
+test("host work is called from the host stages, land or host, and the test recipe runs the given command", () => {
   const source = read("flows/factory.jh");
   const bodies = Object.fromEntries(defs(source));
   const calls = {
-    sync: "sync_flow.sync",
+    sync: "sync_stage.main",
     land: "land_step.land",
     land_merge: "land_step.land_merge",
-    revert: "revert_flow.revert",
+    undo: "undo_stage.main",
     pull_into: "pull_flow.pull_into",
-    ship: "ship_flow.run",
+    ship: "ship_stage.main",
     save_files: "save_flow.save_files",
     capacity: "capacity_flow.read",
     import_github_issues: "github.import_issues",
@@ -106,7 +125,7 @@ test("host work is called from land, ship or host, and the test recipe runs the 
   for (const [name, call] of Object.entries(calls)) {
     assert.match(bodies[name], new RegExp(`return ${call.replaceAll(".", "\\.")}\\(`), name);
   }
-  for (const file of ["steps/land.jh", "steps/ship.jh", "host/sync.jh", "host/revert.jh", "host/pull_into.jh", "host/save_files.jh", "host/capacity.jh"]) {
+  for (const file of ["steps/land.jh", "ship.jh", "sync.jh", "undo.jh", "host/pull_into.jh", "host/save_files.jh", "host/capacity.jh"]) {
     assert.match(source, new RegExp(`import "\\./${file.replaceAll(".", "\\.")}"`));
   }
   // The GitHub import holds the tracker token, so it runs on the host worker.
@@ -121,11 +140,11 @@ test("host work is called from land, ship or host, and the test recipe runs the 
 });
 
 test("a nested flow names the workflows root, not its own directory", () => {
-  const source = read("flows/support/flow_edit.jh");
+  const source = read("flows/rewire.jh");
   const body = Object.fromEntries(defs(source));
-  assert.match(body.flows_dir, /repo_relative\("\$\{module\.dir\}\/\.\."\)/);
-  assert.match(body.run, /const flows = flows_dir\(\)/);
-  assert.match(body.run, /Workflows directory \(in the task directory\): \$\{flows\}/);
+  assert.match(body.flows_dir, /repo_relative\("\$\{module\.dir\}"\)/);
+  assert.match(body.main, /const flows = flows_dir\(\)/);
+  assert.match(body.main, /Workflows directory \(in the task directory\): \$\{flows\}/);
   for (const rel of flowFiles(flows)) {
     if (!rel.includes("/")) continue;
     const text = readFileSync(join(flows, rel), "utf8");

@@ -73,6 +73,25 @@ export const findStageKey = (files, read = (file) => readFileSync(file, "utf8"))
   return found;
 };
 
+// The defs the stages replaced (docs/contract.md). Source may read one only
+// from stored data (a run record, a label); such a line is marked
+// "stored def name". Tests are left out: they hold stored data on purpose.
+export const OLD_DEFS = ["review_patch", "check_patch", "review_merge", "edit_flows"];
+
+export const findOldDefs = (files, read = (file) => readFileSync(file, "utf8")) => {
+  const found = [];
+  for (const file of files) {
+    const rel = relative(root, file);
+    if (allowed(rel) || /\.test\.(mjs|jh)$/.test(rel)) continue;
+    if (!/\.(mjs|js|jh|json)$/.test(rel)) continue;
+    read(file).split("\n").forEach((line, index) => {
+      if (line.includes("stored def name")) return;
+      for (const name of OLD_DEFS) if (new RegExp(`\\b${name}\\b`).test(line)) found.push(`${rel}:${index + 1}: ${name}`);
+    });
+  }
+  return found;
+};
+
 const source = () => [
   ...walk(join(root, "server")),
   ...walk(join(root, "flows")),
@@ -108,4 +127,17 @@ test("the stage-key guard fails on the old key and skips a stored id", () => {
   const files = { [bad]: 'if (stage === "merge") {}\n', [kept]: 'return stage === "merge" ? "check" : stage; // stored stage id\n' };
   const found = findStageKey(Object.keys(files), (file) => files[file]);
   assert.deepEqual(found, ['server/factory/x.mjs:1: if (stage === "merge") {}']);
+});
+
+test("server, web and flows call the stages by their new names, stored def names aside", () => {
+  const files = [...walk(join(root, "server")), ...walk(join(root, "web")), ...walk(join(root, "flows")), join(root, "contract.json")];
+  assert.deepEqual(findOldDefs(files), []);
+});
+
+test("the def guard fails on an old def name and skips a stored one and tests", () => {
+  const bad = join(root, "server/factory/x.mjs");
+  const kept = join(root, "web/lib/kept.js");
+  const spec = join(root, "server/factory/x.test.mjs");
+  const files = { [bad]: 'return ["review_patch", {}];\n', [kept]: 'const PHASES = { check_patch: "check" }; // stored def name\n', [spec]: 'def: "edit_flows"\n' };
+  assert.deepEqual(findOldDefs(Object.keys(files), (file) => files[file]), ["server/factory/x.mjs:1: review_patch"]);
 });

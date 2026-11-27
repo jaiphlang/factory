@@ -197,7 +197,7 @@ export class Factory {
   }
 
   // The clone has one writer at a time: sync, the check, landing,
-  // revert, and saves all take this lane.
+  // undo, and saves all take this lane.
   laneBusy() {
     return this.store.state.active.some((entry) => entry.lane);
   }

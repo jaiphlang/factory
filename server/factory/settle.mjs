@@ -274,7 +274,7 @@ export async function settle(factory, entry) {
   const status = run ? run.status : "interrupted";
   const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
 
-  if (entry.def === "revert") return factory.settleRevert(entry, run, status, text);
+  if (entry.def === "undo" || entry.def === "revert") return factory.settleRevert(entry, run, status, text); // stored def name
   if (isShipDef(entry.def)) return factory.settleShip(entry, run, status, text);
   // A rebase keeps its issue reviewed; it has no state of its own (freshen.mjs).
   const stage = stageKey(entry.stage);

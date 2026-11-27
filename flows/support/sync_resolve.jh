@@ -9,7 +9,7 @@
 #
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git
-import "../steps/build.jh" as build_flow
+import "../build.jh" as build_flow
 import "../lib/tests.jh" as tests
 
 const resolver_role = """

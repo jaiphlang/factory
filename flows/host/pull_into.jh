@@ -1,6 +1,6 @@
 #
 # Fast-forward [host]: pull_into, the fallback when a workflow set does not
-# export ship. Ship itself is steps/ship.jh.
+# export ship. Ship itself is ship.jh.
 #
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git

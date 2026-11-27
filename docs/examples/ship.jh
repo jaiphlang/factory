@@ -1,15 +1,15 @@
 #
 # Restart this factory after Ship. init does not install it.
-# Add this after_pull to steps/ship.jh (an installation's copy is
-# .jaiph/factory/flows/steps/ship.jh). The file already pulls with
+# Add this after_pull to ship.jh (an installation's copy is
+# .jaiph/factory/flows/ship.jh). The file already pulls with
 # git.pull_into and stops when that is refused, so do not copy this over
 # the whole file: a second ship_refusal script would clash with the one
-# already there. Imports are ../lib/, the same paths the real file uses.
+# already there. Imports are ./lib/, the same paths the real file uses.
 # Set the first line of the comment above ship in factory.jh to
 # "Pulls and restarts the factory."
 #
-import "../lib/common.jh" as common
-import "../lib/git.jh" as git
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
 
 # Restart the factory that runs from this checkout. `jaiph-factory` when it
 # is on PATH, otherwise this repository's launcher. The command returns at

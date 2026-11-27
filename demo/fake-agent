@@ -300,7 +300,7 @@ elif "Replaying it on the current commit" in prompt or "<merge_conflict" in prom
 elif "<flow_edit" in prompt:  # edit the factory's workflows
     root = directory("Task directory")
     flows = os.path.join(root, ".jaiph", "factory", "flows")
-    with open(os.path.join(flows, "steps", "triage.jh"), "a", encoding="utf-8") as handle:
+    with open(os.path.join(flows, "triage.jh"), "a", encoding="utf-8") as handle:
         handle.write("# Edited by the demo agent from a prompt.\n")
     if "DEMO_FLOW_OUTSIDE" in prompt:
         with open(os.path.join(root, "README.md"), "a", encoding="utf-8") as handle:

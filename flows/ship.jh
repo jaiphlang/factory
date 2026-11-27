@@ -10,8 +10,8 @@
 # pull stops the flow before them. The comment above `ship` in factory.jh is
 # the button's subtitle: change it when your steps change what Ship does.
 #
-import "../lib/common.jh" as common
-import "../lib/git.jh" as git
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
 
 # Why a refused pull was refused: its message, trimmed, never empty.
 script ship_refusal = python3'''
@@ -39,7 +39,7 @@ def after_pull(target, head) {
 # Pulls, then runs your steps. Returns JSON {head, refused, steps}: head is
 # the commit your checkout is on now ("" when refused), refused is why the
 # pull was refused ("" when it was not), steps what after_pull did.
-export def run(target, branch) {
+export def main(target, branch) {
   git.in_repo()
   # A literal "" argument would be dropped, so the empty ones are names.
   const none = ""

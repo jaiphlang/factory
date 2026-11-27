@@ -14,7 +14,7 @@ import { sendBack } from "../server/factory/verdicts.mjs";
 
 const flow = (name) => readFileSync(new URL(`../flows/${name}`, import.meta.url), "utf8");
 
-// What flows/steps/check.jh returns when the patch changes a required def.
+// What flows/integrate.jh returns when the patch changes a required def.
 const broken = {
   check: "failed",
   conflicts: "none",
@@ -52,14 +52,14 @@ test("a patch the check finds breaking the contract goes back to build, naming t
 });
 
 test("the check tests the contract in both modes, before a clean rebase can pass", () => {
-  const source = flow("steps/check.jh");
-  const run = source.slice(source.indexOf("export def run("));
+  const source = flow("integrate.jh");
+  const run = source.slice(source.indexOf("export def main("));
   assert.ok(run.indexOf("contract.broken_in(") > 0, "merge.run checks the contract");
   assert.ok(run.indexOf("contract.broken_in(") < run.indexOf('if mode == "rebase"'), "before the rebase mode returns");
 });
 
 test("the builder prompt lists the required defs from contract.json, with the rule", () => {
-  const source = flow("steps/build.jh");
+  const source = flow("build.jh");
   assert.match(source, /const required = contract\.contract_script\("list"\)/);
   const block = source.slice(source.indexOf("<factory_contract>"), source.indexOf("</factory_contract>"));
   assert.match(block, /\$\{required\}/);
@@ -67,10 +67,10 @@ test("the builder prompt lists the required defs from contract.json, with the ru
 });
 
 test("the review prompts flag a change to a required def as blocking", () => {
-  const source = flow("steps/review.jh");
+  const source = flow("review.jh");
   const role = source.slice(source.indexOf("const reviewer_role"), source.indexOf("def normalize(")).replace(/\s+/g, " ");
   assert.match(role, /A change to the name or parameters of a def the running factory calls \(listed under <factory_contract>\) is a blocking finding: recommend "reject" and name the def\./);
-  // review_alone (review_patch) and run (review_merge) share this prompt.
+  // main (the review stage) and integrate.jh share this prompt.
   const review = source.slice(source.indexOf("def review("), source.indexOf("script field"));
   assert.match(review, /\$\{reviewer_role\}/);
   assert.match(review, /<factory_contract>\s*\$\{required\}\s*<\/factory_contract>/);

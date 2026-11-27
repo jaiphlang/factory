@@ -82,7 +82,7 @@ test("an issue waiting for another never counts as waiting for a slot", async ()
   assert.deepEqual(waitingWork(factory, issues, { ready: false, toCheck: null }), [], "without a check command nothing builds");
 });
 
-test("the check the lane offers takes a slot; workflows without review_patch send built patches to it", async () => {
+test("the check the lane offers takes a slot; workflows without a review def send built patches to it", async () => {
   const issues = [{ id: "I-1", state: "reviewed" }, { id: "I-2", state: "built" }];
   const { factory, started } = slotFactory(issues);
   await fill(factory, issues, issues[0]);
@@ -90,7 +90,7 @@ test("the check the lane offers takes a slot; workflows without review_patch sen
 
   const old = [{ id: "I-3", state: "built" }];
   const legacy = slotFactory(old);
-  legacy.factory.defParams = { review_merge: [] };
+  legacy.factory.defParams = { integrate: [] };
   assert.deepEqual(waitingWork(legacy.factory, old, { ready: true, toCheck: null }), []);
   assert.equal(old[0].state, "reviewed", "the check reviews it, as before the separate review");
 });

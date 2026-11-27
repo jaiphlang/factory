@@ -6,8 +6,8 @@
 # Read-only. The agent may explore the repository but must not change it;
 # the main checkout's fingerprint is compared before and after.
 #
-import "../lib/common.jh" as common
-import "../lib/git.jh" as git
+import "./lib/common.jh" as common
+import "./lib/git.jh" as git
 
 const role = """
   You triage incoming work for an autonomous software factory. You know the
@@ -141,7 +141,7 @@ export def normalize_effort(effort) {
 # Triage one new issue. `context` carries earlier answers, review feedback,
 # or a previous plan the human asked to revise, followed by the backlog of
 # other issues; pass "" when there is none.
-export def run(id, title, body, context) {
+export def main(id, title, body, context) {
   git.in_repo()
   const before = common.worktree_fingerprint()
 

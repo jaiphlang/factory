@@ -199,7 +199,7 @@ test("a shipped issue shows its mark in a list row; an unshipped landed one does
 
 test("run tags are one lowercase stage word with no parentheses, for the keys and the old stored words", () => {
   const stages = new Set(["rebase", "new", "triage", "plan", "build", "check", "review", "land", "ship"]);
-  const defs = ["triage", "build", "review_patch", "review_merge", "land_merge"];
+  const defs = ["triage", "build", "review", "integrate", "land_merge", "review_patch", "review_merge"]; // stored def name
   const tags = [...Object.keys(RUN_LABELS).map((label) => runTag(label)), ...["merge", undefined].flatMap((label) => defs.map((def) => runTag(label, def) ?? { text: phaseOf(def), title: "" }))];
   for (const tag of tags) {
     assert.match(tag.text, /^[a-z]+$/, tag.text);

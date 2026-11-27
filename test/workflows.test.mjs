@@ -35,19 +35,19 @@ test("init copies the workflows, guesses a check command, and commits nothing", 
     // The human-read prompts carry the lead-then-explanation rule.
     const flows = join(fresh, ".jaiph", "factory", "flows");
     assert.match(readFileSync(join(flows, "lib", "prompts.jh"), "utf8"), /Open with a single\s+sentence/);
-    assert.match(readFileSync(join(flows, "steps", "triage.jh"), "utf8"), /common\.writing_style\(\)/);
+    assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /common\.writing_style\(\)/);
     // Triage may explain a goal or a flow with a small diagram the UI draws.
-    assert.match(readFileSync(join(flows, "steps", "triage.jh"), "utf8"), /Mermaid diagram[\s\S]*follow them with a diagram/);
-    assert.match(readFileSync(join(flows, "steps", "review.jh"), "utf8"), /common\.writing_style\(\)/);
+    assert.match(readFileSync(join(flows, "triage.jh"), "utf8"), /Mermaid diagram[\s\S]*follow them with a diagram/);
+    assert.match(readFileSync(join(flows, "review.jh"), "utf8"), /common\.writing_style\(\)/);
     assert.match(readFileSync(join(flows, "schedules", "security_audit.jh"), "utf8"), /one-sentence\s+lead stating the main finding/);
 
     // A second init leaves your edits alone unless forced.
-    const flow = join(fresh, ".jaiph", "factory", "flows", "steps", "triage.jh");
+    const flow = join(fresh, ".jaiph", "factory", "flows", "triage.jh");
     writeFileSync(flow, "# mine\n");
     const again = initRepository(fresh);
     assert.deepEqual(again.written, []);
     assert.equal(readFileSync(flow, "utf8"), "# mine\n");
-    assert.ok(initRepository(fresh, { force: true }).written.includes("flows/steps/triage.jh"));
+    assert.ok(initRepository(fresh, { force: true }).written.includes("flows/triage.jh"));
 
     // The factory refuses to start on workflows that are not committed.
     await assert.rejects(start({ ...process.env, ...settings, FACTORY_WORKSPACE: fresh }), /does not exist|not committed|no factory workflows/);
@@ -96,10 +96,10 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.equal(edit.type, "flows");
   const held = await waitForState(edit.id, ["review"]);
   assert.match(held.merge.reasons.join(";"), /always need a human/);
-  assert.deepEqual(held.patch.paths, [".jaiph/factory/flows/steps/triage.jh"]);
+  assert.deepEqual(held.patch.paths, [".jaiph/factory/flows/triage.jh"]);
   await act(edit.id, "approve");
   await waitForState(edit.id, ["done"]);
-  assert.match(readFileSync(inClone(".jaiph/factory/flows/steps/triage.jh"), "utf8"), /Edited by the demo agent/);
+  assert.match(readFileSync(inClone(".jaiph/factory/flows/triage.jh"), "utf8"), /Edited by the demo agent/);
 
   const outside = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_OUTSIDE" })).json;
   const refused = await waitFor("the refusal", async () => {
@@ -163,7 +163,7 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
   assert.ok(!paths.some((path) => path.startsWith(".jaiph/runs") || path.startsWith(".jaiph/factory/state")));
   assert.deepEqual(listing.drift, []);
 
-  const path = ".jaiph/factory/flows/steps/check.jh";
+  const path = ".jaiph/factory/flows/integrate.jh";
   const source = (await api(`/api/files?path=${encodeURIComponent(path)}`)).json.content;
   const broken = (await api("/api/files/check", { path, content: `${source}\nexport def broken( {\n` })).json;
   assert.equal(broken.diagnostics[0].code, "E_PARSE");
@@ -174,7 +174,7 @@ test("files under .jaiph are browsed, checked and saved from the UI", async () =
   const saved = await save([{ path, content: `${source}\n# edited in the UI\n` }]);
   assert.equal(saved.status, "succeeded");
   assert.equal(cloneGit("rev-parse", "HEAD"), saved.commit);
-  assert.match(cloneGit("log", "-1", "--format=%s"), /Edit check\.jh in the factory UI/);
+  assert.match(cloneGit("log", "-1", "--format=%s"), /Edit integrate\.jh in the factory UI/);
 
   const entry = ".jaiph/factory/flows/factory.jh";
   const factory = (await api(`/api/files?path=${encodeURIComponent(entry)}`)).json.content;

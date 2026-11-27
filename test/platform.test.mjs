@@ -204,11 +204,11 @@ test("runs are browsable from disk, with steps, output, artifacts and a graph", 
   assert.equal((await api(`/api/runs/${encodeURIComponent(build.key)}/artifacts/..%2Frun_summary.jsonl`)).status, 404);
   assert.equal(detail.graphable, true);
 
-  const graph = await api("/api/graph?def=review_merge&depth=2");
+  const graph = await api("/api/graph?def=integrate&depth=2");
   assert.match(graph.json.mermaid, /^flowchart TD/);
-  assert.match(graph.json.mermaid, /<b>def<\/b> review_merge/);
+  assert.match(graph.json.mermaid, /<b>def<\/b> integrate/);
   assert.equal(graph.json.depth, true);
-  const other = await api(`/api/graph?source=${encodeURIComponent(".jaiph/factory/flows/steps/check.jh")}&def=run&depth=1`);
+  const other = await api(`/api/graph?source=${encodeURIComponent(".jaiph/factory/flows/integrate.jh")}&def=main&depth=1`);
   assert.match(other.json.mermaid, /^flowchart TD/);
 });
 

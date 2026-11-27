@@ -3,8 +3,8 @@
 # changes web/, to the reviewing agent as a blocking check.
 #
 import "./common.jh" as common
-import "../steps/build.jh" as build_flow
-import "../steps/review.jh" as check_flow
+import "../build.jh" as build_flow
+import "../review.jh" as check_flow
 
 # Writes a one-file patch that adds the line $2 to the file $1 and prints
 # the patch's file name.

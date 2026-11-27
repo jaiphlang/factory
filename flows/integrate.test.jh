@@ -1,7 +1,7 @@
 #
 # The rule the rebase agents get about running tests.
 #
-import "./check.jh" as check_flow
+import "./integrate.jh" as check_flow
 
 def rule() {
   return check_flow.rebase_rule()

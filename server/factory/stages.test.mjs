@@ -219,7 +219,7 @@ async function startMerge(head, mode) {
   const factory = fakeFactory(async () => ({ run_id: "r1" }));
   const links = [];
   factory.dispatch = async (_def, _args, link) => (links.push(link), { run_id: "r1" });
-  factory.stageCall = (_stage, issue) => ["review_merge", { id: issue.id, mode }];
+  factory.stageCall = (_stage, issue) => ["integrate", { id: issue.id, mode }];
   factory.store.readPatch = () => patch;
   factory.repo = repo;
   const issue = issueAt("reviewed");
@@ -229,10 +229,9 @@ async function startMerge(head, mode) {
 
 const MERGE_PARAMS = ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"];
 
-test("the check calls check_patch when it is served, and review_merge otherwise", () => {
+test("the check always calls integrate, with no fallback def", () => {
   const issue = { id: "I-1", title: "t", plan: "### Goal\nDo it.", body: "", type: "change", tier: "quick", effort: "low" };
   const call = (defParams, stage = "check") => {
-    const logs = [];
     const factory = {
       check: "npm test",
       defParams,
@@ -240,28 +239,22 @@ test("the check calls check_patch when it is served, and review_merge otherwise"
       handoff: (_issue, def) => `/handoff/${def}.patch`,
       referencedIssues: () => "",
       withRequests: (_issue, text) => text,
-      log: (line) => logs.push(line),
+      log: () => {},
     };
     const [def, args] = stageCall(factory, stage, issue);
-    return { def, args, logs };
+    return { def, args };
   };
-  const onlyNew = call({ check_patch: MERGE_PARAMS });
-  assert.equal(onlyNew.def, "check_patch");
-  assert.equal(onlyNew.args.patch, "/handoff/check_patch.patch");
-  assert.equal(onlyNew.args.mode, "review");
-  assert.deepEqual(onlyNew.logs, ["check uses check_patch"]);
+  const served = call({ integrate: MERGE_PARAMS });
+  assert.equal(served.def, "integrate");
+  assert.equal(served.args.patch, "/handoff/integrate.patch");
+  assert.equal(served.args.mode, "review");
+  assert.deepEqual(Object.keys(served.args), ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort"]);
 
-  const onlyOld = call({ review_merge: MERGE_PARAMS });
-  assert.equal(onlyOld.def, "review_merge");
-  assert.deepEqual(onlyOld.logs, ["check uses review_merge"]);
-
-  const both = call({ check_patch: MERGE_PARAMS, review_merge: MERGE_PARAMS, build: [] });
-  assert.equal(both.def, "check_patch");
-  assert.deepEqual(both.logs, ["check uses check_patch"]);
-
-  assert.equal(call(undefined).def, "review_merge", "defs not read yet keep the def older workflows have");
-  assert.equal(call({}).def, "review_merge");
-  assert.equal(call({ review_merge: MERGE_PARAMS }, "merge").def, "review_merge"); // stored stage id
+  assert.equal(call({ review: [], integrate: MERGE_PARAMS }).args.mode, "rebase", "a separate review: the check only resolves conflicts");
+  assert.equal(call(undefined).def, "integrate", "defs not read yet");
+  assert.equal(call({}).def, "integrate");
+  assert.equal(call({ review_merge: MERGE_PARAMS }).def, "integrate", "an older def is never a fallback");
+  assert.equal(call({ integrate: MERGE_PARAMS }, "merge").def, "integrate"); // stored stage id
   assert.equal(stageKey("merge"), "check");
   assert.equal(STAGES.check.during, "merging");
 });

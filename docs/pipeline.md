@@ -7,13 +7,13 @@
                             ▼
 ┌───────────────── control plane ─────────────────┐       ┌──────────── agent worker ────────────┐
 │ intake + ledger  cron clock   web UI + API      │ HTTP  │ jaiph serve .jaiph/factory/flows     │
-│ state machine, gates, guardrails                │──────▶│ triage · build · review_patch        │
-│ reads every patch as data                       │       │ check_patch · edit_flows · audits    │
+│ state machine, gates, guardrails                │──────▶│ triage · build · review              │
+│ reads every patch as data                       │       │ integrate · rewire · audits          │
 └───────────────┬─────────────────────────────────┘       │ repository: read-only   output: patch│
                 │ HTTP                                    └──────────────────────────────────────┘
                 ▼
         ┌──────── host worker ────────┐
-        │ sync · land · revert        │   scripts only, no agent, no key
+        │ sync · land · undo          │   scripts only, no agent, no key
         │ save_files · ship           │   ship fast-forwards your checkout
         │ capacity                    │   reads agent usage with your stored logins
         └─────────────────────────────┘
@@ -21,23 +21,23 @@
 
 Ship fast-forwards your checkout and then runs the steps that repository's ship flow adds. Nothing in the engine restarts the factory. For this factory's own repository the [example ship flow](workflows.md#shipping) pulls and then restarts; the new process shows "restarted after ship to <commit>" in Activity ([where the work lands](checking-and-landing.md#where-the-work-lands)).
 
-**One run per unit of work.** Each stage is one exported def in `.jaiph/factory/flows/factory.jh`, called over [`jaiph serve`](https://jaiph.org/how-to/serve). A def takes strings and returns one JSON object. It knows nothing about issue states or schedules, so each one also works by hand with `jaiph run` or as an MCP tool. The factory's own code can expect a def the clone's workflows do not have yet, so before calling one it checks the defs the workers serve (`needsDef` in `server/factory/stages.mjs`). A missing def is never a tick error: a stage waits on its issue with one note ("waiting for the workflows to have the build def, …") and adds no history, anything else that needs it is skipped while the rest of the tick goes on, and `missing_defs` in `/api/status` and a banner name it in one sentence. A missing `review_patch` is the exception: the check reviews the patch, as before the separate review. All of it resumes once the defs are read again after the workflows change.
+**One run per unit of work.** Each stage is one exported def in `.jaiph/factory/flows/factory.jh`, which calls `main` in that stage's file ([the workflow contract](contract.md)), called over [`jaiph serve`](https://jaiph.org/how-to/serve). A def takes strings and returns one JSON object. It knows nothing about issue states or schedules, so each one also works by hand with `jaiph run` or as an MCP tool. The factory's own code can expect a def the clone's workflows do not have yet, so before calling one it checks the defs the workers serve (`needsDef` in `server/factory/stages.mjs`). A missing def is never a tick error: a stage waits on its issue with one note ("waiting for the workflows to have the build def, …") and adds no history, anything else that needs it is skipped while the rest of the tick goes on, and `missing_defs` in `/api/status` and a banner name it in one sentence. A missing `review` is the exception: the check reviews the patch, as before the separate review. All of it resumes once the defs are read again after the workflows change.
 
 | Def | Agent? | What it does |
 |---|---|---|
 | `triage` | yes, read-only | Reads the request against the backlog. Decides plan / ask / decline, cuts the work into tasks, rates risk, writes each plan. |
 | `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the tests that change can affect (or the full check when [`build_check`](configuration.md) is `full` or that selection is not trusted) with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). |
-| `review_patch` | yes, read-only | A reviewing agent reads the replayed patch on the tree the check passed, scores its [quality](scores.md) and recommends merge, reject, replan, or unsure. Runs once that check has passed, several at a time. Its recommendation, notes and scores are what the gates and a human review see. |
-| `check_patch` | only on conflicts | The check. Replays the patch on the newest commit, reruns the full check and, when the patch changes the workflows, checks them against the running factory's contract. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time; `check_batch` (optional, scripts only) replays and checks several at once ([batches](capacity.md#what-runs-at-once)). Called when the workflows serve it; otherwise the same call is `review_merge`. Both are optional, and `review_merge` is removed only in a later release. |
-| `edit_flows` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
+| `review` | yes, read-only | A reviewing agent reads the replayed patch on the tree the check passed, scores its [quality](scores.md) and recommends merge, reject, replan, or unsure. Runs once that check has passed, several at a time. Its recommendation, notes and scores are what the gates and a human review see. |
+| `integrate` | only on conflicts | The check. Replays the patch on the newest commit, reruns the full check and, when the patch changes the workflows, checks them against the running factory's contract. When the replay conflicts, an agent resolves it and the reviewer judges the combined change. One issue at a time; `check_batch` (internal, scripts only) replays and checks several at once ([batches](capacity.md#what-runs-at-once)). |
+| `rewire` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
 | `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
 | `land` | **no** | Commits the reviewed patch to the factory's clone. Refuses if the clone moved since the review. |
 | `land_merge` | **no** | Lands an approved conflict resolution as a merge commit of the clone's commit and yours, and validates the workflows. |
-| `sync`, `revert`, `ship`, `save_files` | **no** | Take your new commits; undo a landed issue; run Ship (or `pull_into`, the fast-forward, when `ship` is absent); commit a file edited in the UI. |
-| `import_github_issues`, `comment_github_issue` | **no** | [Import schedules](schedules.md#import-schedules): list a tracker's issues; comment on one. `import_issues` and `report_issue` are retired. |
+| `sync`, `undo`, `ship`, `save_files` | **no** | Take your new commits; undo a landed issue; run Ship (or `pull_into`, the fast-forward, when `ship` is absent); commit a file edited in the UI. |
+| `import_github_issues`, `comment_github_issue` | **no** | [Import schedules](schedules.md#import-schedules): list a tracker's issues; comment on one. Customization, not contract. |
 | `security_audit` | yes, read-only | Runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
-| `docs_parity`, `dependency_audit`, `code_health`, `improvement_audit`, `chaos_check` | yes, read-only | The other scheduled audits; `improvement_audit` is optional and mines run journals ([schedules](schedules.md#the-improvement-audit)); `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
-| `run_command` | no, runs on the agent worker | Runs a command schedule's shell command in a scratch clone; see [Schedules](schedules.md). Optional in the contract. |
+| `docs_parity`, `dependency_audit`, `code_health`, `improvement_audit`, `chaos_check` | yes, read-only | The other scheduled audits; `improvement_audit` mines run journals ([schedules](schedules.md#the-improvement-audit)); `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
+| `run_command` | no, runs on the agent worker | Runs a command schedule's shell command in a scratch clone; see [Schedules](schedules.md). Customization, not contract. |
 | `ask` | yes, no tools | Answers a question from the Help page's assistant with the quick tier, from a snapshot the control plane passes; see [The assistant](assistant.md). Optional in the contract. |
 | `doctor` | yes, no tools | Diagnoses a hung run from the facts a script gathers and names one fix; see [the doctor](watchdog.md#the-doctor). Optional in the contract. |
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `lib/agents.jh` whether an agent can take work. Runs on the host. |

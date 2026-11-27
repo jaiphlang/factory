@@ -1,40 +1,46 @@
 #!/usr/bin/env jaiph
 
 #
-# Jaiph Factory: the work the factory does.
+# Jaiph Factory: the registry of the work the factory does.
 #
-# Every unit of work is one exported def in this file, and one call is one
-# run under the runs directory. The control plane owns the clock, the intake
-# and the approvals; it calls these defs over `jaiph serve` and reads their
-# JSON result. The steps live in steps/, schedules/, host/, support/ and lib/.
-# What each one takes and returns, and where it runs, is flows/README.md.
+# Each stage of the contract (docs/contract.md, contract.json) is one
+# exported def here, named as in contract.json, and it calls `main` in that
+# stage's file: triage.jh, build.jh, rewire.jh, review.jh, integrate.jh,
+# ship.jh, sync.jh, undo.jh. One call is one run under the runs directory.
+# The control plane owns the clock, the intake and the approvals; it calls
+# these defs over `jaiph serve` and reads their JSON result. What each file
+# takes and returns, and where it runs, is flows/README.md.
 #
-# Change what a def does, not its signature.
+# Keep the names and parameters of the contract defs; change the stage
+# files. Order here: the stages, then what the factory itself needs
+# (save_files … doctor), then defs marked "internal, not contract" that the
+# control plane still calls until the stages take their work over, then the
+# customization schedules call by name (imports, commands, audits).
 #
 # Jaiph reads agent.backend, and the agent flags, only from this file, and a
 # config block has to be the first statement of its def. Each agent def
 # computes its agent and calls a helper here whose only statements are that
-# config and the step. Where the prompt lives in the step, that step sets
+# config and the stage. Where the prompt lives in the stage, the stage sets
 # agent.model; otherwise the helper sets it too.
 #
-import "./steps/triage.jh" as triage_step
-import "./steps/build.jh" as build_step
-import "./steps/check.jh" as check_step
-import "./steps/review.jh" as review_step
+import "./triage.jh" as triage_stage
+import "./build.jh" as build_stage
+import "./rewire.jh" as rewire_stage
+import "./review.jh" as review_stage
+import "./integrate.jh" as integrate_stage
+import "./ship.jh" as ship_stage
+import "./sync.jh" as sync_stage
+import "./undo.jh" as undo_stage
 import "./steps/land.jh" as land_step
-import "./steps/ship.jh" as ship_flow
 import "./steps/batch.jh" as batch_flow
 import "./schedules/security_audit.jh" as security_flow
 import "./schedules/docs_parity.jh" as docs_flow
 import "./schedules/improvement_audit.jh" as improvement
 import "./schedules/chaos.jh" as chaos
 import "./schedules/github_issues.jh" as github
-import "./host/sync.jh" as sync_flow
-import "./host/revert.jh" as revert_flow
 import "./host/pull_into.jh" as pull_flow
 import "./host/save_files.jh" as save_flow
 import "./host/capacity.jh" as capacity_flow
-import "./support/flow_edit.jh" as flow_edit
 import "./support/sync_resolve.jh" as sync_resolve
 import "./support/assistant.jh" as assistant
 import "./support/doctor.jh" as doctor_flow
@@ -63,7 +69,7 @@ def triage_on(backend, model, id, title, body, context) {
     agent.backend = "${backend}"
     agent.model = "${model}"
   }
-  return triage_step.run(id, title, body, context)
+  return triage_stage.main(id, title, body, context)
 }
 
 # Implement an approved plan in a scratch clone and run the check command
@@ -85,38 +91,24 @@ def build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, 
   config {
     agent.backend = "${backend}"
   }
-  return build_step.run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
+  return build_stage.main(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 }
 
-# Replay a patch on the current commit, resolve conflicts, rerun the check,
-# and recommend whether to merge. check_patch is the name the control plane
-# calls; review_merge is the same step for a workflow set that has not taken
-# the new name. Both stay until a later release removes review_merge.
-export def check_patch(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
-  const chosen = agents.tier(tier)
-  const backend = agents.backend_for(chosen, readings)
-  const model = agents.model_for(chosen, readings)
-  return check_on(backend, model, id, title, plan, patch, check_cmd, mode, effort)
+# Change the factory's own workflows from a written instruction. The agent
+# may read the whole repository and change only .jaiph/. Returns the same
+# shape as build.
+export def rewire(id, instruction, feedback, prior_patch, readings) {
+  const backend = agents.backend_for("deep", readings)
+  const model = agents.model_for("deep", readings)
+  return rewire_on(backend, model, id, instruction, feedback, prior_patch)
 }
 
-export def review_merge(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
-  const chosen = agents.tier(tier)
-  const backend = agents.backend_for(chosen, readings)
-  const model = agents.model_for(chosen, readings)
-  return check_on(backend, model, id, title, plan, patch, check_cmd, mode, effort)
-}
-
-def check_on(backend, model, id, title, plan, patch, check_cmd, mode, effort) {
+def rewire_on(backend, model, id, instruction, feedback, prior_patch) {
   config {
     agent.backend = "${backend}"
+    agent.model = "${model}"
   }
-  return check_step.run(id, title, plan, patch, check_cmd, mode, model, effort)
-}
-
-# Check for several reviewed patches at once, scripts only. Returns JSON
-# {base_sha, applied, conflicts, check, failure, output, check_seconds}.
-export def check_batch(ids, patches, check_cmd) {
-  return batch_flow.run(ids, patches, check_cmd)
+  return rewire_stage.main(id, instruction, feedback, prior_patch)
 }
 
 # Review a checked patch on the replay the check passed, outside the
@@ -124,7 +116,7 @@ export def check_batch(ids, patches, check_cmd) {
 # on this tree. Returns {recommendation, verdict_reason, summary, notes,
 # quality, quality_note, confidence_agreement}, and key_changes when the
 # reviewer replaces the builder's list.
-export def review_patch(id, title, plan, patch, base_sha, check, tier, effort, readings) {
+export def review(id, title, plan, patch, base_sha, check, tier, effort, readings) {
   const chosen = agents.tier(tier)
   const backend = agents.backend_for(chosen, readings)
   const model = agents.model_for(chosen, readings)
@@ -135,42 +127,129 @@ def review_on(backend, model, id, title, plan, patch, base_sha, check, effort) {
   config {
     agent.backend = "${backend}"
   }
-  return review_step.review_alone(id, title, plan, patch, base_sha, check, model, effort)
+  return review_stage.main(id, title, plan, patch, base_sha, check, model, effort)
 }
 
-# Change the factory's own workflows from a written instruction. The agent
-# may read the whole repository and change only .jaiph/. Returns the same
-# shape as build.
-export def edit_flows(id, instruction, feedback, prior_patch, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return edit_flows_on(backend, model, id, instruction, feedback, prior_patch)
+# Replay a patch on the current commit, resolve conflicts, rerun the check,
+# and recommend whether to merge.
+export def integrate(id, title, plan, patch, check_cmd, mode, tier, effort, readings) {
+  const chosen = agents.tier(tier)
+  const backend = agents.backend_for(chosen, readings)
+  const model = agents.model_for(chosen, readings)
+  return integrate_on(backend, model, id, title, plan, patch, check_cmd, mode, effort)
 }
 
-def edit_flows_on(backend, model, id, instruction, feedback, prior_patch) {
+def integrate_on(backend, model, id, title, plan, patch, check_cmd, mode, effort) {
   config {
     agent.backend = "${backend}"
-    agent.model = "${model}"
   }
-  return flow_edit.run(id, instruction, feedback, prior_patch)
+  return integrate_stage.main(id, title, plan, patch, check_cmd, mode, model, effort)
+}
+
+# Pulls into your checkout.
+# Host def: the Ship button and Ship schedules run it; the steps are in
+# ship.jh. The first line above is the button's subtitle. Returns JSON
+# {head, refused, steps}.
+export def ship(target, branch) {
+  return ship_stage.main(target, branch)
 }
 
 # Host def. Bring the factory's clone up to date with your checkout.
 # Prints "status|head|upstream".
 export def sync(upstream, branch) {
-  return sync_flow.sync(upstream, branch)
+  return sync_stage.main(upstream, branch)
 }
 
-# Host def. Commit a reviewed patch onto the clone, which must still be at
-# base_sha. kind "flows" validates the workflows and rolls back when they
-# are invalid. Returns JSON {commit}.
+# Host def. Undo a landed commit with a revert commit. Returns JSON {commit}.
+export def undo(id, commit) {
+  return undo_stage.main(id, commit)
+}
+
+# Host def. Commit files edited in the UI (under .jaiph/ only) after
+# validating the workflows. Returns JSON {commit, files}.
+export def save_files(source_dir, message) {
+  return save_flow.save_files(source_dir, message)
+}
+
+# Host def. Can agents take work now? Returns JSON {ok, why, tiers, readings}.
+export def capacity(credentials) {
+  return capacity_flow.read(credentials)
+}
+
+# Report the work plane's environment without calling an agent.
+export def selfcheck() {
+  return runtime.selfcheck()
+}
+
+# Prove the agent backend is reachable with one tiny prompt.
+export def agent_ping(readings) {
+  const backend = agents.backend_for("quick", readings)
+  const model = agents.model_for("quick", readings)
+  return ping_on(backend, model)
+}
+
+def ping_on(backend, model) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return runtime.ping()
+}
+
+# Answer a question for the Help page's assistant. ask_on gives the agent no
+# tools, no MCP servers and no permission to run or write. Returns JSON
+# {answer}. Optional in contract.json.
+export def ask(question, history, context, readings) {
+  const backend = agents.backend_for("quick", readings)
+  const model = agents.model_for("quick", readings)
+  return ask_on(backend, model, question, history, context)
+}
+
+def ask_on(backend, model, question, history, context) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
+    agent.cursor_flags = "--mode ask"
+  }
+  return assistant.run(question, history, context)
+}
+
+# Diagnose a run the watchdog flagged as hung, with the quick tier and no
+# agent tools. Returns JSON {diagnosis, action, details}. Optional.
+export def doctor(symptom, run_id, run_def, issue, tail, readings) {
+  const backend = agents.backend_for("quick", readings)
+  const model = agents.model_for("quick", readings)
+  return doctor_on(backend, model, symptom, run_id, run_def, issue, tail)
+}
+
+def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
+    agent.cursor_flags = "--mode ask"
+  }
+  return doctor_flow.run(symptom, run_id, run_def, issue, tail)
+}
+
+# Internal, not contract. Check several reviewed patches at once, scripts
+# only. Returns JSON {base_sha, applied, conflicts, check, failure, output,
+# check_seconds}.
+export def check_batch(ids, patches, check_cmd) {
+  return batch_flow.run(ids, patches, check_cmd)
+}
+
+# Internal, not contract. Host def. Commit a reviewed patch onto the clone,
+# which must still be at base_sha. kind "flows" validates the workflows and
+# rolls back when they are invalid. Returns JSON {commit}.
 export def land(id, patch, base_sha, kind) {
   return land_step.land(id, patch, base_sha, kind)
 }
 
-# Resolve a sync conflict: merge your commit `upstream` into a scratch clone
-# and resolve the conflicts. Returns the same shape as build, plus conflicts
-# and summary.
+# Internal, not contract. Resolve a sync conflict: merge your commit
+# `upstream` into a scratch clone and resolve the conflicts. Returns the
+# same shape as build, plus conflicts and summary.
 export def resolve_sync(id, upstream, check_cmd, feedback, readings) {
   const backend = agents.backend_for("deep", readings)
   const model = agents.model_for("deep", readings)
@@ -184,61 +263,34 @@ def resolve_sync_on(backend, model, id, upstream, check_cmd, feedback) {
   return sync_resolve.run(id, upstream, check_cmd, feedback, model, "high")
 }
 
-# Host def. Land a resolved sync conflict as a merge commit of the clone's
-# commit base_sha and your commit upstream. Returns JSON {commit}.
+# Internal, not contract. Host def. Land a resolved sync conflict as a merge
+# commit of the clone's commit base_sha and your commit upstream. Returns
+# JSON {commit}.
 export def land_merge(id, patch, base_sha, upstream) {
   return land_step.land_merge(id, patch, base_sha, upstream)
 }
 
-# Host def. Revert a landed commit with a new commit. Returns JSON {commit}.
-export def revert(id, commit) {
-  return revert_flow.revert(id, commit)
-}
-
-# Host def. Fast-forward your checkout to the clone. Refuses unless the
-# checkout is clean and on `branch`. Returns JSON {head}.
+# Internal, not contract. Host def. Fast-forward your checkout to the clone.
+# Refuses unless the checkout is clean and on `branch`. Returns JSON {head}.
 export def pull_into(target, branch) {
   return pull_flow.pull_into(target, branch)
 }
 
-# Pulls into your checkout.
-# Host def, optional in contract.json: the Ship button and Ship schedules
-# run it; the steps are in steps/ship.jh. The first line above is the button's
-# subtitle. Returns JSON {head, refused, steps}.
-export def ship(target, branch) {
-  return ship_flow.run(target, branch)
-}
-
-# Host def. Commit files edited in the UI (under .jaiph/ only) after
-# validating the workflows. Returns JSON {commit, files}.
-export def save_files(source_dir, message) {
-  return save_flow.save_files(source_dir, message)
-}
-
 # Host def, for an import schedule. List the open GitHub issues of `project`
-# carrying `label`. Returns JSON {source, project, items[]}. Optional.
+# carrying `label`. Returns JSON {source, project, items[]}.
 export def import_github_issues(project, label, trusted_authors, write_back) {
   return github.import_issues(project, label, trusted_authors, write_back)
 }
 
-# Host def. Post `message` on GitHub issue `number` of `project`. Optional.
+# Host def. Post `message` on GitHub issue `number` of `project`.
 export def comment_github_issue(project, number, message) {
   return github.comment_issue(project, number, message)
 }
 
-# Deprecated: connectors are gone. Kept, with their parameters, for a factory
-# whose contract still lists them.
-export def import_issues(connector, project, filter) {
-  return github.import_legacy(connector, project, filter)
-}
-
-export def report_issue(connector, project, external_id, message) {
-  return github.report_legacy(connector, project, external_id, message)
-}
-
-# Host def. Can agents take work now? Returns JSON {ok, why, tiers, readings}.
-export def capacity(credentials) {
-  return capacity_flow.read(credentials)
+# Run a command schedule's shell command on the agent worker, without an
+# agent credential.
+export def run_command(command) {
+  return runtime.run_command(command)
 }
 
 # Scheduled security audit. profile: quick | standard | deep. Read-only.
@@ -304,7 +356,7 @@ def code_health_on(backend, model, focus) {
 # Weekly improvement audit: a script mines run journals into a redacted
 # digest, then a read-only agent reports findings. budget is how many runs
 # it may open to confirm a pattern. window is days of history, "" for 7.
-# Optional in contract.json. Returns findings.
+# Returns findings.
 export def improvement_audit(budget, window, readings) {
   const backend = agents.backend_for("deep", readings)
   const model = agents.model_for("deep", readings)
@@ -335,71 +387,8 @@ def chaos_check_on(backend, model) {
   return chaos.run("", "/.dockerenv /run/.containerenv", "/proc/1/cgroup")
 }
 
-# Report the work plane's environment without calling an agent.
-export def selfcheck() {
-  return runtime.selfcheck()
-}
-
-# Run a command schedule's shell command on the agent worker, without an
-# agent credential. Optional in contract.json.
-export def run_command(command) {
-  return runtime.run_command(command)
-}
-
-# Prove the agent backend is reachable with one tiny prompt.
-export def agent_ping(readings) {
-  const backend = agents.backend_for("quick", readings)
-  const model = agents.model_for("quick", readings)
-  return ping_on(backend, model)
-}
-
-def ping_on(backend, model) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return runtime.ping()
-}
-
-# Answer a question for the Help page's assistant. ask_on gives the agent no
-# tools, no MCP servers and no permission to run or write. Returns JSON
-# {answer}. Optional in contract.json.
-export def ask(question, history, context, readings) {
-  const backend = agents.backend_for("quick", readings)
-  const model = agents.model_for("quick", readings)
-  return ask_on(backend, model, question, history, context)
-}
-
-def ask_on(backend, model, question, history, context) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
-    agent.cursor_flags = "--mode ask"
-  }
-  return assistant.run(question, history, context)
-}
-
-# Diagnose a run the watchdog flagged as hung, with the quick tier and no
-# agent tools. Returns JSON {diagnosis, action, details}. Optional.
-export def doctor(symptom, run_id, run_def, issue, tail, readings) {
-  const backend = agents.backend_for("quick", readings)
-  const model = agents.model_for("quick", readings)
-  return doctor_on(backend, model, symptom, run_id, run_def, issue, tail)
-}
-
-def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
-    agent.cursor_flags = "--mode ask"
-  }
-  return doctor_flow.run(symptom, run_id, run_def, issue, tail)
-}
-
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; defs: triage, build, review_patch, check_patch, review_merge, edit_flows, land, sync, ship, security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, capacity, selfcheck, agent_ping, run_command, ask, doctor."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; stages: triage, build, rewire, review, integrate, ship, sync, undo; factory: save_files, capacity, selfcheck, agent_ping, ask, doctor; schedules: security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, run_command, import_github_issues, comment_github_issue."
 }

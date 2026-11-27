@@ -21,7 +21,7 @@ const runDirs = (runs) => readdirSync(runs).flatMap((date) => readdirSync(join(r
 
 // The rules every builder prompt carries (build.jh's builder_rules).
 function builderRules() {
-  return /const builder_rules = """\n([\s\S]*?)\n"""/.exec(readFileSync(join(HOME, "flows", "steps", "build.jh"), "utf8"))[1];
+  return /const builder_rules = """\n([\s\S]*?)\n"""/.exec(readFileSync(join(HOME, "flows", "build.jh"), "utf8"))[1];
 }
 
 // Runs a def whose prompt is the builder rules, answered by a stand-in

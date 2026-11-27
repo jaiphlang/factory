@@ -35,7 +35,7 @@ test("build and check are called with the issue's tier and effort", () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low" };
   assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort], ["quick", "low"]);
   const [def, args] = stageCall(factory, "check", issue);
-  assert.equal(def, "review_merge");
+  assert.equal(def, "integrate");
   assert.deepEqual([args.tier, args.effort], ["quick", "low"]);
 });
 

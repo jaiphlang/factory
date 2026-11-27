@@ -51,7 +51,7 @@ export const RUN_LABELS = {
 };
 
 // { text, title } for a run's label, or null when it has none. The old label
-// "merge" belonged to review_merge and land_merge runs: the def names the stage.
+// "merge" belonged to review_merge and land_merge runs (stored def name): the def names the stage.
 export function runTag(label, def) {
   if (!label) return null;
   if (label === "merge") return { text: phaseOf(def), title: "" };
@@ -230,7 +230,10 @@ export function neighbourNeedsYou(needsYou, currentId) {
 }
 
 // The pipeline phase a running def belongs to; other defs keep their own name.
-const PHASES = { triage: "triage", plan: "plan", build: "build", review_patch: "review", check_patch: "check", review_merge: "check", land_merge: "land" };
+const PHASES = {
+  triage: "triage", plan: "plan", build: "build", review: "review", integrate: "check", land_merge: "land",
+  review_patch: "review", check_patch: "check", review_merge: "check", // stored def name
+};
 export const phaseOf = (def) => PHASES[def] ?? def ?? "running";
 // The same, as a stage word for people: Build, Review. Other defs keep their name.
 export const stageWord = (def) => (PHASES[def] ? PHASES[def][0].toUpperCase() + PHASES[def].slice(1) : def ?? "Running");

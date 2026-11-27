@@ -31,6 +31,9 @@ test("rebase and check stay on separate rows and a stored merge stage is check",
   assert.equal(stageOf("rebase", "check_patch"), "rebase");
   assert.equal(stageOf("check", "check_patch"), "check");
   assert.equal(stageOf("", "review_patch"), "review");
+  assert.equal(stageOf("", "review"), "review");
+  assert.equal(stageOf("", "integrate"), "check");
+  assert.equal(stageOf("rebase", "integrate"), "rebase");
   const now = Date.parse("2026-01-02T12:00:00.000Z");
   const at = (mins) => new Date(now - (60 - mins) * 60000).toISOString();
   const dispatch = [

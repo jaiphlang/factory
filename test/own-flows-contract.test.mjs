@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 const settings = JSON.parse(readFileSync(new URL("../.jaiph/factory/factory.json", import.meta.url), "utf8"));
 const served = new URL(`../${settings.flows ?? ".jaiph/factory/flows"}/`, import.meta.url);
-const { defs: contract, optional, retired } = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
+const { defs: contract, optional, ...rest } = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
 
 test("this repository serves the shipped flows/ as its workflows", () => {
   assert.equal(settings.flows, "flows");
@@ -25,11 +25,6 @@ test("the served workflows take the parameters the control plane sends", () => {
   // The shipped flows have the optional defs too, so every feature works.
   for (const [name, params] of Object.entries(optional)) {
     assert.deepEqual(exported[name], params, `factory.jh optional def ${name} differs from contract.json`);
-  }
-  // A factory still running an older contract checks what it lands against
-  // that one, so a retired def stays exported with its parameters.
-  for (const [name, params] of Object.entries(retired)) {
-    assert.deepEqual(exported[name], params, `factory.jh retired def ${name} differs from contract.json`);
   }
 });
 
@@ -47,11 +42,14 @@ test("no two workflow files define a script of the same name", () => {
   }
 });
 
-test("check_patch and review_merge are optional and take the same parameters", () => {
-  assert.equal(contract.review_merge, undefined);
-  assert.equal(contract.check_patch, undefined);
-  assert.deepEqual(optional.check_patch, optional.review_merge);
-  assert.deepEqual(optional.check_patch, ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"]);
+test("the contract is the stages plus what the factory needs, with only ask and doctor optional", () => {
+  assert.deepEqual(Object.keys(contract), ["triage", "build", "rewire", "review", "integrate", "ship", "sync", "undo", "save_files", "capacity", "selfcheck", "agent_ping"]);
+  assert.deepEqual(Object.keys(optional), ["ask", "doctor"]);
+  assert.equal(rest.retired, undefined, "no retired section");
+  assert.deepEqual(contract.integrate, ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"]);
+  for (const old of ["review_patch", "check_patch", "review_merge", "edit_flows", "revert", "pull_into", "land", "land_merge", "resolve_sync", "check_batch"]) {
+    assert.equal(contract[old] ?? optional[old], undefined, `${old} is not a contract def`);
+  }
 });
 
 // Optional result fields are read only from defs the control plane calls.
