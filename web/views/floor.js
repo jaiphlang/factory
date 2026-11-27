@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, chip, live, phaseOf, runTag, stageWord } from "../lib/format.js";
+import { ago, byName, chip, live, phaseOf, runTag, stageWord } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, legend, line } from "./parts.js";
@@ -102,7 +102,7 @@ function activityFeed(events) {
         h("span", { class: "feed-what" },
           event.issue && event.title ? h("span", { class: "feed-title" }, event.title) : null,
           h("span", { class: event.issue ? "feed-meta muted" : "feed-text" },
-            event.issue ? `${event.text} · ${event.by} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${event.by} · ${ago(event.at)}`)]))))),
+            event.issue ? `${event.text} · ${byName(event.by)} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${byName(event.by)} · ${ago(event.at)}`)]))))),
     events.length > limit
       ? h("div", { class: "feed-more" },
           h("button", { class: "link", onclick: () => { ui.activityLimit = limit + ACTIVITY_PAGE; hooks.refresh(true); } }, "Load more"))

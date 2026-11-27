@@ -45,8 +45,8 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
   PREFIX.update({"edit_flows": "flows", "review_patch": "review", "check_patch": "check", "review_merge": "check"})  # stored def name
   # Scratch clones opened before the check rename used this prefix (stored path).
   LEGACY = {"check": "merge"}
-  BLIND = "The doctor cannot inspect processes on this host (no /proc, and ps listed none); cancelling the run instead"
-  GREW = "The agent produced output while the doctor was checking"
+  BLIND = "Dr. Watson cannot inspect processes on this host (no /proc, and ps listed none); cancelling the run instead"
+  GREW = "The agent produced output while Dr. Watson was checking"
   mode, run_id, run_def, issue = sys.argv[1:5]
   arg = lambda index: sys.argv[index] if len(sys.argv) > index else ""
 

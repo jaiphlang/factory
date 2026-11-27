@@ -16,7 +16,7 @@ test("the status payload has health findings and recent interventions", async ()
   assert.equal(empty.pause, null);
 
   const issue = await newIssue("Health shows interventions");
-  app.factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue.id, by: "doctor", note: "The doctor killed a hung process of build run 3f2a9c1e." });
+  app.factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue.id, by: "doctor", note: "Dr. Watson killed a hung process of build run 3f2a9c1e." });
   app.factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by: "x", note: "not health" });
   const { health } = (await api("/api/status")).json;
   assert.equal(health.interventions.length, 1);

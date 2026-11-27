@@ -92,7 +92,7 @@ export async function settingsView() {
               gate("Minutes before a stall",
                 h("input", { type: "number", min: "1", step: "1", class: "mono", "data-keep": "stall-minutes", value: policy.stall_minutes ?? 60, "aria-label": "Minutes before a stall",
                   onchange: (event) => { if (event.target.value !== "") save(withWhere({ policy: { stall_minutes: Number(event.target.value) } }, event.target, "machine"), event.target); } }),
-                "Flags a quiet run for the doctor", "policy.stall_minutes"))),
+                "Flags a quiet run for Dr. Watson", "policy.stall_minutes"))),
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, "Where agents run"),
             h("dl", { class: "facts" },

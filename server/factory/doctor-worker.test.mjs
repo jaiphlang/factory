@@ -131,7 +131,7 @@ test("restart_worker cancels only the hung run; the other finishes on the old co
   assert.deepEqual(fake.restarted, [], "no worker restarts");
   const [hung, healthy] = factory.issues;
   assert.equal(hung.state, "ready");
-  assert.equal(hung.history.at(-1).note, "The doctor cancelled build run build-ru and moved new work to a fresh agent container, so the build starts again (fix 1 of 2): the worker no longer starts processes.");
+  assert.equal(hung.history.at(-1).note, "Dr. Watson cancelled build run build-ru and moved new work to a fresh agent container, so the build starts again (fix 1 of 2): the worker no longer starts processes.");
   assert.notEqual(workers.agent, old, "new work goes to a fresh container");
   assert.equal(workers.for("build"), workers.agent);
   assert.equal(workers.byRun(factory.store.state.active[0]), old, "the other run stays where it started");
@@ -164,7 +164,7 @@ test("a fresh container that cannot start leaves the old one serving, with no wo
   assert.equal(old.reloadFailed, null);
   assert.equal(old.fallback, null);
   assert.deepEqual(workers.problems(), [], "the workflows loaded: nothing to report about them");
-  assert.equal(factory.issues[0].history.at(-1).note, "The doctor cancelled build run build-ru and kept the agent container, since no fresh one could start, so the build starts again (fix 1 of 2): the worker no longer starts processes.");
+  assert.equal(factory.issues[0].history.at(-1).note, "Dr. Watson cancelled build run build-ru and kept the agent container, since no fresh one could start, so the build starts again (fix 1 of 2): the worker no longer starts processes.");
   assert.equal(factory.issues[1].state, "building");
   assert.deepEqual(fake.stopped, []);
 });
@@ -182,7 +182,7 @@ test("a worker that does not answer still gets a full restart", async (t) => {
   assert.deepEqual(fake.restarted, [old.container]);
   assert.deepEqual(fake.cancelled, []);
   assert.equal(workers.agent, old, "no fresh container");
-  assert.equal(factory.issues[0].thread.at(-1).text, "The doctor restarted the agent worker (container) for build run build-ru, so its runs go back in line: the worker no longer starts processes.");
+  assert.equal(factory.issues[0].thread.at(-1).text, "Dr. Watson restarted the agent worker (container) for build run build-ru, so its runs go back in line: the worker no longer starts processes.");
 });
 
 test("with two agent containers the doctor works on the hung run's, which stays up until the doctor settles", async (t) => {
@@ -221,5 +221,5 @@ test("with no running container for the run, the doctor works on the newest one 
   await factory.watch(stalled);
   await factory.consultDoctor(stalled);
   assert.deepEqual(fake.invoked, [{ def: "doctor", container: workers.agent.container }]);
-  assert.equal(factory.issues[0].thread.at(-1).text, "The doctor found no running container for build run build-ru, so it works on the newest agent container, where that run's processes may not show.");
+  assert.equal(factory.issues[0].thread.at(-1).text, "Dr. Watson found no running container for build run build-ru, so it works on the newest agent container, where that run's processes may not show.");
 });

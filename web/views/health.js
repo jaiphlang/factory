@@ -1,7 +1,7 @@
 // What the watchdog sees, what it and the doctor did, and why nothing runs.
 
 import { emptyState, h } from "../lib/dom.js";
-import { ago } from "../lib/format.js";
+import { ago, byName } from "../lib/format.js";
 
 // A banner for the newest intervention, for an hour; null before and after.
 const BANNER_MS = 60 * 60000;
@@ -11,7 +11,7 @@ export function healthBanner(status) {
   if (!last || Date.now() - Date.parse(last.at) > BANNER_MS) return null;
   return h("div", { class: "banner", role: "status" },
     last.issue ? [h("a", { href: `#/issue/${last.issue}` }, last.issue), " "] : null,
-    `${last.text} (${last.by}, ${ago(last.at)})`);
+    `${last.text} (${byName(last.by)}, ${ago(last.at)})`);
 }
 
 // "paused for 52 minutes (machine asleep); stall checks resumed at 20:05",
@@ -33,6 +33,7 @@ export function healthPanel(status) {
           h("li", { class: "plain" }, h("span", { class: "feed-what" },
             h("span", { class: "feed-text" }, finding.text, h("span", { class: "muted" }, ` · since ${ago(finding.since)}`))))))
       : emptyState("The watchdog sees nothing wrong."),
+    h("p", { class: "muted gap-top" }, "Dr. Watson, an agent that diagnoses hung runs, looks at the runs the watchdog flags."),
     pause ? h("p", { class: "muted gap-top" }, pauseLine(pause)) : null,
     idle ? h("p", { class: "muted gap-top" }, idle.text) : null,
     interventions.length
@@ -40,6 +41,6 @@ export function healthPanel(status) {
           h("li", { class: entry.issue ? "" : "plain" },
             entry.issue ? h("a", { class: "id", href: `#/issue/${entry.issue}` }, entry.issue) : null,
             h("span", { class: "feed-what" },
-              h("span", { class: entry.issue ? "feed-meta muted" : "feed-text" }, `${entry.text} · ${entry.by} · ${ago(entry.at)}`)))))
+              h("span", { class: entry.issue ? "feed-meta muted" : "feed-text" }, `${entry.text} · ${byName(entry.by)} · ${ago(entry.at)}`)))))
       : null);
 }

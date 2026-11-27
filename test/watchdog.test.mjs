@@ -153,7 +153,7 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     // processes cancels it, and the match below names the outcome.
     const issue = await afterTicks(() => issueOf().history.some((row) => row.by === "doctor") && issueOf());
     const note = issue.history.find((row) => row.by === "doctor");
-    assert.match(note.note, /^The doctor killed a hung process of build run \w+, so the build starts again \(fix 1 of 2\): the run's agent waits on a process that never returns\.$/);
+    assert.match(note.note, /^Dr. Watson killed a hung process of build run \w+, so the build starts again \(fix 1 of 2\): the run's agent waits on a process that never returns\.$/);
     assert.equal(note.to, "ready");
     assert.ok(!app.store.state.active.some((item) => item.run_id === entry.run_id), "the hung run ended");
     const activity = (await api("/api/activity")).json.events;

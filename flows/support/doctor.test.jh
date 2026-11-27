@@ -73,9 +73,9 @@ def treat_after(run_id, grow, action) {
 test "a run that prints between inspect and treat is left alone" {
   const killed = treat_after("run-0291-aaaa", "yes", "killed")
   expect_contain killed "\"action\": \"none\""
-  expect_contain killed "The agent produced output while the doctor was checking"
+  expect_contain killed "The agent produced output while Dr. Watson was checking"
   const cleaned = treat_after("run-0291-aaaa", "yes", "cleaned")
-  expect_contain cleaned "The agent produced output while the doctor was checking"
+  expect_contain cleaned "The agent produced output while Dr. Watson was checking"
 }
 
 test "a run that stays silent is treated as before" {

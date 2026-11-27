@@ -58,6 +58,9 @@ export function chip(text, tone = "", live = false) {
   return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, text);
 }
 
+// Who did it, as people read it: the hung-run doctor is Dr. Watson.
+export const byName = (by) => (by === "doctor" ? "Dr. Watson" : by);
+
 export const NO_FALLBACK = "No fallback provider configured.";
 
 // True when Claude cannot take work and Cursor is no way out (not logged in or unread).

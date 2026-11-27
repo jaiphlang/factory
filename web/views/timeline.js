@@ -3,7 +3,7 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { clock, live, priorityChip, prose, riskChip, runChip, runTag, span, STATE, stageWord, took } from "../lib/format.js";
+import { byName, clock, live, priorityChip, prose, riskChip, runChip, runTag, span, STATE, stageWord, took } from "../lib/format.js";
 import { foldSettle, stripRiskNote } from "../lib/settle-fold.js";
 import { hooks, ui } from "../lib/state.js";
 
@@ -92,18 +92,18 @@ function entryRow({ kind, entry, fields }) {
   if (kind === "message") {
     return h("li", {}, h("span", { class: `pin ${entry.by === "agent" ? "agent" : "you"}` }),
       h("div", {}, h("time", {}, clock(entry.at)),
-        h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${entry.by} · ${entry.kind}`), prose(entry.text))));
+        h("div", { class: `bubble ${entry.by === "agent" ? "agent" : ""}` }, h("header", {}, `${byName(entry.by)} · ${entry.kind}`), prose(entry.text))));
   }
   if (kind === "field") {
     return h("li", {}, h("span", { class: "pin" }),
       h("div", { class: "what" }, fieldTag(entry.field, entry.from), " -> ", fieldTag(entry.field, entry.to),
-        h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at))));
+        h("span", { class: "muted" }, ` · ${byName(entry.by)} · `), h("time", {}, clock(entry.at))));
   }
   const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
   const tags = fields ? groupedTags(fields) : [];
   const note = fields ? stripRiskNote(entry.note) : entry.note;
   return h("li", {}, h("span", { class: `pin ${tone}` }),
-    h("div", { class: "what" }, h("strong", {}, label), note ? ` · ${note}` : "", h("span", { class: "muted" }, ` · ${entry.by} · `), h("time", {}, clock(entry.at)),
+    h("div", { class: "what" }, h("strong", {}, label), note ? ` · ${note}` : "", h("span", { class: "muted" }, ` · ${byName(entry.by)} · `), h("time", {}, clock(entry.at)),
       tags.length ? h("div", { class: "tags" }, tags) : null));
 }
 

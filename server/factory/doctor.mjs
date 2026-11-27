@@ -78,7 +78,7 @@ function producingOutput(factory, issue, entry, since, now) {
   factory.doctorSpared ??= new Set();
   if (!factory.doctorSpared.has(entry.run_id)) {
     factory.doctorSpared.add(entry.run_id);
-    say(factory, issue, `The doctor looked at ${runName(entry)} and left it running: ${PRINTING}.`);
+    say(factory, issue, `Dr. Watson looked at ${runName(entry)} and left it running: ${PRINTING}.`);
   }
   return true;
 }
@@ -113,7 +113,7 @@ export async function consultDoctor(factory, now = Date.now(), windowMs = OUTPUT
     const why = symptom.text.replace(/\.$/, "");
     if ((issue.interventions ?? 0) >= MAX_INTERVENTIONS) {
       const finding = factory.doctorFinding(issue);
-      intervene(factory, issue, entry.stage, why, finding ? `The doctor's last finding: ${finding}` : "");
+      intervene(factory, issue, entry.stage, why, finding ? `Dr. Watson's last finding: ${finding}` : "");
       await stopRun(factory, entry, "watchdog");
       continue;
     }
@@ -130,7 +130,7 @@ export async function consultDoctor(factory, now = Date.now(), windowMs = OUTPUT
       if (!(error instanceof WorkerBusy)) factory.log(`doctor: could not start for ${runName(entry)}: ${error.message}`);
       return;
     }
-    if (!home?.running) say(factory, issue, `The doctor found no running container for ${runName(entry)}, so it works on the newest agent container, where that run's processes may not show.`);
+    if (!home?.running) say(factory, issue, `Dr. Watson found no running container for ${runName(entry)}, so it works on the newest agent container, where that run's processes may not show.`);
     intervene(factory, issue, entry.stage, why);
     factory.store.saveIssue(issue);
     entry.doctor_run = run.run_id;
@@ -152,12 +152,12 @@ function outputOf(factory, runId) {
 function fileIssue(factory, issue, target, finding) {
   const fingerprint = `doctor:${target.def}`;
   const known = factory.store.listIssues().find((other) => other.fingerprint === fingerprint && !["done", "rejected", "split"].includes(other.state));
-  const text = `${finding.diagnosis}\n\n${finding.details}\n\n_Found by the watchdog's doctor in ${runName(target)} of ${issue.id}._`;
+  const text = `${finding.diagnosis}\n\n${finding.details}\n\n_Found by Dr. Watson in ${runName(target)} of ${issue.id}._`;
   if (known) {
     factory.store.say(known, "doctor", "comment", text);
     return known;
   }
-  return factory.store.createIssue({ title: `Doctor: ${clip(finding.diagnosis, 100)}`, body: text, source: "doctor", fingerprint, by: "factory" });
+  return factory.store.createIssue({ title: `Dr. Watson: ${clip(finding.diagnosis, 100)}`, body: text, source: "doctor", fingerprint, by: "factory" });
 }
 
 // A doctor run finished. Its finding is kept on the run it treated, which
@@ -173,7 +173,7 @@ export async function settleDoctor(factory, entry, run, status, text) {
     if (status !== "succeeded") throw new Error(String(text || `the run ${status}`).split("\n")[0]);
     result = factory.parseResult(run);
   } catch (error) {
-    say(factory, issue, `The doctor could not diagnose ${runName(target)}: ${clause(error.message.split("\n")[0])}.`);
+    say(factory, issue, `Dr. Watson could not diagnose ${runName(target)}: ${clause(error.message.split("\n")[0])}.`);
     return;
   }
   const action = DOCTOR_ACTIONS.includes(result.action) ? result.action : "none";
@@ -189,7 +189,7 @@ export async function settleDoctor(factory, entry, run, status, text) {
     ? Number.isFinite(checked) && Number.isFinite(base) && checked > base
     : ["cancel_run", "open_issue"].includes(action) && printedSince(factory, target.run_id, since, Date.now());
   if (grew) {
-    say(factory, issue, `The doctor looked at ${runName(target)} and left it running: ${PRINTING}.`);
+    say(factory, issue, `Dr. Watson looked at ${runName(target)} and left it running: ${PRINTING}.`);
     return;
   }
   target.doctor = finding;
@@ -203,7 +203,7 @@ export async function settleDoctor(factory, entry, run, status, text) {
     await restartWorker(factory, issue, target, finding);
     return;
   }
-  say(factory, issue, `The doctor looked at ${runName(target)} and left it running: ${clause(finding.diagnosis)}.`);
+  say(factory, issue, `Dr. Watson looked at ${runName(target)} and left it running: ${clause(finding.diagnosis)}.`);
 }
 
 // restart_worker. A worker that still answers keeps its other runs: the
@@ -218,7 +218,7 @@ async function restartWorker(factory, issue, target, finding) {
   const { workers } = factory;
   const worker = workers.byRun(target);
   if (!worker.running || !(await worker.health())) {
-    say(factory, issue, `The doctor restarted the ${worker.label} for ${runName(target)}, so its runs go back in line: ${clause(finding.diagnosis)}.`);
+    say(factory, issue, `Dr. Watson restarted the ${worker.label} for ${runName(target)}, so its runs go back in line: ${clause(finding.diagnosis)}.`);
     await worker.restart().catch((error) => factory.log(`doctor: the ${worker.label} did not restart: ${error.message}`));
     return;
   }
@@ -257,13 +257,13 @@ export function afterDoctor(factory, issue, entry) {
   if (["killed", "cleaned", "restart_worker"].includes(action)) {
     const did = action === "killed" ? `killed a hung process of ${name}`
       : action === "cleaned" ? `cleaned the scratch clone of ${name}` : RESTARTED[entry.doctor.worker ?? "kept"](name);
-    factory.store.transition(issue, from, "doctor", `The doctor ${did}, so the ${stageLabel(entry.stage)} starts again (fix ${issue.interventions ?? 1} of ${MAX_INTERVENTIONS}): ${clause(diagnosis)}.`);
+    factory.store.transition(issue, from, "doctor", `Dr. Watson ${did}, so the ${stageLabel(entry.stage)} starts again (fix ${issue.interventions ?? 1} of ${MAX_INTERVENTIONS}): ${clause(diagnosis)}.`);
     return;
   }
   const also = filed ? ` and filed ${filed}` : "";
-  issue.error = clip(`The doctor cancelled ${name}${also}: ${diagnosis}\n\n${details}`, 6000);
+  issue.error = clip(`Dr. Watson cancelled ${name}${also}: ${diagnosis}\n\n${details}`, 6000);
   issue.failed_from = from;
-  factory.store.transition(issue, "attention", "doctor", `The doctor cancelled ${name}${also}, so it waits for you: ${clause(diagnosis)}.`);
+  factory.store.transition(issue, "attention", "doctor", `Dr. Watson cancelled ${name}${also}, so it waits for you: ${clause(diagnosis)}.`);
 }
 
 // Once, at the start (I-0248): the doctor spent a fix of I-0245 on a build
@@ -272,7 +272,7 @@ export function afterDoctor(factory, issue, entry) {
 const WRONG_FIX = {
   id: "I-0245",
   title: "Health-check the factory after a restart",
-  note: "The doctor's fix on this issue was spent on a build that was printing, not hung, so its count of fixes went back to 0.",
+  note: "Dr. Watson's fix on this issue was spent on a build that was printing, not hung, so its count of fixes went back to 0.",
 };
 
 export function restoreWrongFix(factory) {

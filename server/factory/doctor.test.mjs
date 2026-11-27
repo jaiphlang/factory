@@ -118,7 +118,7 @@ test("killed: the run is cancelled when the doctor settles, and its stage starts
   assert.equal(factory.issue.state, "ready");
   const note = factory.issue.history.at(-1);
   assert.equal(note.by, "doctor");
-  assert.equal(note.note, "The doctor killed a hung process of build run build-ru, so the build starts again (fix 1 of 2): the test runner waits on stdin.");
+  assert.equal(note.note, "Dr. Watson killed a hung process of build run build-ru, so the build starts again (fix 1 of 2): the test runner waits on stdin.");
   assert.deepEqual(factory.store.state.active, []);
 });
 
@@ -129,15 +129,15 @@ test("cancel_run, open_issue and restart_worker are carried out by the control p
   assert.deepEqual(cancel.worker.cancelled, ["build-run-1"]);
   assert.equal(cancel.issue.state, "attention");
   assert.equal(cancel.issue.failed_from, "ready");
-  assert.match(cancel.issue.error, /^The doctor cancelled build run build-ru: The agent loops on one file\./);
-  assert.equal(cancel.issue.history.at(-1).note, "The doctor cancelled build run build-ru, so it waits for you: the agent loops on one file.");
+  assert.match(cancel.issue.error, /^Dr. Watson cancelled build run build-ru: The agent loops on one file\./);
+  assert.equal(cancel.issue.history.at(-1).note, "Dr. Watson cancelled build run build-ru, so it waits for you: the agent loops on one file.");
 
   const file = fakeFactory();
   await pass(file, stalled);
   await finish(file, { action: "open_issue", diagnosis: "The build flow never times out its check.", details: "build.jh runs the check without a limit." });
   const filed = file.issues.filter((item) => item.fingerprint === "doctor:build");
   assert.equal(filed.length, 1, "one issue");
-  assert.match(filed[0].title, /^Doctor: The build flow never times out its check\./);
+  assert.match(filed[0].title, /^Dr. Watson: The build flow never times out its check\./);
   assert.match(filed[0].body, /build\.jh runs the check without a limit\./);
   assert.equal(file.issue.state, "attention");
   assert.match(file.issue.history.at(-1).note, new RegExp(`cancelled build run build-ru and filed ${filed[0].id}, so it waits for you`));
@@ -149,7 +149,7 @@ test("cancel_run, open_issue and restart_worker are carried out by the control p
   await finish(restart, { action: "restart_worker", diagnosis: "The worker no longer answers.", details: "" });
   assert.equal(restart.worker.restarts, 1);
   assert.deepEqual(restart.worker.cancelled, []);
-  assert.equal(restart.issue.thread.at(-1).text, "The doctor restarted the agent worker for build run build-ru, so its runs go back in line: the worker no longer answers.");
+  assert.equal(restart.issue.thread.at(-1).text, "Dr. Watson restarted the agent worker for build run build-ru, so its runs go back in line: the worker no longer answers.");
   assert.ok(restart.store.activity.some((entry) => entry.by === "doctor" && entry.issue === "I-0001"), "in Activity too");
 });
 
@@ -169,17 +169,17 @@ test("none leaves the run alone; an unknown action counts as none", async () => 
   await finish(factory, { action: "reboot", diagnosis: "The suite is just slow.", details: "" });
   assert.equal(factory.issue.state, "building");
   assert.deepEqual(factory.worker.cancelled, []);
-  assert.equal(factory.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the suite is just slow.");
+  assert.equal(factory.issue.thread.at(-1).text, "Dr. Watson looked at build run build-ru and left it running: the suite is just slow.");
 });
 
 test("a third failure does not call the doctor: the issue goes to attention with its last finding", async () => {
   const factory = fakeFactory({ interventions: 2 });
-  factory.issue.history.push({ at: iso(T0), by: "doctor", note: "The doctor killed a hung process of build run old, so the build starts again (fix 2 of 2): npm hung." });
+  factory.issue.history.push({ at: iso(T0), by: "doctor", note: "Dr. Watson killed a hung process of build run old, so the build starts again (fix 2 of 2): npm hung." });
   await pass(factory, stalled);
   assert.equal(factory.worker.calls.length, 0, "refused beyond 2 interventions");
   assert.equal(factory.issue.state, "attention");
   assert.match(factory.issue.error, /after 2 fixes in a row, so the watchdog stopped/);
-  assert.match(factory.issue.error, /The doctor's last finding: The doctor killed a hung process of build run old.*npm hung\.$/);
+  assert.match(factory.issue.error, /Dr. Watson's last finding: Dr. Watson killed a hung process of build run old.*npm hung\.$/);
   assert.deepEqual(factory.worker.cancelled, ["build-run-1"], "the hung run does not keep its slot");
 });
 
@@ -239,7 +239,7 @@ test("a run that printed within the window is left running: none, no fix, nothin
   assert.equal(factory.worker.calls.length, 0, "no doctor");
   assert.equal(factory.issue.interventions, 0, "no fix spent");
   assert.deepEqual(factory.worker.cancelled, []);
-  assert.equal(factory.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the agent is producing output.");
+  assert.equal(factory.issue.thread.at(-1).text, "Dr. Watson looked at build run build-ru and left it running: the agent is producing output.");
   await pass(factory, stalled + MINUTE);
   assert.equal(factory.issue.thread.filter((item) => item.by === "doctor").length, 1, "said once per run");
   assert.equal(factory.worker.calls.length, 0, "still within the window");
@@ -275,7 +275,7 @@ test("a run that printed while the doctor worked is not cancelled, whatever the 
   await finish(cancel, { action: "cancel_run", diagnosis: "The agent loops.", details: "" });
   assert.deepEqual(cancel.worker.cancelled, []);
   assert.equal(cancel.issue.state, "building");
-  assert.equal(cancel.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the agent is producing output.");
+  assert.equal(cancel.issue.thread.at(-1).text, "Dr. Watson looked at build run build-ru and left it running: the agent is producing output.");
 
   // A killed or cleaned result is treated as none when the capture grew.
   for (const action of ["killed", "cleaned"]) {
@@ -286,7 +286,7 @@ test("a run that printed while the doctor worked is not cancelled, whatever the 
     await finish(grown, { action, diagnosis: "npm hung.", details: "", output_checked: { bytes: 150, at: T0 } });
     assert.deepEqual(grown.worker.cancelled, [], action);
     assert.equal(grown.issue.state, "building");
-    assert.equal(grown.issue.thread.at(-1).text, "The doctor looked at build run build-ru and left it running: the agent is producing output.");
+    assert.equal(grown.issue.thread.at(-1).text, "Dr. Watson looked at build run build-ru and left it running: the agent is producing output.");
 
     const still = fakeFactory();
     const quiet = printing(still);
