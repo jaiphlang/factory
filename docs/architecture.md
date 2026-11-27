@@ -66,9 +66,9 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `agent-policy.mjs` | The constants the factory reads from the workflows' `lib/agents.jh`: `deep_from_risk` and the stage budgets; not a topic. |
 | `budget.mjs` | Stopping a run past its time budget, keeping its partial work, and leaving its issue for a person. |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
-| `doctor.mjs` | The doctor: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
+| `doctor.mjs` | Dr. Watson: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
 | `run-dir.mjs` | Which directory is the run the factory dispatched: the one its worker reported, kept on the active entry, else the lookup by id ([Finding a run by its id](ledger.md#finding-a-run-by-its-id)); not a topic. |
-| `liveness.mjs` | Whether a run is printing: when its step captures last grew or it waited for a check slot, for the watchdog and before the doctor acts. |
+| `liveness.mjs` | Whether a run is printing: when its step captures last grew or it waited for a check slot, for the watchdog and before Dr. Watson acts. |
 | `archive.mjs` | The run archive's clock: what stays in the runs directory, the move at start and daily, the cap, and their Activity entries. |
 | `pause.mjs` | Machine sleep for the watchdog: a pause between two ticks, its grace period, and how much of a span it covers. |
 | `slots.mjs` | The agent slots: what waits for one, filling the free ones each tick, due schedules waiting in line, and what Settings shows about them. |
