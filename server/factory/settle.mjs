@@ -368,6 +368,8 @@ export async function settle(factory, entry) {
     await factory.settleDoctor(entry, run, status, text);
   } else if (entry.assistant) {
     factory.settleAsk(entry, run, status, text);
+  } else if (entry.def === "agent_ping" && entry.probe) {
+    factory.settleQuotaProbe(entry, status, text);
   } else if (entry.def === "agent_ping") {
     factory.store.state.agent = { at: new Date().toISOString(), ok: status === "succeeded", detail: clip(text, 400), run_id: entry.run_id };
     factory.store.saveState();

@@ -10,9 +10,6 @@ import { redactRun } from "../core/ship-env.mjs";
 import { dockerCommand, localCommand } from "./commands.mjs";
 import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recordGood } from "./fallback.mjs";
 
-// How long a worker may take to start listening before it is given up.
-const START_MS = 120000;
-
 export class WorkerBusy extends Error {}
 
 // AbortSignal.timeout rejects with TimeoutError, sometimes as the fetch
@@ -228,9 +225,7 @@ export class Worker {
       this.child = child;
       if (input !== undefined) { child.stdin.on("error", () => {}); child.stdin.write(input); }
       let resolved = false;
-      // jaiph serve lists past runs before it listens; in a container whose
-      // runs directory is a bind mount that can take tens of seconds.
-      const giveUp = setTimeout(() => { if (!resolved) child.kill("SIGKILL"); }, START_MS);
+      const giveUp = setTimeout(() => { if (!resolved) child.kill("SIGKILL"); }, 120000); // serve lists past runs first
       child.stderr.setEncoding("utf8");
       child.stderr.on("data", (chunk) => {
         const clean = redactRun(chunk, this.config.shipSecrets ?? []);

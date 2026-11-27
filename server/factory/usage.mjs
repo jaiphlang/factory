@@ -7,10 +7,11 @@
 //
 // The readings a stage gets are, per provider, what the capacity def read
 // ({logged_in, quota: {session, week}, …}) plus what only the factory
-// knows: `out_of_quota`, true while a prompt of that provider failed on a
-// usage limit in the last OUT_OF_QUOTA_MS and none of its prompts has
-// succeeded since, and `spend`, its prompt minutes per stage today and
-// this week (spend.mjs).
+// knows: `out_of_quota`, true from a prompt of that provider failing on a
+// usage limit until one of its prompts succeeds, and `spend`, its prompt
+// minutes per stage today and this week (spend.mjs). While a provider is out,
+// one small probe (agent_ping) is sent to it every OUT_OF_QUOTA_MS, rather
+// than letting every waiting run find out at once.
 
 import { clip } from "../core/text.mjs";
 import { runKey } from "./run-dir.mjs";
@@ -22,9 +23,11 @@ const PROBE_FRESH_MS = 15 * 60 * 1000;
 // While agents work or wait to start, a reading older than this is refreshed
 // in the background, so the gate and the page never run on a stale one.
 const REFRESH_MS = 5 * 60 * 1000;
-// How long a provider whose prompt failed on a usage limit counts as out of
-// quota, unless one of its prompts succeeds first.
+// How often a provider out of quota is probed with one agent_ping.
 export const OUT_OF_QUOTA_MS = 30 * 60 * 1000;
+// A failed run whose text says it hit a usage limit (settle.mjs reads the
+// same words).
+const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit your [a-z ]*limit|out of (extra )?usage|quota exceeded|credit balance is too low/i;
 
 // The names (never the values) of the agent credentials the workers get,
 // so the workflows can tell that an API key stands in for a stored login.
@@ -32,13 +35,49 @@ export function credentials(factory) {
   return factory.workers.agentCredentials().join(" ");
 }
 
-// The providers out of quota now: { <provider>: since (ISO) }. A mark
-// ends after OUT_OF_QUOTA_MS, or once a prompt of that provider succeeded
-// after it (spend.mjs reads that from the journals).
+// The providers out of quota now: { <provider>: since (ISO) }. A mark ends
+// once a prompt of that provider succeeded after it (spend.mjs reads that
+// from the journals), such as the probe's (probeQuota); never by time alone.
 export function outOfQuota(factory, now = Date.now()) {
   const marks = factory.store.state.out_of_quota ?? {};
   const ok = Object.keys(marks).length ? lastSucceeded(factory, now) : {};
-  return Object.fromEntries(Object.entries(marks).filter(([provider, at]) => now - Date.parse(at) < OUT_OF_QUOTA_MS && !((ok[provider] ?? -Infinity) > Date.parse(at))));
+  return Object.fromEntries(Object.entries(marks).filter(([provider, at]) => !((ok[provider] ?? -Infinity) > Date.parse(at))));
+}
+
+// Sends one agent_ping to a provider that has been out of quota for
+// OUT_OF_QUOTA_MS since its mark or its last probe, steered to it by marking
+// every other provider out in that ping's readings. One probe at a time.
+export async function probeQuota(factory, now = Date.now()) {
+  const out = outOfQuota(factory, now);
+  const state = factory.store.state;
+  if (!Object.keys(out).length || state.active.some((entry) => entry.def === "agent_ping") || !factory.needsDef("agent_ping")) return;
+  const probes = state.quota_probes ?? {};
+  const due = Object.keys(out).find((provider) => now - Math.max(Date.parse(out[provider]), Date.parse(probes[provider] ?? 0) || 0) >= OUT_OF_QUOTA_MS);
+  if (!due) return;
+  const readings = fullReadings(factory, state.usage?.readings, now);
+  for (const provider of Object.keys(readings)) readings[provider] = { ...readings[provider], out_of_quota: provider !== due };
+  state.quota_probes = { ...probes, [due]: new Date(now).toISOString() };
+  factory.store.saveState();
+  try {
+    await factory.dispatch("agent_ping", { readings: JSON.stringify(readings) }, { by: "factory", probe: due });
+    factory.log(`${due} is out of quota; probing it with one ping`);
+  } catch (error) {
+    if (error.constructor.name !== "WorkerBusy") factory.log(`quota probe: ${error.message}`);
+  }
+}
+
+// A probe ended: success ends the mark, a usage limit renews it.
+export function settleQuotaProbe(factory, entry, status, text) {
+  const provider = entry.probe;
+  const marks = { ...(factory.store.state.out_of_quota ?? {}) };
+  if (status === "succeeded") {
+    delete marks[provider];
+    factory.log(`${provider} answered the quota probe; it takes work again`);
+  } else if (USAGE_LIMIT.test(String(text))) {
+    marks[provider] = new Date().toISOString();
+  }
+  factory.store.state.out_of_quota = marks;
+  factory.store.saveState();
 }
 
 // While an agent the capacity check chose for a tier is out of quota, the
@@ -158,6 +197,7 @@ export async function usageAllows(factory, now = Date.now()) {
     await factory.refreshUsage(now);
     return true;
   }
+  await factory.probeQuota(now);
   const due = !usage.last || usage.last.stale || now - Date.parse(usage.last.at) >= PROBE_EVERY_MS;
   // Without the capacity def the gate stays shut, and the status says why.
   if (due && !usage.probing && factory.needsDef("capacity")) await probe(factory, "factory");

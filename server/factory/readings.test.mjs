@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { RunsReader } from "../workspace/index.mjs";
 import { journalPrompts, readSpend, sumSpend } from "./spend.mjs";
-import { capacityExhausted, readingsArg, usage, OUT_OF_QUOTA_MS } from "./usage.mjs";
+import { capacityExhausted, probeQuota, readingsArg, settleQuotaProbe, usage, OUT_OF_QUOTA_MS } from "./usage.mjs";
 
 const NOW = Date.parse("2026-11-27T15:00:00Z");
 const MINUTE = 60000;
@@ -102,7 +102,36 @@ test("a prompt that failed on a usage limit marks its provider out of quota and 
   assert.equal(usage(factory, NOW).state, "open");
   factory.store.state.usage.tiers = { deep: "claude:opus" };
   factory.store.state.usage.at = iso(NOW + OUT_OF_QUOTA_MS);
-  assert.equal(usage(factory, NOW + OUT_OF_QUOTA_MS).state, "open", "the mark ends after OUT_OF_QUOTA_MS");
+  assert.equal(usage(factory, NOW + OUT_OF_QUOTA_MS).state, "holding", "time alone does not end the mark");
+});
+
+test("a provider out of quota is probed with one ping, which ends the mark or renews it", async () => {
+  const factory = fakeFactory();
+  const sent = [];
+  Object.assign(factory, {
+    needsDef: () => true,
+    log() {},
+    async dispatch(def, args, link) {
+      sent.push({ def, args, link });
+      factory.store.state.active.push({ def, ...link });
+    },
+  });
+  factory.store.state.out_of_quota = { cursor: iso(NOW) };
+  await probeQuota(factory, NOW + OUT_OF_QUOTA_MS - MINUTE);
+  assert.equal(sent.length, 0, "not before OUT_OF_QUOTA_MS");
+  await probeQuota(factory, NOW + OUT_OF_QUOTA_MS);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].def, "agent_ping");
+  assert.equal(sent[0].link.probe, "cursor");
+  const readings = JSON.parse(sent[0].args.readings);
+  assert.deepEqual([readings.cursor.out_of_quota, readings.claude.out_of_quota], [false, true], "the ping is steered to the provider it probes");
+  await probeQuota(factory, NOW + 2 * OUT_OF_QUOTA_MS);
+  assert.equal(sent.length, 1, "one probe at a time");
+
+  settleQuotaProbe(factory, { probe: "cursor" }, "failed", "cursor: You've hit your usage limit");
+  assert.ok(Date.parse(factory.store.state.out_of_quota.cursor) > NOW, "a usage limit renews the mark");
+  settleQuotaProbe(factory, { probe: "cursor" }, "succeeded", "");
+  assert.equal(factory.store.state.out_of_quota.cursor, undefined, "an answer ends it");
 });
 
 test("a stage that refused for want of capacity ran no prompt, so nothing is marked", () => {
