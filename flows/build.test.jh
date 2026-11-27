@@ -4,13 +4,13 @@
 #
 import "./build.jh" as build
 
-script read_file = 'cat "$1"'
+script read_answer = 'cat "$1"'
 script temp_path = 'mktemp -u /tmp/build-answer.XXXXXX'
 
 def restated(problem) {
   const kept = temp_path()
   build.restate(kept, "I-1", "A change", "/tmp/nowhere", problem, "Answer with JSON.")
-  return read_file(kept)
+  return read_answer(kept)
 }
 
 test "an answer outside the schema is asked for again" {

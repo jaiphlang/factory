@@ -24,7 +24,8 @@ test("AGENT.md repeats the prompts' UI text rules word for word", () => {
 test("the build and review prompts include the UI text blocks", () => {
   const build = read("flows/build.jh");
   assert.match(build, /const ui_text = ui_text_task\(ui_rules\)/);
-  assert.match(build, /\$\{ui_text\}\s+Answer with JSON[\s\S]*?\$\{rubric\}\s+\$\{excerpts_rubric\}[\s\S]*?<\/task>/, "the builder's task prompt carries the rules and the panel-text duty");
+  assert.match(build, /\$\{ui_text\}\s+\$\{answer_rules\}\s+<\/task>/, "the builder's task prompt carries the panel-text duty, then the answer rules");
+  assert.match(build, /const answer_rules = """\s+Answer with JSON[\s\S]*?\$\{rubric\}\s+\$\{excerpts_rubric\}/, "the answer rules carry the rubrics");
   const merge = read("flows/review.jh");
   assert.match(merge, /const ui_check = ui_text_review\(patch_file, ui_rules\)/);
   assert.match(merge, /\$\{facts\}\s+\$\{ui_check\}\s+Answer with JSON/);
