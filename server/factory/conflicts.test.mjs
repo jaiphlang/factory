@@ -8,7 +8,6 @@ import { activityEvents } from "../http/control.mjs";
 import { idleReason } from "./idle.mjs";
 import { pickNext } from "./picker.mjs";
 import { noteWaitReasons } from "./waiting.mjs";
-import { waitsForRebase } from "./freshen.mjs";
 import { conflictHoldText, laneHeld, laneHoldStatus, noteConflictApproval, openConflictIssue } from "./conflicts.mjs";
 
 const TEXT = "Merging and landing wait for I-0297, which resolves a conflict between your main and the factory's commits.";
@@ -49,7 +48,7 @@ function holdFactory(issues) {
 
 test("the lane stays held until the sync resolution is approved", () => {
   const conflict = { id: "I-0297", type: "sync", state: "review", history: [] };
-  const factory = holdFactory([conflict, { id: "I-1", state: "reviewed" }]);
+  const factory = holdFactory([conflict, { id: "I-1", state: "approved" }]);
   assert.equal(laneHeld(factory), true);
   conflict.state = "approved";
   assert.equal(laneHeld(factory), false);
@@ -59,19 +58,15 @@ test("the lane stays held until the sync resolution is approved", () => {
   assert.equal(laneHeld(factory), false);
 });
 
-test("a pending sync conflict names the issue on the idle reason and on held patches, including a rebase", () => {
+test("a pending sync conflict names the issue on the idle reason and on the approved patches it holds", () => {
   const conflict = { id: "I-0297", type: "sync", state: "ready", history: [] };
-  const reviewed = { id: "I-1", state: "reviewed", patch: { id: "p1", base_sha: "old" } };
-  const approved = { id: "I-2", state: "approved" };
-  const rebasing = { id: "I-3", state: "reviewed", rebasing: "run-1", patch: { id: "p3", base_sha: "old" } };
-  const stale = { id: "I-4", state: "reviewed", patch: { id: "p4", base_sha: "old" } };
+  const approved = { id: "I-2", state: "approved", patch: { id: "p2", base_sha: "old" } };
+  const stale = { id: "I-4", state: "approved", patch: { id: "p4", base_sha: "old" } };
   const queued = { id: "I-5", state: "queued" };
-  const issues = [conflict, reviewed, approved, rebasing, stale, queued];
+  const issues = [conflict, approved, stale, queued];
   const factory = holdFactory(issues);
-  assert.equal(waitsForRebase(factory, rebasing), true);
-  assert.equal(waitsForRebase(factory, stale), true);
   noteWaitReasons(factory, issues);
-  for (const issue of [reviewed, approved, rebasing, stale]) {
+  for (const issue of [approved, stale]) {
     assert.equal(issue.waiting, TEXT);
     assert.equal(issue.wait_kind, "blocked");
   }
@@ -84,7 +79,7 @@ test("a pending sync conflict names the issue on the idle reason and on held pat
   factory.repo = { needsSync: () => false, head: () => "head", replaysCleanly: () => false };
   factory.syncProblem = () => "";
   noteWaitReasons(factory, issues);
-  for (const issue of [reviewed, approved, rebasing, stale, queued]) assert.equal(issue.waiting, undefined);
+  for (const issue of [approved, stale, queued]) assert.equal(issue.waiting, undefined);
   assert.equal(idleReason(factory), null);
   assert.equal(laneHoldStatus(factory), null);
 });
@@ -94,7 +89,7 @@ test("a conflict issue is created at high priority and the real picker starts it
   const issue = openConflictIssue(factory, { ours: "a".repeat(40), upstream: "b".repeat(40), files: ["server/factory/topics.mjs"] });
   assert.equal(issue.priority, "high");
   assert.equal(issue.type, "sync");
-  const limits = { slots: 1, builds: Infinity, lane: false, rebases: 2 };
+  const limits = { slots: 1, builds: Infinity, lane: false };
   const highBuild = { stage: "build", priority: "high", issue: { id: "I-1", type: "change" } };
   const sync = { stage: "build", priority: issue.priority, issue };
   const first = pickNext([highBuild, sync], [], 3, limits);
@@ -104,7 +99,7 @@ test("a conflict issue is created at high priority and the real picker starts it
   const highTriage = { stage: "triage", priority: "high", issue: { id: "I-2", type: "change" } };
   assert.equal(pickNext([highTriage, low], [], 0, limits).item.issue.id, "I-0297");
   assert.equal(pickNext([highTriage, highBuild], [], 0, limits).item.issue.id, "I-2", "with no conflict waiting the priority rule stands");
-  const capped = { slots: 2, builds: 1, lane: false, rebases: 2 };
+  const capped = { slots: 2, builds: 1, lane: false };
   assert.equal(pickNext([highTriage, sync], [{ stage: "build" }], 0, capped).item.issue.id, "I-2", "a conflict that cannot start does not hold the slot");
 });
 

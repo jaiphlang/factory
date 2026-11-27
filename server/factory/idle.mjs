@@ -5,8 +5,9 @@
 import { conflictHold, conflictHoldText } from "./conflicts.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 
-const AGENT_STATES = ["queued", "ready", "built", "reviewed"];
-const LANE_STATES = ["reviewed", "approved"];
+// Integrate (approved) may call an agent, so it waits like agent work.
+const AGENT_STATES = ["queued", "ready", "built", "approved"];
+const LANE_STATES = ["approved"];
 // Per-issue waiting (waiting.mjs) is also written onto blocked, lane and
 // capacity issues. Those must not count as the factory-level slots reason.
 const NOT_SLOT = new Set(["blocked", "capacity", "lane"]);
@@ -37,7 +38,7 @@ function workerHold(factory) {
 
 export function idleReason(factory) {
   const issues = factory.store.listIssues();
-  const open = issues.filter((issue) => [...AGENT_STATES, "approved"].includes(issue.state));
+  const open = issues.filter((issue) => AGENT_STATES.includes(issue.state));
   if (open.length === 0) return null;
   const reason = (code, text) => ({ code, text });
   // What a worker holds comes first, runs in flight included.
@@ -62,8 +63,8 @@ export function idleReason(factory) {
   if (factory.usage().state === "holding") return reason("capacity", "Agent capacity is full; work starts when it frees up.");
 
   // Only issues waiting on another remain: every startable one is blocked.
-  // A submitted patch skips the build and waits for its `after` before the check.
-  const blocked = agentWork.filter((issue) => (issue.state === "ready" || (issue.state === "reviewed" && issue.type === "patch")) && issue.after && issue.after !== issue.id);
+  // A submitted patch skips the build and waits for its `after` before Integrate.
+  const blocked = agentWork.filter((issue) => (issue.state === "ready" || (issue.state === "approved" && issue.type === "patch")) && issue.after && issue.after !== issue.id);
   if (blocked.length === agentWork.length) {
     const targets = [...new Set(blocked.map((issue) => issue.after))].filter((id) => {
       const target = factory.store.getIssue(id);

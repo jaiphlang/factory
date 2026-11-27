@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { agentSlots, fillSlots, queueSchedules, waitingWork } from "./slots.mjs";
+import { buildOverlap } from "./overlap.mjs";
 import { STAGES } from "./stages.mjs";
 
 // Just enough of the factory: `workers` is the worker's own limit, which
@@ -37,6 +38,12 @@ function slotFactory(issues, { slots = 4, builds = 4, workers = Infinity, budget
       issue.state = STAGES[stage].during;
       active.push({ role: "agent", stage, issue: issue.id, lane: stage === "check" });
     },
+    async startIntegrate(members) {
+      if (active.length >= workers) throw new WorkerBusy("worker is at its concurrency limit");
+      started.push(`integrate ${members.map((issue) => issue.id).join(",")}`);
+      for (const issue of members) issue.state = "merging";
+      active.push({ role: "agent", stage: "check", batch: members.map((issue) => issue.id), lane: true });
+    },
     async runSchedule(schedule) {
       if (refuse) throw refuse;
       if (active.length >= workers) throw new WorkerBusy("worker is at its concurrency limit");
@@ -47,7 +54,7 @@ function slotFactory(issues, { slots = 4, builds = 4, workers = Infinity, budget
   return { factory, started, logged, active };
 }
 
-const fill = (factory, issues, toCheck = null) => fillSlots(factory, issues, { ready: true, toCheck }).catch((error) => {
+const fill = (factory, issues, toIntegrate = null) => fillSlots(factory, issues, { ready: true, toIntegrate }).catch((error) => {
   if (!(error instanceof WorkerBusy)) throw error;
 });
 
@@ -75,24 +82,40 @@ test("an issue waiting for another never counts as waiting for a slot", async ()
   const { factory } = slotFactory(issues, { slots: 1 });
   factory.store.state.active.push({ role: "agent", stage: "build", issue: "I-9" });
   await fill(factory, issues);
-  assert.deepEqual(waitingWork(factory, issues, { ready: true, toCheck: null }).map((item) => item.issue.id), ["I-1"]);
+  assert.deepEqual(waitingWork(factory, issues, { ready: true, toIntegrate: null }).map((item) => item.issue.id), ["I-1"]);
   assert.equal(issues[1].waiting, "waiting for I-1 (ready)");
   assert.equal(issues[1].wait_kind, "blocked");
   assert.equal(issues[0].wait_kind, "slot");
-  assert.deepEqual(waitingWork(factory, issues, { ready: false, toCheck: null }), [], "without a check command nothing builds");
+  assert.deepEqual(waitingWork(factory, issues, { ready: false, toIntegrate: null }), [], "without a check command nothing builds");
 });
 
-test("the check the lane offers takes a slot; workflows without a review def send built patches to it", async () => {
-  const issues = [{ id: "I-1", state: "reviewed" }, { id: "I-2", state: "built" }];
+test("the batch the lane offers takes one slot for Integrate, next to the agent reviews", async () => {
+  const issues = [{ id: "I-1", state: "approved" }, { id: "I-2", state: "built" }, { id: "I-3", state: "approved" }];
   const { factory, started } = slotFactory(issues);
-  await fill(factory, issues, issues[0]);
-  assert.deepEqual(started, ["review I-2", "check I-1"]);
+  await fill(factory, issues, [issues[0], issues[2]]);
+  assert.deepEqual(started, ["review I-2", "integrate I-1,I-3"]);
+});
 
-  const old = [{ id: "I-3", state: "built" }];
-  const legacy = slotFactory(old);
-  legacy.factory.defParams = { integrate: [] };
-  assert.deepEqual(waitingWork(legacy.factory, old, { ready: true, toCheck: null }), []);
-  assert.equal(old[0].state, "reviewed", "the check reviews it, as before the separate review");
+test("a build whose plan names a file another build or an approved patch touches waits, and says why", async () => {
+  const issues = [
+    { id: "I-1", state: "building", plan: "Change `server/a.mjs`." },
+    { id: "I-2", state: "ready", plan: "Also edit server/a.mjs and docs/b.md." },
+    { id: "I-3", state: "approved", patch: { paths: ["docs/c.md"] } },
+    { id: "I-4", state: "ready", plan: "Rewrite `docs/c.md`." },
+    { id: "I-5", state: "ready", plan: "Touch README.md and web/x.js." },
+  ];
+  const { factory, started } = slotFactory(issues);
+  factory.buildOverlap = (issue, list) => buildOverlap(factory, issue, list);
+  factory.store.listIssues = () => issues;
+  await fill(factory, issues);
+  assert.deepEqual(started, ["build I-5"]);
+  assert.equal(issues[1].waiting, "waiting for I-1, which is building and changes server/a.mjs");
+  assert.equal(issues[1].wait_kind, "blocked");
+  assert.equal(issues[3].waiting, "waiting for I-3, which is approved and not landed yet and changes docs/c.md");
+  issues[0].state = "done";
+  issues[2].state = "done";
+  await fill(factory, issues);
+  assert.deepEqual(started, ["build I-5", "build I-2", "build I-4"], "once that work landed or stopped, the builds start");
 });
 
 test("with every slot taken, the issue next in line keeps the waiting note", async () => {

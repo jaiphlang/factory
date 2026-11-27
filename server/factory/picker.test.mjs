@@ -21,17 +21,10 @@ function drain(waiting, pointer = 0, limits = open) {
   return order;
 }
 
-test("with one slot and work in every stage at one priority, five starts cover the five stages in turn", () => {
-  const waiting = [item("check", "M"), item("rebase", "X"), item("review", "R"), item("build", "B"), item("triage", "T")];
-  assert.deepEqual(drain(waiting), ["T", "B", "R", "X", "M"]);
-  assert.deepEqual(ROTATION, ["triage", "build", "review", "rebase", "check", "schedule"]);
-});
-
-test("rebases stop at their limit, like builds", () => {
-  const waiting = [item("rebase", "X1"), item("rebase", "X2")];
-  const running = [{ stage: "rebase" }, { stage: "rebase" }];
-  assert.equal(pickNext(waiting, running, 0, { slots: 6, rebases: 2 }), null);
-  assert.equal(pickNext(waiting, [{ stage: "rebase" }], 0, { slots: 6, rebases: 2 }).item.id, "X1");
+test("with one slot and work in every stage at one priority, four starts cover the four stages in turn", () => {
+  const waiting = [item("check", "M"), item("review", "R"), item("build", "B"), item("triage", "T")];
+  assert.deepEqual(drain(waiting), ["T", "B", "R", "M"]);
+  assert.deepEqual(ROTATION, ["triage", "build", "review", "check", "schedule"]);
 });
 
 test("the rotation goes round again, skipping stages with nothing runnable", () => {

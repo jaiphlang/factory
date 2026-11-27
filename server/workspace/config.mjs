@@ -46,7 +46,7 @@ const DEFAULTS = {
     max_agents: 4,
     max_parallel_builds: 1,
     max_parallel_checks: 2, // full checks at once; affected tests take none
-    check_batch: 5, // Waiting patches checked together; 1 merges each alone (batch.mjs).
+    check_batch: 5, // Approved patches Integrate takes together; 1 integrates each alone (integrate.mjs).
     max_runs_per_day: 80,
     max_review_fixes: 2,
     min_confidence: 7,
@@ -357,6 +357,11 @@ export function loadBehaviour(config) {
   return applied;
 }
 
+function validateAuthor(value) {
+  if (typeof value !== "string" || !/^[^<>\n]+<[^<>\s@]+@[^<>\s]+>$/.test(value.trim())) throw new Error('commit_author must look like "Name <email@example.com>"');
+  return value.trim();
+}
+
 // Applies one factory.json to `config`, validating every part. Used to load it and to check a change from the Settings page before it is committed.
 export function applyBehaviour(config, raw) {
   assertKnown(raw, POLICY_KEYS());
@@ -365,6 +370,8 @@ export function applyBehaviour(config, raw) {
   config.check = String(raw.check ?? "");
   config.build_check = oneOf(String(raw.build_check ?? "affected").trim(), ["affected", "full"], "build_check");
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
+  // The author of landed commits, "Name <email>"; "" is Jaiph Factory.
+  config.commitAuthor = raw.commit_author === undefined || raw.commit_author === "" ? "" : validateAuthor(raw.commit_author);
   config.legacyPolicyNote = policyKeyNote(raw.policy);
   const migrated = migratePolicy(raw.policy);
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migrated });

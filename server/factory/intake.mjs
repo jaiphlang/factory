@@ -138,8 +138,8 @@ function applyPlan(factory, issue, task, by, note) {
   issue.requests_from = (issue.thread ?? []).length;
   // A submitted patch is the work already: past the plan gate it skips the build.
   const gate = factory.planGate(task.risk);
-  const to = gate === "ready" && issue.type === "patch" ? "reviewed" : gate;
-  const passed = to === "reviewed" ? "plan auto-approved, the submitted patch skips the build" : "plan auto-approved";
+  const to = gate === "ready" && issue.type === "patch" ? "built" : gate;
+  const passed = to === "built" ? "plan auto-approved, the submitted patch skips the build and goes to agent review" : "plan auto-approved";
   factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (risk ${task.risk})`);
 }
 
@@ -276,7 +276,7 @@ export function splitIssue(factory, issue, tasks) {
   factory.store.transition(issue, "split", "agent", `split into ${issue.children.join(", ")}`);
 }
 
-// The issue a ready issue (or a reviewed submitted patch, which skips the
+// The issue a ready issue (or an approved submitted patch, which skips the
 // build) still waits for, or null. A dependency that will never be done
 // sends the issue to a human.
 export function waitingFor(factory, issue) {
@@ -298,9 +298,9 @@ export function waitingFor(factory, issue) {
   if (target?.state === "done") return null;
   if (!target || CLOSED_STATES.includes(target.state)) {
     const why = target ? `is ${target.state}` : "does not exist";
-    const verb = issue.state === "ready" ? "built" : "checked";
+    const verb = issue.state === "ready" ? "built" : "integrated";
     recordFieldChange(issue, "after", "", "waitingFor");
-    factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${why}. Retry to ${verb === "built" ? "build" : "check"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
+    factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${why}. Retry to ${verb === "built" ? "build" : "integrate"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
     // No run failed: the page offers Retry, not a build.
     issue.after_closed = target?.id ?? issue.id;
     factory.store.saveIssue(issue);

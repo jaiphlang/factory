@@ -35,13 +35,13 @@ export const STATES = [
   "ready", // approved plan, waiting for a build slot
   "building",
   "delegated", // a child factory works on it; the factory polls it for the outcome
-  "built", // check passed; waiting for the reviewing agent
-  "reviewing", // an agent reviews the checked patch
-  "reviewed", // waiting for the check: just built, or the base moved
-  "merging", // the check is running
+  "built", // the builder's patch, waiting for the reviewing agent
+  "reviewing", // an agent reviews the patch
+  "reviewed", // stored by older factories (waiting for the check); migration 0006 moves it to built
+  "merging", // Integrate is replaying, testing and landing it
   "review", // a human decides on the patch
-  "approved", // waiting to land
-  "landing",
+  "approved", // approved, waiting for Integrate
+  "landing", // landed; the host validates the workflows it changes (or a sync resolution lands)
   "done", // landed as a commit in the factory's clone
   "reverted", // landed, then undone
   "rejected",

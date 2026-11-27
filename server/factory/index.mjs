@@ -7,21 +7,20 @@
 //                        ▲         │        │ (risk within the threshold skips plan review)
 //      needs_info ◀──────┘         │        ▼
 //                                  └─▶ split: the request became other issues
-//   ready ─build─▶ reviewed ─check─▶ built ─agent review─▶ review ─approve─▶ approved ─land─▶ done
-//                         └─ check fails ─▶ ready          └─ risk within threshold, agent says merge, guardrails pass ─┘
-//   A submitted patch skips the build: triage (or plan approval) moves it to reviewed.
+//   ready ─build─▶ built ─agent review─▶ review ─approve─▶ approved ─integrate─▶ done
+//                                    └─ risk within threshold, agent says merge, guardrails pass ─┘
+//                     integrate fails ─▶ ready; its conflict resolution changed the patch ─▶ built
+//   A submitted patch skips the build: triage (or plan approval) moves it to built.
 //
 // A waiting issue a human delegates to a child factory is built there, not
 // here: it waits in `delegated` until the child's issue ends, then comes to
 // review (done) or needs_info (rejected or failed).
 //
-// The product of a build is a git patch. The check replays it on the newest
-// commit and runs the full check before anyone reviews it; a failure goes
-// back to the build. The agent review then reads that replay, several at a
-// time. The check and the landing run one at a time, so every patch is
-// checked against a base that already contains the ones before it. Several
-// waiting patches may share one replay and check, and each is reviewed
-// after (batch.mjs).
+// The product of a build is a git patch. The agent review reads it right
+// after the build, several at a time. Approved patches wait for Integrate,
+// the merge queue: one run at a time replays a batch of them onto the
+// newest commit, runs the full tests once, and lands the ones that pass
+// (integrate.mjs); a failing one goes back to the build.
 //
 // A failed run parks the issue in `attention` with the stage it came from, so
 // a human decides what happens next. The factory never retries on its own,
@@ -33,7 +32,7 @@ import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { DEFAULT_WORKER_IMAGE, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
-import { ARCHIVE_EVERY_MS, BATCH_DEF, COMMAND_DEF, TOPICS } from "./topics.mjs";
+import { ARCHIVE_EVERY_MS, COMMAND_DEF, TOPICS } from "./topics.mjs";
 
 export { SNAPSHOT_MS } from "./descendants.mjs";
 export { ARCHIVE_EVERY_MS, COMMAND_DEF };
@@ -186,17 +185,16 @@ export class Factory {
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.
-    const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF || def === BATCH_DEF;
+    const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF;
     // (Host defs include the imports: polling a tracker is not agent work;
-    // a command schedule and a batch check run on the agent worker but call
-    // no agent.)
+    // a command schedule runs on the agent worker but calls no agent.)
     // A run's label ("check-only") is its note, so the issue's runs keep it.
     this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link, note: link.label });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
     return run;
   }
 
-  // The clone has one writer at a time: sync, the check, landing,
+  // The clone has one writer at a time: sync, Integrate, landing,
   // undo, and saves all take this lane.
   laneBusy() {
     return this.store.state.active.some((entry) => entry.lane);
@@ -223,45 +221,32 @@ export class Factory {
   }
 
   // One step in the lane that writes to the clone. Returns after starting
-  // at most one run. The check needs an agent slot, so it is not started
-  // here: when the lane is free for one, this returns the reviewed issue it
-  // would take, for the slots to pick (slots.mjs), alone or in a batch.
+  // at most one run. Integrate may call an agent, so it is not started
+  // here: when the lane is free for it, this returns the batch it would
+  // take (nextBatch in integrate.mjs), for the slots to pick (slots.mjs).
   async driveLane(issues) {
-    if (this.laneBusy()) return;
+    if (this.laneBusy()) return null;
     if (this.repo.needsSync()) {
       // A sync that failed is not repeated until your branch moves again.
       if (!this.syncProblem()) {
-        if (!this.needsDef("sync")) return;
+        if (!this.needsDef("sync")) return null;
         await this.dispatch("sync", { upstream: this.config.workspace, branch: this.baseBranch }, { by: "factory", lane: true });
-        return;
+        return null;
       }
-      // laneHeld (conflicts.mjs) is this stop: nothing else merges or lands
-      // until the resolution is approved.
-      if (this.laneHeld(issues)) return;
+      // laneHeld (conflicts.mjs) is this stop: nothing else integrates or
+      // lands until the resolution is approved.
+      if (this.laneHeld(issues)) return null;
       const resolved = issues.find((issue) => issue.type === "sync" && issue.state === "approved");
-      if (!resolved) return;
+      if (!resolved) return null;
       if (resolved.patch.base_sha !== this.repo.head()) {
         this.store.transition(resolved, "ready", "factory", "the clone moved since the resolution; resolving again");
-        return;
+        return null;
       }
       await this.startStage("land", resolved);
-      return;
+      return null;
     }
     this.closeStaleConflict();
-    // An approved patch on the head lands; batch members land in order
-    // (nextToLand in batch.mjs).
-    const next = this.nextToLand(issues);
-    if (next?.stale) {
-      // The clone moved since this patch was merged against it. Replay
-      // it; the approval survives only if the change is the same.
-      this.store.transition(next.stale, "reviewed", "factory", "the base moved since review; replaying the patch");
-      return;
-    }
-    if (next) {
-      await this.startStage("land", next.land);
-      return;
-    }
-    return this.nextToCheck(issues);
+    return this.nextBatch(issues);
   }
 
   async tick(now = new Date(this.clock.wall())) {
@@ -308,13 +293,12 @@ export class Factory {
       this.queueSchedules(due.filter((schedule) => !free(schedule)));
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
-      for (const issue of issues) this.adoptLegacyReview(issue);
       if (host) await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
       // A part for a child is filed only once the part it waits for has landed there.
       await this.advanceChains(issues);
       const ready = this.setup().length === 0;
-      const wantsAgent = agent && (this.dueSchedules.size > 0 || issues.some((issue) => ["queued", "ready", "built", "reviewed"].includes(issue.state)));
+      const wantsAgent = agent && (this.dueSchedules.size > 0 || issues.some((issue) => ["queued", "ready", "built", "approved"].includes(issue.state)));
       // The capacity check runs on the host worker; without it only an open gate lets work start.
       const gate = () => (host ? this.usageAllows(now.getTime()) : ["off", "open"].includes(this.usage(now.getTime()).state));
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await gate() : false;
@@ -322,9 +306,10 @@ export class Factory {
       if (host && !wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
 
       // The lane first (sync, landing); then every free agent slot, by
-      // priority, then stage in turn, then age (slots.mjs).
-      const toCheck = ready && host ? await this.driveLane(issues) : null;
-      if (agentsAllowed) await this.fillSlots(issues, { ready, toCheck });
+      // priority, then stage in turn, then age (slots.mjs). Integrate's
+      // batch takes a slot like any stage.
+      const toIntegrate = ready && host ? await this.driveLane(issues) : null;
+      if (agentsAllowed) await this.fillSlots(issues, { ready, toIntegrate });
       this.clearTickError();
     } catch (error) {
       if (!(error instanceof WorkerBusy)) {

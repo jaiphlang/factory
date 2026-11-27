@@ -35,12 +35,9 @@ const OLD_REVIEW = { recommendation: "merge", verdict_reason: "Fine.", summary: 
 const build = (fields = {}) => ({ ...OLD_BUILD, confidence: "9", confidence_reason: "none", confidence_note: "Covered by tests.", assumptions: "[]", ...fields });
 const review = (fields = {}) => ({ ...OLD_REVIEW, quality: "9", quality_note: "Clean.", confidence_agreement: "agree", ...fields });
 
-// Build, agent review and a clean check, stopping where the issue leaves the line.
+// Build, then the agent review, stopping where the issue leaves the line.
 function drive(factory, issue, buildResult, reviewResult) {
   factory.settleBuild(issue, buildResult, run);
-  if (issue.state !== "reviewed") return issue;
-  issue.state = "merging";
-  factory.settleMerge(issue, { ...OLD_BUILD, conflicts: "none", recommendation: "merge" }, run);
   if (issue.state !== "built") return issue;
   issue.state = "reviewing";
   factory.settleReview(issue, reviewResult, run);
@@ -82,14 +79,14 @@ test("a workflow edit that guessed is not asked about: it always waits for a hum
   const issue = { ...newIssue(), type: "flows" };
   const factory = factoryWith({ paths: [".jaiph/factory/flows/triage.jh"] });
   factory.settleBuild(issue, build({ confidence: "3", confidence_reason: "requirements", assumptions: "[\"x\"]" }), run);
-  assert.equal(issue.state, "reviewed");
+  assert.equal(issue.state, "built");
   assert.equal(issue.confidence.score, 3);
 });
 
 test("a malformed score never fails the build: it is not scored, and the patch waits", () => {
   const issue = drive(factoryWith(), newIssue(), build({ confidence: "", confidence_reason: "", confidence_note: "", assumptions: "[]" }), review({ quality: "" }));
   assert.equal(issue.state, "review");
-  assert.match(issue.history.find((entry) => entry.to === "reviewed").note, /confidence not scored/);
+  assert.match(issue.history.find((entry) => entry.to === "built").note, /confidence not scored/);
   assert.equal(issue.merge.reasons.length, 2);
   for (const reason of issue.merge.reasons) assert.match(reason, /not scored/);
 });

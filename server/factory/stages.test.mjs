@@ -2,15 +2,10 @@
 // refusal must put it back with no history for that attempt.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
-import { Repo } from "../workspace/index.mjs";
-import { CHECK_ONLY, STAGES, backlog, nextToCheck, referencedIssues, stageCall, stageKey, startStage } from "./stages.mjs";
+import { STAGES, backlog, referencedIssues, stageCall, stageKey, startStage } from "./stages.mjs";
 
 function fakeFactory(dispatch, active = []) {
   const factory = {
@@ -82,12 +77,6 @@ test("a def the workflows lack: the issue waits with one note, no history and no
   assert.deepEqual([...factory.missingDefs], ["triage"]);
 });
 
-// Enough of the factory for nextToCheck: an issue waits for its `after`
-// until that one is done.
-const mergeFactory = (issues) => ({
-  waitingFor: (issue) => (issue.after && issues.find((other) => other.id === issue.after)?.state !== "done" ? issue.after : null),
-});
-
 const CANARY = "CANARY-PRIVATE-TEXT";
 const STATES = ["queued", "needs_info", "plan_review", "ready", "delegated"];
 
@@ -153,122 +142,25 @@ test("a refused start is a wait: the note is kept and cleared once it starts", a
   assert.equal(issue.waiting, undefined);
 });
 
-test("a submitted patch, which skips the build, waits for its dependency before the check", () => {
-  const issues = [
-    { id: "I-1", state: "ready" },
-    { id: "I-2", state: "reviewed", type: "patch", priority: "high", after: "I-1" },
-    { id: "I-3", state: "reviewed", after: "I-1" },
-  ];
-  const factory = mergeFactory(issues);
-  assert.equal(nextToCheck(factory, issues).id, "I-3", "a built issue waited for its dependency before its build");
-  issues[1].after = "";
-  assert.equal(nextToCheck(factory, issues).id, "I-2");
-});
-
-test("an approved stale patch is replayed before unapproved ones, at every priority", () => {
-  const issues = [
-    { id: "I-1", state: "reviewed", priority: "high" },
-    { id: "I-2", state: "reviewed", priority: "low", approved_patch_id: "p2" },
-    { id: "I-3", state: "reviewed", priority: "normal" },
-  ];
-  const factory = mergeFactory(issues);
-  assert.equal(nextToCheck(factory, issues).id, "I-2", "approved low priority goes before unapproved high");
-  issues[1].state = "approved";
-  assert.equal(nextToCheck(factory, issues).id, "I-1", "without an approved replay: priority");
-});
-
-test("inside each group the order is priority, then age", () => {
-  const issues = [
-    { id: "I-1", state: "reviewed", priority: "low", approved_patch_id: "a" },
-    { id: "I-2", state: "reviewed", priority: "high", approved_patch_id: "b" },
-    { id: "I-3", state: "reviewed", priority: "high", approved_patch_id: "c" },
-    { id: "I-4", state: "reviewed", priority: "high" },
-  ];
-  const factory = mergeFactory(issues);
-  const order = [];
-  while (issues.length) {
-    const next = nextToCheck(factory, issues);
-    if (!next) break;
-    order.push(next.id);
-    issues.splice(issues.indexOf(next), 1);
-  }
-  assert.deepEqual(order, ["I-2", "I-3", "I-1", "I-4"]);
-});
-
-// A clone whose head moved on since the patch was written; `head` is what
-// landed meanwhile in the file the patch changes on line 8.
-function movedClone(head) {
-  const dir = mkdtempSync(join(tmpdir(), "factory-merge-label-"));
-  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" });
-  const file = (change) => writeFileSync(join(dir, "f.txt"), `${Array.from({ length: 20 }, (_, i) => change[i + 1] ?? String(i + 1)).join("\n")}\n`);
-  git("init", "--quiet");
-  file({});
-  git("add", "f.txt");
-  git("commit", "--quiet", "-m", "base");
-  file({ 8: "eight" });
-  git("commit", "--quiet", "-am", "the patch");
-  const patch = git("format-patch", "-1", "--stdout");
-  git("reset", "--quiet", "--hard", "HEAD~1");
-  file(head);
-  git("commit", "--quiet", "-am", "landed meanwhile");
-  return { repo: new Repo({ cloneDir: dir }), patch };
-}
-
-async function startMerge(head, mode) {
-  const { repo, patch } = movedClone(head);
-  const factory = fakeFactory(async () => ({ run_id: "r1" }));
-  const links = [];
-  factory.dispatch = async (_def, _args, link) => (links.push(link), { run_id: "r1" });
-  factory.stageCall = (_stage, issue) => ["integrate", { id: issue.id, mode }];
-  factory.store.readPatch = () => patch;
-  factory.repo = repo;
-  const issue = issueAt("reviewed");
-  await startStage(factory, "check", issue);
-  return { link: links[0], run: issue.runs[0] };
-}
-
-const MERGE_PARAMS = ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"];
-
-test("the check always calls integrate, with no fallback def", () => {
-  const issue = { id: "I-1", title: "t", plan: "### Goal\nDo it.", body: "", type: "change", tier: "quick", effort: "low" };
-  const call = (defParams, stage = "check") => {
-    const factory = {
-      check: "npm test",
-      defParams,
-      forAgent: (text) => text,
-      handoff: (_issue, def) => `/handoff/${def}.patch`,
-      referencedIssues: () => "",
-      withRequests: (_issue, text) => text,
-      log: () => {},
-    };
-    const [def, args] = stageCall(factory, stage, issue);
-    return { def, args };
+test("the agent review gets the builder's patch at its base and its tests outcome; Integrate is never started for one issue", () => {
+  const issue = { id: "I-1", title: "t", plan: "### Goal\nDo it.", body: "", type: "change", tier: "quick", effort: "low", patch: { base_sha: "abc", check: "passed" } };
+  const factory = {
+    forAgent: (text) => text,
+    handoff: (_issue, def) => `/handoff/${def}.patch`,
+    referencedIssues: () => "",
+    withRequests: (_issue, text) => text,
   };
-  const served = call({ integrate: MERGE_PARAMS });
-  assert.equal(served.def, "integrate");
-  assert.equal(served.args.patch, "/handoff/integrate.patch");
-  assert.equal(served.args.mode, "review");
-  assert.deepEqual(Object.keys(served.args), ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort"]);
-
-  assert.equal(call({ review: [], integrate: MERGE_PARAMS }).args.mode, "rebase", "a separate review: the check only resolves conflicts");
-  assert.equal(call(undefined).def, "integrate", "defs not read yet");
-  assert.equal(call({}).def, "integrate");
-  assert.equal(call({ review_merge: MERGE_PARAMS }).def, "integrate", "an older def is never a fallback");
-  assert.equal(call({ integrate: MERGE_PARAMS }, "merge").def, "integrate"); // stored stage id
-  assert.equal(stageKey("merge"), "check");
+  const [def, args] = stageCall(factory, "review", issue);
+  assert.equal(def, "review");
+  assert.deepEqual(Object.keys(args), ["id", "title", "plan", "patch", "base_sha", "tests", "tier", "effort"]);
+  assert.equal(args.patch, "/handoff/review.patch");
+  assert.equal(args.base_sha, "abc");
+  assert.equal(args.tests, "passed");
+  assert.equal(stageCall(factory, "review", { ...issue, patch: { base_sha: "abc" } })[1].tests, "not run");
+  assert.throws(() => stageCall(factory, "check", issue), /Integrate takes approved patches as a batch/);
+  assert.deepEqual(stageCall(factory, "land", { ...issue, landing: { base_sha: "b0", commit: "c1" } }), ["validate_landed", { id: "I-1", base_sha: "b0" }]);
+  assert.equal(stageKey("merge"), "check"); // stored stage id
+  assert.equal(STAGES.check.from, "approved");
   assert.equal(STAGES.check.during, "merging");
-});
-
-test("a check whose replay needs no agent, three-way included, is labelled check only on its run", async () => {
-  const clean = await startMerge({ 5: "five" }, "rebase");
-  assert.equal(clean.link.label, CHECK_ONLY);
-  assert.equal(clean.run.label, "check-only");
-  assert.equal(clean.link.lane, true, "it still takes the lane and an agent slot");
-
-  const conflict = await startMerge({ 8: "EIGHT" }, "rebase");
-  assert.equal(conflict.link.label, undefined, "a conflict calls an agent");
-  assert.equal(conflict.run.label, undefined);
-
-  const unreviewed = await startMerge({ 5: "five" }, "review");
-  assert.equal(unreviewed.run.label, undefined, "review mode always calls the reviewer");
+  assert.equal(STAGES.review.from, "built");
 });

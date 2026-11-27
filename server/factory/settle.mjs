@@ -63,7 +63,7 @@ export function failIssue(factory, issue, stage, message) {
 // Reads the patch a run produced and snapshots it into the ledger. The
 // runs directory is writable by later agent runs; the ledger is not. The directory is
 // the one the worker reported (`run.key`, from the active entry), else the dispatched
-// run by its id (run-dir.mjs). A batch check writes one patch per issue (`artifact`, <id>.patch).
+// run by its id (run-dir.mjs). Integrate writes the replayed patch of one it held back (`artifact`, <id>.replayed.patch).
 export function takePatch(factory, issue, run, result, stage, artifact = "changes.patch") {
   const key = runKey(factory, run.run_id, run);
   const found = key ? factory.runs.artifactFile(key, artifact) : null;
@@ -136,17 +136,23 @@ export function settleBuild(factory, issue, result, run) {
   issue.merge = null;
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
-  // The switch exempts only the patch already in review. This build
-  // replaces it: a send-back or a failed check is checked, then reviewed.
-  delete issue.review_before_check;
+  delete issue.conflict_note;
+  issue.built_by = builtBy(result);
   factory.scoreBuild(issue, result);
   issue.key_changes = takeKeyChanges(null, result, factory.store.readPatch?.(issue.id) ?? "", "build");
   if (factory.refusesPaths(issue, facts, "build")) return;
   if (factory.askAfterBuild(issue)) return;
   const score = issue.confidence ? `; confidence ${issue.confidence.score ?? "not scored"}` : "";
-  // The check is next, before any agent review, so the reviewer reads the
-  // replay that will land. `reviewed` is that queue (Waiting for the check).
-  factory.store.transition(issue, "reviewed", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; check ${result.check}${score}; waiting for the check`);
+  // The agent review is next, on this patch at its base.
+  factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; tests ${result.check || "not run"}${score}; waiting for agent review`);
+}
+
+// "backend:model" when the build said which agent built it, else "".
+function builtBy(result) {
+  if (typeof result.built_by === "string" && result.built_by.trim()) return clip(result.built_by.trim(), 80);
+  const backend = typeof result.backend === "string" ? result.backend.trim() : "";
+  const model = typeof result.model === "string" ? result.model.trim() : "";
+  return backend && model ? clip(`${backend}:${model}`, 80) : "";
 }
 
 // The files the reviewing agent marked as key, for display only: at most 5,
@@ -176,8 +182,7 @@ export function reviewHighlights(raw, paths) {
   return out;
 }
 
-// The review record a result becomes. Exported so check-settle.mjs can record
-// one after a replay. It is not a stage of its own.
+// The review record a result becomes.
 export function reviewFrom(result, paths, run, patch = {}) {
   return {
     recommendation: String(result.recommendation ?? "unsure"),
@@ -187,29 +192,21 @@ export function reviewFrom(result, paths, run, patch = {}) {
     conflicts: String(result.conflicts ?? "none"),
     highlights: reviewHighlights(result.highlights, paths),
     run_id: run.run_id,
-    // The change this review judged (core/patch.mjs). A later replay that
-    // still matches it keeps the review; a missing one is judged again.
+    // The change this review judged (core/patch.mjs).
     change_id: patch.change_id ?? "",
     patch_id: patch.id ?? "",
   };
 }
 
-// The agent review of the checked patch. Its recommendation, notes and
-// scores are what the gates and the human review see. A review that finished
-// before the check (an issue in flight when this order switched) is kept
-// and the check runs next; it is not reviewed a second time. The next build
-// drops that exemption (settleBuild).
+// The agent review of the builder's patch. Its recommendation, notes and
+// scores are what the gates and the human review see: approve with the
+// gates satisfied makes the patch approved, waiting for Integrate;
+// otherwise it waits for a person in Review, or goes back to its builder.
 export function settleReview(factory, issue, result, run) {
   const patch = issue.patch ?? {};
   issue.review = reviewFrom(result, patch.paths ?? [], run, { id: patch.id, change_id: patch.change_id });
   issue.key_changes = takeKeyChanges(issue.key_changes, result, factory.store.readPatch?.(issue.id) ?? "", "review");
   factory.scoreReview(issue, result);
-  if (patch.stage !== "merged") {
-    issue.review_before_check = true;
-    const score = issue.quality ? `, quality ${issue.quality.score ?? "not scored"}` : "";
-    factory.store.transition(issue, "reviewed", "agent", `agent recommends "${issue.review.recommendation}"${score}; the check runs next, and this review is not repeated`);
-    return;
-  }
   if (factory.sendBack(issue)) return;
   factory.landOrReview(issue, {
     id: patch.id ?? "",
@@ -227,8 +224,11 @@ export function changesWorkflows(factory, issue) {
   return issue.type === "flows" || issue.type === "sync" || workflowPaths(issue.patch?.paths ?? [], factory.config?.flowsRel ?? DEFAULT_FLOWS).length > 0;
 }
 
+// The landing after Integrate validated the workflows it changed
+// (validate_landed), or a resolved sync landed as a merge (land_merge).
 export function settleLand(factory, issue, result) {
-  issue.commit = String(result.commit ?? "");
+  issue.commit = issue.landing?.commit || String(result.commit ?? "");
+  delete issue.landing;
   issue.landed_at = new Date().toISOString();
   rmSync(join(factory.config.handoffDir, `${issue.id}.patch`), { force: true });
   if (factory.changesWorkflows(issue)) factory.flowsChanged = true;
@@ -241,6 +241,7 @@ export function settleLand(factory, issue, result) {
   // The landed snapshot moves only after the commit is complete, so a
   // sibling never reads the clone mid-landing.
   factory.refreshLanded?.();
+  factory.noteConflicts?.();
 }
 
 // The worker answered nothing useful: the call timed out, the connection
@@ -276,14 +277,14 @@ export async function settle(factory, entry) {
 
   if (entry.def === "undo" || entry.def === "revert") return factory.settleRevert(entry, run, status, text); // stored def name
   if (isShipDef(entry.def)) return factory.settleShip(entry, run, status, text);
-  // A rebase keeps its issue reviewed; it has no state of its own (freshen.mjs).
+  // Integrate settles every issue it took, landed or not (integrate-settle.mjs).
+  if (entry.batch) return factory.settleIntegrateRun(entry, run, status, text);
   const stage = stageKey(entry.stage);
-  if (stage === "rebase") return factory.settleRebaseRun(entry, run, status, text);
-  // So does a batch check, for every issue in it (batch.mjs).
-  if (entry.batch) return factory.settleBatchRun(entry, run, status, text);
   if (entry.issue) {
     const issue = factory.store.getIssue(entry.issue);
-    if (!issue || issue.state !== STAGES[stage]?.during) return;
+    // A stage that no longer runs alone (an older check or rebase run) has
+    // nothing to settle.
+    if (!issue || !STAGES[stage] || stage === "check" || issue.state !== STAGES[stage].during) return;
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = status;
     if (entry.cancelled_by === "human" && status !== "succeeded") {
@@ -309,7 +310,6 @@ export async function settle(factory, entry) {
       if (stage === "triage") factory.settleTriage(issue, result);
       else if (stage === "build") factory.settleBuild(issue, result, run);
       else if (stage === "review") factory.settleReview(issue, result, run);
-      else if (stage === "check") factory.settleMerge(issue, result, run);
       else factory.settleLand(issue, result);
       issue.limit_retries = 0;
       issue.interruptions = 0;

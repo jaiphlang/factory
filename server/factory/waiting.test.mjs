@@ -48,22 +48,22 @@ test("slot, lane and capacity reasons name the occupying issues", () => {
   });
 
   const lane = fake({
-    issues: [issue("I-9", "reviewed")],
+    issues: [issue("I-9", "approved")],
     active: [{ role: "agent", issue: "I-0182", stage: "check", lane: true }],
     lane: true,
     slots: 4,
   });
   assert.deepEqual(waitReason(lane, lane.store.listIssues()[0]), {
     kind: "lane",
-    text: "waiting for the lane: I-0182 is checking",
+    text: "waiting for the lane: I-0182 is integrating",
   });
   const named = fake({
-    issues: [issue("I-9", "reviewed")],
+    issues: [issue("I-9", "approved")],
     active: [{ role: "agent", issue: "I-0182", def: "integrate", lane: true }],
     lane: true,
     slots: 4,
   });
-  assert.equal(waitReason(named, named.store.listIssues()[0]).text, "waiting for the lane: I-0182 is checking");
+  assert.equal(waitReason(named, named.store.listIssues()[0]).text, "waiting for the lane: I-0182 is integrating");
 
   const held = fake({ issues: [issue("I-9", "queued")], usage: "holding", why: "Claude is at 93% (limit 90%)" });
   assert.deepEqual(waitReason(held, held.store.listIssues()[0]), { kind: "capacity", text: "waiting for capacity: Claude at 93%" });
@@ -77,8 +77,8 @@ test("a blocked issue stays blocked when slots are full, paused, or the lane is 
   assert.equal(waitReason(factory, issues[1]).kind, "blocked");
 });
 
-test("a reviewed submitted patch waits for its after, not for a slot", () => {
-  const issues = [issue("I-1", "ready"), issue("I-2", "reviewed", { type: "patch", after: "I-1" })];
+test("an approved submitted patch waits for its after, not for a slot", () => {
+  const issues = [issue("I-1", "ready"), issue("I-2", "approved", { type: "patch", after: "I-1" })];
   const factory = fake({ issues, active: [agent("I-9")], slots: 1 });
   assert.deepEqual(waitReason(factory, issues[1]), { kind: "blocked", text: "waiting for I-1 (ready)" });
   assert.equal(waitCounts(factory, issues).slot, 1);
@@ -106,10 +106,10 @@ test("the note is rewritten in place and adds no history", () => {
   assert.equal(queued.history, undefined);
 });
 
-test("a patch in a batch check is being checked, not waiting; the others wait for the lane", () => {
-  const issues = [issue("I-1", "reviewed"), issue("I-2", "reviewed"), issue("I-3", "reviewed")];
+test("a patch Integrate is working on is not waiting; the other approved ones wait for the lane", () => {
+  const issues = [issue("I-1", "merging"), issue("I-2", "merging"), issue("I-3", "approved")];
   const factory = fake({ issues, active: [{ role: "agent", stage: "check", lane: true, batch: ["I-1", "I-2"] }] });
-  assert.deepEqual(waitReason(factory, issues[0]), { kind: "", text: "being checked in a batch of 2" });
-  assert.deepEqual(waitReason(factory, issues[2]), { kind: "lane", text: "waiting for the lane: a batch of 2 is being checked" });
+  assert.equal(waitReason(factory, issues[0]), null);
+  assert.deepEqual(waitReason(factory, issues[2]), { kind: "lane", text: "waiting for the lane: a batch of 2 is being integrated" });
   assert.deepEqual(waitCounts(factory, issues), { blocked: 0, slot: 0, lane: 1, capacity: 0 });
 });

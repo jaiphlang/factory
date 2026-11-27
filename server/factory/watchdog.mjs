@@ -248,8 +248,7 @@ function idle(factory, state, seen, symptoms, now) {
   const issues = factory.store.listIssues();
   const setUp = factory.setup().length === 0;
   const blocked = (issue) => issue.after && factory.store.getIssue(issue.after)?.state !== "done";
-  // A submitted patch waits for its `after` in reviewed (nextToCheck).
-  const waiting = issues.filter((issue) => ["queued", "built"].includes(issue.state) || (issue.state === "reviewed" && !(issue.type === "patch" && blocked(issue))) || (issue.state === "ready" && setUp && !blocked(issue)));
+  const waiting = issues.filter((issue) => ["queued", "built"].includes(issue.state) || (issue.state === "ready" && setUp && !blocked(issue)));
   const ids = (list) => list.slice(0, 5).map((issue) => issue.id).join(", ");
   if (waiting.length && factory.store.state.active.length === 0 && !factory.idleReason() && held(state, seen, "queue_idle", now, limit)) {
     symptoms.push({ type: "queue_idle", issues: waiting.map((issue) => issue.id), text: `${ids(waiting)} ${waiting.length === 1 ? "waits" : "wait"}, and nothing has run for ${minutes(now - state.since.get("queue_idle"))} minutes with no reason the factory knows.` });
@@ -257,7 +256,7 @@ function idle(factory, state, seen, symptoms, now) {
   const approved = issues.filter((issue) => issue.state === "approved");
   const laneWaits = approved.length > 0 && setUp && !factory.laneBusy() && !(factory.repo.needsSync() && factory.syncProblem());
   if (laneWaits && held(state, seen, "lane_idle", now, limit)) {
-    symptoms.push({ type: "lane_idle", issues: approved.map((issue) => issue.id), text: `${ids(approved)} ${approved.length === 1 ? "is" : "are"} approved, and landing has not started for ${minutes(now - state.since.get("lane_idle"))} minutes.` });
+    symptoms.push({ type: "lane_idle", issues: approved.map((issue) => issue.id), text: `${ids(approved)} ${approved.length === 1 ? "is" : "are"} approved, and Integrate has not started for ${minutes(now - state.since.get("lane_idle"))} minutes.` });
   }
 }
 

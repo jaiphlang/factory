@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { act } from "./actions.mjs";
 import { settleTriage, triageTasks } from "./intake.mjs";
 import { REQUESTS_HEADING, builderFeedback, requestsText, withRequests } from "./requests.mjs";
-import { stageCall } from "./stages.mjs";
+import { agentPlan, stageCall } from "./stages.mjs";
 
 // Just enough of the factory for the actions, triage and the stage calls.
 function fakeFactory(current) {
@@ -102,11 +102,10 @@ test("an issue from before the list passes its feedback on as it is", async () =
   assert.match(builderFeedback(factory, issue), /1\. Requested .*\n {3}Also add a test\./);
 });
 
-test("the agent review and the check get the list after the plan", async () => {
+test("the agent review and Integrate's recover get the list after the plan", async () => {
   const { issue, factory } = await twoRequests();
-  for (const stage of ["review", "check"]) {
-    const { plan } = stageCall(factory, stage, issue)[1];
-    assert.ok(plan.startsWith("### Goal\nDo it.\n\n## Change requests so far"), stage);
+  for (const plan of [stageCall(factory, "review", issue)[1].plan, agentPlan(factory, issue, "integrate")]) {
+    assert.ok(plan.startsWith("### Goal\nDo it.\n\n## Change requests so far"));
     assert.match(plan, /Keep the old name\.[\s\S]*Add a test\./);
   }
 });

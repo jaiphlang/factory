@@ -5,9 +5,8 @@
 
 import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { MAX_REBASES } from "./freshen.mjs";
 import { pickNext } from "./picker.mjs";
-import { STAGES, serves, stageKey } from "./stages.mjs";
+import { STAGES, stageKey } from "./stages.mjs";
 import { noteWaitReasons } from "./waiting.mjs";
 
 // Due schedules that call an agent wait here, by id, until a slot takes
@@ -19,34 +18,23 @@ export function queueSchedules(factory, due) {
 }
 
 // Everything that could take an agent slot now, oldest first. An issue
-// waiting for another (`after`) is not waiting for a slot and is left out.
-// `built` is the agent-review queue: only a patch whose check has passed
-// sits there. `toCheck` is the one issue the lane would check next (state
-// `reviewed`: just built, or the base moved), or null; with others that
-// replay cleanly on the head it may be checked in a batch (batchToMerge in
-// batch.mjs), never with one waiting for or in a rebase. The rotation is
-// unchanged. The review stage therefore holds checked patches, and the
-// check stage holds patches straight from the build.
-export function waitingWork(factory, issues, { ready, toCheck }) {
+// waiting for another (`after`), or for a build or an approved patch that
+// touches the same files (buildOverlap in overlap.mjs), is not waiting for a
+// slot and is left out. `built` is the agent-review queue: a patch right
+// after its build. `toIntegrate` is the batch Integrate would take next
+// (nextBatch in integrate.mjs), or null.
+export function waitingWork(factory, issues, { ready, toIntegrate }) {
   const work = [];
   for (const issue of issues) {
     if (issue.state === "queued") {
       if (!(issue.type === "patch" && factory.refusesSubmitted(issue))) work.push({ stage: "triage", priority: issue.priority, issue });
     } else if (issue.state === "ready") {
-      if (ready && !factory.waitingFor(issue)) work.push({ stage: "build", priority: issue.priority, issue });
-    } else if (issue.state === "built" && !serves(factory, "review")) {
-      // Workflows from before the separate review: the check reviews
-      // the patch itself (integrate in "review" mode).
-      factory.store.transition(issue, "reviewed", "factory", "the workflows have no review def; the check reviews this patch");
+      if (ready && !factory.waitingFor(issue) && !factory.buildOverlap?.(issue, issues)) work.push({ stage: "build", priority: issue.priority, issue });
     } else if (issue.state === "built") {
       work.push({ stage: "review", priority: issue.priority, issue });
-    } else if (factory.releaseUnchecked?.(issue)) {
-      continue;
-    } else if (factory.needsRebase?.(issue)) {
-      work.push({ stage: "rebase", priority: issue.priority, issue });
     }
   }
-  if (toCheck) work.push({ stage: "check", priority: toCheck.priority, issue: toCheck, batch: factory.batchToMerge?.(issues, toCheck) ?? null });
+  if (toIntegrate?.length) work.push({ stage: "check", priority: toIntegrate[0].priority, issue: toIntegrate[0], batch: toIntegrate });
   for (const schedule of factory.dueSchedules?.values() ?? []) {
     const current = factory.schedules().find((entry) => entry.id === schedule.id);
     if (!current?.enabled) factory.dueSchedules.delete(schedule.id);
@@ -64,20 +52,16 @@ function agentRuns(factory) {
 // the queue only once its run started: a busy worker ends the tick with it
 // still queued, and any other refusal is logged once and tried next tick.
 async function start(factory, item) {
-  if (item.stage === "rebase") {
-    await factory.startRebase(item.issue);
-    return Boolean(item.issue.rebasing);
-  }
   if (item.batch) {
     // A batch that cannot start is not tried again on this head: the
-    // patch the lane would take merges alone (batchToMerge in batch.mjs).
+    // patch Integrate would take goes alone (nextBatch in integrate.mjs).
     try {
-      await factory.startBatch(item.batch);
+      await factory.startIntegrate(item.batch);
       return true;
     } catch (error) {
       if (error instanceof WorkerBusy) throw error;
-      factory.batchOff = factory.repo.head();
-      factory.log(`could not start a batch check: ${error.message}; each patch merges alone until the next landing`);
+      if (item.batch.length > 1) factory.batchOff = factory.repo.head();
+      factory.log(`could not start integrate: ${error.message}${item.batch.length > 1 ? "; each patch integrates alone until the next landing" : ""}`);
       return false;
     }
   }
@@ -103,10 +87,10 @@ async function start(factory, item) {
 // Fills the free agent slots. The pointer moves only when something
 // started. A worker at its limit throws WorkerBusy, which ends the tick.
 // When work still waits, each waiting issue keeps one note that says why.
-export async function fillSlots(factory, issues, { ready = true, toCheck = null } = {}) {
-  const work = waitingWork(factory, issues, { ready, toCheck });
+export async function fillSlots(factory, issues, { ready = true, toIntegrate = null } = {}) {
+  const work = waitingWork(factory, issues, { ready, toIntegrate });
   const running = agentRuns(factory);
-  const limits = { slots: factory.config.maxConcurrent, builds: factory.policy.max_parallel_builds, rebases: MAX_REBASES, lane: factory.laneBusy() };
+  const limits = { slots: factory.config.maxConcurrent, builds: factory.policy.max_parallel_builds, lane: factory.laneBusy() };
   const tried = new Set();
   while (!factory.budget().exhausted) {
     const next = pickNext(work.filter((item) => !tried.has(item)), running, factory.rotation ?? 0, limits);

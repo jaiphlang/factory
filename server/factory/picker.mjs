@@ -20,16 +20,14 @@ import { PRIORITIES, normalizePriority } from "../core/priority.mjs";
 import { stageKey } from "./stages.mjs";
 
 // "schedule" is a due schedule that calls an agent.
-export const ROTATION = ["triage", "build", "review", "rebase", "check", "schedule"];
+export const ROTATION = ["triage", "build", "review", "check", "schedule"];
 
-// Whether `item` may start next to `running`. The check takes one at a
-// time (`limits.lane`: the lane is busy with a sync, landing or check);
+// Whether `item` may start next to `running`. Integrate ("check") takes one
+// at a time (`limits.lane`: the lane is busy with a sync, landing or Integrate);
 // builds stop at `limits.builds` (max_parallel_builds).
 export function runnable(item, running, limits) {
   if (stageKey(item.stage) === "check") return !limits.lane && !running.some((run) => stageKey(run.stage) === "check");
   if (item.stage === "build") return running.filter((run) => run.stage === "build").length < (limits.builds ?? Infinity);
-  // Rebases refresh patches off the lane (freshen.mjs); a few at once.
-  if (item.stage === "rebase") return running.filter((run) => run.stage === "rebase").length < (limits.rebases ?? Infinity);
   return ROTATION.includes(item.stage);
 }
 

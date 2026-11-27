@@ -189,7 +189,8 @@ function decision(issue) {
       const flows = issue.type === "flows";
       const review = issue.review ?? {};
       const rec = review.recommendation;
-      const checkOk = issue.patch?.check === "passed" || flows;
+      // The builder's tests; Integrate runs the full tests before landing.
+      const checkOk = issue.patch?.check !== "failed" || flows;
       const feedback = note("changes");
       const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve and merge"), class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
       const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes", "primary");
@@ -219,20 +220,20 @@ function decision(issue) {
           h("h3", {}, "Why it was not merged automatically"),
           h("ul", { class: "plain-list" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null,
         h("div", { class: "field" }, h("label", { for: "note-changes" }, "Requested changes"), feedback),
-        checkOk ? null : h("p", { class: "note" }, "The check command does not pass on this patch."),
+        checkOk ? null : h("p", { class: "note" }, "The tests that cover this patch fail."),
         ignore,
         buttons(approve, send,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue, { text: read("changes") }) }, "Reject", "issue-reject"),
           nextToggle()));
     }
     case "attention": {
-      const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The check", approved: "Landing" }[issue.failed_from] ?? "A run";
+      const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The check", approved: "Integrate" }[issue.failed_from] ?? "A run";
       // A submitted patch refused before triage never goes to an agent; one
       // the check could not replay or pass can go to build, note optional.
       // One whose dependency closed failed nothing: Retry merges it anyway.
       const submitted = issue.type === "patch";
       const buildable = issue.patch && !(submitted && (issue.failed_from === "queued" || issue.after_closed));
-      const toBuild = submitted && issue.failed_from === "reviewed";
+      const toBuild = submitted && ["approved", "built", "reviewed"].includes(issue.failed_from);
       const heading = issue.after_closed ? `${issue.after_closed} closed` : `${stage} did not finish`;
       return h("section", { class: "panel decision" }, h("h2", {}, heading),
         ...failureText(issue.error),

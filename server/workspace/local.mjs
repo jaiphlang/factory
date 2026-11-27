@@ -14,7 +14,7 @@ export { CheckSlots, checkCpus } from "./check-slots.mjs";
 const TOP = new Set([
   "project", "base_branch", "check", "build_check", "docs_paths", "policy", "schedules", "flows",
   "context", "children", "worker_image", "worker_host", "worker_ssh", "parent", "ship_env", "update_check",
-  "run_retention_days", "run_archive_max_gb", "run_archive_delete", "connectors",
+  "run_retention_days", "run_archive_max_gb", "run_archive_delete", "connectors", "commit_author",
 ]);
 
 // Accepted and ignored, the same as factory.json (migratePolicy).

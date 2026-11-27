@@ -1,15 +1,13 @@
 // The topic files of the factory. Each exports functions that take the
 // factory as their first argument; index.mjs attaches them as methods.
-// COMMAND_DEF, BATCH_DEF and ARCHIVE_EVERY_MS pass through here so index.mjs stays
+// COMMAND_DEF, INTEGRATE_DEF and ARCHIVE_EVERY_MS pass through here so index.mjs stays
 // under the import cap.
 
 import * as actions from "./actions.mjs";
 import * as archive from "./archive.mjs";
 import * as assistant from "./assistant.mjs";
 import * as audits from "./audits.mjs";
-import * as batch from "./batch.mjs";
 import * as chain from "./chain.mjs";
-import * as checkSettle from "./check-settle.mjs";
 import * as clone from "./clone.mjs";
 import * as conflicts from "./conflicts.mjs";
 import * as delegation from "./delegate.mjs";
@@ -18,13 +16,15 @@ import * as descendants from "./descendants.mjs";
 import * as doctor from "./doctor.mjs";
 import * as drift from "./drift.mjs";
 import * as dropfolder from "./dropfolder.mjs";
-import * as freshen from "./freshen.mjs";
 import * as factories from "./factories.mjs";
 import * as gates from "./gates.mjs";
 import * as idle from "./idle.mjs";
 import * as imports from "./imports.mjs";
+import * as integrate from "./integrate.mjs";
+import * as integrateSettle from "./integrate-settle.mjs";
 import * as intake from "./intake.mjs";
 import * as needs from "./needs.mjs";
+import * as overlap from "./overlap.mjs";
 import * as parentPolicy from "./parent-policy.mjs";
 import * as requests from "./requests.mjs";
 import * as schedules from "./schedules.mjs";
@@ -43,7 +43,7 @@ import * as watchdog from "./watchdog.mjs";
 import * as workflows from "./workflows.mjs";
 
 export { ARCHIVE_EVERY_MS } from "./archive.mjs";
-export { BATCH_DEF } from "./batch.mjs";
+export { INTEGRATE_DEF } from "./integrate.mjs";
 export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, archive, assistant, audits, batch, chain, checkSettle, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, freshen, gates, idle, imports, intake, needs, parentPolicy, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+export const TOPICS = [actions, archive, assistant, audits, chain, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, imports, integrate, integrateSettle, intake, needs, overlap, parentPolicy, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];

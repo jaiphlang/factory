@@ -1,4 +1,4 @@
-// The gate at the end of the check: whether a reviewed patch may land
+// The gate after the agent review: whether a patch may go to Integrate
 // with no human, and every reason it waits for one, in plain words.
 
 import { sensitivePaths, workflowPaths } from "../core/patch.mjs";
@@ -32,7 +32,8 @@ export function mergeDecision(factory, issue, facts) {
   if (audited === issue.id) reasons.push(`it was filed by the ${issue.source.slice("audit:".length)} audit, and audit findings need a human to approve the patch`);
   else if (audited) reasons.push(`it includes input from ${audited}, which an audit filed, and audit findings need a human to approve the patch`);
   if (issue.review.recommendation !== "merge") reasons.push(recommendationReason(issue.review.recommendation));
-  if (issue.patch.check !== "passed") reasons.push(`the check command ${issue.patch.check || "did not run"}`);
+  // The builder's tests; Integrate runs the full tests before anything lands.
+  if (issue.patch.check === "failed") reasons.push("the tests that cover the change failed in the build");
   if (facts.lines > policy.auto_land_max_lines) reasons.push(`${facts.lines} changed lines is over the limit of ${policy.auto_land_max_lines}`);
   if (issue.patch.oversize) reasons.push(`the patch is ${megabytes(issue.patch.oversize.bytes)}, too large to review on the page (largest: ${issue.patch.oversize.largest[0]?.path ?? "?"})`);
   const sensitive = sensitivePaths(facts.paths, policy.sensitive_paths);
@@ -45,3 +46,18 @@ export function mergeDecision(factory, issue, facts) {
   return { auto: reasons.length === 0, reasons };
 }
 
+
+// After the agent review: approved and waiting for Integrate when the
+// gates let it go alone, else waiting for a person in Review.
+export function landOrReview(factory, issue, facts) {
+  issue.merge = factory.mergeDecision(issue, facts);
+  if (issue.merge.auto) {
+    issue.approved_patch_id = facts.id;
+    issue.approved_change_id = facts.change ?? "";
+    const scores = [issue.confidence && `confidence ${issue.confidence.score}`, issue.quality && `quality ${issue.quality.score}`].filter(Boolean);
+    const met = scores.length ? `, ${scores.join(" and ")} meet${scores.length === 1 ? "s" : ""} your minimum` : "";
+    factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold${met}, agent recommends landing, guardrails pass: approved without review; waiting for Integrate`);
+  } else {
+    factory.store.transition(issue, "review", "agent", `needs your review: ${issue.merge.reasons.join("; ")}`);
+  }
+}

@@ -1,14 +1,16 @@
 // The stages the factory drives an issue through, and how each one is
-// called: which def, with which arguments. The check's stage key is
-// "check". State ids (merging, reviewed, …) stay, so old ledgers load.
-// A run stored earlier names that stage "merge" (stored stage id);
-// stageKey maps it. stageLabel names a stage.
+// called: which def, with which arguments. Build → Review → Integrate:
+// the agent review reads the builder's patch, and Integrate (stage key
+// "check", stored stage id) replays approved patches and lands them
+// (integrate.mjs). State ids stay, so old ledgers load: built waits for the
+// agent review, approved for Integrate, merging is integrating. A run
+// stored earlier names that stage "merge" (stored stage id); stageKey maps
+// it. stageLabel names a stage.
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { referencedAttachments, rewriteAttachments } from "../core/attachments.mjs";
-import { byPriority } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks } from "./intake.mjs";
@@ -20,18 +22,20 @@ export function stageKey(stage) {
 }
 
 // How Activity and notes name a stage: the one place a stage id becomes
-// words on the server. The check replays on the newest code and runs the
-// full check.
+// words on the server.
 export function stageLabel(stage) {
   const key = stageKey(stage);
-  return { review: "agent review", check: "check" }[key] ?? key;
+  return { review: "agent review", check: "integrate", land: "landing" }[key] ?? key;
 }
 
+// land is not a stage of the line: it is the host step after Integrate
+// that validates landed workflow changes (validate_landed), and the
+// landing of a resolved sync (land_merge).
 export const STAGES = {
   triage: { from: "queued", during: "triaging" },
   build: { from: "ready", during: "building" },
   review: { from: "built", during: "reviewing" },
-  check: { from: "reviewed", during: "merging" },
+  check: { from: "approved", during: "merging" },
   land: { from: "approved", during: "landing" },
 };
 
@@ -220,30 +224,21 @@ export function stageCall(factory, stage, issue) {
       plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), "review"),
       patch: factory.handoff(issue, "review"),
       base_sha: issue.patch.base_sha ?? "",
-      check: issue.patch.check || "not run",
+      tests: issue.patch.check || "not run",
       tier: issue.tier ?? "",
       effort: issue.effort ?? "",
     }];
   }
-  if (stageKey(stage) === "check") {
-    // The check calls the integrate stage.
-    const def = "integrate";
-    return [def, {
-      id: issue.id,
-      title: issue.title,
-      plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), def),
-      patch: factory.handoff(issue, def),
-      check_cmd: issue.type === "flows" ? "true" : factory.check,
-      // With a review def, this check only resolves a conflict: the agent
-      // review runs after it, on the replay. Without that def, the check
-      // reviews the patch, and a re-check of a stored review still only
-      // calls an agent when the replay conflicts.
-      mode: (Object.keys(factory.defParams ?? {}).length > 0 && serves(factory, "review")) || issue.approved_patch_id || issue.review || issue.review_before_check ? "rebase" : "review",
-      tier: issue.tier ?? "",
-      effort: issue.effort ?? "",
-    }];
+  if (stage === "land" && issue.type !== "sync") {
+    return ["validate_landed", { id: issue.id, base_sha: issue.landing?.base_sha ?? "" }];
   }
-  return ["land", { id: issue.id, patch: factory.handoff(issue, "land"), base_sha: issue.patch.base_sha, kind: factory.changesWorkflows(issue) ? "flows" : issue.type }];
+  throw new Error(`${stage} is not started for one issue: Integrate takes approved patches as a batch (integrate.mjs)`);
+}
+
+// The plan an agent reads for this issue, with the builder's score and
+// excerpts: the reviewer's, and the plan Integrate's recover gets.
+export function agentPlan(factory, issue, def) {
+  return factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), def);
 }
 
 // Whether the served workflows have `def`. The factory's own code can be
@@ -273,48 +268,6 @@ export function needsDef(factory, def) {
   return false;
 }
 
-// The issues the check may take, in the order it takes them. After a build
-// the patch waits here (`reviewed`), before any agent review. A patch you
-// approved that only went stale (it still carries approved_patch_id) is
-// replayed before any patch never approved, at every priority; inside each
-// group, by priority, then oldest. A submitted patch skips the build, so it
-// waits for its `after` here; waitingFor may send it to you instead.
-
-// An issue already reviewed, or in the middle of that review, when the
-// check moved ahead of it. The check runs once and the stored review is
-// kept; nothing is reviewed a second time because of the switch. The next
-// build drops the mark: a send-back or a failed check follows the new
-// order. A patch that was only waiting to start its review joins the
-// check queue instead.
-export function adoptLegacyReview(factory, issue) {
-  if (issue.review_before_check || issue.patch?.stage === "merged") return;
-  if (issue.state === "reviewing" && issue.patch && issue.patch.stage !== "merged") {
-    issue.review_before_check = true;
-    factory.store.saveIssue?.(issue);
-    return;
-  }
-  if (issue.state === "reviewed" && issue.review && issue.patch?.stage === "built") {
-    issue.review_before_check = true;
-    factory.store.saveIssue?.(issue);
-    return;
-  }
-  if (issue.state === "built" && issue.patch?.stage === "built") {
-    factory.store.transition(issue, "reviewed", "factory", "the check runs before the agent review");
-  }
-}
-export function mergeable(factory, issues) {
-  const waits = (issue) => issue.type === "patch" && (factory.waitingFor(issue) || issue.state !== "reviewed");
-  // A patch that no longer replays is rebased off the lane first (freshen.mjs).
-  const ready = byPriority(issues).filter((issue) => issue.state === "reviewed" && !waits(issue) && !factory.waitsForRebase?.(issue));
-  return [...ready.filter((issue) => issue.approved_patch_id), ...ready.filter((issue) => !issue.approved_patch_id)];
-}
-
-// The reviewed issue the check takes next, alone or first in a batch
-// (batchToMerge in batch.mjs).
-export function nextToCheck(factory, issues) {
-  return mergeable(factory, issues)[0] ?? null;
-}
-
 // The one note a stage waiting for a slot keeps on its issue. It is rewritten
 // in place, so waiting adds no history line per tick.
 export function noteWaiting(factory, issue, active, why = "") {
@@ -325,18 +278,6 @@ export function noteWaiting(factory, issue, active, why = "") {
   issue.waiting = text;
   if (!why) issue.wait_kind = "slot";
   factory.store.saveIssue(issue);
-}
-
-// The check of a reviewed patch calls an agent only when the replay
-// conflicts. One that replays cleanly on the clone's head runs scripts and
-// the check alone; it still takes an agent slot, and its run says so. A
-// run's label is a stable key; the UI turns it into words.
-export const CHECK_ONLY = "check-only";
-
-function checkLabel(factory, stage, issue, args) {
-  if (stageKey(stage) !== "check" || args.mode !== "rebase") return {};
-  const patch = factory.store.readPatch?.(issue.id);
-  return patch && factory.repo?.replaysCleanly?.(patch) ? { label: CHECK_ONLY } : {};
 }
 
 export async function startStage(factory, stage, issue) {
@@ -362,11 +303,10 @@ export async function startStage(factory, stage, issue) {
       noteWaiting(factory, issue, active, `waiting for the workflows to have the ${def} def, which this version of the factory calls`);
       return;
     }
-    const label = checkLabel(factory, key, issue, args);
-    const run = await factory.dispatch(def, args, { issue: issue.id, stage: key, lane: key === "check" || key === "land", ...label });
+    const run = await factory.dispatch(def, args, { issue: issue.id, stage: key, lane: key === "land" });
     if (key === "build") issue.attempts += 1;
     delete issue.waiting;
-    issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running", ...label });
+    issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running" });
     issue.history.push(started);
     factory.store.saveIssue(issue);
   } catch (error) {

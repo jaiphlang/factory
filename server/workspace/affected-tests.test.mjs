@@ -322,8 +322,8 @@ test("a missing selector falls back to the full check", async () => {
   }
 });
 
-test("the Check step runs the full command whatever build_check is", async () => {
-  for (const name of ["integrate.jh", "steps/batch.jh", "support/sync_resolve.jh"]) {
+test("Integrate runs the full command whatever build_check is", async () => {
+  for (const name of ["integrate.jh", "support/sync_resolve.jh"]) {
     const text = readFileSync(join(FLOWS, name), "utf8");
     assert.match(text, /run_check\(/, name);
     assert.equal(text.includes("build_verify"), false, name);

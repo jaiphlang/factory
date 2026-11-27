@@ -37,7 +37,7 @@ function racedReason(issue) {
   return `The run just finished; ${issue.id} is ${issue.state}, and your note was added`;
 }
 
-const REJECTABLE = ["plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "reviewed", "delegated"];
+const REJECTABLE = ["plan_review", "review", "needs_info", "attention", "queued", "ready", "built", "approved", "delegated"];
 
 // A child factory finished this issue. Approve accepts that result and does
 // not land anything here. A patch still on the issue was built here earlier
@@ -119,7 +119,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // Requests for changes made before this approval are behind it.
       startRequests(factory, issue);
       // A submitted patch is the work already: it skips the build.
-      if (issue.type === "patch") factory.store.transition(issue, "reviewed", actor, "plan approved; the submitted patch skips the build");
+      if (issue.type === "patch") factory.store.transition(issue, "built", actor, "plan approved; the submitted patch skips the build and goes to agent review");
       else factory.store.transition(issue, "ready", actor, "plan approved");
       break;
     case "revise_plan":
@@ -138,11 +138,11 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         factory.store.transition(issue, "done", actor, `result on ${issue.delegated.child} approved`);
         break;
       }
-      if (issue.patch?.check !== "passed" && issue.type !== "flows") {
-        throw new ActionError("the check command does not pass on this patch; request changes or reject it");
+      if (issue.patch?.check === "failed" && issue.type !== "flows") {
+        throw new ActionError("the tests that cover this patch fail; request changes or reject it");
       }
-      // What you approve is this exact change. If it has to be replayed
-      // on a newer base and comes out different, it returns to you.
+      // What you approve is this exact change; Integrate lands it. If
+      // resolving a conflict changes it, it comes back to review.
       issue.approved_patch_id = issue.patch.id;
       issue.approved_change_id = issue.patch.change_id ?? "";
       factory.store.transition(issue, "approved", actor, "patch approved");
@@ -172,12 +172,14 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       factory.store.transition(issue, "ready", actor, "changes requested");
       break;
     case "send_to_build":
-      // A submitted patch that failed the check (replay or check command): an agent
-      // fixes it as a build, keeping the patch. A note is optional.
+      // A submitted patch that failed in Integrate (its conflict or the
+      // tests): an agent fixes it as a build, keeping the patch. A note is
+      // optional. Before Integrate it failed from "reviewed", which the
+      // ledger migration turned into "built".
       expect("attention");
-      if (issue.type !== "patch" || issue.failed_from !== "reviewed") throw new ActionError(`"send_to_build" is for a submitted patch that failed the check; ${issue.id} is not one`);
-      if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because its check failed; retry to check it anyway`);
-      issue.feedback = note || `The submitted patch failed the check. Fix it, keeping the submitted change:\n\n${issue.error}`;
+      if (issue.type !== "patch" || !["approved", "built", "reviewed"].includes(issue.failed_from)) throw new ActionError(`"send_to_build" is for a submitted patch that failed in Integrate; ${issue.id} is not one`);
+      if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because it failed; retry to integrate it anyway`);
+      issue.feedback = note || `The submitted patch failed in Integrate. Fix it, keeping the submitted change:\n\n${issue.error}`;
       issue.fresh = false;
       issue.error = "";
       issue.approved_patch_id = "";

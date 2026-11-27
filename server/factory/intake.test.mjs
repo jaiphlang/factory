@@ -31,17 +31,17 @@ const factory = {
   withRequests: (issue, text) => withRequests(factory, issue, text),
 };
 
-test("build and check are called with the issue's tier and effort", () => {
-  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low" };
+test("build and the agent review are called with the issue's tier and effort", () => {
+  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low", patch: { base_sha: "abc" } };
   assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort], ["quick", "low"]);
-  const [def, args] = stageCall(factory, "check", issue);
-  assert.equal(def, "integrate");
+  const [def, args] = stageCall(factory, "review", issue);
+  assert.equal(def, "review");
   assert.deepEqual([args.tier, args.effort], ["quick", "low"]);
 });
 
 test("an issue created before tier and effort existed passes empty values", () => {
-  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change" };
-  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "check", issue)[1].effort], ["", ""]);
+  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", patch: { base_sha: "abc" } };
+  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "review", issue)[1].effort], ["", ""]);
 });
 
 // Just enough of the factory for settleTriage: it records what was said and
@@ -175,7 +175,7 @@ test("a submitted patch is planned as one issue: never split, never folded in", 
 });
 
 test("past the plan gate a submitted patch skips the build; above it, it waits for you", () => {
-  for (const [gate, state] of [["ready", "reviewed"], ["plan_review", "plan_review"]]) {
+  for (const [gate, state] of [["ready", "built"], ["plan_review", "plan_review"]]) {
     const { fake } = triageFactory();
     fake.planGate = () => gate;
     const issue = { id: "I-1", type: "patch", state: "triaging" };
@@ -202,17 +202,17 @@ test("triage never folds a request into a submitted patch", () => {
   assert.equal(target.body, "diff");
 });
 
-test("a reviewed patch whose dependency closed waits for you to retry, saying so", () => {
+test("an approved submitted patch whose dependency closed waits for you to retry, saying so", () => {
   const { fake } = triageFactory();
   fake.store.getIssue = (id) => (id === "I-7" ? { id: "I-7", state: "rejected" } : null);
   fake.store.saveIssue = () => {};
   fake.needsAttention = (target, from, message) => Object.assign(target, { state: "attention", failed_from: from, error: message, after_closed: "" });
-  const issue = { id: "I-1", type: "patch", state: "reviewed", after: "I-7", history: [] };
+  const issue = { id: "I-1", type: "patch", state: "approved", after: "I-7", history: [] };
   assert.equal(waitingFor(fake, issue), null);
-  assert.deepEqual([issue.state, issue.failed_from, issue.after, issue.after_closed], ["attention", "reviewed", "", "I-7"]);
+  assert.deepEqual([issue.state, issue.failed_from, issue.after, issue.after_closed], ["attention", "approved", "", "I-7"]);
   const change = issue.history.find((entry) => entry.field === "after");
   assert.deepEqual([change.from, change.to, change.by], ["I-7", "", "waitingFor"]);
-  assert.match(issue.error, /to be checked after I-7, which is rejected\. Retry to check it anyway/);
+  assert.match(issue.error, /to be integrated after I-7, which is rejected\. Retry to integrate it anyway/);
 });
 
 test("an issue holding the patch its build asked about cannot take another request", () => {
