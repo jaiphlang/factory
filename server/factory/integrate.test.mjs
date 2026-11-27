@@ -323,3 +323,73 @@ test("the patch Integrate gets is authored by Jaiph Factory, or commit_author, w
   await factory.startIntegrate([issue]);
   assert.match(execFileSync("cat", [sent.args.patches], { encoding: "utf8" }), /^From: Ops Bot <ops@example\.com>$/m);
 });
+
+// Settles the Integrate run `entry` through settle(), with a worker that has finished it.
+function settling(w, issues, finished) {
+  const made = factoryFor(w, issues);
+  const { factory } = made;
+  factory.store.state.active = [];
+  factory.store.saveState = () => {};
+  factory.store.removeActive = (id) => { factory.store.state.active = factory.store.state.active.filter((item) => item.run_id !== id); };
+  factory.workers = { byRun: () => ({ getRun: async () => finished }) };
+  return made;
+}
+
+test("a result that settles while a save is writing the clone waits, then lands once the save ends without moving it", async () => {
+  const w = world();
+  const issues = [];
+  const one = patchOf(w, "a.txt", "one\nTWO\nthree\n");
+  const commits = integrate(w, [one]);
+  const { factory, patches } = settling(w, issues, result(w, { commits: [{ id: "I-1", commit: commits[0] }] }));
+  issues.push(approved("I-1", one, patches));
+  const entry = { ...entryFor(w, issues), lane: true };
+  factory.store.state.active.push(entry, { run_id: "save-1", def: "save_files", lane: true });
+  // The save has staged its files and not committed yet.
+  writeFileSync(join(w.clone, "c.txt"), "saved\n");
+  run(w.clone, "add", "c.txt");
+  await factory.settle(entry);
+  assert.equal(issues[0].state, "merging", "kept, not sent to Needs attention");
+  assert.ok(factory.store.state.active.includes(entry), "still active, so a restart settles it again");
+  // The save ends without moving the clone: its staged files are gone.
+  run(w.clone, "reset", "--quiet", "--hard");
+  factory.store.removeActive("save-1");
+  await factory.settle(entry);
+  assert.equal(issues[0].state, "done");
+  assert.equal(run(w.clone, "rev-parse", "HEAD"), commits[0]);
+});
+
+test("a result whose save moved the clone is integrated again, not landed", async () => {
+  const w = world();
+  const issues = [];
+  const one = patchOf(w, "a.txt", "one\nTWO\nthree\n");
+  const commits = integrate(w, [one]);
+  const { factory, patches, activity } = settling(w, issues, result(w, { commits: [{ id: "I-1", commit: commits[0] }] }));
+  issues.push(approved("I-1", one, patches));
+  const entry = { ...entryFor(w, issues), lane: true };
+  factory.store.state.active.push(entry, { run_id: "save-1", def: "save_files", lane: true });
+  writeFileSync(join(w.clone, "c.txt"), "saved\n");
+  run(w.clone, "add", "c.txt");
+  await factory.settle(entry);
+  run(w.clone, "commit", "--quiet", "-m", "save");
+  const moved = run(w.clone, "rev-parse", "HEAD");
+  factory.store.removeActive("save-1");
+  await factory.settle(entry);
+  assert.equal(issues[0].state, "approved");
+  assert.equal(run(w.clone, "rev-parse", "HEAD"), moved);
+  assert.match(activity.at(-1), /the clone moved while it was integrated/);
+});
+
+test("a dirty clone with no writer running is still refused", async () => {
+  const w = world();
+  const issues = [];
+  const one = patchOf(w, "a.txt", "one\nTWO\nthree\n");
+  const commits = integrate(w, [one]);
+  const { factory, patches } = settling(w, issues, result(w, { commits: [{ id: "I-1", commit: commits[0] }] }));
+  issues.push(approved("I-1", one, patches));
+  const entry = { ...entryFor(w, issues), lane: true };
+  factory.store.state.active.push(entry);
+  writeFileSync(join(w.clone, "b.txt"), "stray\n");
+  await factory.settle(entry);
+  assert.equal(issues[0].state, "attention");
+  assert.match(issues[0].error, /the factory's clone has uncommitted changes/);
+});

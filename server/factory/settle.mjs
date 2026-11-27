@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
 import { clip, megabytes } from "../core/text.mjs";
 import { noteRunDir, runKey } from "./run-dir.mjs";
+import { waitsForWriter } from "./settle-wait.mjs";
 import { STAGES, stageKey, stageLabel, statusOf } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
@@ -305,6 +306,8 @@ export async function settle(factory, entry) {
   if (run && run.status === "running") return;
   // A run the doctor is treating ends with its finding (doctor.mjs).
   if (entry.doctor_run && factory.store.state.active.some((item) => item.run_id === entry.doctor_run)) return;
+  // The result waits for a writer of the clone that is still running.
+  if (waitsForWriter(factory, entry)) return;
   factory.store.removeActive(entry.run_id);
   if (run) run.key = entry.key ?? null;
   const status = run ? run.status : "interrupted";
