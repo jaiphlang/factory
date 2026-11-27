@@ -36,8 +36,10 @@ const has = (factory, def) => Object.hasOwn(factory.defParams, def);
 
 // A host def writes to the clone or holds a tracker token, so a schedule
 // cannot run one. The exceptions: an import def only holds the token, and
-// ship is what the Ship button runs, queued the same way.
-const schedulable = (factory, def) => def !== COMMAND_DEF && (factory.workers.roleOf(def) !== "host" || isImportDef(def) || def === SHIP_DEF);
+// ship is what the Ship button runs, queued the same way. Sync and undo run
+// where agents run, but their result moves the clone: never on a schedule.
+const REWRITES = ["sync", "undo"];
+const schedulable = (factory, def) => def !== COMMAND_DEF && !REWRITES.includes(def) && (factory.workers.roleOf(def) !== "host" || isImportDef(def) || def === SHIP_DEF);
 // The parameters a schedule sets. Ship's come from the factory: your
 // checkout and its branch.
 const paramsOf = (factory, def) => (def === SHIP_DEF ? [] : factory.defParams[def]);

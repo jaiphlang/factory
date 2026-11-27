@@ -18,12 +18,12 @@ useFactory();
 const status = async () => (await api("/api/status")).json;
 const shipRuns = () => app.store.dispatches().filter((entry) => entry.def === "ship").map((entry) => entry.def);
 
-// The settled outcome. clone.ship is the button (no pending, no head);
-// waiting on it returns before the flow runs.
+// The settled outcome: only a settled ship has a head. clone.ship is the
+// button; waiting on it, or on pending alone, returns before the flow runs.
 const settled = () => waitFor("the ship to settle", async () => {
   const pull = (await status()).clone.pull;
   const busy = app.store.state.active.some((entry) => entry.def === "ship");
-  return pull && !pull.pending && !busy ? pull : null;
+  return pull && !pull.pending && "head" in pull && !busy ? pull : null;
 });
 
 test("nothing ships after a landing; Ship runs the ship flow and shows what it did", async () => {

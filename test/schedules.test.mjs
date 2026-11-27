@@ -152,6 +152,7 @@ test("the list names the flows a schedule may run, and whether commands are avai
   assert.ok(names.includes("security_audit"));
   assert.ok(!names.includes("run_command"), "a command is set as a command");
   for (const host of ["sync", "land", "save_files", "comment_github_issue", "import_issues", "report_issue"]) assert.ok(!names.includes(host), `${host} runs on the host worker`);
+  for (const rewrite of ["sync", "undo"]) assert.ok(!names.includes(rewrite), `${rewrite} moves the clone: never on a schedule`);
   assert.ok(names.includes("import_github_issues"), "an import holds a tracker token but writes nothing, so it may be scheduled");
   assert.equal(app.workers.roleOf("import_github_issues"), "host", "it runs where the token is");
   assert.ok(flows.find((flow) => flow.name === "security_audit").params.includes("profile"));
@@ -189,7 +190,7 @@ test("a Ship schedule is suggested disabled, takes no args, and runs the ship fl
   });
   assert.equal(last.status, "succeeded", last.summary);
   const head = git("rev-parse", "HEAD");
-  assert.equal(last.summary, `shipped to ${head.slice(0, 10)}`);
+  assert.equal(last.summary, `shipped to ${head.slice(0, 10)}: Pulled ${head} into your checkout.`);
   assert.equal(head, app.repo.head(), "your checkout is at the clone's commit");
   assert.ok(app.store.dispatches().some((entry) => entry.def === "ship" && entry.schedule === "ship" && entry.run_id === last.run_id), "the ship def ran, for the schedule");
 });
