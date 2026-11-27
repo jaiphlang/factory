@@ -51,6 +51,7 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
   };
   const factory = {
     config: { cloneDir, flowsRel: "flows", scratchDir: join(root, "scratch") },
+    defParams: { build: ["id", "readings"], docs_parity: ["docs_paths", "readings"], run_command: ["command"] },
     store,
     runs: new RunsReader(runsDir),
     policy: { stall_minutes: 600 },
@@ -127,7 +128,13 @@ test("a stage with no budget in agents.jh is never stopped for time", async () =
   assert.deepEqual(cancelled, []);
 });
 
-test("an audit past its budget is cancelled and its schedule settles the failure", async () => {
+test("a scheduled script has no budget: it calls no agent", async () => {
+  const { factory, cancelled } = setup({ def: "run_command", issueId: null });
+  await watch(factory, T0 + 90 * MINUTE);
+  assert.deepEqual(cancelled, []);
+});
+
+test("a scheduled run that calls an agent has the audit budget: past it, it is cancelled and its schedule settles the failure", async () => {
   const { factory, cancelled } = setup({ def: "docs_parity", issueId: null });
   await watch(factory, T0 + 31 * MINUTE);
   assert.deepEqual(cancelled, ["run-1"]);

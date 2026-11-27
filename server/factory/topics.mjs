@@ -1,6 +1,6 @@
 // The topic files of the factory. Each exports functions that take the
 // factory as their first argument; index.mjs attaches them as methods.
-// COMMAND_DEF, INTEGRATE_DEF and ARCHIVE_EVERY_MS pass through here so index.mjs stays
+// INTEGRATE_DEF and ARCHIVE_EVERY_MS pass through here so index.mjs stays
 // under the import cap.
 
 import * as actions from "./actions.mjs";
@@ -20,11 +20,11 @@ import * as dropfolder from "./dropfolder.mjs";
 import * as factories from "./factories.mjs";
 import * as gates from "./gates.mjs";
 import * as idle from "./idle.mjs";
-import * as imports from "./imports.mjs";
 import * as integrate from "./integrate.mjs";
 import * as integrateSettle from "./integrate-settle.mjs";
 import * as intake from "./intake.mjs";
 import * as needs from "./needs.mjs";
+import * as outcomes from "./outcomes.mjs";
 import * as overlap from "./overlap.mjs";
 import * as parentPolicy from "./parent-policy.mjs";
 import * as requests from "./requests.mjs";
@@ -45,6 +45,5 @@ import * as workflows from "./workflows.mjs";
 
 export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { INTEGRATE_DEF } from "./integrate.mjs";
-export { COMMAND_DEF } from "./schedules.mjs";
 
-export const TOPICS = [actions, archive, assistant, audits, budget, chain, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, imports, integrate, integrateSettle, intake, needs, overlap, parentPolicy, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+export const TOPICS = [actions, archive, assistant, audits, budget, chain, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, integrate, integrateSettle, intake, needs, outcomes, overlap, parentPolicy, requests, schedules, settle, settings, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];

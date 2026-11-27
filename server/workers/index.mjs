@@ -30,12 +30,14 @@ import { Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
 export { RemoteWorker, Worker, WorkerBusy, imageExists };
 
-// Defs that write to the clone or your checkout, or hold a tracker token.
-// They never run where agents run.
+// Defs the factory runs on the host worker: they write to the clone or
+// your checkout. They never run where agents run. A schedule can run any
+// other def there too, with "worker": "host" (a tracker import holds its
+// token there).
 // capacity runs here too: a `claude setup-token` token can run agents but
 // cannot see the plan's usage, so the reading uses the stored `claude` and
 // `cursor-agent` logins on this machine.
-export const HOST_DEFS = ["sync", "validate_landed", "undo", "pull_into", "ship", "save_files", "import_github_issues", "comment_github_issue", "capacity", "land_merge"];
+export const HOST_DEFS = ["sync", "validate_landed", "undo", "pull_into", "ship", "save_files", "capacity", "land_merge"];
 // How often a worker that could not start is tried again.
 export const REVIVE_MS = 60000;
 

@@ -1,8 +1,8 @@
 # Jaiph Factory
 
-> A software factory for one repository. People and agents file issues; the factory triages, plans, builds, checks, reviews and lands them as commits, one stage at a time, and a person approves what the rules hold back. This file tells an agent how to drive it over HTTP. The full reference is docs/api.md in the factory's repository.
+> A software factory for one repository. People and agents file issues; the factory triages, plans, builds, reviews and integrates them as commits, one stage at a time, and a person approves what the rules hold back. This file tells an agent how to drive it over HTTP. The full reference is docs/api.md in the factory's repository.
 
-The stages an issue goes through: New, Triage, Plan, Build, Check, Review, Land, then Done or Closed. Landed work reaches the owner's checkout when someone presses Ship.
+The stages an issue goes through: New, Triage, Plan, Build, Review, Integrate, then Done or Closed. Integrate is the merge queue: it replays approved patches onto the newest code, runs the full tests once and lands them. Landed work reaches the owner's checkout when someone presses Ship (the Ready to ship panel), or on a Ship schedule.
 
 ## Authenticate
 
@@ -35,7 +35,7 @@ curl -X POST -H "$T" -H "$J" $F/api/issues \
   -d '{"title": "Show the build time on each run", "body": "What and why, in plain words.", "priority": "medium"}'
 ```
 
-`priority` is one of `very high`, `high`, `medium`, `low`, `lowest`. Put one change in one issue; triage may split larger requests. A ready-made patch goes in `patch` (text) with an optional `name`.
+`priority` is one of `very high`, `high`, `medium`, `low`, `lowest`. Put one change in one issue; triage may split larger requests. A ready-made patch goes in `patch` (text) with an optional `name`. An integration that files issues from a tracker sends `external` (`{type, id, url, trusted}`, `trusted` true only for an author you vouch for); the same outside issue is filed once, and `GET /api/issues?external=<type>&unreported=1` lists the ones that ended with their `outcome`, until `POST /api/issues/<id>/reported` with `{state}` marks each one.
 
 ## Act on an issue
 
@@ -49,12 +49,12 @@ Actions, each allowed only in some states (a 409 says when it is not):
 - `answer` (text): reply to a builder's question while the issue needs info.
 - `priority` (priority): change the priority.
 - `approve_plan`, optionally with an edited `plan`; `revise_plan` (text): while a plan waits for review.
-- `approve`: while a checked patch waits for a person.
+- `approve`: while a reviewed patch waits for a person in Review.
 - `request_changes` (text): send a patch back to build with what to fix. Name the failing test or the exact problem.
-- `send_to_build`: a submitted patch that failed the check goes to an agent to fix.
+- `send_to_build`: a submitted patch that failed its tests goes to an agent to fix.
 - `reject` (text): close the issue. Issues that wait for it are listed on the issue; send `dependents` (`{"I-0043": "triage" | "reject"}`) to choose for each.
 - `retry`: run a failed or interrupted stage again.
-- `reopen`, `cancel`, `undo`: reopen a closed issue, stop the run in flight, revert a landed issue.
+- `reopen`, `cancel`, `undo`: reopen a closed issue, stop the run in flight, take a landed issue out (Undo).
 
 ## Run the factory
 

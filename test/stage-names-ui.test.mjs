@@ -1,5 +1,5 @@
 // The stage line New to Closed and the Ready to ship panel: one name per
-// stored state, the nine stations in order, Done and Closed counts, the
+// stored state, the eight stations in order, Done and Closed counts, the
 // shipped mark, run tags, and the panel's parts in order for each case.
 
 import assert from "node:assert/strict";
@@ -84,7 +84,7 @@ globalThis.fetch = async (url) => {
 
 const { floorView } = await import("../web/views/floor.js");
 const { line, issueItem, issuesAt, STATIONS } = await import("../web/views/parts.js");
-const { RUN_LABELS, STATE, phaseOf, runTag, statesAt } = await import("../web/lib/format.js");
+const { STATE, phaseOf, runTag, stageWord, statesAt } = await import("../web/lib/format.js");
 const { STATION_KEYS } = await import("../web/lib/shortcuts.js");
 const { STATES } = await import("../server/ledger/index.mjs");
 const { forgetSignature, ui, view } = await import("../web/lib/state.js");
@@ -118,15 +118,27 @@ test("every stored state has exactly one name, and at most one station", () => {
   assert.deepEqual(Object.keys(STATE).sort(), [...STATES].sort());
   for (const state of STATES) assert.equal(STATIONS.filter((station) => station.states.includes(state)).length, state === "attention" ? 0 : 1, state);
   assert.equal(STATE.merging[0], "Integrating");
-  assert.equal(STATE.reviewed[0], "Waiting for the check");
+  assert.equal(STATE.approved[0], "Approved, waiting for Integrate");
+  assert.equal(STATE.reverted[0], "Undone");
   assert.deepEqual(statesAt("new"), [], "new holds no issue");
+  assert.deepEqual(statesAt("triage"), ["queued", "triaging", "needs_info"]);
+  assert.deepEqual(statesAt("plan"), ["plan_review"]);
+  assert.deepEqual(statesAt("build"), ["ready", "building", "delegated"]);
+  assert.deepEqual(statesAt("review"), ["built", "reviewing", "reviewed", "review"]);
+  assert.deepEqual(statesAt("integrate"), ["approved", "merging", "landing"]);
+  assert.deepEqual(statesAt("done"), ["done"]);
+  assert.deepEqual(statesAt("closed"), ["reverted", "rejected", "split"]);
 });
 
-test("the Floor shows the nine stations in order, New to Closed, with no Ship circle", async () => {
+test("the Floor shows the eight stations in order, New to Closed, with no Approve, Check, Land or Ship circle", async () => {
   await panel();
   const stations = view.all().filter((node) => node.className.split(" ").includes("station"));
-  assert.deepEqual(stations.map((node) => node.all().find((child) => child.tag === "b").textContent), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Done", "Closed"]);
-  assert.ok(!stations.some((node) => node.className.split(" ").includes("ship")));
+  assert.deepEqual(stations.map((node) => node.all().find((child) => child.tag === "b").textContent), ["New", "Triage", "Plan", "Build", "Review", "Integrate", "Done", "Closed"]);
+  for (const gone of ["ship", "check", "land", "approve"]) assert.ok(!stations.some((node) => node.className.split(" ").includes(gone)), gone);
+  // The rule runs New to Done over eight columns; Closed stands apart.
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.line \{[^}]*repeat\(8, /);
+  assert.match(css, /\.line::before \{[^}]*left: calc\(100% \/ 16\);[^}]*right: calc\(100% \* 3 \/ 16\)/);
   assert.equal(view.querySelector("h1").textContent, "Floor");
 });
 
@@ -197,22 +209,23 @@ test("a shipped issue shows its mark in a list row; an unshipped landed one does
   assert.equal(marks(issueItem(done)).length, 0);
 });
 
-test("run tags are one lowercase stage word with no parentheses, for the keys and the old stored words", () => {
-  const stages = new Set(["rebase", "new", "triage", "plan", "build", "check", "review", "land", "ship"]);
-  const defs = ["triage", "build", "review", "integrate", "land_merge", "review_patch", "review_merge"]; // stored def name
-  const tags = [...Object.keys(RUN_LABELS).map((label) => runTag(label)), ...["merge", undefined].flatMap((label) => defs.map((def) => runTag(label, def) ?? { text: phaseOf(def), title: "" }))];
-  for (const tag of tags) {
-    assert.match(tag.text, /^[a-z]+$/, tag.text);
-    assert.ok(stages.has(tag.text), tag.text);
+test("run tags are one lowercase stage word with no parentheses: integrate for Integrate runs, whatever label was stored", () => {
+  const stages = new Set(["triage", "plan", "build", "review", "integrate", "sync"]);
+  const defs = ["triage", "build", "rewire", "review", "integrate", "validate_landed", "land_merge", "review_patch", "review_merge", "check_patch"]; // stored def name
+  const labels = ["integrate (batch of 3)", "merge", "check-only", "rebase", "anything"];
+  for (const def of defs) {
+    for (const label of labels) {
+      const tag = runTag(label, def);
+      assert.match(tag.text, /^[a-z]+$/, `${def} ${label}`);
+      assert.ok(stages.has(tag.text), tag.text);
+    }
   }
-  for (const label of Object.keys(RUN_LABELS)) assert.ok(runTag(label).title.length > 20 && runTag(label).title.length <= 150, label);
-  for (const label of ["rebase", "rebase (off the lane)", "Rebasing"]) assert.equal(runTag(label).text, "rebase");
-  for (const label of ["check-only", "merge (check only)", "Checking"]) assert.equal(runTag(label).text, "check");
-  assert.match(runTag("rebase").title, /no longer applies/);
-  assert.match(runTag("check-only").title, /Replaying the patch/);
-  assert.equal(runTag("merge", "review_merge").text, "check");
-  assert.equal(runTag("merge", "land_merge").text, "land");
-  assert.equal(runTag(undefined), null);
+  for (const def of ["integrate", "check_patch", "review_merge"]) for (const label of labels) assert.equal(runTag(label, def).text, "integrate"); // stored def name
+  assert.match(runTag("integrate (batch of 3)", "integrate").title, /batch of 3 approved patches/);
+  assert.equal(runTag(undefined, "integrate"), null);
+  assert.equal(phaseOf("integrate"), "integrate");
+  assert.equal(stageWord("integrate"), "Integrate");
+  assert.equal(stageWord("review"), "Review");
 });
 
 test("an issue commit: heading, the row, then the summary, with Ship in the header", async () => {

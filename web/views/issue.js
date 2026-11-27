@@ -226,9 +226,9 @@ function decision(issue) {
           nextToggle()));
     }
     case "attention": {
-      const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The check", approved: "Integrate" }[issue.failed_from] ?? "A run";
+      const stage = { queued: "Triage", ready: "The build", built: "The agent review", reviewed: "The agent review", approved: "Integrate" }[issue.failed_from] ?? "A run";
       // A submitted patch refused before triage never goes to an agent; one
-      // the check could not replay or pass can go to build, note optional.
+      // Integrate could not replay or pass can go to build, note optional.
       // One whose dependency closed failed nothing: Retry merges it anyway.
       const submitted = issue.type === "patch";
       const buildable = issue.patch && !(submitted && (issue.failed_from === "queued" || issue.after_closed));

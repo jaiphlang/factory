@@ -1,6 +1,7 @@
 // The weekly improvement audit, in demo mode: the digest, one issue per
 // finding, no duplicate on a second run, untrusted evidence, a workflow
-// proposal, and the suggested schedule saved disabled.
+// proposal, and a schedule for it saved disabled (the factory suggests none:
+// it knows no audit by name).
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -53,7 +54,7 @@ async function runNow(id) {
   }, 120000);
 }
 
-test("the improvement audit files each finding once, and the suggestion saves disabled", async () => {
+test("the improvement audit files each finding once, and its schedule saves disabled", async () => {
   await api("/api/pause", { paused: true });
   const outside = app.store.createIssue({ title: "Outside report", body: "A note from elsewhere.", untrusted: "octocat" });
   seedRun(app.config.runsDir, "one", "run-fail-1");
@@ -63,12 +64,11 @@ test("the improvement audit files each finding once, and the suggestion saves di
   rmSync(join(packed, day), { recursive: true });
 
   const { suggestions } = (await api("/api/schedules")).json;
-  const suggested = suggestions.find((entry) => entry.def === "improvement_audit");
-  assert.deepEqual(suggested, {
+  assert.ok(!suggestions.some((entry) => entry.def === "improvement_audit"), "the factory suggests no audit");
+  await change({
     id: "improvement-audit", title: "Improvement audit every week", cron: "0 4 * * 1",
     def: "improvement_audit", args: { budget: "8", window: "7" }, enabled: false,
   });
-  await change(suggested);
   const saved = (await api("/api/schedules")).json.schedules.find((entry) => entry.id === "improvement-audit");
   assert.equal(saved.enabled, false);
   assert.deepEqual(saved.args, { budget: "8", window: "7" });

@@ -83,7 +83,7 @@ test("factory.jh only wires the contract: no scripts, one call each", () => {
   const source = read("flows/factory.jh");
   assert.doesNotMatch(source, /^(export )?script /m);
   const bodies = defs(source);
-  assert.ok(bodies.length >= 28, "every contract, internal and schedule def stays exported");
+  assert.ok(bodies.length >= 27, "every contract and internal def, and the customization examples, stay exported");
   for (const [name, body] of bodies) {
     const returns = body.match(/\breturn\b/g) ?? [];
     if (name === "main") {
@@ -120,7 +120,6 @@ test("host work is called from the host stages, land or host, and the test recip
     save_files: "save_flow.save_files",
     capacity: "capacity_flow.read",
     import_github_issues: "github.import_issues",
-    comment_github_issue: "github.comment_issue",
   };
   for (const [name, call] of Object.entries(calls)) {
     assert.match(bodies[name], new RegExp(`return ${call.replaceAll(".", "\\.")}\\(`), name);

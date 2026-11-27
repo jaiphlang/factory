@@ -42,15 +42,18 @@ const CAPTIONS = {
   triage: "agent plans, you answer",
   plan: "you approve",
   build: "agent writes a patch",
-  check: "replayed on the newest code and checked, 1 at a time",
-  review: "agent reviews, you decide",
-  land: "scripts, 1 at a time",
+  review: "agent reviews, you approve",
+  integrate: "replays, tests once and lands",
   done: "committed",
 };
 export const STATIONS = STAGE_NAMES.map(([key, label]) => ({
   key, label, states: statesAt(key), caption: CAPTIONS[key] ?? "",
   href: key === "new" ? null : `#/issues/${key}`,
 }));
+
+// Addresses of stations the line no longer has, kept so old links open
+// the station that took their issues over.
+export const OLD_STATION_HREFS = { check: "integrate", land: "integrate" };
 
 // Done and Closed only count what changed in the last 7 days.
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
@@ -267,7 +270,7 @@ export function line(issues, policy, active = "", hold = null) {
         dotted.slice(0, DOTS).map((issue) => h("i", { class: place.get(issue.id)?.tone ?? "" })),
         dotted.length > DOTS ? h("span", {}, `+${dotted.length - DOTS}`) : null)];
     const classes = `station ${station.key}${tone ? ` ${tone}` : ""}${current ? " active" : ""}`;
-    // The hold sentence is tied to the station key (merge, land), not the label.
+    // The hold sentence is tied to the station key, not the label.
     const held = hold?.text && hold.stations?.includes(station.key) ? hold.text : "";
     return h("a", { class: classes, href: current ? "#/issues" : station.href, "aria-current": current ? "true" : false,
       title: held || breakdown.join(", ") || `Nothing at ${station.label}` }, body);

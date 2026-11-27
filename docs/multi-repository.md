@@ -60,7 +60,7 @@ Proposed order: the repository's flows, then the factory root's flows, then the 
 
 **Pick the whole set, not def by def.** One `jaiph serve` serves one directory. `factory.jh` must export every def in [contract.json](../contract.json), and defs import helpers (`lib/agents.jh`, `lib/usage.jh`) from the same set. Mixing a repository's `build` with the root's `triage` would join files that were never compiled or tested together. So the lookup takes the first directory whose `factory.jh` passes the contract check, and serves that set for the repository.
 
-**The host defs never come from a repository.** `land`, `land_merge`, `sync`, `undo`, `pull_into`, `save_files`, `capacity` and the import defs run on the host worker. That worker writes the clone and holds tracker tokens and your stored logins. They always come from the root set. The engine already knows this list (`HOST_DEFS`).
+**The host defs never come from a repository.** `sync`, `undo`, `ship`, `save_files`, `capacity`, `validate_landed`, `land_merge`, and any def a schedule runs with `"worker": "host"` (such as the GitHub import) run on the host worker. That worker writes the clone and holds tracker tokens and your stored logins. They always come from the root set. The engine already knows this list (`HOST_DEFS`).
 
 ### Threat notes for repository flows
 

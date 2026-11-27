@@ -42,13 +42,13 @@ Not contract defs: the control plane still calls them through `factory.jh` until
 
 ## Schedules
 
-Customization, not contract. Each file is one scheduled job, called with the readings (and the job's own arguments). They are read-only except the GitHub import, which holds the tracker token.
+Customization, not contract: examples to use, change or delete. The factory knows none of them by name; a schedule in `factory.json` names the def `factory.jh` exports and the worker it runs on (docs/schedules.md). The audits are read-only agent jobs that return `{source, summary, findings}`, and the factory files each finding for triage. The GitHub import runs on the host worker, which holds the tracker token and `FACTORY_API`, the file with the factory's API address and the workflows' token.
 
 - [`schedules/security_audit.jh`](schedules/security_audit.jh) — agent. Inputs: profile, budget, scope. Output: findings.
 - [`schedules/docs_parity.jh`](schedules/docs_parity.jh) — agent. Input: docs paths. Output: findings.
 - [`schedules/improvement_audit.jh`](schedules/improvement_audit.jh) — agent. `dependency_audit` and `code_health`. Output: findings.
 - [`schedules/chaos.jh`](schedules/chaos.jh) — agent, and only outside a container. Output: one finding, or none.
-- [`schedules/github_issues.jh`](schedules/github_issues.jh) — **[host]**. `import_github_issues` lists issues; `comment_github_issue` posts one comment.
+- [`schedules/github_issues.jh`](schedules/github_issues.jh) — **[host]**. `import_github_issues`: lists open issues, files each through `POST /api/issues` with `external`, then reads `GET /api/issues?external=github&unreported=1` and, with write_back "yes", comments each outcome back and marks it reported. Output: `{summary}`.
 
 ## Host
 
@@ -63,7 +63,7 @@ Not stages.
 
 - [`support/assistant.jh`](support/assistant.jh) — agent, no tools. The Help page's question. `ask` in `factory.jh` sets the flags that remove the tools.
 - [`support/doctor.jh`](support/doctor.jh) — agent, no tools. One diagnosis of a hung run.
-- [`support/runtime.jh`](support/runtime.jh) — no agent. `selfcheck`, a command schedule's `run_command` (on the agent worker, without a credential), and `agent_ping`.
+- [`support/runtime.jh`](support/runtime.jh) — no agent. `selfcheck`, `run_command` (an example a schedule names to run a shell command in a scratch clone, without a credential), and `agent_ping`.
 
 ## Lib
 

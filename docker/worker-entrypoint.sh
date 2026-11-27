@@ -33,8 +33,8 @@ fi
 oauth="CLAUDE_CODE_OAUTH_TOKEN="
 if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then oauth="CLAUDE_CODE_OAUTH_TOKEN"; fi
 
-# Tracker tokens stay on the host: the import defs never run in here, so
-# their keys are granted empty. The keys are "grants" in contract.json, which
+# Tracker tokens and the factory's API stay on the host: a schedule that
+# needs them runs with "worker": "host", so their keys are granted empty. The keys are "grants" in contract.json, which
 # the landing check loads new workflows with; a test keeps the two equal.
 grants=(
   --env FACTORY_SCRATCH=/scratch
@@ -46,6 +46,7 @@ grants=(
   --env GITHUB_TOKEN=
   --env FACTORY_GITHUB_API=
   --env FACTORY_CHAOS_CMD=
+  --env FACTORY_API=
 )
 # Keys the workflows declare that this entrypoint does not grant: workflows
 # in the clone can be newer than this installation. Granted empty, so the

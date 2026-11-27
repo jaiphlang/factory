@@ -97,6 +97,7 @@ test("the local jaiph serve process's arguments are unchanged in both roles", ()
       "--env", "GITHUB_TOKEN",
       "--env", "FACTORY_GITHUB_API=",
       "--env", "FACTORY_CHAOS_CMD=",
+      "--env", "FACTORY_API=/state/api.json",
       "/state/clone/.jaiph/factory/flows/factory.jh",
     ], role);
     assert.equal(env.ANTHROPIC_API_KEY, role === "host" ? undefined : "sk-test-key", role);

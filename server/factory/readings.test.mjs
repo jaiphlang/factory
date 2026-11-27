@@ -48,7 +48,7 @@ test("spend is prompt minutes per provider and stage, today and over the last 7 
     events("b1", "main", [["claude", NOW - 10 * MINUTE, 50]], "other.jh"),
   ]);
   assert.deepEqual(readSpend(dir, NOW), {
-    claude: { build: { today: 42.5, week: 82.5 }, audit: { today: 7, week: 7 } },
+    claude: { build: { today: 42.5, week: 82.5 }, docs_parity: { today: 7, week: 7 } },
     cursor: { review: { today: 5, week: 5 } },
   });
 });

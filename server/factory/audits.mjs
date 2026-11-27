@@ -1,37 +1,30 @@
-// Scheduled audits: read-only runs whose findings become issues for triage.
+// Audit findings: a scheduled run whose result carries `findings` (the
+// shipped audits are examples; the factory names none of them) has each
+// one filed for triage as an issue from "audit:<name>", which never merges
+// without a human. A flow can file one itself instead, with POST
+// /api/issues and that source.
 
 import { priorityFromSeverity } from "../core/priority.mjs";
-import { clip } from "../core/text.mjs";
-
-export const AUDIT_DEFS = ["security_audit", "docs_parity", "dependency_audit", "code_health", "chaos_check", "improvement_audit"];
 
 // The audit-filed issue this one came from: itself when an audit filed it
 // (any `audit:` source), or the one triage folded in, split it from or it
 // references. "" when none. Its patch never merges without a human.
 export const auditOrigin = (issue) => (String(issue.source ?? "").startsWith("audit:") ? issue.id : issue.audited || "");
 
-export function settleAudit(factory, entry, run) {
-  const scheduleId = entry.schedule;
-  const saved = scheduleId ? (factory.store.state.schedules[scheduleId] ??= {}) : null;
-  const last = { at: new Date().toISOString(), run_id: run.run_id, status: run.status, summary: "", filed: 0, findings: 0 };
-  try {
-    if (run.status !== "succeeded") throw new Error(clip(run.result_text, 1500));
-    const result = factory.parseResult(run);
-    const findings = Array.isArray(result.findings) ? result.findings : [];
-    last.summary = String(result.summary ?? "");
-    last.findings = findings.length;
-    for (const finding of findings) {
-      if (factory.fileFinding(finding, result.source ?? entry.def, run.run_id)) last.filed += 1;
-    }
-  } catch (error) {
-    last.status = "failed";
-    last.summary = error.message;
-  }
-  if (saved) {
-    saved.last = last;
-    factory.store.saveState();
-  }
-  factory.log(`${entry.def} ${last.status}: ${last.findings} finding(s), ${last.filed} new`);
+// The audit's name: the result's `source`, else the def, as a source the
+// API would accept.
+const auditName = (result, def) => {
+  const name = String(result.source ?? def ?? "").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 80);
+  return name || "audit";
+};
+
+// Files the findings of a scheduled run's result. Returns { findings, filed }.
+export function fileFindings(factory, entry, result, runId) {
+  const findings = result.findings.filter((finding) => finding && typeof finding === "object");
+  const name = auditName(result, entry.def);
+  let filed = 0;
+  for (const finding of findings) if (factory.fileFinding(finding, name, runId)) filed += 1;
+  return { findings: findings.length, filed };
 }
 
 // An issue id the finding names that is itself untrusted, or that came from

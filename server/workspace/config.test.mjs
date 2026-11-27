@@ -170,20 +170,23 @@ test("the shipped and this repository's factory.json load their schedules unchan
   }
 });
 
-test("a schedule has a def or a command, never both or neither", () => {
-  assert.deepEqual(load([{ id: "lint", cron: "0 1 * * *", command: "npm run lint" }]),
-    [{ id: "lint", title: "lint", command: "npm run lint", cron: "0 1 * * *", enabled: true }]);
-  assert.throws(() => load([{ id: "x", cron: "0 1 * * *" }]), /exactly one of def/);
-  assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health", command: "true" }]), /exactly one of def/);
+test("a schedule runs a def, on the agent worker unless it names the host, and a command is refused with the fix", () => {
+  assert.deepEqual(load([{ id: "lint", cron: "0 1 * * *", def: "run_command", args: { command: "npm run lint" } }]),
+    [{ id: "lint", title: "lint", def: "run_command", args: { command: "npm run lint" }, cron: "0 1 * * *", enabled: true }]);
+  assert.deepEqual(load([{ id: "gh", cron: "0 1 * * *", def: "import_issues", worker: "host" }]),
+    [{ id: "gh", title: "gh", def: "import_issues", args: {}, worker: "host", cron: "0 1 * * *", enabled: true }]);
+  assert.deepEqual(load([{ id: "a", cron: "0 1 * * *", def: "code_health", worker: "agent" }])[0].worker, undefined, "agent is the default and is not kept");
+  assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health", worker: "elsewhere" }]), /worker must be "agent" or "host"/);
+  assert.throws(() => load([{ id: "x", cron: "0 1 * * *" }]), /needs def/);
+  assert.throws(() => load([{ id: "x", cron: "0 1 * * *", command: "npm run lint" }]), /has a command; a schedule runs a def now: set def to a def of factory\.jh that runs the command, and pass the command in args/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: ["code_health"] }]), /def must be the name/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health", args: [] }]), /args must be an object/);
-  assert.throws(() => load([{ id: "x", cron: "0 1 * * *", command: "x".repeat(4001) }]), /over 4000 characters/);
 });
 
 test("a schedule's cron is checked field by field and its id is unique", () => {
-  assert.throws(() => load([{ id: "x", cron: "* * * *", command: "true" }]), /schedule "x" cron: cron expression needs 5 fields/);
-  assert.throws(() => load([{ id: "x", cron: "0 24 * * *", command: "true" }]), /hour field out of range/);
-  assert.throws(() => load([{ id: "x", cron: "0 1 * * *", command: "true" }, { id: "x", cron: "0 2 * * *", command: "true" }]), /schedule ids must be unique/);
+  assert.throws(() => load([{ id: "x", cron: "* * * *", def: "code_health" }]), /schedule "x" cron: cron expression needs 5 fields/);
+  assert.throws(() => load([{ id: "x", cron: "0 24 * * *", def: "code_health" }]), /hour field out of range/);
+  assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health" }, { id: "x", cron: "0 2 * * *", def: "code_health" }]), /schedule ids must be unique/);
   assert.throws(() => applyBehaviour(config(), { schedules: {} }), /schedules must be a list/);
 });
 

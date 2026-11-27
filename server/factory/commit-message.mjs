@@ -14,12 +14,13 @@ export function parseAuthor(text) {
 
 // Who asked for the issue: the person, else the channel it came in by.
 // There are no person accounts, so the channel it is: inbox (the UI, the
-// drop folder, the Flows editor), api, github:<login>, audit:<name>, or
+// drop folder, the Flows editor), api, <type>:<author> for an issue filed
+// from outside (github:<login> from the GitHub import), audit:<name>, or
 // "unknown". A split part asks as its request did.
 export function requestedBy(factory, issue, seen = new Set()) {
   if (issue.requested_by) return String(issue.requested_by);
   const external = issue.external;
-  if (external?.type === "github" && external.author) return `github:${external.author}`;
+  if (external?.type && external.author) return `${external.type}:${external.author}`;
   const source = String(issue.source ?? "");
   if (/^audit:[A-Za-z0-9_-]+$/.test(source)) return source;
   if (source === "api") return "api";

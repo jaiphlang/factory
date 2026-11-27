@@ -9,6 +9,7 @@ import { lstatSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
+import { apiFile } from "../core/api-file.mjs";
 import { applyShipGrants, shipRunsDir } from "../core/ship-env.mjs";
 import { labelArgs } from "./containers.mjs";
 import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
@@ -99,6 +100,9 @@ export function localCommand(worker, root, flows = join(root, worker.config.flow
       GITHUB_TOKEN: env.GITHUB_TOKEN ? null : "",
       FACTORY_GITHUB_API: config.githubApi,
       FACTORY_CHAOS_CMD: config.chaosCommand,
+      // The API address and the workflows' token, for flows on the host
+      // worker (server/core/api-file.mjs); never where agents run alone.
+      FACTORY_API: worker.role === "agent" || !config.stateDir ? "" : apiFile(config.stateDir),
     }),
   ];
   // Keys newer workflows declare that this installation does not grant yet.

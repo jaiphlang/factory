@@ -65,8 +65,8 @@ test("Needs you is the default filter", () => {
 
 test("the list is headed by the pipeline, then tabs in order", async () => {
   await issuesView("");
-  assert.equal(stations().length, 9, "New to Closed");
-  assert.deepEqual(stations().map((node) => node.all((child) => child.tag === "b")[0]?.textContent), ["New", "Triage", "Plan", "Build", "Check", "Review", "Land", "Done", "Closed"]);
+  assert.equal(stations().length, 8, "New to Closed");
+  assert.deepEqual(stations().map((node) => node.all((child) => child.tag === "b")[0]?.textContent), ["New", "Triage", "Plan", "Build", "Review", "Integrate", "Done", "Closed"]);
   assert.deepEqual(tabs().map((tab) => tab.textContent), ["Needs you 1", "Open 2", "Closed 4", "All 8"]);
   assert.deepEqual(tabs().map((tab) => tab.attrs["aria-selected"]), ["true", "false", "false", "false"]);
 });
@@ -116,7 +116,7 @@ test("every station with a page has a unique chord letter inside its label", () 
   assert.equal(STATION_KEYS.ship, undefined, "Ship has no f-chord");
   assert.equal(STATION_KEYS.done, "d");
   assert.equal(STATION_KEYS.closed, "o");
-  assert.deepEqual(opened.map((station) => station.key), ["triage", "plan", "build", "check", "review", "land", "done", "closed"]);
+  assert.deepEqual(opened.map((station) => station.key), ["triage", "plan", "build", "review", "integrate", "done", "closed"]);
 });
 
 test("the new-issue plus is white on a dark lamp in both themes", () => {
@@ -126,7 +126,7 @@ test("the new-issue plus is white on a dark lamp in both themes", () => {
   assert.match(add[0], /color: #fff;/);
   assert.match(add[0], /background: #3a4655;/);
   assert.doesNotMatch(add[0], /var\(--primary-/);
-  assert.match(css, /\.line \{[^}]*grid-template-columns: repeat\(9,/);
+  assert.match(css, /\.line \{[^}]*grid-template-columns: repeat\(8,/);
 });
 
 test("the line starts with a plus button that counts nothing, and the page is headed Issues", async () => {
@@ -250,29 +250,26 @@ test("agent-run states are blue (running) and human-wait states orange (yours); 
   assert.ok(!/\.station\.plan\.waiting|\.dots i\.plan/.test(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8")));
 });
 
-test("a sync conflict is a tooltip on the merge and land stations and a blocked dot on each held patch", () => {
+test("a sync conflict is a tooltip on the Integrate station and a blocked dot on each held patch", () => {
   const text = "Merging and landing wait for I-0297, which resolves a conflict between your main and the factory's commits.";
   const held = (id, state, extra = {}) => ({ id, title: id, state, created_at: id, waiting: text, wait_kind: "blocked", ...extra });
   const list = [
-    held("I-1", "reviewed"),
+    held("I-1", "approved"),
     held("I-2", "approved"),
-    held("I-3", "reviewed", { rebasing: "run" }),
+    held("I-3", "approved", { rebasing: "run" }),
     { id: "I-4", title: "Build", state: "ready", created_at: "4" },
   ];
   const station = (chart, key) => chart.all((node) => node.className.split(" ").includes("station") && node.className.split(" ").includes(key))[0];
   const dots = (chart, key) => station(chart, key).all((node) => node.tag === "i").map((node) => node.className);
-  const chart = line(list, status.policy, "", { text, stations: ["check", "land"] });
-  assert.equal(station(chart, "check").attrs.title, text);
-  assert.equal(station(chart, "land").attrs.title, text);
-  assert.equal(station(chart, "check").textContent.includes("Check"), true);
-  assert.equal(station(chart, "land").textContent.includes("Land"), true);
+  const chart = line(list, status.policy, "", { text, stations: ["integrate"] });
+  assert.equal(station(chart, "integrate").attrs.title, text);
+  assert.equal(station(chart, "integrate").textContent.includes("Integrate"), true);
   assert.notEqual(station(chart, "build").attrs.title, text);
-  assert.deepEqual(dots(chart, "check"), ["blocked", "blocked"]);
-  assert.deepEqual(dots(chart, "land"), ["blocked"]);
+  assert.notEqual(station(chart, "review").attrs.title, text);
+  assert.deepEqual(dots(chart, "integrate"), ["blocked", "blocked", "blocked"]);
   const plain = line(list.map(({ waiting, wait_kind, ...issue }) => issue), status.policy);
   assert.equal(plain.all((node) => node.attrs.title === text).length, 0);
-  assert.deepEqual(dots(plain, "check"), ["queued", "queued"]);
-  assert.deepEqual(dots(plain, "land"), ["queued"]);
+  assert.deepEqual(dots(plain, "integrate"), ["queued", "queued", "queued"]);
 });
 
 test("a station's circles run full, then dotted, then the rest", () => {

@@ -7,7 +7,8 @@
 // "over its N-minute budget". Partial work is kept where it exists: what a
 // scratch clone named "<anything>-<issue id>" holds (the build's and the
 // rewire's) is written as a patch into the run's artifacts before anything
-// else can clear it. An audit past its budget is cancelled the same way and
+// else can clear it. A scheduled run that calls an agent has the audit
+// budget (budget_audit_minutes); past it, it is cancelled the same way and
 // its schedule shows the failure. A batch check is left to its own limits.
 //
 // A topic: the watchdog calls factory.overBudget for each run on every pass
@@ -17,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { budgetMinutes, stageOfDef } from "./agent-policy.mjs";
+import { budgetMinutes, stageOfRun } from "./agent-policy.mjs";
 import { runKey } from "./run-dir.mjs";
 import { STAGES, stageKey, stageLabel } from "./stages.mjs";
 
@@ -27,7 +28,7 @@ const short = (runId) => String(runId).slice(0, 8);
 // is not over it. `worked` is in milliseconds.
 export function overBudget(factory, entry, worked) {
   if (entry.batch || entry.cancelled_by) return null;
-  const minutes = budgetMinutes(factory, entry.def);
+  const minutes = budgetMinutes(factory, entry);
   if (!minutes || worked < minutes * 60000) return null;
   return { entry, minutes };
 }
@@ -107,7 +108,7 @@ export async function stopOverBudget(factory, found) {
     const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
     const stage = stageKey(entry.stage);
     if (!issue || !STAGES[stage] || issue.state !== STAGES[stage].during) {
-      // An audit: settling reads the cancelled run as a failure of its schedule.
+      // A scheduled run: settling reads the cancelled run as a failure of its schedule.
       tell(factory, null, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it.`);
       continue;
     }
@@ -120,7 +121,7 @@ export async function stopOverBudget(factory, found) {
       ? ` Its partial work is kept in the run's artifacts: ${kept.join(", ")} (run ${short(entry.run_id)}).`
       : " It left no partial work to keep.";
     factory.needsAttention(issue, STAGES[stage].from,
-      `The ${label} ran over its ${minutes}-minute budget, so the factory stopped it and did not retry.${partial} Retry to run the ${label} again, add a note, or reject the issue. The budget is budget_${stageOfDef(entry.def)}_minutes in the workflows' lib/agents.jh.`,
+      `The ${label} ran over its ${minutes}-minute budget, so the factory stopped it and did not retry.${partial} Retry to run the ${label} again, add a note, or reject the issue. The budget is budget_${stageOfRun(factory, entry)}_minutes in the workflows' lib/agents.jh.`,
       `${label} over its ${minutes}-minute budget`);
     tell(factory, issue, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it; the issue waits for you.`);
   }

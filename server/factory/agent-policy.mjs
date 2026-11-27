@@ -11,12 +11,13 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { normalizeRisk } from "../core/risk.mjs";
-import { AUDIT_DEFS } from "./audits.mjs";
 
 export const DEFAULT_DEEP_FROM_RISK = 7;
 
 // The budget (and spend) stage of a run, by its def. Defs with no stage
-// (land, sync, ship, ask, doctor, …) have no budget.
+// (land, sync, ship, ask, doctor, …) have no budget. A scheduled run that
+// calls an agent counts as "audit" (budgetMinutes): the factory names no
+// schedule def.
 const DEF_STAGE = {
   triage: "triage",
   build: "build",
@@ -27,7 +28,6 @@ const DEF_STAGE = {
   integrate: "integrate",
   check_patch: "integrate", // stored def name
   review_merge: "integrate", // stored def name
-  ...Object.fromEntries(AUDIT_DEFS.map((def) => [def, "audit"])),
 };
 
 export function stageOfDef(def) {
@@ -76,9 +76,18 @@ export function agentPolicy(factory) {
   return values;
 }
 
-// Minutes a run of `def` may take, or null when the def has no budget.
-export function budgetMinutes(factory, def) {
-  const stage = stageOfDef(def);
+// The budget stage of an active run: its def's stage, or "audit" for a
+// scheduled run of a def that takes `readings` (it calls an agent).
+export function stageOfRun(factory, entry) {
+  const stage = stageOfDef(entry?.def);
+  if (stage) return stage;
+  return entry?.schedule && factory.defParams?.[entry.def]?.includes("readings") ? "audit" : "";
+}
+
+// Minutes the run `entry` ({def, schedule}) may take, or null when it has
+// no budget. A bare def name is read as an unscheduled run of it.
+export function budgetMinutes(factory, entry) {
+  const stage = stageOfRun(factory, typeof entry === "string" ? { def: entry } : entry);
   if (!stage) return null;
   return positive(agentPolicy(factory)[`budget_${stage}_minutes`], null);
 }

@@ -9,9 +9,9 @@
 import { CLOSED_STATES } from "./intake.mjs";
 
 const TITLE = "Resolve the conflict between your branch and the factory's clone";
-// Station keys the freeze holds. Labels stay as they are (the merge
-// station is now Check); the tooltip is attached by these keys.
-export const HOLD_STATIONS = ["check", "land"];
+// Station keys the freeze holds: Integrate, where landing happens. The
+// tooltip is attached by these keys.
+export const HOLD_STATIONS = ["integrate"];
 
 // The open conflict issue, if any.
 export function conflictIssue(factory) {
@@ -47,8 +47,8 @@ function approveConflictText(id) {
   return `Approve ${id} to unblock merging`;
 }
 
-// What /api/status gives the Floor: the hold sentence, on the check and land
-// station keys. Null when the lane is not held by a conflict issue.
+// What /api/status gives the Floor: the hold sentence, on the Integrate
+// station. Null when the lane is not held by a conflict issue.
 export function laneHoldStatus(factory, issues = null) {
   const issue = conflictHold(factory, issues);
   if (!issue) return null;

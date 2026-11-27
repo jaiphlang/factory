@@ -1,7 +1,8 @@
 // Old stage names must not come back into what people read (web/ and docs/),
 // and the check's old internal names must not come back into the code.
 // Stored state ids (merging, reviewed, …) and API fields stay; a line that
-// reads one is marked "stored stage id".
+// reads one is marked "stored stage id", and a line that reads a stored def
+// name is marked "stored def name".
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -92,6 +93,47 @@ export const findOldDefs = (files, read = (file) => readFileSync(file, "utf8")) 
   return found;
 };
 
+// The line is New, Triage, Plan, Build, Review, Integrate, Done, Closed
+// (docs/contract.md). Check and Land are not stages any more, and the
+// names of the off-lane rebase and the old pull step must not come back
+// into what people read. Each pattern is matched per line; a line marked
+// "stored def name" or "stored stage id" quotes stored data on purpose.
+export const OLD_STAGE_PATTERNS = [
+  [/\bCheck (station|stage|step|circle)\b/, "Check as a stage"],
+  [/\bthe Check\b/, "Check as a stage"],
+  [/(→|->) ?Check\b|\bCheck ?(→|->)/, "Check as a stage"],
+  [/\b(Build|Review), Check\b|\bCheck, (Review|Land)\b/, "Check as a stage"],
+  [/\["Check",|"Check"\]/, "Check as a stage"],
+  [/\bLand (station|stage|step|circle)\b/, "Land as a stage"],
+  [/\bthe Land\b/, "Land as a stage"],
+  [/(→|->) ?Land\b|\bLand ?(→|->)/, "Land as a stage"],
+  [/\bReview, Land\b|\bLand, (then )?(Done|Closed)\b/, "Land as a stage"],
+  [/\["Land",|"Land"\]/, "Land as a stage"],
+  [/\bfreshen/i, "freshen"],
+  [/rebase \(off the lane\)/, "rebase (off the lane)"],
+  [/\breview_merge\b/, "review_merge"],
+  [/\bcheck_patch\b/, "check_patch"],
+  [/\bpull_into\b/, "pull_into"],
+  [/\bafter_pull\b/, "after_pull"],
+];
+
+// Phase 3 of the redesign (sync, undo and ship) removes pull_into and
+// after_pull from the workflows; until it lands they are tolerated in
+// flows/ only, which this guard does not read.
+export const findOldStageNames = (files, read = (file) => readFileSync(file, "utf8")) => {
+  const found = [];
+  for (const file of files) {
+    const rel = relative(root, file);
+    if (allowed(rel)) continue;
+    if (!/\.(md|js|mjs|html|css|jh|json|txt)$/.test(rel)) continue;
+    read(file).split("\n").forEach((line, index) => {
+      if (line.includes("stored def name") || line.includes("stored stage id")) return;
+      for (const [pattern, name] of OLD_STAGE_PATTERNS) if (pattern.test(line)) found.push(`${rel}:${index + 1}: ${name}`);
+    });
+  }
+  return found;
+};
+
 const source = () => [
   ...walk(join(root, "server")),
   ...walk(join(root, "flows")),
@@ -140,4 +182,29 @@ test("the def guard fails on an old def name and skips a stored one and tests", 
   const spec = join(root, "server/factory/x.test.mjs");
   const files = { [bad]: 'return ["review_patch", {}];\n', [kept]: 'const PHASES = { check_patch: "check" }; // stored def name\n', [spec]: 'def: "edit_flows"\n' };
   assert.deepEqual(findOldDefs(Object.keys(files), (file) => files[file]), ["server/factory/x.mjs:1: review_patch"]);
+});
+
+test("the UI and the docs name the stages of the new line only", () => {
+  const files = [...walk(join(root, "web")), ...walk(join(root, "docs")), join(root, "README.md")];
+  assert.deepEqual(findOldStageNames(files), []);
+});
+
+test("the stage-name guard fails on Check or Land as a stage and on the old step names, and skips stored data", () => {
+  const ui = join(root, "web/x.js");
+  const doc = join(root, "docs/x.md");
+  const kept = join(root, "web/kept.js");
+  const files = {
+    [ui]: 'const STAGES = [["Check", "replays"]];\nconst ok = "Check now";\n',
+    [doc]: "Build → Check → Review\nThe check command runs.\nThe Land station commits.\nRun after_pull, then pull_into; freshen it.\nIt was rebase (off the lane).\n",
+    [kept]: 'const PHASES = { check_patch: "integrate" }; // stored def name\n',
+  };
+  assert.deepEqual(findOldStageNames(Object.keys(files), (file) => files[file]), [
+    "web/x.js:1: Check as a stage",
+    "docs/x.md:1: Check as a stage",
+    "docs/x.md:3: Land as a stage",
+    "docs/x.md:4: freshen",
+    "docs/x.md:4: pull_into",
+    "docs/x.md:4: after_pull",
+    "docs/x.md:5: rebase (off the lane)",
+  ]);
 });
