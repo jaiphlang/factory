@@ -81,7 +81,7 @@ const claude_session_max_percent = "90"
 const claude_week_max_percent    = "95"
 const deep_claude_week_max_percent = "85"   # deep work stops earlier
 const deep_from_risk             = "7"      # build on the deep tier from this risk
-const budget_build_minutes       = "60"     # told to the agent, enforced on the run
+const budget_build_minutes       = "90"     # told to the agent, enforced on the run
 ```
 
 The factory reads `deep_from_risk` and the `budget_<stage>_minutes` constants from that file in its clone: it passes build and review `tier` by the issue's risk, and the review runs on the other tier. A step takes the first provider in its tier that is logged in, not out of quota and within every limit; otherwise it fails with `waiting for capacity: <the rule that failed>`, and the issue waits for capacity. A run that passes its time budget is stopped, not retried, and waits for you with its partial work kept as a run artifact ([capacity](capacity.md#capacity-gate)).
