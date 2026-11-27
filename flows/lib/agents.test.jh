@@ -1,5 +1,5 @@
 #
-# Which agent takes work, from the roster and the capacity readings.
+# Which agent takes work, from the roster, the limits and the readings.
 #
 import "./agents.jh" as agents
 
@@ -10,42 +10,108 @@ test "with no readings each tier uses its first agent" {
   expect_contain out "\"quick\": \"claude:sonnet\""
 }
 
-test "Claude over its limit hands the work to Cursor" {
-  const out = agents.has_capacity("{\"claude\": {\"session\": 95, \"week\": 20}, \"cursor\": {\"ok\": true}}")
+test "Claude over its session limit hands the work to Cursor" {
+  const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 95, \"week\": 20}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}")
   expect_contain out "\"ok\": true"
   expect_contain out "\"deep\": \"cursor:grok-4.7\""
+  expect_contain out "\"quick\": \"cursor:grok-4.6\""
   expect_contain out "Claude's session is at 95% (limit 90%)"
 }
 
-test "Claude under its limit keeps the work" {
-  const out = agents.has_capacity("{\"claude\": {\"session\": 40, \"week\": 75}, \"cursor\": {\"ok\": true}}")
+test "Claude under its limits keeps the work" {
+  const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 75}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}")
+  expect_contain out "\"deep\": \"claude:opus\""
   expect_contain out "\"quick\": \"claude:sonnet\""
 }
 
-test "with Claude full and Cursor logged out nothing has capacity" {
-  const out = agents.has_capacity("{\"claude\": {\"session\": 40, \"week\": 97}, \"cursor\": {\"ok\": false, \"error\": \"not logged in\"}}")
+test "deep work stops earlier in the week than quick work" {
+  const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 88}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}")
+  expect_contain out "\"deep\": \"cursor:grok-4.7\""
+  expect_contain out "\"quick\": \"claude:sonnet\""
+  expect_contain out "Claude's week is at 88% (limit 85% for deep work)"
+}
+
+test "quick work stops at the week limit" {
+  const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 97}}, \"cursor\": {\"logged_in\": false, \"error\": \"not logged in\"}}")
   expect_contain out "\"ok\": false"
-  expect_contain out "Claude's week is at 97% (limit 90%)"
+  expect_contain out "Claude's week is at 97% (limit 95%)"
+  expect_contain out "Cursor is not logged in (not logged in)"
 }
 
 test "an unreadable Claude reading counts as no capacity" {
-  const out = agents.has_capacity("{\"claude\": {\"error\": \"timed out\"}, \"cursor\": {\"ok\": false}}")
+  const out = agents.has_capacity("{\"claude\": {\"logged_in\": false, \"error\": \"timed out\"}, \"cursor\": {\"logged_in\": false}}")
   expect_contain out "\"ok\": false"
-  expect_contain out "Claude usage could not be read: timed out"
+  expect_contain out "Claude is not logged in (timed out)"
 }
 
-test "the week has its own limit" {
-  const out = agents.has_capacity("{\"claude\": {\"session\": 40, \"week\": 92}, \"cursor\": {\"ok\": true}}")
+test "a provider out of quota takes no work" {
+  const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 10, \"week\": 10}, \"out_of_quota\": true}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}")
   expect_contain out "\"deep\": \"cursor:grok-4.7\""
-  expect_contain out "Claude's week is at 92% (limit 90%)"
+  expect_contain out "Claude is out of quota"
 }
 
-test "a session between the two limits keeps Claude" {
-  const out = agents.has_capacity("{\"claude\": {\"session\": 88, \"week\": 80}, \"cursor\": {\"ok\": true}}")
-  expect_contain out "\"deep\": \"claude:opus\""
+test "spend in the readings does not change the choice" {
+  const out = agents.pick("quick", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 10, \"week\": 10}, \"out_of_quota\": false, \"spend\": {\"build\": {\"today\": 120, \"week\": 600}}}}")
+  expect_equal out "claude:sonnet"
 }
 
-test "a quick job falls to the quick Cursor agent" {
-  const out = agents.has_capacity("{\"claude\": {\"session\": 99}, \"cursor\": {\"ok\": true}}")
-  expect_contain out "\"quick\": \"cursor:grok-4.6\""
+test "pick takes the first agent of the tier within every limit" {
+  const out = agents.pick("deep", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 91, \"week\": 10}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}")
+  expect_equal out "cursor:grok-4.7"
+}
+
+test "pick treats an unknown tier as deep" {
+  const out = agents.pick("", "")
+  expect_equal out "claude:opus"
+}
+
+test "pick refuses with the rule that failed, as a wait for capacity" {
+  const out = agents.pick("deep", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 86}}, \"cursor\": {\"logged_in\": false}}") allow_failure
+  expect_contain out "waiting for capacity: Claude's week is at 86% (limit 85% for deep work); Cursor is not logged in"
+}
+
+test "a deep build gets a quick review" {
+  const out = agents.cross_pick("deep", "")
+  expect_equal out "claude:sonnet"
+}
+
+test "a quick build gets a deep review" {
+  const out = agents.cross_pick("quick", "")
+  expect_equal out "claude:opus"
+}
+
+test "with the other tier full the review goes to another provider of the build's tier" {
+  const out = agents.cross_pick("quick", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 10, \"week\": 88}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}")
+  expect_equal out "cursor:grok-4.7"
+}
+
+test "the cross review refuses when no other agent has room" {
+  const out = agents.cross_pick("deep", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 95, \"week\": 10}}, \"cursor\": {\"logged_in\": false}}") allow_failure
+  expect_contain out "waiting for capacity: Claude's session is at 95% (limit 90%)"
+}
+
+test "backend and model are the two halves of an agent" {
+  const backend = agents.backend_of("cursor:grok-4.7")
+  const model = agents.model_of("cursor:grok-4.7")
+  expect_equal backend "cursor"
+  expect_equal model "grok-4.7"
+}
+
+test "backend_for and model_for read the same choice" {
+  const backend = agents.backend_for("quick", "")
+  const model = agents.model_for("quick", "")
+  expect_equal backend "claude"
+  expect_equal model "sonnet"
+}
+
+test "each stage has its budget" {
+  const build = agents.budget_minutes("build")
+  const triage = agents.budget_minutes("triage")
+  expect_equal build "60"
+  expect_equal triage "10"
+}
+
+test "the budget line tells the agent its minutes" {
+  const out = agents.budget_note("review")
+  expect_contain out "You have 20 minutes for this step; stop and report what you have before then."
 }

@@ -143,8 +143,8 @@ test("a nested flow names the workflows root, not its own directory", () => {
   const source = read("flows/rewire.jh");
   const body = Object.fromEntries(defs(source));
   assert.match(body.flows_dir, /repo_relative\("\$\{module\.dir\}"\)/);
-  assert.match(body.main, /const flows = flows_dir\(\)/);
-  assert.match(body.main, /Workflows directory \(in the task directory\): \$\{flows\}/);
+  assert.match(body.run, /const flows = flows_dir\(\)/);
+  assert.match(body.run, /Workflows directory \(in the task directory\): \$\{flows\}/);
   for (const rel of flowFiles(flows)) {
     if (!rel.includes("/")) continue;
     const text = readFileSync(join(flows, rel), "utf8");

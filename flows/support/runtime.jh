@@ -3,6 +3,7 @@
 # schedule's shell command, and the one-word agent ping.
 #
 import "../lib/git.jh" as git
+import "../lib/agents.jh" as agents
 
 script environment_report use FACTORY_SCRATCH = python3'''
   import json
@@ -60,6 +61,22 @@ script scheduled_command use FACTORY_SCRATCH = '''
 export def run_command(command) {
   git.in_repo()
   return scheduled_command(command)
+}
+
+# The Settings health check, on the quick tier.
+export def agent_ping(readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return ping_on(backend, model)
+}
+
+def ping_on(backend, model) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return ping()
 }
 
 export def ping() {

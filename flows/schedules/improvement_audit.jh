@@ -5,6 +5,55 @@
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git
 import "./security_audit.jh" as security
+import "../lib/agents.jh" as agents
+
+# The dependency audit schedule, on the quick tier.
+export def dependency_audit(readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return dependency_audit_on(backend, model)
+}
+
+def dependency_audit_on(backend, model) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return dependencies()
+}
+
+# The code health schedule, on the quick tier.
+export def code_health_audit(focus, readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return code_health_audit_on(backend, model, focus)
+}
+
+def code_health_audit_on(backend, model, focus) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return code_health(focus)
+}
+
+# The weekly improvement audit schedule, on the quick tier.
+export def main(budget, window, readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return improvement_on(backend, model, budget, window)
+}
+
+def improvement_on(backend, model, budget, window) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return run(budget, window)
+}
 
 # Gathers what the installed package managers can say about dependency
 # health into one file. Every tool is optional; a missing tool is recorded,
@@ -154,6 +203,7 @@ export def run(budget, window) {
     fail "The improvement audit did not write ${out}/digest.json."
   }
   const skills = common.skills_index("audit")
+  const budget_line = agents.budget_note("audit")
 
   prompt """
     <role>
@@ -166,6 +216,8 @@ export def run(budget, window) {
     </role>
 
     ${skills}
+
+    ${budget_line}
 
     <improvement_audit>
     A pre-pass already mined the last ${days} days of run journals, the

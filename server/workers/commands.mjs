@@ -47,6 +47,15 @@ function workerEnv(config, extra = {}, retain = []) {
 // agent with capacity.
 export const PROMPT_RETRY_DELAYS = "15000,60000";
 
+// Stage files choose their agent per step: Jaiph applies agent.backend and
+// the agent flags from an imported module's config only with these set.
+// docker/worker-entrypoint.sh sets the same three in the agent container.
+export const IMPORT_UNLOCK = {
+  JAIPH_AGENT_BACKEND_IMPORT_UNLOCK: "1",
+  JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK: "1",
+  JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK: "1",
+};
+
 // `flows` overrides the workflows directory: the shipped workflows, which
 // a worker serves as its last resort (worker.mjs), live in this installation.
 export function localCommand(worker, root, flows = join(root, worker.config.flowsRel)) {
@@ -63,6 +72,7 @@ export function localCommand(worker, root, flows = join(root, worker.config.flow
     JAIPH_SERVE_MAX_CONCURRENT: String(config.maxConcurrent),
     JAIPH_SERVE_EXPOSE_DOCS: "false",
     JAIPH_PROMPT_RETRY_DELAYS: PROMPT_RETRY_DELAYS,
+    ...IMPORT_UNLOCK,
   }, retain);
   if (grants) for (const [key, value] of Object.entries(grants)) env[key] = value ?? "";
   // Agent credentials stay off the host worker: it only runs scripts.

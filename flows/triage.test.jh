@@ -7,7 +7,7 @@ import "./triage.jh" as triage_flow
 
 test "triage returns a normalized plan decision with its task list" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"title\":\"Fix typo in README\",\"summary\":\"One word is misspelled.\",\"question\":\"\",\"form\":\"\",\"tasks\":\"[1, 2]\"}"
-  const out = triage_flow.main("T-1", "typo", "readme has a typo", "")
+  const out = triage_flow.main("T-1", "typo", "readme has a typo", "", "")
   expect_contain out "\"decision\": \"plan\""
   expect_contain out "\"risk\": \"2\""
   expect_contain out "\"tier\": \"quick\""
@@ -18,50 +18,63 @@ test "triage returns a normalized plan decision with its task list" {
 
 test "triage treats an unknown risk as 10" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"feature\",\"risk\":\"trivial\",\"tier\":\"deep\",\"effort\":\"high\",\"priority\":\"\",\"title\":\"Add a flag\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-2", "flag", "add a flag", "")
+  const out = triage_flow.main("T-2", "flag", "add a flag", "", "")
   expect_contain out "\"risk\": \"10\""
 }
 
 test "triage maps a clarifying question to ask" {
   mock prompt "{\"decision\":\"needs clarification\",\"kind\":\"feature\",\"risk\":\"5\",\"tier\":\"deep\",\"effort\":\"high\",\"priority\":\"\",\"title\":\"Unclear\",\"summary\":\"s\",\"question\":\"Which module?\",\"form\":\"\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-3", "thing", "do the thing", "")
+  const out = triage_flow.main("T-3", "thing", "do the thing", "", "")
   expect_contain out "\"decision\": \"ask\""
   expect_contain out "Which module?"
 }
 
 test "triage passes a question's form through for the control plane to check" {
   mock prompt "{\"decision\":\"ask\",\"kind\":\"feature\",\"risk\":\"5\",\"tier\":\"deep\",\"effort\":\"high\",\"priority\":\"\",\"title\":\"Unclear\",\"summary\":\"s\",\"question\":\"Which module?\",\"form\":\"[{}, 2]\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-6", "thing", "do the thing", "")
+  const out = triage_flow.main("T-6", "thing", "do the thing", "", "")
   expect_contain out "\"form\": \"[{}, 2]\""
 }
 
 test "triage replaces an unknown tier or effort with the default" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"feature\",\"risk\":\"2\",\"tier\":\"huge\",\"effort\":\"extreme\",\"priority\":\"\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-4", "t", "body", "")
+  const out = triage_flow.main("T-4", "t", "body", "", "")
   expect_contain out "\"tier\": \"deep\""
   expect_contain out "\"effort\": \"high\""
 }
 
 test "triage maps a legacy risk label to a number" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"medium\",\"tier\":\"deep\",\"effort\":\"high\",\"priority\":\"\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-5", "t", "b", "")
+  const out = triage_flow.main("T-5", "t", "b", "", "")
   expect_contain out "\"risk\": \"5\""
 }
 
 test "triage passes a priority it sets and keeps the issue's for anything else" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"High\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-7", "t", "b", "")
+  const out = triage_flow.main("T-7", "t", "b", "", "")
   expect_contain out "\"priority\": \"high\""
 }
 
 test "triage names the two new priorities" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"Very high\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-9", "t", "b", "")
+  const out = triage_flow.main("T-9", "t", "b", "", "")
   expect_contain out "\"priority\": \"very high\""
 }
 
 test "triage leaves the priority empty when it does not name one" {
   mock prompt "{\"decision\":\"plan\",\"kind\":\"bug\",\"risk\":\"2\",\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"urgent\",\"title\":\"t\",\"summary\":\"s\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
-  const out = triage_flow.main("T-8", "t", "b", "")
+  const out = triage_flow.main("T-8", "t", "b", "", "")
   expect_contain out "\"priority\": \"\""
+}
+
+test "triage tells the agent its budget" {
+  mock prompt {
+    /You have 10 minutes for this step/ => "{\"decision\":\"decline\",\"kind\":\"chore\",\"risk\":\"1\",\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"title\":\"t\",\"summary\":\"budget seen\",\"question\":\"\",\"form\":\"\",\"tasks\":\"\"}"
+  }
+  const out = triage_flow.main("T-10", "t", "b", "", "")
+  expect_contain out "budget seen"
+}
+
+test "triage waits for capacity when no quick agent has room" {
+  const out = triage_flow.main("T-11", "t", "b", "", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 99, \"week\": 10}}, \"cursor\": {\"logged_in\": false}}") allow_failure
+  expect_contain out "waiting for capacity: Claude's session is at 99% (limit 90%)"
 }

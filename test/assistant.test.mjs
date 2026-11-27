@@ -60,13 +60,15 @@ test("an agent with no answer and a bad request come back as clear messages", as
 });
 
 test("the ask def gives the agent no tools and no permission to write", () => {
-  const source = readFileSync(new URL("../flows/factory.jh", import.meta.url), "utf8");
+  const entry = readFileSync(new URL("../flows/factory.jh", import.meta.url), "utf8");
+  assert.match(entry, /export def ask\(question, history, context, readings\) \{\n {2}return assistant\.main\(question, history, context, readings\)\n\}/);
+  const source = readFileSync(new URL("../flows/support/assistant.jh", import.meta.url), "utf8");
   const ask = /^def ask_on\([^)]*\) \{\n {2}config \{\n([\s\S]*?)\n {2}\}/m.exec(source)?.[1];
-  assert.ok(ask, "factory.jh has ask_on with its own config");
+  assert.ok(ask, "assistant.jh has ask_on with its own config");
   assert.match(ask, /agent\.claude_flags = "--permission-mode default /);
   assert.doesNotMatch(ask, /bypassPermissions|--force|--dangerously/);
   const denied = /--disallowedTools (\S+)"/.exec(ask)[1].split(",");
   for (const tool of ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task"]) assert.ok(denied.includes(tool), tool);
   assert.match(ask, /agent\.cursor_flags = "--mode ask"/);
-  assert.match(source, /agents\.backend_for\("quick", readings\)\n {2}const model = agents\.model_for\("quick", readings\)\n {2}return ask_on\(/);
+  assert.match(source, /const agent = agents\.pick\("quick", readings\)\n {2}const backend = agents\.backend_of\(agent\)\n {2}const model = agents\.model_of\(agent\)\n {2}return ask_on\(/);
 });
