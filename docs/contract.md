@@ -41,10 +41,10 @@ Only Integrate, these two stages and UI saves write to the factory's clone, and 
 
 | Stage | File | The factory passes | `status` | Then |
 |---|---|---|---|---|
-| sync | `flows/sync.jh` | `upstream, branch, feedback, readings` | `in-sync`, `fast-forwarded`, `rebased`, `unresolved` | `head`, `rewritten` (old → new commit), `summary` |
-| undo | `flows/undo.jh` | `id, commit, shipped, readings` | `undone`, `needs_change` | `rewritten`, `patch` |
+| sync | `flows/sync.jh` | `upstream, branch, feedback, readings` | `in-sync`, `fast-forwarded`, `rebased`, `unresolved` | `head`, `rewritten` (old → new commit), `summary`, the artifact `synced.bundle` (`bundle`) |
+| undo | `flows/undo.jh` | `id, commit, shipped, readings` | `undone`, `needs_change` | `rewritten`, the artifact `undone.bundle` (`bundle`); or `patch`, the artifact `undo.patch`, written on `base_sha` |
 
-**sync** brings your main into the clone. When the clone has nothing unshipped it fast-forwards; otherwise it rebases the factory's unshipped commits onto your main, resolving a conflict with an optional agentic `recover`. `unresolved` waits for you and holds all landing until then. The factory updates each landed issue's commit from `rewritten`.
+**sync** brings your main into the clone. `upstream` is your main's commit, which the factory has fetched into the clone. When the clone has nothing unshipped it fast-forwards; otherwise it rebases the factory's unshipped commits onto your main, resolving a conflict with an optional agentic `recover`. `unresolved` waits for you and holds all landing until then. The factory updates each landed issue's commit from `rewritten`.
 
 **undo** is the Undo action. An unshipped commit is dropped from the clone (with `recover` if a later commit built on it). A shipped one cannot be rewritten, so undo returns `needs_change` with the inverse patch; the factory files it as "Undo I-0042", which goes Review → Integrate → Ship like any change. The undone issue shows as Undone.
 

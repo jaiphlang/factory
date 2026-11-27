@@ -42,7 +42,7 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 | `POST /api/context/sync` | | `202 {syncing: [names]}`: refreshes the related repositories. |
 | `GET /api/clone` | | `200 {commits, branch}`: the last 12 commits. |
 | `POST /api/clone/ship` | | `202 {queued: true}`. `/api/clone/pull` is the old name. [Where the work lands](checking-and-landing.md#where-the-work-lands) |
-| `POST /api/clone/sync` | | `202 {run_id}`: retries the sync. |
+| `POST /api/clone/sync` | `{feedback?}` | `202 {run_id}`: retries the sync. `feedback` is a note for the agent that resolves a conflict. `clone.sync` in `/api/status` is the last sync (`status`: `in-sync`, `fast-forwarded`, `rebased`, `unresolved`, `failed` or `invalid`, with `error` and `summary`), and `clone.sync_error` is set while it holds Integrate. [Taking your commits](checking-and-landing.md#taking-your-commits) |
 
 ## Issues
 
@@ -62,7 +62,7 @@ Ways in and the patch rules: [Ways in](intake.md). States and actions: [the pipe
 | `POST /api/attachments` | `{data}`: base64 image | `201 {name, ref}`; `400` when it is not an accepted image. |
 | `GET /api/attachments/<name>` | | `200` the image; `404`. |
 
-Actions (`action`): `comment`, `answer` (both need `text`), `priority` (`priority`), `approve_plan` (optional edited `plan`), `revise_plan`, `approve`, `request_changes`, `send_to_build`, `reject`, `retry`, `reopen`, `cancel`, `undo`. Those that take a note read `text`; `fresh` is read by the ones that restart a build.
+Actions (`action`): `comment`, `answer` (both need `text`), `priority` (`priority`), `approve_plan` (optional edited `plan`), `revise_plan`, `approve`, `request_changes`, `send_to_build`, `reject`, `retry`, `reopen`, `cancel`, `undo`. Those that take a note read `text`; `fresh` is read by the ones that restart a build. `undo` drops an unshipped commit from the clone, or files an "Undo I-0042" patch issue for a shipped one ([Undo](checking-and-landing.md#undo)).
 
 ## Runs and workflows
 

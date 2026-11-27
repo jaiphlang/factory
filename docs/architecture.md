@@ -60,7 +60,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `actions.mjs` | What a human can do to an issue, and in which states. |
 | `dependents.mjs` | The issues that wait for one (`after`, down the chain), and what happens to them when it closes without landing. |
 | `assistant.mjs` | The Help page's assistant: its snapshot of issues and settings, its limits, starting the `ask` run and reading its answer. |
-| `clone.mjs` | Sync, saves from the UI, revert, pull: every write to the clone except Integrate's landing. |
+| `clone.mjs` | Sync, undo and saves from the UI: every write to the clone except Integrate's landing. A sync's or an undo's rewritten commits arrive as a bundle and are checked before the clone moves; landed issues' commits follow the rewrite. |
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on with `out_of_quota` and `spend` added. |
 | `spend.mjs` | Each provider's prompt minutes per stage, today and this week, from the run journals; not a topic. |
 | `agent-policy.mjs` | The constants the factory reads from the workflows' `lib/agents.jh`: `deep_from_risk` and the stage budgets; not a topic. |
@@ -75,7 +75,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `waiting.mjs` | Why each waiting issue waits (blocked, slot, lane, capacity). |
 | `picker.mjs` | The one rule a free slot follows (priority, then stage in turn, then age); pure, not a topic. |
 | `settings.mjs` | Settings and schedules as commits to factory.json, and this machine's overlay in state/local.json; moving old ledger settings into factory.json. |
-| `conflicts.mjs` | Sync conflicts: the issue an agent resolves, and the merge it lands. |
+| `conflicts.mjs` | The sync hold: a sync that stopped holds Integrate until you retry it. |
 | `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call; starting one; a command's last run. |
 | `audits.mjs` | Scheduled audits and filing their findings. The improvement audit's pre-pass is `improvement-digest.mjs` (journals in `improvement-journals.mjs`). |
 | `imports.mjs` | Import schedules: issues in from a tracker, outcomes written back. |
@@ -106,8 +106,8 @@ Keyboard: `lib/shortcuts.js` has the pure matching (single keys, two-key chords 
 Change these deliberately, with their tests.
 
 - **Control plane to workflows.** The defs in [contract.json](../contract.json): names and parameters, one per stage plus what the factory itself needs ([the workflow contract](contract.md)). Its `optional` defs may be missing: `ask` ([the assistant](assistant.md)) and `doctor` ([the watchdog](watchdog.md#the-doctor)); when present they keep their parameters. Schedules call other exported defs by name; those are customization, not contract. Results are one JSON object per def; the fields are read in `server/factory/settle.mjs` (Integrate's in `server/factory/integrate-settle.mjs`), the optional score fields (`optional_results`) in `server/core/scores.mjs`, and the cited excerpts (`key_changes`) in `server/core/key-changes.mjs`. A workflow change that breaks the names or parameters fails in Integrate and is refused when it goes live, by one check in `flows/lib/contract.jh`.
-- **Workflows to control plane.** A build, a merge and a workflow edit each leave `changes.patch` in the run's artifacts. The control plane reads the patch as data (`server/core/patch.mjs`); it does not trust what the def reports about it.
-- **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or hold a tracker token. They never run where agents run.
+- **Workflows to control plane.** A build and a workflow edit each leave `changes.patch` in the run's artifacts; Integrate, sync and undo leave a bundle, and an undo of a shipped commit leaves `undo.patch`. The control plane reads the patch as data (`server/core/patch.mjs`); it does not trust what the def reports about it.
+- **Worker split.** `HOST_DEFS` in `server/workers/index.mjs` names the defs that write to the clone or your checkout, or hold a tracker token. They never run where agents run. Integrate, sync and undo run where agents run and return their commits as a bundle, which the control plane checks and applies to the clone.
 - **Ledger.** The file formats in [The ledger](ledger.md).
 - **HTTP guards.** Host allowlist, same-origin, JSON-only writes, the token (`server/http/index.mjs`).
 - **Parent to child.** A parent factory calls a child's own API (`POST /api/issues`, `GET /api/issues`, `GET /api/issues/:id`, for the tree `GET /api/factories` and `POST /api/pause`, for its data `GET /api/issues`, `/api/progress`, `/api/runs` and `/api/children/...`, and `POST /api/issues/:id/action` for one issue action) with the child's token (`server/factory/delegate.mjs`, `server/factory/factories.mjs`, `server/factory/descendants.mjs`, `server/factory/needs.mjs`). A child that names its parent asks it for `GET /api/factories` (see [the tree of factories](factories.md)) and for `GET /api/status` to read the merge policy it can only tighten ([The parent](factories.md#the-parent)). What those calls decide is in [the pipeline](pipeline.md#delegating-to-a-child-factory) and [what waits for you](factories.md#what-waits-for-you). The UI token is in [Configuration](configuration.md#the-ui-token); child tokens in [Child tokens](factories.md#child-tokens).
