@@ -43,8 +43,6 @@ grants=(
   --env "FACTORY_USAGE_CMD=${FACTORY_USAGE_CMD:-}"
   --env FACTORY_CURSOR_CMD=
   --env "$oauth"
-  --env GITHUB_TOKEN=
-  --env FACTORY_GITHUB_API=
   --env FACTORY_CHAOS_CMD=
   --env FACTORY_API=
 )

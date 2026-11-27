@@ -4,7 +4,7 @@
 // granted empty when it declares the name. Agents are not granted these
 // names, even when one is also an agent credential.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { REDACTED, redactSecrets } from "./redact.mjs";
@@ -17,13 +17,41 @@ const MIN_VALUE = 8;
 
 export const shipRunsDir = (stateDir) => join(stateDir, "ship-runs");
 
-export function validateShipEnv(value) {
+// Names the factory grants or sets itself. The grants come from
+// contract.json; the rest is the worker env the factory writes.
+const WORKER_SET = ["FACTORY_TOKEN", "FACTORY_SUPERVISED", "FACTORY_DECLARED_ENV", "FACTORY_ENTRY", "FACTORY_DEMO"];
+const SYSTEM = ["PATH", "HOME", "NODE_OPTIONS"];
+const SYSTEM_PREFIX = ["LD_", "DYLD_", "JAIPH_"];
+const GRANTED = JSON.parse(readFileSync(new URL("../../contract.json", import.meta.url), "utf8")).grants;
+
+// Why `name` cannot be listed in ship_env or in a schedule's env, or "".
+export function reservedReason(name) {
+  const upper = name.toUpperCase();
+  if (SYSTEM.includes(upper) || SYSTEM_PREFIX.some((prefix) => upper.startsWith(prefix))) return "is a system or Jaiph name";
+  if (GRANTED.includes(name) || WORKER_SET.includes(name)) return "is set by the factory itself";
+  return "";
+}
+
+// A list of unique, valid, unreserved names; `label` names the setting in errors.
+export function validateEnvNames(value, label) {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.some((name) => typeof name !== "string" || !NAME.test(name))) {
-    throw new Error("ship_env must be a list of environment variable names");
+    throw new Error(`${label} must be a list of environment variable names`);
   }
-  if (new Set(value).size !== value.length) throw new Error("ship_env names must be unique");
+  if (new Set(value).size !== value.length) throw new Error(`${label} names must be unique`);
+  for (const name of value) {
+    const why = reservedReason(name);
+    if (why) throw new Error(`${label} cannot list ${name}: it ${why}`);
+  }
   return [...value];
+}
+
+export const validateShipEnv = (value) => validateEnvNames(value, "ship_env");
+
+// Every name a worker holds back from the others: ship_env and each
+// schedule's env.
+export function heldEnvNames(config) {
+  return [...new Set([...(config.shipEnv ?? []), ...(config.schedules ?? []).flatMap((schedule) => schedule.env ?? [])])];
 }
 
 // Listed names, with the factory's value or "" when unset. Only the ship
@@ -54,10 +82,11 @@ export function writeShipEnvNames(stateDir, names) {
 }
 
 // Writes `shipEnv` and `shipSecrets` onto `config` from one factory.json.
+// `config.schedules` is already set. The secrets are the values of ship_env
+// and of every schedule's env: all are stripped from output.
 export function installShipEnv(config, raw) {
-  const names = validateShipEnv(raw?.ship_env);
-  config.shipEnv = names;
-  config.shipSecrets = shipSecretValues(names, config.env ?? {});
+  config.shipEnv = validateShipEnv(raw?.ship_env);
+  config.shipSecrets = shipSecretValues(heldEnvNames(config), config.env ?? {});
 }
 
 // `--env` for the ship worker. A real value is forwarded from that process,

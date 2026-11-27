@@ -20,12 +20,11 @@
 // that host over ssh (remote.mjs), as a container or a process to match the
 // isolation, and the host worker stays here. Without it nothing here uses ssh.
 
-import { mkdirSync } from "node:fs";
-
-import { shipGrantMap, shipRunsDir } from "../core/ship-env.mjs";
+import { shipGrantMap } from "../core/ship-env.mjs";
 import { AGENT_SECRETS } from "./commands.mjs";
 import { runDocker, stopContainer, stopOrphans } from "./containers.mjs";
 import { cloneFlows, flowsTree } from "./fallback.mjs";
+import { holdWorker } from "./held.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { RemoteWorker } from "./remote.mjs";
 import { Worker, WorkerBusy, imageExists } from "./worker.mjs";
@@ -65,6 +64,10 @@ export class Workers {
     // holds those credentials. Null until the first such ship.
     this.ship = null;
     this.shipRuns = new Set();
+    // One local serve per host schedule that lists env, by schedule id, and
+    // the run each one is serving.
+    this.scheduled = new Map();
+    this.scheduledRuns = new Map();
     // Runs one docker command; a stand-in in tests (containers.mjs). For a
     // remote worker, on its host.
     this.runDocker = this.remote ? (args) => this.agent.docker(args) : runDocker;
@@ -95,21 +98,27 @@ export class Workers {
     if (def !== "ship") return this.for(def);
     const grants = shipGrantMap(this.config.shipEnv, this.config.env);
     if (!Object.values(grants).some(Boolean)) return this.for(def);
-    const same = this.ship && JSON.stringify(this.ship.shipGrants) === JSON.stringify(grants);
-    if (this.ship && !same) {
-      await this.ship.stop();
-      this.ship = null;
-      this.shipRuns.clear();
-    }
-    if (!this.ship) {
-      this.ship = new Worker(this.config, "host", this.log);
-      this.ship.shipGrants = grants;
-    }
-    if (!this.ship.running) {
-      mkdirSync(shipRunsDir(this.config.stateDir), { recursive: true });
-      await this.ship.start();
-    }
+    const { worker, replaced } = await holdWorker(this.config, this.log, this.ship, grants);
+    if (replaced) this.shipRuns.clear();
+    this.ship = worker;
     return this.ship;
+  }
+
+  // The serve for a host schedule that lists env: a local worker that alone
+  // holds those values, started on the first run and replaced when the names
+  // or values change. One for a schedule that dropped its env is stopped
+  // once its runs end.
+  async forSchedule(schedule) {
+    for (const [id, worker] of [...this.scheduled]) {
+      const current = this.config.schedules.find((entry) => entry.id === id);
+      if (current?.env?.length || [...this.scheduledRuns.values()].includes(worker)) continue;
+      await worker.stop();
+      this.scheduled.delete(id);
+    }
+    const { worker, replaced } = await holdWorker(this.config, this.log, this.scheduled.get(schedule.id), shipGrantMap(schedule.env, this.config.env));
+    if (replaced) for (const [runId, owner] of this.scheduledRuns) if (owner === replaced) this.scheduledRuns.delete(runId);
+    this.scheduled.set(schedule.id, worker);
+    return worker;
   }
 
   // The names of the agent credentials the agent workers get.
@@ -121,6 +130,7 @@ export class Workers {
   // workflows changed stays on the container that started it.
   byRun(entry) {
     if (entry?.run_id && this.shipRuns.has(entry.run_id)) return this.ship;
+    if (this.scheduledRuns.has(entry?.run_id)) return this.scheduledRuns.get(entry.run_id);
     if (entry?.role === "host") return this.host;
     return this.retired.find((worker) => worker.runs.has(entry?.run_id)) ?? this.agent;
   }
@@ -159,6 +169,7 @@ export class Workers {
   // run it treats): a retired container serves it too, and stops only once
   // it settles.
   track(worker, runId) {
+    if ([...this.scheduled.values()].includes(worker)) this.scheduledRuns.set(runId, worker);
     if (this.retired.includes(worker)) worker.runs.add(runId);
   }
 
@@ -172,6 +183,7 @@ export class Workers {
   // retired and is tried again on the next call.
   async retire(active) {
     const ids = new Set(active.map((entry) => entry.run_id));
+    for (const runId of this.scheduledRuns.keys()) if (!ids.has(runId)) this.scheduledRuns.delete(runId);
     const before = this.retired.length;
     for (const worker of [...this.retired]) {
       worker.runs = new Set([...worker.runs].filter((id) => ids.has(id) && this.byRun({ run_id: id }) === worker));
@@ -370,7 +382,7 @@ export class Workers {
   }
 
   async stop() {
-    const ship = this.ship ? [this.ship.stop()] : [];
+    const ship = [...(this.ship ? [this.ship] : []), ...this.scheduled.values()].map((worker) => worker.stop());
     await Promise.all(this.split ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop()), ...ship] : [this.host.stop(), ...ship]);
   }
 
@@ -378,7 +390,7 @@ export class Workers {
   get restarts() { return this.host.restarts + (this.split ? this.agent.restarts : 0); }
 
   get lines() {
-    const ship = this.ship?.lines.slice(-20) ?? [];
+    const ship = [...(this.ship ? [this.ship] : []), ...this.scheduled.values()].flatMap((worker) => worker.lines.slice(-20));
     return this.split ? [...this.host.lines.slice(-20), ...this.agent.lines.slice(-20), ...ship] : [...this.host.lines, ...ship];
   }
 }

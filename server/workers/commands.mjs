@@ -10,7 +10,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 
 import { apiFile } from "../core/api-file.mjs";
-import { applyShipGrants, shipRunsDir } from "../core/ship-env.mjs";
+import { applyShipGrants, heldEnvNames, shipRunsDir } from "../core/ship-env.mjs";
 import { labelArgs } from "./containers.mjs";
 import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
 
@@ -36,8 +36,8 @@ function workerEnv(config, extra = {}, retain = []) {
   // What a worker starts is not supervised by our launcher.
   delete env.FACTORY_SUPERVISED;
   for (const child of [...(config.children ?? []), config.parent].filter(Boolean)) if (child.token_env) delete env[child.token_env];
-  // ship_env values stay off every worker except the one run that forwards them.
-  for (const key of config.shipEnv ?? []) if (!retain.includes(key)) delete env[key];
+  // ship_env and schedule env values stay off every worker except the one that forwards them.
+  for (const key of heldEnvNames(config)) if (!retain.includes(key)) delete env[key];
   return env;
 }
 
@@ -64,7 +64,7 @@ export function localCommand(worker, root, flows = join(root, worker.config.flow
   const grants = worker.shipGrants ?? null;
   // ship_env names never reach a worker that runs agents. A ship run retains
   // only the names it was granted. Other agent credentials stay.
-  const listed = new Set(config.shipEnv ?? []);
+  const listed = new Set(heldEnvNames(config));
   const retain = [...Object.keys(grants ?? {}), ...(worker.role === "host" ? [] : AGENT_SECRETS.filter((key) => !listed.has(key)))];
   const [command, ...prefix] = config.jaiph;
   const env = workerEnv(config, {
@@ -97,8 +97,6 @@ export function localCommand(worker, root, flows = join(root, worker.config.flow
       FACTORY_USAGE_CMD: config.usageCommand,
       FACTORY_CURSOR_CMD: config.cursorCommand,
       CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN ? null : "",
-      GITHUB_TOKEN: env.GITHUB_TOKEN ? null : "",
-      FACTORY_GITHUB_API: config.githubApi,
       FACTORY_CHAOS_CMD: config.chaosCommand,
       // The API address and the workflows' token, for flows on the host
       // worker (server/core/api-file.mjs); never where agents run alone.
@@ -159,7 +157,7 @@ export async function dockerCommand(worker, root) {
   const { config } = worker;
   worker.port = await freePort();
   worker.container = `jaiph-factory-${randomBytes(4).toString("hex")}`;
-  const listed = new Set(config.shipEnv ?? []);
+  const listed = new Set(heldEnvNames(config));
   const env = workerEnv(config, { JAIPH_SERVE_TOKEN: worker.token }, AGENT_SECRETS.filter((key) => !listed.has(key)));
   const pass = ["JAIPH_SERVE_TOKEN"];
   for (const key of [...AGENT_SECRETS, "JAIPH_AGENT_MODEL"]) if (env[key]) pass.push(key);

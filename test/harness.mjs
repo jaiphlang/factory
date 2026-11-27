@@ -204,6 +204,8 @@ export function useFactory() {
       schedules: [
         { id: "security", def: "security_audit", cron: "0 0 1 1 *", args: { profile: "quick", budget: "4", scope: "whole repository" } },
         { id: "docs", def: "docs_parity", cron: "0 0 1 1 *", args: { docs_paths: "README.md" } },
+        // The shipped flows declare these keys; a schedule that lists them is what grants them.
+        { id: "github", def: "import_github_issues", cron: "0 0 1 1 *", worker: "host", env: ["GITHUB_TOKEN", "FACTORY_GITHUB_API"], enabled: false, args: { project: "acme/widgets" } },
       ],
       context: [{ name: "lib", path: related }],
     }));

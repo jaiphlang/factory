@@ -164,8 +164,8 @@ test("the shipped and this repository's factory.json load their schedules unchan
     const schedules = applyBehaviour(config(), raw).schedules;
     assert.equal(schedules.length, raw.schedules.length);
     for (const [index, schedule] of schedules.entries()) {
-      const { id, def, cron, args = {}, title = id, enabled = true } = raw.schedules[index];
-      assert.deepEqual(schedule, { id, title, def, args, cron, enabled });
+      const { id, def, cron, args = {}, title = id, enabled = true, worker, env } = raw.schedules[index];
+      assert.deepEqual(schedule, { id, title, def, args, ...(worker ? { worker } : {}), ...(env ? { env } : {}), cron, enabled });
     }
   }
 });
@@ -180,6 +180,20 @@ test("a schedule runs a def, on the agent worker unless it names the host", () =
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *" }]), /needs def/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: ["code_health"] }]), /def must be the name/);
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health", args: [] }]), /args must be an object/);
+});
+
+test("a host schedule may list env names; any other schedule, a bad or a reserved name is refused", () => {
+  const host = { id: "gh", cron: "0 1 * * *", def: "import_github_issues", worker: "host" };
+  assert.deepEqual(load([{ ...host, env: ["GITHUB_TOKEN", "FACTORY_GITHUB_API"] }])[0].env, ["GITHUB_TOKEN", "FACTORY_GITHUB_API"]);
+  assert.equal("env" in load([{ ...host, env: [] }])[0], false);
+  assert.throws(() => load([{ ...host, worker: undefined, env: ["GITHUB_TOKEN"] }]), /schedule "gh" lists env, which only a "worker": "host" schedule may/);
+  assert.throws(() => load([{ ...host, worker: "agent", env: ["GITHUB_TOKEN"] }]), /only a "worker": "host" schedule may/);
+  assert.throws(() => load([{ ...host, env: "GITHUB_TOKEN" }]), /schedule "gh" env must be a list of environment variable names/);
+  assert.throws(() => load([{ ...host, env: ["bad-name"] }]), /must be a list of environment variable names/);
+  assert.throws(() => load([{ ...host, env: ["A", "A"] }]), /names must be unique/);
+  for (const name of ["PATH", "NODE_OPTIONS", "LD_PRELOAD", "JAIPH_RUNS_DIR", "FACTORY_API"]) {
+    assert.throws(() => load([{ ...host, env: [name] }]), new RegExp(`cannot list ${name}`));
+  }
 });
 
 test("a schedule's cron is checked field by field and its id is unique", () => {

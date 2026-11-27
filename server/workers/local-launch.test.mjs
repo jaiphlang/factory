@@ -94,8 +94,6 @@ test("the local jaiph serve process's arguments are unchanged in both roles", ()
       "--env", "FACTORY_USAGE_CMD=usage-cmd",
       "--env", "FACTORY_CURSOR_CMD=",
       "--env", "CLAUDE_CODE_OAUTH_TOKEN=",
-      "--env", "GITHUB_TOKEN",
-      "--env", "FACTORY_GITHUB_API=",
       "--env", "FACTORY_CHAOS_CMD=",
       "--env", "FACTORY_API=/state/api.json",
       "/state/clone/.jaiph/factory/flows/factory.jh",

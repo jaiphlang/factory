@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { status } from "../http/control.mjs";
 import { Store } from "../ledger/index.mjs";
 import { REDACTED } from "./redact.mjs";
-import { applyShipGrants, grantedValue, installShipEnv, redactInPlace, redactRun, redactTree, shipGrantMap, validateShipEnv, writeShipEnvNames } from "./ship-env.mjs";
+import { applyShipGrants, grantedValue, heldEnvNames, installShipEnv, redactInPlace, redactRun, redactTree, shipGrantMap, validateEnvNames, validateShipEnv, writeShipEnvNames } from "./ship-env.mjs";
 
 const SECRET = "ship-secret-9f3a2c1b";
 
@@ -128,4 +128,21 @@ test("ship_env names are written for the load check, without the values", () => 
   assert.equal(readFileSync(file, "utf8").includes(SECRET), false);
   writeShipEnvNames(dir, []);
   assert.equal(readFileSync(file, "utf8"), "");
+});
+
+test("system names, Jaiph names and every key the factory grants or sets are reserved; tracker names are ordinary", () => {
+  for (const name of ["PATH", "HOME", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "JAIPH_RUNS_DIR", "JAIPH_SERVE_TOKEN", "FACTORY_API", "FACTORY_SCRATCH", "CLAUDE_CODE_OAUTH_TOKEN", "FACTORY_TOKEN"]) {
+    assert.throws(() => validateEnvNames([name], "ship_env"), new RegExp(`ship_env cannot list ${name}`), name);
+    assert.throws(() => validateEnvNames([name], 'schedule "x" env'), /schedule "x" env cannot list/, name);
+  }
+  assert.deepEqual(validateEnvNames(["GITHUB_TOKEN", "FACTORY_GITHUB_API", "FACTORY_GITLAB_API", "CURSOR_API_KEY"], "env"), ["GITHUB_TOKEN", "FACTORY_GITHUB_API", "FACTORY_GITLAB_API", "CURSOR_API_KEY"]);
+  const many = Array.from({ length: 200 }, (_, index) => `NAME_${index}`);
+  assert.equal(validateEnvNames(many, "env").length, 200, "no cap on the count");
+});
+
+test("ship_env and schedule env names are held back together, and their values are redacted", () => {
+  const config = { env: { SHIP_TOKEN: SECRET, GITHUB_TOKEN: "gh-secret-9f3a2c1b", OTHER: "not-listed-9f3a2c1b" }, schedules: [{ id: "a", env: ["GITHUB_TOKEN", "SHIP_TOKEN"] }, { id: "b" }] };
+  installShipEnv(config, { ship_env: ["SHIP_TOKEN"] });
+  assert.deepEqual(heldEnvNames(config), ["SHIP_TOKEN", "GITHUB_TOKEN"]);
+  assert.deepEqual(config.shipSecrets, [SECRET, "gh-secret-9f3a2c1b"]);
 });

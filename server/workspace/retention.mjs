@@ -6,7 +6,7 @@
 // run in flight, a run of an open issue, the last run of each schedule).
 
 // config.mjs is at the import cap, so these core helpers are re-exported here.
-export { installShipEnv, writeShipEnvNames } from "../core/ship-env.mjs";
+export { heldEnvNames, installShipEnv, validateEnvNames, writeShipEnvNames } from "../core/ship-env.mjs";
 export { adoptPolicyKeys, migratePolicy, policyKeyNote } from "../core/policy-keys.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

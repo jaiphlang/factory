@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
-import { RETENTION_DEFAULTS, adoptPolicyKeys, installShipEnv, migratePolicy, policyKeyNote, validateRetention, writeShipEnvNames } from "./retention.mjs";
+import { RETENTION_DEFAULTS, adoptPolicyKeys, heldEnvNames, installShipEnv, migratePolicy, policyKeyNote, validateEnvNames, validateRetention, writeShipEnvNames } from "./retention.mjs";
 import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
 import { CheckSlots, assertKnown, checkCpus, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile } from "./local.mjs";
 
@@ -107,19 +107,17 @@ export function validatePolicy(policy) {
 
 // A schedule runs one exported def of the served workflows on its cron,
 // with `args`, on the worker it names: "agent" (the default, where agents
-// run) or "host" (no agent credential; it holds tracker tokens and the
-// factory's API address). The factory names no schedule def: integrations,
-// and audits are the workflows' own (docs/schedules.md).
-// Whether the def exists is checked against the workflows when they are
-// loaded (main.mjs) and when the API changes a schedule.
+// run) or "host" (no agent credential; the factory's API address, and the
+// `env` names only its runs receive). The factory names no schedule def
+// (docs/schedules.md). The def is checked against the workflows when they
+// load (main.mjs) and when the API changes a schedule.
 const SCHEDULE_WORKERS = ["agent", "host"];
-
 function validateSchedule(schedule) {
   if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) throw new Error("a schedule is an object with id, cron and def");
   if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(schedule.id ?? "")) {
     throw new Error(`schedule id must be lowercase letters, digits, "-" or "_": "${schedule.id}"`);
   }
-  const { id, def, args, worker } = schedule;
+  const { id, def, args, worker, env } = schedule;
   try {
     parseCron(schedule.cron);
   } catch (error) {
@@ -130,12 +128,15 @@ function validateSchedule(schedule) {
   if (typeof def !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(def)) throw new Error(`schedule "${id}" def must be the name of a def in factory.jh: "${def}"`);
   if (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args))) throw new Error(`schedule "${id}" args must be an object`);
   if (worker !== undefined && !SCHEDULE_WORKERS.includes(worker)) throw new Error(`schedule "${id}" worker must be "agent" or "host", got: ${JSON.stringify(worker)}`);
+  const names = validateEnvNames(env, `schedule "${id}" env`);
+  if (names.length && worker !== "host") throw new Error(`schedule "${id}" lists env, which only a "worker": "host" schedule may`);
   return {
     id,
     title: schedule.title || id,
     def,
     args: args ?? {},
     ...(worker === "host" ? { worker } : {}),
+    ...(names.length ? { env: names } : {}),
     cron: schedule.cron,
     enabled: schedule.enabled !== false,
   };
@@ -354,7 +355,7 @@ export function loadBehaviour(config) {
   applyBehaviour(probe, repo);
   config.repoPolicy = probe.policy;
   const applied = applyBehaviour(config, mergeFactory(repo, local));
-  writeShipEnvNames(config.stateDir, applied.shipEnv);
+  writeShipEnvNames(config.stateDir, heldEnvNames(applied));
   return applied;
 }
 

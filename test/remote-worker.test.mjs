@@ -100,7 +100,7 @@ test("no secret is on any ssh or docker command line, in ssh's environment, the 
   for (const secret of [SECRET, GH, agent.token]) assert.ok(!shown.includes(secret));
 });
 
-test("under host isolation the host runs jaiph serve on the tunnel's port, with the tracker token empty", async () => {
+test("under host isolation the host runs jaiph serve on the tunnel's port, without the tracker token", async () => {
   const { fake, workers, agent } = setup({ isolation: "host" });
   await trust(workers);
   await agent.start();
@@ -108,7 +108,7 @@ test("under host isolation the host runs jaiph serve on the tunnel's port, with 
   assert.ok(calls.some((call) => call.argv.at(-1).includes("command -v")), "jaiph is checked on the host first");
   const worker = calls.find((call) => call.worker).argv.at(-1);
   assert.match(worker, new RegExp(`'jaiph' 'serve' '--host' '127\\.0\\.0\\.1' '--port' '${agent.port}'`));
-  assert.match(worker, /'GITHUB_TOKEN='/);
+  assert.doesNotMatch(worker, /GITHUB_TOKEN/, "no tracker name is granted by the factory itself");
   assert.ok(!worker.includes(SECRET) && !worker.includes(GH));
   assert.match(calls.find((call) => call.worker).input, new RegExp(`^ANTHROPIC_API_KEY=${SECRET}$`, "m"));
   assert.equal(agent.path(join(workers.config.handoffDir, "x")), `${agent.base}/handoff/x`, "a process sees the handoff files where the host keeps them");

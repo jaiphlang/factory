@@ -31,7 +31,7 @@ test("the GitHub import, an example flow on the host worker, files issues throug
   const suggestions = (await api("/api/schedules")).json.suggestions;
   assert.ok(!suggestions.some((entry) => entry.def === "import_github_issues"), "the factory suggests no integration: it knows none");
   await saved("/api/schedules", {
-    id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues", worker: "host",
+    id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues", worker: "host", env: ["GITHUB_TOKEN", "FACTORY_GITHUB_API"],
     args: { project: "acme/widgets", label: "factory", trusted_authors: "maintainer, other", write_back: "yes" }, enabled: false,
   });
 

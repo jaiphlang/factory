@@ -95,6 +95,15 @@ test("a delete removes the schedule from factory.json", async () => {
   assert.equal((await api("/api/schedules/doomed/delete", {})).status, 404);
 });
 
+test("a host schedule saves the env names it lists, never values, and clearing the list removes it", async () => {
+  await change("/api/schedules", { id: "with-env", cron: "0 1 * * *", def: "import_github_issues", args: { project: "acme/widgets" }, worker: "host", env: ["GITHUB_TOKEN", "FACTORY_GITLAB_API"], enabled: false });
+  assert.deepEqual(inFile().find((entry) => entry.id === "with-env").env, ["GITHUB_TOKEN", "FACTORY_GITLAB_API"]);
+  assert.deepEqual((await one("with-env")).env, ["GITHUB_TOKEN", "FACTORY_GITLAB_API"]);
+  await change("/api/schedules/with-env", { env: [] });
+  assert.equal("env" in inFile().find((entry) => entry.id === "with-env"), false);
+  await change("/api/schedules/with-env/delete", {});
+});
+
 test("invalid schedules are refused with a message and change nothing", async () => {
   const before = readFileSync(inClone(FILE), "utf8");
   const refused = async (path, body, pattern, status = 409) => {
@@ -115,6 +124,10 @@ test("invalid schedules are refused with a message and change nothing", async ()
   await refused("/api/schedules", { ...base, command: "true" }, /unknown schedule field: command/);
   await refused("/api/schedules", { ...base }, /needs def/);
   await refused("/api/schedules", { ...base, ...run, worker: "moon" }, /worker must be "agent" or "host"/);
+  await refused("/api/schedules", { ...base, ...run, env: ["GITHUB_TOKEN"] }, /lists env, which only a "worker": "host" schedule may/);
+  await refused("/api/schedules", { ...base, ...run, worker: "host", env: ["PATH"] }, /cannot list PATH/);
+  await refused("/api/schedules", { ...base, ...run, worker: "host", env: ["JAIPH_X"] }, /cannot list JAIPH_X/);
+  await refused("/api/schedules", { ...base, ...run, worker: "host", env: ["not a name"] }, /env must be a list of environment variable names/);
   await refused("/api/schedules", { ...base, id: "Bad Id", ...run }, /schedule id must be/);
   await refused("/api/schedules", { ...base, ...run, shell: "zsh" }, /unknown schedule field: shell/);
   await refused("/api/schedules/missing", { cron: "0 1 * * *" }, /unknown schedule: missing/, 404);

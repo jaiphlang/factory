@@ -92,7 +92,7 @@ script scratch_ship_env = python3'''
   clone = os.path.join(root, "clone")
   os.makedirs(os.path.join(clone, ".jaiph", "factory"))
   with open(os.path.join(clone, ".jaiph", "factory", "factory.json"), "w", encoding="utf-8") as handle:
-      json.dump({"ship_env": ["DEPLOY_TOKEN", "bad-name", "CURSOR_API_KEY", 3]}, handle)
+      json.dump({"ship_env": ["DEPLOY_TOKEN", "bad-name", "CURSOR_API_KEY", 3], "schedules": [{"worker": "host", "env": ["SCHED_TOKEN", "bad name"]}, 7]}, handle)
   with open(os.path.join(root, "ship-env-names"), "w", encoding="utf-8") as handle:
       handle.write("FROM_FILE\nCURSOR_API_KEY\n")
   with open(os.path.join(clone, "contract.json"), "w", encoding="utf-8") as handle:
@@ -123,11 +123,12 @@ def ship_env_load() {
   return "${grants}\n${bad}\n${loaded}\n${refused}"
 }
 
-test "the load check grants ship_env names and still refuses any other key" {
+test "the load check grants ship_env and schedule env names and still refuses any other key" {
   const out = ship_env_load()
   expect_contain out "DEPLOY_TOKEN"
   expect_contain out "CURSOR_API_KEY"
   expect_contain out "FROM_FILE"
+  expect_contain out "SCHED_TOKEN"
   expect_contain out "FACTORY_JAIPH"
   expect_contain out "absent"
   expect_contain out "loaded"

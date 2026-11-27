@@ -15,8 +15,12 @@ The release workflow publishes the section of a version as its release notes ([d
 - A release update that does not become healthy within `FACTORY_UPDATE_DEADLINE` returns to the previous tag and restores its backup before that version starts. A development checkout is never moved. See [Updating the factory](docs/updating.md#rollback).
 - An update rewrites old `factory.json` keys in one commit (`pull_env` becomes `ship_env`; `policy.build_floor_percent` and `policy.max_drift_minutes` are removed) before that file is read, and opens one workflow-upgrade issue when the shipped workflows changed, without editing those files. A diff that cannot be built is filed without the diff, and start continues. See [Updating the factory](docs/updating.md).
 
+- A host-worker schedule may list `env` names from the factory's environment; only that schedule's runs receive them ([schedules](docs/schedules.md#per-schedule-environment)).
+
 ### Changed
 
+- `GITHUB_TOKEN` and `FACTORY_GITHUB_API` are no longer granted to every host run: the GitHub schedule lists them in `env`. To keep the GitHub import, add `"env": ["GITHUB_TOKEN", "FACTORY_GITHUB_API"]` to its schedule in `factory.json`; with none, keep a disabled schedule that lists them so the workflows still load.
+- `ship_env` and a schedule's `env` refuse system names (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `JAIPH_*`) and every key the factory grants itself.
 - A triage settle is one row on the Floor and in History, with the values it set.
 - The header eye is 24px, a block centred in the 32px title row so the wordmark stays on the tab centre line.
 - Running steps and runs show live elapsed time, including Running now on the Floor and the issue working box.

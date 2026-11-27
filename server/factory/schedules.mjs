@@ -14,7 +14,7 @@
 import { ActionError, HttpError } from "../core/errors.mjs";
 import { SHIP_DEF } from "./ship.mjs";
 
-const FIELDS = ["id", "title", "cron", "def", "args", "worker", "enabled"];
+const FIELDS = ["id", "title", "cron", "def", "args", "worker", "env", "enabled"];
 
 function fieldsOf(body) {
   const unknown = Object.keys(body).filter((key) => !FIELDS.includes(key));
@@ -80,12 +80,14 @@ export function scheduleChoices(factory) {
   return { flows, suggestions: suggestions(factory) };
 }
 
-// Sets the action fields a request names; "" or null clears worker.
-function setAction(entry, { def, args, worker }) {
+// Sets the action fields a request names; "" or null clears worker, null or [] clears env.
+function setAction(entry, { def, args, worker, env }) {
   if (def !== undefined) entry.def = def;
   if (args !== undefined) entry.args = args;
   if (worker === null || worker === "" || worker === "agent") delete entry.worker;
   else if (worker !== undefined) entry.worker = worker;
+  if (env === null || (Array.isArray(env) && !env.length)) delete entry.env;
+  else if (env !== undefined) entry.env = env;
 }
 
 const checkSaved = (factory, id) => (config) => checkAction(factory, config.schedules.find((schedule) => schedule.id === id));
@@ -151,7 +153,9 @@ export async function runSchedule(factory, schedule, by) {
   }
   if (schedule.def === SHIP_DEF) return shipBySchedule(factory, schedule, by);
   const host = schedule.worker === "host";
-  return factory.dispatch(schedule.def, withEveryParam(factory, schedule), { schedule: schedule.id, by }, host ? factory.workers.host : null, host ? "host" : null);
+  // A schedule that lists env runs on its own worker, which alone holds those values.
+  const on = !host ? null : schedule.env?.length ? await factory.workers.forSchedule(schedule) : factory.workers.host;
+  return factory.dispatch(schedule.def, withEveryParam(factory, schedule), { schedule: schedule.id, by }, on, host ? "host" : null);
 }
 
 // Queues the ship, as the Ship button does; it returns no run, which starts

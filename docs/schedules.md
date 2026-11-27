@@ -9,7 +9,7 @@
   { "id": "security", "title": "Security audit", "cron": "0 2 * * *",
     "def": "security_audit", "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } },
   { "id": "github-issues", "title": "Check GitHub issues every 15 minutes", "cron": "*/15 * * * *",
-    "def": "import_github_issues", "worker": "host", "enabled": false,
+    "def": "import_github_issues", "worker": "host", "env": ["GITHUB_TOKEN", "FACTORY_GITHUB_API"], "enabled": false,
     "args": { "project": "owner/repo", "label": "factory", "trusted_authors": "you, a-colleague", "write_back": "no" } }
 ]
 ```
@@ -19,6 +19,7 @@
 - `cron`: five fields (minute, hour, day of month, month, day of week) in the server's local time zone, with `*`, lists, ranges and steps. Each field is checked against its range.
 - `def`: a def `factory.jh` exports, with `args`, the values of its parameters. A parameter left out is passed as `""`; `readings` is filled in by the factory.
 - `worker`: optional, `"agent"` (the default) or `"host"`. See [the two workers](#the-two-workers).
+- `env`: optional, only with `"worker": "host"`: names of the factory's own environment variables that only this schedule's runs receive. See [per-schedule environment](#per-schedule-environment).
 - `enabled`: optional, default `true`.
 
 A schedule naming a def that `factory.jh` does not export stops the factory at start.
@@ -26,9 +27,17 @@ A schedule naming a def that `factory.jh` does not export stops the factory at s
 ## The two workers
 
 - **Agent worker** (the default): where agents run. In Docker isolation it is the container that sees the repository read-only; it has the agent credentials and no tracker token, and no access to the factory's API.
-- **Host worker** (`"worker": "host"`): the local process that runs the factory's own scripts. It has no agent credential. It holds `GITHUB_TOKEN` and `FACTORY_API`, so a tracker import runs here. A schedule cannot run a def the factory itself runs on the host worker (`sync`, `undo`, `save_files`, `capacity` and the others that write to the clone), except `ship`.
+- **Host worker** (`"worker": "host"`): the local process that runs the factory's own scripts. It has no agent credential. It holds `FACTORY_API`, and a schedule's `env` names what else a run of it receives, so a tracker import runs here. A schedule cannot run a def the factory itself runs on the host worker (`sync`, `undo`, `save_files`, `capacity` and the others that write to the clone), except `ship`.
 
 **Agent or not.** A def that takes `readings` calls an agent: its scheduled run waits for the capacity check, counts against the daily run budget, and has the time budget `budget_audit_minutes` from `lib/agents.jh` ([capacity](capacity.md)). A def without `readings` is a script: it starts on time, is free, and has no time budget. Pause stops every schedule's clock.
+
+## Per-schedule environment
+
+A host schedule lists `env` names, and only its runs receive those values from the factory's own environment; the factory core knows no tracker's names. The factory starts one `jaiph serve` for each schedule that lists env, as it does for [`ship_env`](configuration.md), and starts it again when the names or the values change. The shared host worker and every other schedule's run get the name granted empty, so a flow that declares it with `use` still loads. The values are never logged, printed or shown in status, and are removed from output the way `ship_env` values are. A run of such a schedule is kept under `state/ship-runs`, redacted, and not in the runs directory agents can read.
+
+- **Only on the host worker.** `env` on any other schedule is refused when factory.json is loaded or saved, as is anything that is not a list of unique variable names. There is no cap on the count.
+- **Reserved names.** `ship_env` and `env` refuse `PATH`, `HOME`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `JAIPH_*`, and every key the factory grants or sets itself (`grants` in `contract.json`, and the worker environment the factory writes). Other names, such as `FACTORY_GITHUB_API` or `FACTORY_GITLAB_API`, are ordinary.
+- **Loading.** A flow that declares a key with `use` loads when a schedule (even a disabled one) or `ship_env` lists it, or `contract.json` grants it; any other key is refused when workflows are landed.
 
 ## Reaching the factory's API
 
@@ -46,7 +55,7 @@ The Schedules page shows each schedule's last run: its status and a summary. The
 - **What is imported:** open issues of `project` carrying `label` (`""` imports every open issue), oldest first, 50 per run. Pull requests are skipped. The flow files each one with `POST /api/issues`, with `external` `{type: "github", project, id, url, author, trusted}`; the factory files an outside issue once (the same `type`, `project` and `id` again answers `200` with the issue already filed), also when an older factory imported it.
 - **Trust:** an issue is text written by someone else. Every imported issue goes to triage, but one opened by a login outside `trusted_authors` (separated by commas or spaces) is sent with `trusted: false`, and its patch never lands without you. The flow decides this from the schedule's arguments.
 - **Write-back:** each run then asks `GET /api/issues?external=github&unreported=1` for the imported issues that ended (done, rejected or undone) and have not been reported, each with `outcome`, the factory's sentence for it. With `write_back` `"yes"` it posts each outcome as a comment on its GitHub issue, then marks it with `POST /api/issues/<id>/reported`; any other value only marks them, so turning write-back on later does not post old outcomes. A comment that fails is not marked, and the next run tries again. For an author the import did not trust the outcome is one fixed sentence for the end state (not working on it, landed as a commit, undone, delegated): the decline reason and the reviewer's summary are left out, so a public author cannot steer repository or host text onto the tracker. Every outcome is clipped to 1500 characters.
-- **Where it runs:** on the host worker, which holds `GITHUB_TOKEN` (else the token of a logged-in `gh`) and `FACTORY_API`; neither enters the agent container. `FACTORY_GITHUB_API` points at GitHub Enterprise. It takes no `readings`, so it calls no agent.
+- **Where it runs:** on the host worker, and the schedule lists `"env": ["GITHUB_TOKEN", "FACTORY_GITHUB_API"]` to receive the token (else the token of a logged-in `gh` is used) and the API address; neither enters the agent container or another run. `FACTORY_GITHUB_API` points at GitHub Enterprise. A fresh `init` ships this schedule disabled, with that list, so the workflows load. An existing factory adds the list to its GitHub schedule, or keeps a disabled schedule that lists the names. It takes no `readings`, so it calls no agent.
 - **Last run:** `<n> issue(s), <m> new`, plus `, <k> reported` when it wrote back, or why it failed.
 
 To import from another tracker, write a flow like this one, export it from `factory.jh`, and schedule it. Nothing in the factory changes.

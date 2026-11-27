@@ -27,8 +27,8 @@ export script flow_tests use FACTORY_JAIPH = python3'''
 
 # The env keys the load check grants, space-separated, or "-" when the
 # installation is older than that list. The contract's "grants", plus every
-# ship_env name in factory.json and in the names file the factory writes
-# beside the clone. Values stay empty: loading only needs the names.
+# ship_env name and schedule env name in factory.json and in the names file
+# the factory writes beside the clone. Values stay empty: loading only needs the names.
 # $1 is a clone directory and $2 a contract file, for tests; both empty
 # means the worker's workspace and FACTORY_CONTRACT.
 export script granted_env use FACTORY_CONTRACT = python3'''
@@ -64,6 +64,11 @@ export script granted_env use FACTORY_CONTRACT = python3'''
       ship = factory.get("ship_env") if isinstance(factory, dict) else None
       if isinstance(ship, list):
           for key in ship:
+              add(key)
+      schedules = factory.get("schedules") if isinstance(factory, dict) else None
+      for schedule in schedules if isinstance(schedules, list) else []:
+          listed_env = schedule.get("env") if isinstance(schedule, dict) else None
+          for key in listed_env if isinstance(listed_env, list) else []:
               add(key)
       try:
           with open(os.path.join(os.path.dirname(workspace), "ship-env-names"), encoding="utf-8") as handle:
