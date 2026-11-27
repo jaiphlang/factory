@@ -44,7 +44,9 @@ and quality 9 unless the task title says otherwise. DEMO_CONFIDENCE_5 sets
 the builder's confidence (any 1-10), DEMO_GUESS makes the builder guess
 about the requirements (confidence 4) until triage has an answer,
 DEMO_BAD_SCORE makes its score 11 (out of range, so not scored),
-DEMO_BAD_SCHEMA makes the builder's answer miss a field (the run fails),
+DEMO_BAD_SCHEMA makes the builder's answer miss a field (it is asked to
+restate it, and answers right), DEMO_BAD_SCHEMA_TWICE misses it again (the
+run fails),
 and DEMO_QUALITY_4 sets the reviewer's quality (any 1-10). When the review
 prompt carries the UI text check, the reviewer quotes each changed panel's
 text and rejects one with an internal term.
@@ -329,6 +331,11 @@ elif "<flow_edit" in prompt:  # edit the factory's workflows
 elif "check command failed" in prompt:
     append_work("check repaired")
     print("Repaired.\n" + repaired("Demo: repaired what the check command reported."))
+elif "did not have the shape the factory asks for" in prompt:  # a build's answer, restated
+    answer = {"status": "built", "reason": "", "question": "", **confidence("Demo: restated."), "key_changes": []}
+    if "DEMO_BAD_SCHEMA_TWICE" in title():
+        del answer["confidence_note"]
+    print(json.dumps(answer))
 elif "<approved_plan>" in prompt:  # build (review and conflicts matched above)
     if "DEMO_BUILD_FAILED" in title():
         print(json.dumps({"status": "failed", "reason": "The demo asked for a failed build.", "question": "", **confidence(), "key_changes": []}))

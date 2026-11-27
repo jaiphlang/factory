@@ -222,42 +222,27 @@ def build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, 
   return run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 }
 
-# Build one task with the agent already chosen. `feedback` carries
-# requested changes ("" on the first attempt): every human request since
-# the plan was approved, oldest first, then any reviewer notes on the last
-# attempt. `prior_patch` is the path of the previous attempt's patch, or ""
-# to start from the base.
-#
-# The builder answers with a typed result (`prompt … returns`): status
-# built, needs_info or failed, and with built its confidence and key_changes
-# (docs/contract.md). Jaiph checks the shape: an answer that does not match
-# fails the run with the field it got wrong. Only "built" goes on to the
-# check and the patch; the stage then returns {status, base_sha, files,
-# insertions, deletions, check, reason, question, confidence_score,
-# confidence_reason, confidence_note, assumptions, key_changes}, the
-# deterministic fields computed by scripts and the rest the agent's.
-export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
-  config {
-    run.recover_limit = 3
-    agent.model = "${model}"
-  }
-  const before = common.worktree_fingerprint()
-  const dir = git.open_scratch("build-${id}")
-  const base = git.head(dir)
-  const prior = git.apply_prior(dir, prior_patch)
-  const out = common.artifacts_dir()
-  const skills = common.skills_index("build")
-  const related = common.context_index()
-  const effort_line = common.effort_note(effort)
-  const budget = agents.budget_note("build")
-  const rubric = common.confidence_rubric()
-  const excerpts_rubric = excerpts.key_changes_rubric()
-  const ui_rules = common.ui_text_rules()
-  const ui_text = ui_text_task(ui_rules)
-  const kept = "${out}/build-answer.json"
-  const required = contract.contract_script("list")
-  log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
+# Exits 0 when the failure text $1 is jaiph's report of an answer that does
+# not match its `returns` schema; any other failure is not restated.
+script shape_error = python3'''
+  import re
+  import sys
 
+  sys.exit(0 if re.search(r"prompt response (field|missing required field)|prompt returned invalid JSON", sys.argv[1]) else 1)
+'''
+
+# The string value of key $2 in the JSON object $1, or "".
+script json_field = python3'''
+  import json
+  import sys
+
+  value = json.loads(sys.argv[1]).get(sys.argv[2], "")
+  print(value if isinstance(value, str) else json.dumps(value), end="")
+'''
+
+# The builder's typed answer, written to the file `kept`. A separate def so
+# run can catch an answer that does not match the schema (restate).
+def ask_builder(kept, id, title, plan, feedback, check_cmd, prior, dir, effort_line, budget, skills, related, required, ui_text, answer_rules) {
   const answer = prompt """
     <role>
     ${builder_role}
@@ -318,6 +303,76 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 
     ${ui_text}
 
+    ${answer_rules}
+    </task>
+  """
+  returns "{ status: \"built\" | \"needs_info\" | \"failed\", reason: string, question: string, confidence_score: number, confidence_reason: \"requirements\" | \"implementation\" | \"none\", confidence_note: string, assumptions: [{ text: string }], key_changes: [{ path: string, start: number, end: number, note: string }] }"
+  stdin answer -> common.save_stdin(kept)
+}
+
+# The builder's final answer did not match the schema (jaiph names the
+# field). The work is still in the task directory, so ask once more for
+# the answer alone instead of throwing the build away. A second mismatch
+# fails the run.
+export def restate(kept, id, title, dir, problem, answer_rules) {
+  shape_error(problem) catch (other) {
+    fail "${problem}"
+  }
+  logwarn "Task ${id}: the builder's answer did not have the required shape; asking it to restate it."
+  const answer = prompt """
+    You built task ${id} in the task directory ${dir}.
+    Title: ${title}
+
+    Your final answer did not have the shape the factory asks for:
+    ${problem}
+
+    Do not change any file. Read the task directory (git diff shows your
+    change) and answer again, as JSON only.
+
+    ${answer_rules}
+  """
+  returns "{ status: \"built\" | \"needs_info\" | \"failed\", reason: string, question: string, confidence_score: number, confidence_reason: \"requirements\" | \"implementation\" | \"none\", confidence_note: string, assumptions: [{ text: string }], key_changes: [{ path: string, start: number, end: number, note: string }] }"
+  stdin answer -> common.save_stdin(kept)
+}
+
+# Build one task with the agent already chosen. `feedback` carries
+# requested changes ("" on the first attempt): every human request since
+# the plan was approved, oldest first, then any reviewer notes on the last
+# attempt. `prior_patch` is the path of the previous attempt's patch, or ""
+# to start from the base.
+#
+# The builder answers with a typed result (`prompt … returns`): status
+# built, needs_info or failed, and with built its confidence and key_changes
+# (docs/contract.md). Jaiph checks the shape: an answer that does not match
+# is asked for once more (restate), with the work kept in the task
+# directory; a second mismatch fails the run with the field it got wrong. Only "built" goes on to the
+# check and the patch; the stage then returns {status, base_sha, files,
+# insertions, deletions, check, reason, question, confidence_score,
+# confidence_reason, confidence_note, assumptions, key_changes}, the
+# deterministic fields computed by scripts and the rest the agent's.
+export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
+  config {
+    run.recover_limit = 3
+    agent.model = "${model}"
+  }
+  const before = common.worktree_fingerprint()
+  const dir = git.open_scratch("build-${id}")
+  const base = git.head(dir)
+  const prior = git.apply_prior(dir, prior_patch)
+  const out = common.artifacts_dir()
+  const skills = common.skills_index("build")
+  const related = common.context_index()
+  const effort_line = common.effort_note(effort)
+  const budget = agents.budget_note("build")
+  const rubric = common.confidence_rubric()
+  const excerpts_rubric = excerpts.key_changes_rubric()
+  const ui_rules = common.ui_text_rules()
+  const ui_text = ui_text_task(ui_rules)
+  const kept = "${out}/build-answer.json"
+  const required = contract.contract_script("list")
+  log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
+
+  const answer_rules = """
     Answer with JSON. Fill every field:
     - status: "built" when the change is in the task directory. "needs_info"
       when you cannot build it without an answer only the requester has:
@@ -332,16 +387,20 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 
     ${excerpts_rubric}
     With needs_info or failed, give key_changes [].
-    </task>
   """
-  returns "{ status: \"built\" | \"needs_info\" | \"failed\", reason: string, question: string, confidence_score: number, confidence_reason: \"requirements\" | \"implementation\" | \"none\", confidence_note: string, assumptions: [{ text: string }], key_changes: [{ path: string, start: number, end: number, note: string }] }"
-  common.assert_untouched(before, "A build")
-  if answer.status != "built" {
-    git.drop_scratch("build-${id}")
-    log "Task ${id}: ${answer.status} ${answer.reason}${answer.question}"
-    return common.to_json("status", answer.status, "reason", answer.reason, "question", answer.question)
+  ask_builder(kept, id, title, plan, feedback, check_cmd, prior, dir, effort_line, budget, skills, related, required, ui_text, answer_rules) catch (problem) {
+    restate(kept, id, title, dir, problem, answer_rules)
   }
-  stdin answer -> common.save_stdin(kept)
+  const answer = common.json_file(kept, "{}")
+  const answered = json_field(answer, "status")
+  const reason = json_field(answer, "reason")
+  const question = json_field(answer, "question")
+  common.assert_untouched(before, "A build")
+  if answered != "built" {
+    git.drop_scratch("build-${id}")
+    log "Task ${id}: ${answered} ${reason}${question}"
+    return common.to_json("status", answered, "reason", reason, "question", question)
+  }
 
   # Other patches may have landed while the agent worked: check and write
   # the patch against the newest commit, so it replays cleanly when it is

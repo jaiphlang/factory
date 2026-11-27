@@ -1,0 +1,25 @@
+#
+# The builder's answer: a mismatch with the schema is restated once, with
+# the work kept; any other failure is not.
+#
+import "./build.jh" as build
+
+script read_file = 'cat "$1"'
+script temp_path = 'mktemp -u /tmp/build-answer.XXXXXX'
+
+def restated(problem) {
+  const kept = temp_path()
+  build.restate(kept, "I-1", "A change", "/tmp/nowhere", problem, "Answer with JSON.")
+  return read_file(kept)
+}
+
+test "an answer outside the schema is asked for again" {
+  mock prompt "{\"status\": \"built\", \"reason\": \"\", \"question\": \"\", \"confidence_score\": 8, \"confidence_reason\": \"none\", \"confidence_note\": \"\", \"assumptions\": [], \"key_changes\": []}"
+  const out = restated("prompt response field \"confidence_reason\" must be one of requirements, implementation, none")
+  expect_contain out "\"status\": \"built\""
+}
+
+test "a failure that is not about the answer's shape is not restated" {
+  const out = restated("claude stopped on a usage limit") allow_failure
+  expect_contain out "usage limit"
+}

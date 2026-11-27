@@ -67,8 +67,15 @@ test("a score out of range never fails the build, and the issue shows it is not 
   assert.equal((await act(id, "reject")).status, 200);
 });
 
-test("a builder's answer outside its schema fails the build, and the issue says why", async () => {
+test("a builder's answer outside its schema is asked for again, and the build goes on", async () => {
   const { id } = await newIssue("DEMO_BAD_SCHEMA Record a change with an answer missing a field");
+  const done = await waitForState(id, ["done", "review", "attention"]);
+  assert.notEqual(done.state, "attention", done.error);
+  assert.ok(done.patch, "the build's work is kept");
+});
+
+test("a builder's answer outside its schema twice fails the build, and the issue says why", async () => {
+  const { id } = await newIssue("DEMO_BAD_SCHEMA_TWICE Record a change with an answer missing a field");
   const failed = await waitForState(id, ["attention"]);
   assert.equal(failed.failed_from, "ready");
   assert.match(failed.error, /The agent's answer did not have the shape the build asks for/);
