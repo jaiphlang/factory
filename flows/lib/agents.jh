@@ -139,7 +139,7 @@ script choose = python3'''
       tiers = {"review": agent}
   else:
       tiers = {tier: first(tier) for tier in roster if not wanted or tier == wanted}
-  ok = all(tiers.values())
+  ok = any(tiers.values())
   print(json.dumps({"ok": ok, "why": "; ".join(dict.fromkeys(why)), "tiers": tiers}))
 '''
 
@@ -182,7 +182,7 @@ def limits() {
 }
 
 # Can agents take work now? `readings` as from usage.read. Returns JSON
-# {ok, why, tiers: {tier: "backend:model" or ""}}: ok when every tier has an
+# {ok, why, tiers: {tier: "backend:model" or ""}}: ok when any tier has an
 # agent within its limits.
 export def has_capacity(readings) {
   const rules = limits()

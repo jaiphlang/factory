@@ -31,6 +31,13 @@ test "deep work stops earlier in the week than quick work" {
   expect_contain out "Claude's week is at 88% (limit 85% for deep work)"
 }
 
+test "a full deep tier leaves the gate open for quick work" {
+  const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 88}}, \"cursor\": {\"logged_in\": false}}")
+  expect_contain out "\"ok\": true"
+  expect_contain out "\"deep\": \"\""
+  expect_contain out "\"quick\": \"claude:sonnet\""
+}
+
 test "quick work stops at the week limit" {
   const out = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 40, \"week\": 97}}, \"cursor\": {\"logged_in\": false, \"error\": \"not logged in\"}}")
   expect_contain out "\"ok\": false"
