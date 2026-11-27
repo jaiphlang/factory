@@ -68,8 +68,8 @@ const usage = {
     tiers: { deep: "cursor:grok-4.7", quick: "cursor:grok-4.6" },
     why: "Claude is at 98% (limit 90%)",
     readings: {
-      claude: { session: 8, week: 98 },
-      cursor: { ok: true, via: "CURSOR_API_KEY" },
+      claude: { logged_in: true, quota: { session: 8, week: 98 } },
+      cursor: { logged_in: true, quota: {}, via: "CURSOR_API_KEY" },
     },
   },
 };
@@ -308,9 +308,9 @@ test("the Floor asks to approve a sync resolution once, and the banner and Activ
 test("capacity messages are calm: one reason, a hold chip, one fallback line", async () => {
   const held = (cursor, why = "Claude is at 91% (limit 90%)") => ({
     ...status,
-    usage: { enabled: true, state: "holding", next_check_at: new Date(Date.now() + 200000).toISOString(), last: { at: new Date().toISOString(), tiers: { deep: "" }, why, readings: { claude: { session: 91, week: 5, session_resets: "Nov 24 at 5:29pm (Europe/Warsaw)" }, cursor } } },
+    usage: { enabled: true, state: "holding", next_check_at: new Date(Date.now() + 200000).toISOString(), last: { at: new Date().toISOString(), tiers: { deep: "" }, why, readings: { claude: { logged_in: true, quota: { session: 91, week: 5 }, session_resets: "Nov 24 at 5:29pm (Europe/Warsaw)" }, cursor } } },
   });
-  const cursorOff = { ok: false, error: "Run cursor-agent login: not logged in" };
+  const cursorOff = { logged_in: false, quota: {}, error: "Run cursor-agent login: not logged in" };
   const panel = usagePanel(held(cursorOff));
   assert.match(panel.textContent, /deep: on hold/);
   assert.ok(panel.all().some((n) => n.className === "chip hold"));
@@ -321,7 +321,7 @@ test("capacity messages are calm: one reason, a hold chip, one fallback line", a
 
   const quota = usagePanel(held(cursorOff, ""));
   assert.doesNotMatch(quota.textContent, /No fallback/);
-  assert.doesNotMatch(usagePanel(held({ ok: true })).textContent, /No fallback/);
+  assert.doesNotMatch(usagePanel(held({ logged_in: true, quota: {} })).textContent, /No fallback/);
 
   const original = globalThis.fetch;
   const { banners } = await import("../web/views/chrome.js");

@@ -11,6 +11,7 @@ import { referencedAttachments, rewriteAttachments } from "../core/attachments.m
 import { byPriority } from "../core/priority.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
+import { riskTier } from "./agent-policy.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
@@ -211,7 +212,8 @@ export function stageCall(factory, stage, issue) {
       return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(factory.builderFeedback(issue), def), prior_patch: prior }];
     }
     const plan = withReferences(issue.type === "patch" ? `${issue.plan}\n\n${SUBMITTED_NOTE}` : issue.plan, factory.referencedIssues(issue));
-    return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(plan, def), feedback: factory.forAgent(factory.builderFeedback(issue), def), check_cmd: factory.check, prior_patch: prior, tier: issue.tier ?? "", effort: issue.effort ?? "" }];
+    // The tier follows the risk (deep_from_risk in the workflows' agents.jh).
+    return [def, { id: issue.id, title: issue.title, plan: factory.forAgent(plan, def), feedback: factory.forAgent(factory.builderFeedback(issue), def), check_cmd: factory.check, prior_patch: prior, tier: riskTier(factory, issue), effort: issue.effort ?? "" }];
   }
   if (stage === "review") {
     return ["review", {
@@ -221,7 +223,8 @@ export function stageCall(factory, stage, issue) {
       patch: factory.handoff(issue, "review"),
       base_sha: issue.patch.base_sha ?? "",
       check: issue.patch.check || "not run",
-      tier: issue.tier ?? "",
+      // The build's tier; the review runs on the other one (agents.jh cross_pick).
+      tier: riskTier(factory, issue),
       effort: issue.effort ?? "",
     }];
   }

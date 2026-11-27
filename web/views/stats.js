@@ -167,11 +167,12 @@ function usageReadings(usage) {
   const claude = last.readings?.claude ?? {};
   const cursor = last.readings?.cursor;
   const over = /^Claude is at \d/.test(last.why ?? "");
+  const quota = claude.quota ?? {};
   const claudeLine = over ? last.why
     : claude.error ? `Claude: ${claude.error}`
-    : claude.session !== undefined ? `Claude session ${claude.session}%${claude.week !== null && claude.week !== undefined ? `, week ${claude.week}%` : ""}`
+    : quota.session !== undefined && quota.session !== null ? `Claude session ${quota.session}%${quota.week !== null && quota.week !== undefined ? `, week ${quota.week}%` : ""}`
     : "";
-  const cursorLine = cursor?.ok ? "Cursor logged in" : "";
+  const cursorLine = cursor?.logged_in ? "Cursor logged in" : "";
   const lines = [h("span", { class: over ? "usage-warn" : "" }, claudeLine), cursorLine && " · ", cursorLine].filter((x) => x !== "");
   const reading = claudeLine || cursorLine ? lines : null;
   return h("div", { class: "capacity" },

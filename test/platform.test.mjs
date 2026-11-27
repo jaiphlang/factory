@@ -61,7 +61,7 @@ test("held Claude work goes to Cursor when agents.jh lists it and it is logged i
   writeFileSync(cursorFile, "");
   const open = await gateReaches("open");
   assert.deepEqual(open.last.tiers, { deep: "cursor:grok-4.7", quick: "cursor:grok-4.6" });
-  assert.equal(open.last.readings.cursor.ok, true);
+  assert.equal(open.last.readings.cursor.logged_in, true);
   const { id } = await newIssue("Built while Claude is full");
   await waitForState(id, ["done"]);
   // The build got the readings and picked its agent in agents.jh.

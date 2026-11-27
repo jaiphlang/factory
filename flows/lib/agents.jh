@@ -141,8 +141,10 @@ script choose = python3'''
 '''
 
 # The one agent of a choice, as "backend:model". Fails with "waiting for
-# capacity: <the rules that failed>", which the control plane reads as a
-# wait for capacity: the issue goes back in line and capacity is read again.
+# capacity: <the rules that failed> (no agent is within its usage limits)".
+# The control plane reads a failure that names a usage limit as a wait for
+# capacity: the issue goes back in line and capacity is read again
+# (server/factory/settle.mjs, USAGE_LIMIT).
 # The name must not be reused in another workflow file: Jaiph 0.16.0 gives
 # same-named scripts of different files one shared file.
 script chosen_agent = python3'''
@@ -152,7 +154,7 @@ script chosen_agent = python3'''
   choice = json.loads(sys.argv[1])
   agent = next(iter(choice["tiers"].values()), "")
   if not agent:
-      sys.exit("waiting for capacity: " + (choice["why"] or "no agent in the roster"))
+      sys.exit("waiting for capacity: " + (choice["why"] or "no agent in the roster") + " (no agent is within its usage limits)")
   print(agent, end="")
 '''
 
