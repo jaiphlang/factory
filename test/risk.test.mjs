@@ -14,8 +14,8 @@ test("risk labels from older files map to numbers and anything unknown is 10", (
   assert.deepEqual(["low", "medium", "high", "Low"].map(normalizeRisk), [2, 5, 10, 2]);
   assert.deepEqual([1, "7", "10"].map(normalizeRisk), [1, 7, 10]);
   assert.deepEqual(["trivial", "", null, undefined, 0, 11, "4.5"].map(normalizeRisk), Array(7).fill(10));
-  assert.equal(triageTasks(null, { tasks: "", plan: "p", risk: "medium" })[0].risk, 5);
-  assert.equal(triageTasks(null, { tasks: "", plan: "p", risk: "bogus" })[0].risk, 10);
+  assert.equal(triageTasks(null, { status: "planned", tasks: [{ plan: "p", risk: 4 }] })[0].risk, 4);
+  assert.equal(triageTasks(null, { status: "planned", tasks: [{ plan: "p", risk: 0 }] })[0].risk, 10, "a task risk out of range is 10");
 });
 
 test("a risk at the threshold skips plan review; above it goes to review", () => {
@@ -31,7 +31,7 @@ test("a suggested risk is a whole number 1-10, never a string or a label", () =>
 });
 
 test("a patch merges without a human only up to the threshold", () => {
-  const issue = (risk) => ({ risk, type: "change", review: { recommendation: "merge" }, patch: { check: "passed" } });
+  const issue = (risk) => ({ risk, type: "change", review: { status: "approve" }, patch: { check: "passed" } });
   const facts = { lines: 5, paths: ["a.js"] };
   assert.equal(mergeDecision(factory(3), issue(3), facts).auto, true);
   const over = mergeDecision(factory(3), issue(4), facts);
@@ -62,7 +62,7 @@ test("plan_approval in an old config becomes a threshold, and the threshold is v
 });
 
 test("a low suggested risk cannot change the risk used by the merge decision", () => {
-  const issue = (risk, suggested_risk) => ({ risk, suggested_risk, type: "change", review: { recommendation: "merge" }, patch: { check: "passed" } });
+  const issue = (risk, suggested_risk) => ({ risk, suggested_risk, type: "change", review: { status: "approve" }, patch: { check: "passed" } });
   const facts = { lines: 5, paths: ["a.js"] };
   const lowHint = mergeDecision(factory(3), issue(8, 1), facts);
   assert.equal(lowHint.auto, false);

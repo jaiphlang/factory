@@ -24,10 +24,10 @@ test("AGENT.md repeats the prompts' UI text rules word for word", () => {
 test("the build and review prompts include the UI text blocks", () => {
   const build = read("flows/build.jh");
   assert.match(build, /const ui_text = ui_text_task\(ui_rules\)/);
-  assert.match(build, /\$\{ui_text\}\s+\$\{rubric\}\s+(?:\$\{excerpts_rubric\}\s+)?<\/task>/, "the builder's task prompt carries the rules and the panel-text duty");
+  assert.match(build, /\$\{ui_text\}\s+Answer with JSON[\s\S]*?\$\{rubric\}\s+\$\{excerpts_rubric\}[\s\S]*?<\/task>/, "the builder's task prompt carries the rules and the panel-text duty");
   const merge = read("flows/review.jh");
   assert.match(merge, /const ui_check = ui_text_review\(patch_file, ui_rules\)/);
-  assert.match(merge, /\$\{facts\}\s+\$\{ui_check\}\s+Respond with JSON fields/);
+  assert.match(merge, /\$\{facts\}\s+\$\{ui_check\}\s+Answer with JSON/);
 });
 
 test("a panel with an internal term is blocked, and the notes quote the panel", async () => {
@@ -35,7 +35,7 @@ test("a panel with an internal term is blocked, and the notes quote the panel", 
   try {
     const { id } = await newIssue("DEMO_UI_PANEL DEMO_UI_INTERNAL ship panel");
     const held = await waitForState(id, ["review"]);
-    assert.equal(held.review.recommendation, "reject");
+    assert.equal(held.review.status, "reject");
     assert.match(held.review.notes, /Internal term "clone" in web\/views\/demo-panel\.js/);
     assert.match(held.review.notes, /Internal term "process"/);
     assert.match(held.review.notes, /Panel text \(web\/views\/demo-panel\.js\):\nReady to ship\nNothing to ship\. .*\nThe clone has factory code this process does not run\./);
@@ -49,11 +49,11 @@ test("a clean panel passes the check with its text quoted, and a patch without w
   const panel = await newIssue("DEMO_UI_PANEL empty state");
   const plain = await newIssue("Record a plain note");
   const clean = await waitForState(panel.id, ["done"]);
-  assert.equal(clean.review.recommendation, "merge");
+  assert.equal(clean.review.status, "approve");
   assert.match(clean.review.notes, /^Panel text \(web\/views\/demo-panel\.js\):\nReady to ship\nNothing to ship\./);
   assert.doesNotMatch(clean.review.notes, /Internal term/);
   const other = await waitForState(plain.id, ["done"]);
-  assert.equal(other.review.recommendation, "merge");
+  assert.equal(other.review.status, "approve");
   assert.equal(other.review.notes, "", "no UI text check without web/ changes");
   assert.match((await api(`/api/issues/${plain.id}/patch`)).json, /\+\+\+ b\/FACTORY_DEMO\.md/);
 });

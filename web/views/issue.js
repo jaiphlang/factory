@@ -188,7 +188,7 @@ function decision(issue) {
       }
       const flows = issue.type === "flows";
       const review = issue.review ?? {};
-      const rec = review.recommendation;
+      const rec = review.status;
       // The builder's tests; Integrate runs the full tests before landing.
       const checkOk = issue.patch?.check !== "failed" || flows;
       const feedback = note("changes");
@@ -208,13 +208,12 @@ function decision(issue) {
       const sync = swapOnFeedback(feedback, "changes", approve, send);
       // The page restores kept drafts after it builds the card.
       setTimeout(sync, 0);
-      const recTone = rec === "merge" ? "ok" : rec === "reject" ? "bad" : "you";
+      const recTone = rec === "approve" ? "ok" : rec === "reject" ? "bad" : "you";
       return kindCard("merge", null, "Merge this patch?", "",
         rec ? h("header", { class: "rec" },
           chip(`Recommended: ${rec}`, recTone),
-          review.verdict_reason ? h("p", { class: "verdict-reason" }, review.verdict_reason) : null,
+          review.reason ? h("p", { class: "verdict-reason" }, review.reason) : null,
           reviewBlock(issue),
-          rec === "replan" ? h("p", { class: "muted" }, "The reviewer found the plan wrong, and the factory will not send this issue back again by itself. Approve keeps the patch as built; a note sends it back to triage.") : null,
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
         issue.merge?.reasons?.length ? h("div", { class: "why" },
           h("h3", {}, "Why it was not merged automatically"),
@@ -368,7 +367,7 @@ export async function issueView(id) {
             h("div", { class: "row" },
               chip(`${facts.files} file(s)`), chip(`+${facts.insertions}`, "ok"), chip(`−${facts.deletions}`, "bad"),
               chip(`check ${facts.check || "not run"}`, facts.check === "passed" ? "ok" : "you"),
-              issue.review ? chip(`agent: ${issue.review.recommendation}`, issue.review.recommendation === "merge" ? "ok" : "you") : chip("not reviewed yet"),
+              issue.review ? chip(`agent: ${issue.review.status}`, issue.review.status === "approve" ? "ok" : "you") : chip("not reviewed yet"),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`)),
             copy ? h("div", { class: "after" }, copy) : null,
             large && !shown ? largePatch(issue, large) : null,

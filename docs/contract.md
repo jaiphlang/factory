@@ -4,7 +4,7 @@
 
 ## How the factory calls your workflows
 
-`flows/factory.jh` is the entry the factory serves. It exports one def per stage, named as below, and each one calls `main` in that stage's file, for example `flows/integrate.jh`. Keep the names and parameters of these defs; change anything inside the stage files. Every stage returns JSON whose first field is `status`, and the factory branches on `status` alone. Agent steps use Jaiph's typed `prompt … returns "{…}"` so the shape is checked by the language.
+`flows/factory.jh` is the entry the factory serves. It exports one def per stage, named as below, and each one calls `main` in that stage's file, for example `flows/integrate.jh`. Keep the names and parameters of these defs; change anything inside the stage files. Every stage returns JSON whose first field is `status`, and the factory branches on `status` alone: a result without one of the stage's statuses is a failed run, and the issue waits in Needs attention. Agent steps use Jaiph's typed `prompt … returns "{…}"`, with string enums for status-like fields and arrays of records for lists, so the shape is checked by the language. An answer that does not match fails the run without a retry, naming the field; scripts add the deterministic fields (the patch, its stats, `base_sha`).
 
 ```text
 New → Triage → Plan → Build → Review → Integrate → Done        Closed
@@ -18,18 +18,18 @@ The Floor shows these circles. Approving a plan happens in Plan and approving a 
 
 | Stage | File | The factory passes | `status` | Then |
 |---|---|---|---|---|
-| triage | `flows/triage.jh` | `id, title, body, context, readings` | `planned`, `split`, `needs_info`, `declined` | `tasks` (each: title, kind, risk, tier, effort, priority, summary, plan, after, existing), `question`, `reason` |
-| build | `flows/build.jh` | `id, title, plan, feedback, prior_patch, tier, effort, readings` | `built`, `needs_info`, `failed` | the patch (artifact `changes.patch`), `base_sha`, stats, affected `tests`, `confidence_score`, `confidence_reason`, `confidence_note`, `assumptions`, `key_changes`, `question` |
+| triage | `flows/triage.jh` | `id, title, body, context, readings` | `planned`, `split`, `needs_info`, `declined` | `tasks` (each: title, kind, risk, tier, effort, priority, summary, plan, after, existing, child), `question`, `form`, `reason` |
+| build | `flows/build.jh` | `id, title, plan, feedback, prior_patch, tier, effort, readings` | `built`, `needs_info`, `failed` | the patch (artifact `changes.patch`), `base_sha`, stats (`files`, `insertions`, `deletions`), `check` (the affected tests' outcome, passed to review as `tests`), `confidence_score`, `confidence_reason`, `confidence_note`, `assumptions` (each `{text}`), `key_changes` (each `{path, start, end, note}`), `question`, `reason` |
 | rewire | `flows/rewire.jh` | `id, instruction, feedback, prior_patch, readings` | as build | as build; the patch changes only the workflows and always waits for a person |
-| review | `flows/review.jh` | `id, title, plan, patch, base_sha, tests, tier, effort, readings` | `approve`, `reject`, `unsure` | `reason`, `summary`, `notes`, `quality_score`, `quality_note`, `confidence_agreement`, `key_changes` |
+| review | `flows/review.jh` | `id, title, plan, patch, base_sha, tests, tier, effort, readings` | `approve`, `reject`, `unsure` | `reason`, `summary`, `notes`, `quality_score`, `quality_note`, `confidence_agreement`, `key_changes` (`[]` keeps the builder's) |
 | integrate | `flows/integrate.jh` | `ids, patches, plans, base_sha, tier, effort, readings` | `landed`, `failed`, `unresolved` | `commits` (one per landed issue), `base_sha`, `failed_id`, `output`, `changed` (each `{id, patch}`), the artifact `landed.bundle` |
 | ship | `flows/ship.jh` | `commit, target, branch` | `shipped`, `refused`, `failed` | `commit`, `steps` (one line per step), `reason` |
 
-**triage** reads a request and decides what it is. Several `tasks` split it into several issues.
+**triage** reads a request and decides what it is. `planned` is one new task; `split` is several `tasks`, or one folded into an existing issue (`existing`). `needs_info` asks `question` (with an optional `form`); `declined` says why in `reason`.
 
-**build** writes the patch for an approved plan and runs the tests that cover it. It never runs the whole suite: Integrate does, once. **rewire** is build for the factory's own workflows.
+**build** writes the patch for an approved plan and runs the tests that cover it. It never runs the whole suite: Integrate does, once. Only `built` has a patch; `needs_info` asks the requester `question`, and `failed` goes to Needs attention with `reason`. **rewire** is build for the factory's own workflows; the answer to its question goes to its next attempt, not to triage.
 
-**review** judges the builder's patch against the plan while it is fresh. With `approve` and the gates satisfied, the patch goes to Integrate by itself; otherwise it waits for you in Review.
+**review** judges the builder's patch against the plan while it is fresh. With `approve` and the gates satisfied, the patch goes to Integrate by itself; `reject` sends it back to build with the notes (a few rounds, then it waits for you); `unsure`, or a gate that holds it, waits for you in Review.
 
 **integrate** is the merge queue. The factory hands it approved patches in landing order (one, or a batch): `ids`, `patches` (patch files, each carrying its commit message) and `plans` (plan files), one line per issue. The shipped default replays them onto current main, resolves a conflict with an optional agentic `recover`, runs the full tests once (`lib/tests.jh`, scope `full`), and commits each passing patch, publishing the commits as the git bundle `landed.bundle`; the factory checks its clone is still at `base_sha` and fast-forwards it to them. A failing batch is bisected: the passing patches land, the failing one goes back to Build with the output. If resolving a conflict changed a patch's own lines (not only the code around them), that patch and the ones after it do not land; it is returned in `changed` with its replayed patch, and the factory sends it back to Review, because what was approved is no longer what would land. `landed` means every patch up to the end, or up to the one in `changed`, landed.
 

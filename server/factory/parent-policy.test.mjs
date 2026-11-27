@@ -58,7 +58,7 @@ function listen(token, policy) {
 
 const ready = {
   id: "I-0001", type: "change", source: "human", risk: 1, external: null, untrusted: "", audited: "",
-  review: { recommendation: "merge" }, patch: { check: "passed" },
+  review: { status: "approve" }, patch: { check: "passed" },
 };
 
 after(() => {

@@ -23,8 +23,11 @@ Claude is the supported backend in this release. Cursor and Codex in the roster 
 The engine is the product; the workflows are free to change. Any set of workflows in `.jaiph/factory/flows` works as long as:
 
 - `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields (an `optional` def (`ask`, `doctor`) may be left out, but if it is there it keeps its parameters; the [score fields](scores.md) in `optional_results` may be left out too);
+- each issue stage returns JSON whose first field is `status`, one of the statuses in [the contract](contract.md#the-issue-stages) (the factory branches on it alone, and a result without a valid status is a failed run in **Needs attention**);
 - agent defs do their work in a scratch clone and leave `changes.patch`; they never write to the workspace;
 - only the host defs commit.
+
+The shipped stages get the status and the other agent fields from Jaiph's typed `prompt … returns "{…}"`, with enums for status-like fields and arrays of records for lists, so Jaiph checks the answer's shape. An answer that does not match fails the step without a retry, and the issue goes to **Needs attention** with the field Jaiph named. A `*.test.jh` that mocks such a prompt must return JSON that matches its schema.
 
 The first rule is checked every time a workflow changes, and already in Integrate for a patch that changes the workflows ([the pipeline](capacity.md#what-runs-at-once)). The other two are enforced by the read-only mount in Docker isolation and by the patch rules.
 

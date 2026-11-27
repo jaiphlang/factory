@@ -42,7 +42,7 @@ export function issueCard(issue, reason) {
     ...(wait?.text ? { waiting: wait.text, ...(wait.kind ? { wait_kind: wait.kind } : {}) } : {}),
     ...(issue.child ? { child: issue.child } : {}),
     ...(issue.hold ? { hold: issue.hold } : {}),
-    recommendation: issue.review?.recommendation ?? "",
+    review_status: issue.review?.status ?? "",
     error: issue.state === "attention"
       ? String(issue.error ?? "").split("\n")[0].slice(0, 200)
       : issue.state === "delegated" && issue.delegated?.error

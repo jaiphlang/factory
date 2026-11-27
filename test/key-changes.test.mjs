@@ -102,12 +102,12 @@ test("settling a review stores the highlights and leaves the merge decision alon
       id: "I-1", type: "change", risk: 2, approved_patch_id: "",
       patch: { stage: "merged", check: "passed", id: "p1", change_id: "c1", paths: ["a.js", "b.js"], insertions: 2, deletions: 2 },
     };
-    settleReview(factory, issue, { recommendation: "merge", verdict_reason: "  Small and checked.  ", summary: "s", notes: "", highlights }, { run_id: "r1" });
+    settleReview(factory, issue, { status: "approve", reason: "  Small and checked.  ", summary: "s", notes: "", highlights }, { run_id: "r1" });
     return { issue, moves };
   };
   const plain = settle(undefined);
   const marked = settle(JSON.stringify([{ path: "b.js", note: "why" }, { path: "nope.js", note: "no" }]));
-  assert.equal(plain.issue.review.verdict_reason, "Small and checked.");
+  assert.equal(plain.issue.review.reason, "Small and checked.");
   assert.deepEqual(plain.issue.review.highlights, []);
   assert.deepEqual(marked.issue.review.highlights, [{ path: "b.js", note: "why" }]);
   assert.deepEqual(marked.issue.merge, plain.issue.merge);
@@ -115,7 +115,7 @@ test("settling a review stores the highlights and leaves the merge decision alon
   assert.equal(marked.issue.merge.auto, true);
 });
 
-test("a review result without verdict_reason stores an empty reason", () => {
+test("a review result without a reason stores an empty reason", () => {
   const factory = {
     policy: { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
     store: { transition() {} },
@@ -125,8 +125,8 @@ test("a review result without verdict_reason stores an empty reason", () => {
     id: "I-1", type: "change", risk: 2, approved_patch_id: "",
     patch: { stage: "merged", check: "passed", paths: ["a.js"], insertions: 1, deletions: 1 },
   };
-  settleReview(factory, issue, { recommendation: "unsure", summary: "s", notes: "" }, { run_id: "r1" });
-  assert.equal(issue.review.verdict_reason, "");
+  settleReview(factory, issue, { status: "unsure", summary: "s", notes: "" }, { run_id: "r1" });
+  assert.equal(issue.review.reason, "");
 });
 
 const longPatch = (path, hunks) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n` + hunks.map(({ at, context, changes }) =>
@@ -239,23 +239,23 @@ test("building stores a checked list, reviewing can replace it, and a replay dro
   const built = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
   const withList = { ...factoryFor(text), mergeDecision: (issue, seen) => mergeDecision({ policy: factoryFor(text).policy, refusesPaths: () => false }, issue, seen) };
   Object.assign(withList, { mergeDecision: (issue, seen) => mergeDecision(withList, issue, seen) });
-  settleBuild(factoryFor(text), built, { check: "passed", key_changes: JSON.stringify([{ path: "a.js", start: 10, end: 10, note: "the core" }, { path: "a.js", start: 80, end: 90, note: "no" }]) }, { run_id: "r1" });
+  settleBuild(factoryFor(text), built, { status: "built", check: "passed", key_changes: [{ path: "a.js", start: 10, end: 10, note: "the core" }, { path: "a.js", start: 80, end: 90, note: "no" }] }, { run_id: "r1" });
   assert.deepEqual(built.key_changes.kept, [{ path: "a.js", start: 10, end: 10, note: "the core" }]);
   assert.equal(built.key_changes.dropped, 1);
   const bare = { id: "I-2", type: "change", risk: 2, approved_patch_id: "" };
-  settleBuild(factoryFor(text), bare, { check: "passed" }, { run_id: "r1" });
+  settleBuild(factoryFor(text), bare, { status: "built", check: "passed" }, { run_id: "r1" });
   assert.equal(bare.key_changes, null);
 
   const reviewed = { ...built, patch: { paths: ["a.js"], check: "passed" } };
-  settleReview(factoryFor(text), reviewed, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "", check: "passed" }, { run_id: "r2" });
+  settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "", key_changes: [] }, { run_id: "r2" });
+  assert.equal(reviewed.key_changes.cited[0].note, "the core", "[] keeps the builder's list");
+  settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "Dropped the wide range.", key_changes: [{ path: 3 }] }, { run_id: "r3" });
   assert.equal(reviewed.key_changes.cited[0].note, "the core");
-  settleReview(factoryFor(text), reviewed, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "Dropped the wide range.", check: "passed", key_changes: "not json" }, { run_id: "r3" });
-  assert.equal(reviewed.key_changes.cited[0].note, "the core");
-  settleReview(factoryFor(text), reviewed, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "Cited the lines around it.", check: "passed", key_changes: JSON.stringify([{ path: "a.js", start: 11, end: 12, note: "around it" }]) }, { run_id: "r4" });
+  settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "Cited the lines around it.", key_changes: [{ path: "a.js", start: 11, end: 12, note: "around it" }] }, { run_id: "r4" });
   assert.deepEqual(reviewed.key_changes.kept.map((item) => item.note), ["around it"]);
 
-  const replayed = { id: "I-3", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] }, key_changes: checkCited([{ path: "a.js", start: 10, end: 10, note: "the core" }], text) };
-  const twin = { id: "I-4", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] } };
+  const replayed = { id: "I-3", type: "change", risk: 2, approved_patch_id: "", review: { status: "approve", notes: "", highlights: [] }, key_changes: checkCited([{ path: "a.js", start: 10, end: 10, note: "the core" }], text) };
+  const twin = { id: "I-4", type: "change", risk: 2, approved_patch_id: "", review: { status: "approve", notes: "", highlights: [] } };
   // Integrate replaced the patch (integrate-settle.mjs); the gates then
   // decide as for any reviewed patch, whatever the excerpts say.
   const replay = (issue, patchText) => {
@@ -277,10 +277,11 @@ test("building stores a checked list, reviewing can replace it, and a replay dro
 test("the build prompt asks for key_changes and the review prompt checks that list", () => {
   const build = readFileSync(new URL("../flows/build.jh", import.meta.url), "utf8");
   const review = readFileSync(new URL("../flows/review.jh", import.meta.url), "utf8");
-  const prompt = review.slice(review.indexOf("def review("), review.indexOf("script field"));
+  const prompt = review.slice(review.indexOf("def review_within("), review.indexOf("# The review stage."));
   assert.equal([...build.matchAll(/excerpts\.key_changes_rubric\(\)/g)].length, 2);
   assert.match(prompt, /key_changes/);
-  assert.match(prompt, /Omit the field to keep the builder's list/);
+  assert.match(prompt, /Give \[\] to keep the\s+builder's list/);
+  assert.match(prompt, /key_changes: \[\{ path: string, start: number, end: number, note: string \}\]/);
   assert.doesNotMatch(prompt, /- highlights:/);
   assert.doesNotMatch(prompt, /highlights: string/);
   const factory = {

@@ -24,24 +24,19 @@ export function scoreOf(value) {
   return score >= 1 && score <= 10 ? score : null;
 }
 
-// A list of short strings: a JSON array, an array, or one item per line.
+// The builder's assumptions: an array of {text} records (the build's
+// returns schema), as short strings.
 function listOf(raw) {
-  let list = raw;
-  if (typeof raw === "string") {
-    try {
-      list = JSON.parse(raw || "[]");
-    } catch {
-      list = raw.split("\n");
-    }
-  }
-  if (!Array.isArray(list)) list = [list];
-  return list.map((item) => oneLine(typeof item === "string" ? item.replace(/^\s*[-*]\s+/, "") : "", 300)).filter(Boolean).slice(0, MAX_ASSUMPTIONS);
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => oneLine(typeof item?.text === "string" ? item.text : "", 300)).filter(Boolean).slice(0, MAX_ASSUMPTIONS);
 }
 
-// { score, reason, note, assumptions }, or null when the workflows do not score.
+// { score, reason, note, assumptions } from a build result's
+// confidence_score, confidence_reason, confidence_note and assumptions, or
+// null when the workflows do not score.
 export function confidenceFrom(result) {
-  if (!result || !("confidence" in result)) return null;
-  let score = scoreOf(result.confidence);
+  if (!result || !("confidence_score" in result)) return null;
+  let score = scoreOf(result.confidence_score);
   const reason = String(result.confidence_reason ?? "").trim().toLowerCase();
   const assumptions = listOf(result.assumptions);
   const known = REASONS.includes(reason) ? reason : "";
@@ -49,13 +44,14 @@ export function confidenceFrom(result) {
   return { score, reason: known, note: String(result.confidence_note ?? "").trim().slice(0, 2000), assumptions };
 }
 
-// { score, note, agreement }, or null when the review does not score.
-// agreement: "agree" or "disagree" with the builder's confidence, or "".
+// { score, note, agreement } from a review result's quality_score,
+// quality_note and confidence_agreement, or null when the review does not
+// score. agreement: "agree" or "disagree" with the builder's confidence, or "".
 export function qualityFrom(result) {
-  if (!result || !("quality" in result)) return null;
+  if (!result || !("quality_score" in result)) return null;
   const agreement = String(result.confidence_agreement ?? "").trim().toLowerCase();
   return {
-    score: scoreOf(result.quality),
+    score: scoreOf(result.quality_score),
     note: String(result.quality_note ?? "").trim().slice(0, 2000),
     agreement: ["agree", "disagree"].includes(agreement) ? agreement : "",
   };

@@ -169,11 +169,13 @@ export function recheckKeyChanges(current, patchText) {
 
 // What an issue stores after a build, a review, or a replaced patch.
 // "build" replaces the list and treats a missing or malformed one as none.
-// "review" keeps the current list when the result omits the field or it
-// cannot be read. "patch" checks the current numbers against the new patch
-// unless the result carries a usable replacement.
+// "review" keeps the current list when the result omits the field, gives
+// [] (the reviewer keeps the builder's list) or it cannot be read.
+// "patch" checks the current numbers against the new patch unless the
+// result carries a usable replacement.
 export function takeKeyChanges(current, result, patchText, mode) {
-  const has = Boolean(result) && Object.hasOwn(result, "key_changes");
+  const kept = mode === "review" && Array.isArray(result?.key_changes) && result.key_changes.length === 0;
+  const has = Boolean(result) && Object.hasOwn(result, "key_changes") && !kept;
   if (has) {
     const next = keyChangesFrom(result.key_changes, patchText);
     if (next) return next;

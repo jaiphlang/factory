@@ -1,42 +1,29 @@
 #
-# Prompt-mocked tests for reading the scores agents report. A score is read
-# leniently and never fails a run: one that cannot be read is "not scored".
+# The builder's scores and excerpts are fields of its typed answer
+# (build.jh). The build keeps the answer in a file, and a repair's answer
+# replaces the scores and excerpts in it.
 #
 import "./common.jh" as common
 
-test "a confidence at the end of the builder's answer is read" {
-  const out = common.score_of("Implemented the plan. {\"confidence\": 8, \"confidence_reason\": \"implementation\", \"confidence_note\": \"Retry path untested.\", \"assumptions\": []}", "confidence")
-  expect_contain out "\"confidence\": \"8\""
-  expect_contain out "\"confidence_reason\": \"implementation\""
-  expect_contain out "Retry path untested."
-  expect_contain out "\"assumptions\": \"[]\""
+script answer_file = '''
+  file="$(mktemp)"
+  printf '%s' '{"status": "built", "reason": "", "confidence_score": 8, "confidence_note": "Retry path untested.", "key_changes": [{"path": "a.js", "start": 1, "end": 2, "note": "first"}]}' > "$file"
+  printf '%s' "$file"
+'''
+
+script read_file = 'cat "$1"'
+
+def repaired() {
+  const path = answer_file()
+  common.update_json_file(path, "{\"confidence_score\": 6, \"confidence_note\": \"The repair guessed.\", \"key_changes\": []}")
+  return read_file(path)
 }
 
-test "an open assumption about the requirements caps the confidence at 5" {
-  const out = common.score_of("{\"confidence\": \"9\", \"confidence_reason\": \"requirements\", \"confidence_note\": \"Guessed.\", \"assumptions\": [\"the parser, not the CLI\"]}", "confidence")
-  expect_contain out "\"confidence\": \"5\""
-  expect_contain out "the parser, not the CLI"
-}
-
-test "a malformed confidence is not scored and does not fail" {
-  const out = common.score_of("Done. {\"confidence\": \"very high\", \"confidence_note\": \"trust me\"", "confidence")
-  expect_contain out "\"confidence\": \"\""
-}
-
-test "an answer with no score at all is not scored" {
-  const out = common.score_of("Implemented the plan.", "confidence")
-  expect_contain out "\"confidence\": \"\""
-  expect_contain out "\"confidence_reason\": \"\""
-}
-
-test "the reviewer's quality is read from its whole verdict" {
-  const out = common.score_of("{\"recommendation\": \"merge\", \"quality\": 6, \"quality_note\": \"No test for the empty case.\", \"confidence_agreement\": \"disagree\"}", "quality")
-  expect_contain out "\"quality\": \"6\""
-  expect_contain out "No test for the empty case."
-  expect_contain out "\"confidence_agreement\": \"disagree\""
-}
-
-test "a quality out of range is not scored" {
-  const out = common.score_of("{\"recommendation\": \"merge\", \"quality\": 11, \"quality_note\": \"n\"}", "quality")
-  expect_contain out "\"quality\": \"\""
+test "a repair's answer replaces the build's scores and excerpts and keeps its status" {
+  const out = repaired()
+  expect_contain out "\"status\": \"built\""
+  expect_contain out "\"confidence_score\": 6"
+  expect_contain out "The repair guessed."
+  expect_contain out "\"key_changes\": []"
+  expect_not_contain out "Retry path untested."
 }

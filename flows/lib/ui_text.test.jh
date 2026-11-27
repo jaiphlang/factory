@@ -51,7 +51,7 @@ test "a review of a web/ patch blocks on contradictions and internal terms and q
   const out = review_block("web/views/ship.js", "The clone has code this process does not run.")
   expect_contain out "<ui_text_review>"
   expect_contain out "Write for the person using the factory"
-  expect_contain out "blocking finding: recommend \"reject\""
+  expect_contain out "blocking finding: answer \"reject\""
   expect_contain out "Panel text (<file>):"
 }
 

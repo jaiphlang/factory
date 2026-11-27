@@ -46,7 +46,7 @@ function building(runsDir, entry, run) {
   return { factory, issue, store, patches };
 }
 
-const finished = (extra = {}) => ({ run_id: "run-1", def: "build", status: "succeeded", result_text: JSON.stringify({ base_sha: "b1", check: "passed" }), ...extra });
+const finished = (extra = {}) => ({ run_id: "run-1", def: "build", status: "succeeded", result_text: JSON.stringify({ status: "built", base_sha: "b1", check: "passed" }), ...extra });
 
 // The build, then two nested `jaiph run`s of its agent under its run id.
 function nestedRuns() {

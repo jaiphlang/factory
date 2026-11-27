@@ -15,7 +15,7 @@ const AUDIT_REASON = /it was filed by the security_audit audit, and audit findin
 
 // A low-risk, reviewed, small, non-sensitive patch: it merges by itself
 // unless the issue's origin holds it.
-const ready = (fields) => ({ id: "I-0001", type: "change", risk: 1, external: null, untrusted: "", audited: "", review: { recommendation: "merge" }, patch: { check: "passed" }, ...fields });
+const ready = (fields) => ({ id: "I-0001", type: "change", risk: 1, external: null, untrusted: "", audited: "", review: { status: "approve" }, patch: { check: "passed" }, ...fields });
 const decide = (issue) => mergeDecision({ policy: AUTO_POLICY }, issue, SMALL);
 
 test("a patch for an audit finding always waits for a human", () => {

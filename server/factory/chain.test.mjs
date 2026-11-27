@@ -99,10 +99,7 @@ const filed = (title) => [...child.issues.values()].filter((issue) => issue.titl
 function span(factory, tasks) {
   const issue = factory.store.createIssue({ title: "Span the API and the client", body: "Change both." });
   issue.state = "triaging";
-  settleTriage(factory, issue, {
-    decision: "plan", kind: "feature", risk: "2", summary: "API, then the client.", title: "Span",
-    tasks: JSON.stringify(tasks),
-  });
+  settleTriage(factory, issue, { status: "split", reason: "API, then the client.", question: "", form: "", tasks });
   const parts = issue.children.map((id) => factory.store.getIssue(id));
   return { issue, parts };
 }
@@ -200,10 +197,7 @@ test("untrusted input is not delegated to a child", async () => {
     external: { type: "github", id: "1", author: "x", trusted: false, reported: "" },
   });
   issue.state = "triaging";
-  settleTriage(factory, issue, {
-    decision: "plan", kind: "feature", risk: "2", summary: "s", title: "From outside", plan,
-    tasks: JSON.stringify([{ title: "From outside", plan, child: "api", risk: "2" }]),
-  });
+  settleTriage(factory, issue, { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "From outside", plan, child: "api", risk: 2 }] });
   assert.equal(issue.child, "");
   assert.match(issue.history.at(-1).note, /untrusted input stays in this factory/);
   await advanceChains(factory);
@@ -282,10 +276,7 @@ test("a child this factory does not have stays here", async () => {
   const factory = makeFactory();
   const issue = factory.store.createIssue({ title: "Local", body: "here" });
   issue.state = "triaging";
-  settleTriage(factory, issue, {
-    decision: "plan", kind: "feature", risk: "2", summary: "s", title: "Local", plan,
-    tasks: JSON.stringify([{ title: "Local", plan, child: "nope", risk: "2" }]),
-  });
+  settleTriage(factory, issue, { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "Local", plan, child: "nope", risk: 2 }] });
   assert.equal(issue.child, "");
   assert.match(issue.history.at(-1).note, /nope is not a child of this factory, so this part stays here/);
   await advanceChains(factory);

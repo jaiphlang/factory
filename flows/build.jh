@@ -147,9 +147,10 @@ export def build_verify(dir, check_cmd, id) {
 }
 
 # Runs the check command and lets the builder repair failures, up to
-# run.recover_limit attempts. A repair that scores its confidence again
-# replaces the score kept in the file `scores`.
-def verify(id, dir, check_cmd, title, model, effort, scores, changes) {
+# run.recover_limit attempts. A repair answers with its scores and
+# excerpts again (a typed answer, as the build's), and they replace the
+# ones kept in the file `answer`.
+def verify(id, dir, check_cmd, title, model, effort, answer) {
   config {
     agent.model = "${model}"
   }
@@ -187,15 +188,16 @@ def verify(id, dir, check_cmd, title, model, effort, scores, changes) {
       Rerun the tests that failed to confirm; the factory runs this check
       again when you finish.
 
+      Then answer with JSON. It replaces the scores and excerpts of your
+      build, so score the patch as it is now.
+
       ${rubric}
 
       ${excerpts_rubric}
       </task>
     """
-    const rescored = common.score_of(repaired, "confidence")
-    common.keep_score(scores, rescored, "confidence")
-    const recited = excerpts.key_changes_of(repaired)
-    excerpts.keep_key_changes(changes, recited)
+    returns "{ confidence_score: number, confidence_reason: \"requirements\" | \"implementation\" | \"none\", confidence_note: string, assumptions: [{ text: string }], key_changes: [{ path: string, start: number, end: number, note: string }] }"
+    common.update_json_file(answer, repaired)
   }
   return "passed"
 }
@@ -224,10 +226,16 @@ def build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, 
 # requested changes ("" on the first attempt): every human request since
 # the plan was approved, oldest first, then any reviewer notes on the last
 # attempt. `prior_patch` is the path of the previous attempt's patch, or ""
-# to start from the base. The result adds the builder's confidence
-# (confidence, confidence_reason, confidence_note, assumptions) and, when
-# the answer included one, key_changes (see optional_results in
-# contract.json).
+# to start from the base.
+#
+# The builder answers with a typed result (`prompt … returns`): status
+# built, needs_info or failed, and with built its confidence and key_changes
+# (docs/contract.md). Jaiph checks the shape: an answer that does not match
+# fails the run with the field it got wrong. Only "built" goes on to the
+# check and the patch; the stage then returns {status, base_sha, files,
+# insertions, deletions, check, reason, question, confidence_score,
+# confidence_reason, confidence_note, assumptions, key_changes}, the
+# deterministic fields computed by scripts and the rest the agent's.
 export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
   config {
     run.recover_limit = 3
@@ -246,8 +254,7 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   const excerpts_rubric = excerpts.key_changes_rubric()
   const ui_rules = common.ui_text_rules()
   const ui_text = ui_text_task(ui_rules)
-  const scores = "${out}/confidence.json"
-  const changes = "${out}/key-changes.json"
+  const kept = "${out}/build-answer.json"
   const required = contract.contract_script("list")
   log "Task ${id} builds in ${dir} on ${base} (previous attempt: ${prior})"
 
@@ -293,14 +300,13 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 
     The requested changes list every request since the plan was approved,
     oldest first. Earlier requests still apply unless a later one replaces
-    them. Before you finish, check the final tree against each one, and end
-    your answer with the list of requests and how the change meets each.
+    them. Before you finish, check the final tree against each one.
 
     When the plan ends with a "Submitted patch" section, the previous
     attempt is a patch a human submitted ready-made. Keep it, and change
     only what the check command or the requested changes need. Never build
     it again from the plan's description: if the previous attempt is not
-    "applied", change nothing and say why.
+    "applied", change nothing and answer "failed" saying why.
 
     Run only the tests that cover what you changed (the test files for the
     files you touched, and the flow tests for flows you touched) and fix
@@ -312,18 +318,30 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
 
     ${ui_text}
 
+    Answer with JSON. Fill every field:
+    - status: "built" when the change is in the task directory. "needs_info"
+      when you cannot build it without an answer only the requester has:
+      ask it in question. "failed" when you cannot build what the plan
+      asks: say why in reason. With needs_info or failed nothing you
+      changed is kept.
+    - reason: for failed, why, in one to three sentences a human reads;
+      otherwise "".
+    - question: for needs_info, one precise question; otherwise "".
+
     ${rubric}
 
     ${excerpts_rubric}
+    With needs_info or failed, give key_changes [].
     </task>
   """
-  # The score is read leniently and never fails the build: one that cannot
-  # be read is "not scored", and the patch then waits for a human. The
-  # excerpt list is read the same way: a missing or malformed list is left
-  # out, and a repair that cites again replaces the one kept here.
-  const reported = common.score_of(answer, "confidence")
-  const cited = excerpts.key_changes_of(answer)
+  returns "{ status: \"built\" | \"needs_info\" | \"failed\", reason: string, question: string, confidence_score: number, confidence_reason: \"requirements\" | \"implementation\" | \"none\", confidence_note: string, assumptions: [{ text: string }], key_changes: [{ path: string, start: number, end: number, note: string }] }"
   common.assert_untouched(before, "A build")
+  if answer.status != "built" {
+    git.drop_scratch("build-${id}")
+    log "Task ${id}: ${answer.status} ${answer.reason}${answer.question}"
+    return common.to_json("status", answer.status, "reason", answer.reason, "question", answer.question)
+  }
+  stdin answer -> common.save_stdin(kept)
 
   # Other patches may have landed while the agent worked: check and write
   # the patch against the newest commit, so it replays cleanly when it is
@@ -332,12 +350,12 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   if latest != "${base}" {
     log "Task ${id}: moved onto the clone's latest commit ${latest} before the check"
   }
-  const check = verify(id, dir, check_cmd, title, model, effort, scores, changes)
+  const check = verify(id, dir, check_cmd, title, model, effort, kept)
   const stats = git.write_patch(dir, latest, title, id, out, "")
   git.drop_scratch("build-${id}")
-  const confidence = common.json_file(scores, reported)
-  const key_changes = common.json_file(changes, cited)
+  const final = common.json_file(kept, answer)
   log "Task ${id} built: check ${check}"
+  const status = common.to_json("status", "built")
   const result = patch_result(stats, "check", check)
-  return common.merge_json(result, confidence, key_changes)
+  return common.merge_json(status, result, final)
 }

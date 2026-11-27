@@ -1,6 +1,7 @@
 // A ledger written before the check's stage key was renamed still loads.
-// Stored state ids (merging, reviewed) and API fields (recommendation
-// "merge", the merge field, review_merge) stay as they were.
+// Stored state ids (merging, reviewed) and API fields (the merge field,
+// review_merge) stay as they were; the review's recommendation "merge"
+// becomes its status "approve" (migration 0007).
 
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -21,7 +22,7 @@ test("an old ledger loads with its stored ids, and an issue in the old check goe
     const store = await openLedger({ stateDir: dir, factoryVersion: "test" });
     const issue = store.getIssue("I-0007");
     assert.equal(issue.state, "built", "migration 0006: the agent review runs on its patch first");
-    assert.equal(issue.review.recommendation, "merge");
+    assert.equal(issue.review.status, "approve", "migration 0007: the review's recommendation is its status");
     assert.equal(issue.merge.auto, false);
     assert.equal(issue.merge.reasons[0], "risk 10 is above your threshold of 3");
     assert.equal(issue.patch.stage, "merged");

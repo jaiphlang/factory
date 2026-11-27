@@ -62,15 +62,17 @@ test("rechecking a replaced patch drops ranges that no longer sit in a hunk and 
   assert.equal(again.cited[0].start, 10);
 });
 
-test("a build clears a missing list, a review keeps it, and a new patch rechecks it", () => {
+test("a build clears a missing list, a review keeps it or an empty one, and a new patch rechecks it", () => {
   const current = checkCited([{ path: "a.js", start: 10, end: 10, note: "core" }], patch);
   assert.equal(takeKeyChanges(current, { check: "passed" }, patch, "build"), null);
-  assert.equal(takeKeyChanges(current, { recommendation: "merge" }, patch, "review"), current);
+  assert.deepEqual(takeKeyChanges(current, { status: "built", key_changes: [] }, patch, "build").cited, [], "a build that cites nothing clears the list");
+  assert.equal(takeKeyChanges(current, { status: "approve" }, patch, "review"), current);
+  assert.equal(takeKeyChanges(current, { status: "approve", key_changes: [] }, patch, "review"), current, "[] keeps the builder's list");
   assert.equal(takeKeyChanges(current, { key_changes: "nope" }, patch, "review"), current);
-  const replacement = takeKeyChanges(current, { key_changes: JSON.stringify([{ path: "a.js", start: 11, end: 12, note: "wider" }]) }, patch, "review");
+  const replacement = takeKeyChanges(current, { key_changes: [{ path: "a.js", start: 11, end: 12, note: "wider" }] }, patch, "review");
   assert.deepEqual(replacement.kept.map((item) => item.note), ["wider"]);
   const later = "diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -40,3 +40,3 @@\n a\n-b\n+c\n";
-  const replayed = takeKeyChanges(current, { check: "passed", highlights: "[]" }, later, "patch");
+  const replayed = takeKeyChanges(current, { check: "passed" }, later, "patch");
   assert.equal(replayed.kept.length, 0);
   assert.equal(replayed.cited[0].start, 10);
 });

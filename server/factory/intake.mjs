@@ -7,6 +7,7 @@ import { ActionError } from "../core/errors.mjs";
 import { checkForm } from "../core/form.mjs";
 import { isPriority, normalizePriority, recordFieldChange } from "./fields.mjs";
 import { normalizeRisk } from "../core/risk.mjs";
+import { statusOf } from "../core/status.mjs";
 import { clip } from "../core/text.mjs";
 import { auditOrigin } from "./audits.mjs";
 
@@ -77,35 +78,28 @@ export const FOLDABLE = ["queued", "needs_info", "plan_review", "ready"];
 export const holdsPatch = (issue) => issue.state === "needs_info" && Boolean(issue.patch) && !issue.delegated;
 export const MAX_TASKS = 8;
 
-// Triage may leave these out (older workflows do): "" keeps the agent defaults.
-// Older workflows named a model: "sonnet" was the quick tier, "opus" the deep.
-const normalizeTier = (tier) => ({ quick: "quick", deep: "deep", sonnet: "quick", opus: "deep" })[tier] ?? "";
-const normalizeEffort = (effort) => (["low", "medium", "high"].includes(effort) ? effort : "");
+const TIERS = ["quick", "deep"];
+const EFFORTS = ["low", "medium", "high"];
 
-// The tasks a triage result asks for. A result with no task list is one
-// task made of its own fields, which is what older workflows return.
+// The tasks of a planned or split triage result: an array of records
+// (flows/triage.jh's returns schema). Jaiph checks the shape; this checks
+// what the factory relies on.
 export function triageTasks(factory, result) {
-  let tasks = result.tasks;
-  if (typeof tasks === "string") {
-    try {
-      tasks = tasks.trim() ? JSON.parse(tasks) : [];
-    } catch {
-      throw new Error(`triage returned a task list that is not JSON:\n${clip(tasks, 1500)}`);
-    }
-  }
-  if (!Array.isArray(tasks) || tasks.length === 0) tasks = [result];
+  const tasks = result.tasks;
+  if (!Array.isArray(tasks) || tasks.length === 0) throw new Error(`triage answered ${result.status} with no tasks`);
   if (tasks.length > MAX_TASKS) throw new Error(`triage asked for ${tasks.length} tasks; at most ${MAX_TASKS} are allowed at once`);
   return tasks.map((task, index) => {
     const plan = String(task?.plan ?? "").trim();
     if (!plan) throw new Error(`triage task ${index + 1} has no plan`);
     return {
       title: String(task.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || `Part ${index + 1}`,
-      kind: String(task.kind ?? result.kind ?? ""),
+      kind: String(task.kind ?? ""),
       risk: normalizeRisk(task.risk),
-      tier: normalizeTier(String(task.tier ?? result.tier ?? task.model ?? result.model ?? "")),
-      effort: normalizeEffort(String(task.effort ?? result.effort ?? "")),
+      // "" keeps the agent defaults.
+      tier: TIERS.includes(task.tier) ? task.tier : "",
+      effort: EFFORTS.includes(task.effort) ? task.effort : "",
       // "" keeps the issue's priority: the requester's choice, or medium.
-      priority: [task.priority, result.priority].map((value) => String(value ?? "").trim().toLowerCase()).find(isPriority) ?? "",
+      priority: isPriority(String(task.priority ?? "").trim().toLowerCase()) ? String(task.priority).trim().toLowerCase() : "",
       summary: String(task.summary ?? ""),
       plan,
       existing: String(task.existing ?? "").trim().toUpperCase(),
@@ -146,11 +140,13 @@ function applyPlan(factory, issue, task, by, note) {
   factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (risk ${task.risk})`);
 }
 
+// Triage answers planned (one task), split (several, or one folded into
+// an existing issue), needs_info (a question) or declined.
 export function settleTriage(factory, issue, result) {
-  issue.kind = String(result.kind ?? "");
-  recordFieldChange(issue, "risk", normalizeRisk(result.risk), "triage");
-  issue.summary = String(result.summary ?? "");
-  if (result.decision === "ask") {
+  const status = statusOf("triage", result);
+  const reason = String(result.reason ?? "").trim();
+  if (status === "needs_info") {
+    if (reason) issue.summary = reason;
     issue.question = String(result.question ?? "");
     // A form that does not pass the checks is dropped: the question stays free text.
     const { form, problem } = checkForm(result.form);
@@ -160,8 +156,9 @@ export function settleTriage(factory, issue, result) {
     factory.store.transition(issue, "needs_info", "agent", "triage needs an answer");
     return;
   }
-  if (result.decision === "decline") {
-    factory.store.say(issue, "agent", "declined", issue.summary);
+  if (status === "declined") {
+    if (reason) issue.summary = reason;
+    factory.store.say(issue, "agent", "declined", reason || "Triage gave no reason.");
     factory.store.transition(issue, "rejected", "agent", "declined at triage");
     return;
   }
@@ -172,6 +169,9 @@ export function settleTriage(factory, issue, result) {
     tasks.splice(1);
     tasks[0].existing = "";
     tasks[0].child = "";
+  }
+  if (status === "planned" && (tasks.length !== 1 || tasks[0].existing)) {
+    throw new Error(`triage answered planned with ${tasks.length} task(s)${tasks[0].existing ? `, folded into ${tasks[0].existing}` : ""}; planned is one new task, split is the rest`);
   }
   const taken = new Set();
   for (const task of tasks) {
@@ -187,12 +187,18 @@ export function settleTriage(factory, issue, result) {
     }
   }
 
+  // One new task is planned on this issue: a planned answer, or a split
+  // whose fold was refused above.
   if (tasks.length === 1 && !tasks[0].existing) {
     recordFieldChange(issue, "after", factory.dependency(tasks[0].after, issue.id), "triage");
     issue.child = assignChild(factory, tasks[0], untrustedOrigin(issue));
     applyPlan(factory, issue, tasks[0], "agent", tasks[0].note ? `${tasks[0].note}; planned` : "planned");
     return;
   }
+  // The split issue keeps how triage cut it, and the highest risk of its parts.
+  if (reason) issue.summary = reason;
+  issue.kind = tasks[0].kind;
+  recordFieldChange(issue, "risk", Math.max(...tasks.map((task) => task.risk)), "triage");
   factory.splitIssue(issue, tasks);
 }
 

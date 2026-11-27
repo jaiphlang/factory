@@ -3,6 +3,11 @@
 # Like a product owner who knows the backlog, it can plan the item as one
 # issue, split it into several, or fold it into issues that have not been
 # built yet. The control plane applies the task list and gates every plan.
+# The agent answers with a typed result (`prompt … returns`) and the stage
+# returns it: {status: planned | split | needs_info | declined, reason,
+# question, form, tasks: [{title, kind, risk, tier, effort, priority,
+# summary, plan, existing, after, child}]}. Jaiph checks the shape: an
+# answer that does not match fails the run with the field it got wrong.
 # Read-only. The agent may explore the repository but must not change it;
 # the main checkout's fingerprint is compared before and after.
 #
@@ -55,7 +60,7 @@ const priority_rubric = """
   choice, or medium. Keep it by answering "". Give "lowest", "low",
   "medium", "high" or "very high" only to change it, for example high for
   a broken build or a security fix, low for a nice-to-have, and say why in
-  the summary. Rarely needed: lowest and very high are for the extremes,
+  the task's summary. Rarely needed: lowest and very high are for the extremes,
   so almost always answer "" or one of the middle three. Priority decides
   only which waiting issue is built first.
 """
@@ -87,57 +92,28 @@ const submitted_patch = """
   - Give exactly one task, never "existing": a patch is never split or
     folded into another issue. Set "after" when it depends on another
     issue.
-  - Ask when the intent is unclear; decline a duplicate, a patch out of
-    scope, or one that does harm. Rate risk from the diff itself.
+  - Answer needs_info when the intent is unclear; decline a duplicate, a
+    patch out of scope, or one that does harm. Rate risk from the diff
+    itself.
 """
 
-def normalize_decision(decision) {
-  return match decision {
-    /ask|question|clarif/ => "ask"
-    /declin|reject|refus/ => "decline"
-    _ => "plan"
-  }
-}
+# The stage result from triage's typed answer (stdin), with its status made
+# to agree with its tasks: one new-issue task is "planned", more tasks or
+# one folded into an existing issue is "split". Triage first, then the
+# rest of the answer. planned or split with no task fails the run.
+script triage_result = python3'''
+  import json
+  import sys
 
-# Risk is an integer string from 1 to 10. A missing or unreadable value is
-# 10 so it cannot skip approval.
-def normalize_risk(risk) {
-  return match risk {
-    /^(10|[1-9])$/ => risk
-    /^low$/ => "2"
-    /^medium$/ => "5"
-    _ => "10"
-  }
-}
-
-# A priority triage did not set, or one it cannot name, keeps the issue's.
-export def normalize_priority(priority) {
-  return match priority {
-    /^(lowest|LOWEST|Lowest)$/ => "lowest"
-    /^(low|LOW|Low)$/ => "low"
-    /^(medium|MEDIUM|Medium)$/ => "medium"
-    /^(high|HIGH|High)$/ => "high"
-    /^(very high|VERY HIGH|Very high|Very High)$/ => "very high"
-    _ => ""
-  }
-}
-
-# An unknown tier or effort becomes the default for hard work. Older
-# answers named a model: "sonnet" was the quick tier.
-export def normalize_tier(tier) {
-  return match tier {
-    /^(quick|sonnet)$/ => "quick"
-    _ => "deep"
-  }
-}
-
-export def normalize_effort(effort) {
-  return match effort {
-    /^low$/ => "low"
-    /^medium$/ => "medium"
-    _ => "high"
-  }
-}
+  answer = json.loads(sys.stdin.read())
+  status, tasks = answer["status"], answer["tasks"]
+  if status in ("planned", "split"):
+      if not tasks:
+          sys.exit(f"triage answered {status} with no task")
+      one = len(tasks) == 1 and not str(tasks[0].get("existing", "")).strip()
+      status = "planned" if one else "split"
+  print(json.dumps({"status": status, **{k: v for k, v in answer.items() if k != "status"}}))
+'''
 
 # The triage stage. Triage runs on the quick tier: the agent is chosen in
 # lib/agents.jh from `readings` ("" for the roster's first) and set by
@@ -169,7 +145,7 @@ export def run(id, title, body, context) {
   const style = common.writing_style()
   const budget = agents.budget_note("triage")
 
-  const result = prompt """
+  const answer = prompt """
     <role>
     ${role}
     </role>
@@ -200,7 +176,7 @@ export def run(id, title, body, context) {
 
     <style>
     ${style}
-    This applies to the summary and question fields, each task summary, and
+    This applies to the reason and question fields, each task summary, and
     the Goal section of each plan.
     </style>
 
@@ -233,23 +209,25 @@ export def run(id, title, body, context) {
     tests.
 
     Decide one of:
-    - "plan": the item is clear and belongs in this repository, or in a
-      child factory named in the context.
-    - "ask": you cannot plan without an answer only the requester has. Ask
-      one precise question. When the answer is a choice among a few
-      discrete options, also give a form (see below) so the requester can
-      answer by clicking.
-    - "decline": out of scope, not actionable, harmful, or already done or
+    - "planned": the item is clear and belongs in this repository, or in a
+      child factory named in the context, as one task.
+    - "split": as planned, but cut into several tasks, or folded into an
+      existing issue (see below).
+    - "needs_info": you cannot plan without an answer only the requester
+      has. Ask one precise question. When the answer is a choice among a
+      few discrete options, also give a form (see below) so the requester
+      can answer by clicking.
+    - "declined": out of scope, not actionable, harmful, or already done or
       in progress (name the issue). A change for a child factory named in
       the context is planned, not declined.
 
-    For "plan", cut the work as a good product owner would. Usually it is
-    one task. Split only independent changes that are easier to build and
-    review apart (at most 8). Fold the item into an existing issue in state
-    queued, needs_info, plan_review or ready when they belong together: give
-    that task "existing": "<its id>" and a plan covering both. Set "after"
-    when a task needs another one done first (a task number like "1", or an
-    issue id).
+    For "planned" and "split", cut the work as a good product owner would.
+    Usually it is one task. Split only independent changes that are easier
+    to build and review apart (at most 8). Fold the item into an existing
+    issue in state queued, needs_info, plan_review or ready when they belong
+    together: give that task "existing": "<its id>" and a plan covering
+    both. Set "after" when a task needs another one done first (a task
+    number like "1", or an issue id).
 
     When the context lists child factories, a request that spans more than
     one of them is one task per child. Set "child" to that child's id from
@@ -268,20 +246,14 @@ export def run(id, title, body, context) {
     Checkable bullets, including how it is tested.
     Add "### Out of scope" only when there is a likely misreading to prevent.
 
-    Respond with JSON fields:
-    - decision: "plan", "ask", or "decline"
-    - kind: one of bug, feature, docs, chore, security, refactor, test
-    - risk: an integer from 1 to 10, written as a string (the highest of the tasks)
-    - tier: "quick" or "deep" (for the hardest task)
-    - effort: "low", "medium", or "high" (for the hardest task)
-    - priority: "lowest", "low", "medium", "high" or "very high" to change
-      the priority, or "" to keep it (see priority)
-    - title: an imperative title under 72 characters
-    - summary: one or two sentences a human reads in the inbox; for several
-      tasks, say how you cut the work and why
-    - question: the question, or "" unless decision is "ask". It may include
-      a diagram when the choice is about a flow.
-    - form: "" unless decision is "ask" and the choices are discrete.
+    Answer with JSON. Fill every field:
+    - status: "planned", "split", "needs_info", or "declined"
+    - reason: one or two sentences a human reads in the inbox: why you
+      declined, why you ask, or for several tasks how you cut the work and
+      why. "" for one planned task.
+    - question: the question, or "" unless status is "needs_info". It may
+      include a diagram when the choice is about a flow.
+    - form: "" unless status is "needs_info" and the choices are discrete.
       Otherwise a JSON array, written as one string, of at most 8 fields.
       Each field is an object with:
       - id: letters, digits, - or _, unique in the form
@@ -303,22 +275,29 @@ export def run(id, title, body, context) {
       Example: [{"id":"db","label":"Which database?","type":"radio","options":["Postgres","SQLite"],"required":true}]
       Ask the question in the question field as well: a form that does
       not fit these rules is dropped and the question is shown alone.
-    - tasks: "" unless decision is "plan". Otherwise a JSON array, written as
-      one string, of objects with the fields title, kind, risk, tier, effort,
-      priority ("" for the issue's), summary, plan, existing ("" for a new
-      issue), after ("" for none), and child ("" for this repository, or a
-      child factory id from the context)
+    - tasks: [] unless status is "planned" or "split". Otherwise one item
+      per task, each with:
+      - title: an imperative title under 72 characters
+      - kind: "bug", "feature", "docs", "chore", "security", "refactor" or
+        "test"
+      - risk: a whole number from 1 to 10 (see risk)
+      - tier: "quick" or "deep", and effort: "low", "medium" or "high"
+        (see model_choice)
+      - priority: "lowest", "low", "medium", "high" or "very high" to
+        change the priority, or "" to keep it (see priority)
+      - summary: one or two sentences a human reads in the inbox
+      - plan: the plan, as above
+      - existing: "" for a new issue, or the id of the issue it folds into
+      - after: "" for none, a task number like "1", or an issue id
+      - child: "" for this repository, or a child factory id from the
+        context
     </task>
   """
-  returns "{ decision: string, kind: string, risk: string, tier: string, effort: string, priority: string, title: string, summary: string, question: string, form: string, tasks: string }"
+  returns "{ status: \"planned\" | \"split\" | \"needs_info\" | \"declined\", reason: string, question: string, form: string, tasks: [{ title: string, kind: \"bug\" | \"feature\" | \"docs\" | \"chore\" | \"security\" | \"refactor\" | \"test\", risk: number, tier: \"quick\" | \"deep\", effort: \"low\" | \"medium\" | \"high\", priority: \"\" | \"lowest\" | \"low\" | \"medium\" | \"high\" | \"very high\", summary: string, plan: string, existing: string, after: string, child: string }] }"
 
   common.assert_untouched(before, "Triage")
 
-  const decision = normalize_decision(result.decision)
-  const risk = normalize_risk(result.risk)
-  const tier = normalize_tier(result.tier)
-  const effort = normalize_effort(result.effort)
-  const priority = normalize_priority(result.priority)
-  log "Triage ${id}: ${decision} (${result.kind}, risk ${risk}) ${result.title}"
-  return common.to_json("decision", decision, "kind", result.kind, "risk", risk, "tier", tier, "effort", effort, "priority", priority, "title", result.title, "summary", result.summary, "question", result.question, "form", result.form, "tasks", result.tasks)
+  const result = stdin answer -> triage_result()
+  log "Triage ${id}: ${answer.status} ${answer.reason}"
+  return result
 }

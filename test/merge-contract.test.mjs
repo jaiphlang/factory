@@ -29,9 +29,9 @@ test("the builder prompt lists the required defs from contract.json, with the ru
 
 test("the review prompts flag a change to a required def as blocking", () => {
   const source = flow("review.jh");
-  const role = source.slice(source.indexOf("const reviewer_role"), source.indexOf("def normalize(")).replace(/\s+/g, " ");
-  assert.match(role, /A change to the name or parameters of a def the running factory calls \(listed under <factory_contract>\) is a blocking finding: recommend "reject" and name the def\./);
-  const review = source.slice(source.indexOf("def review("), source.indexOf("script field"));
+  const role = source.slice(source.indexOf("const reviewer_role"), source.indexOf("export script ui_text_review")).replace(/\s+/g, " ");
+  assert.match(role, /A change to the name or parameters of a def the running factory calls \(listed under <factory_contract>\) is a blocking finding: answer "reject" and name the def\./);
+  const review = source.slice(source.indexOf("def review_within("), source.indexOf("# The review stage."));
   assert.match(review, /\$\{reviewer_role\}/);
   assert.match(review, /<factory_contract>\s*\$\{required\}\s*<\/factory_contract>/);
 });

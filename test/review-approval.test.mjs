@@ -53,7 +53,7 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const issue = {
   id: "I-1", title: "Add a thing", state: "review", risk: 5, patch: { check: "passed" },
-  review: { recommendation: "merge", summary: "Looks fine.", notes: "Small notes." },
+  review: { status: "approve", summary: "Looks fine.", notes: "Small notes." },
   merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "change", kind: "feature",
   tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
@@ -74,8 +74,8 @@ const { forgetSignature } = await import("../web/lib/state.js");
 const tick = () => new Promise((done) => setTimeout(done, 5));
 const draw = async () => { forgetSignature(); await issueView("I-1"); await tick(); };
 // A page load: nothing typed earlier is on screen.
-const load = async (rec = "merge") => {
-  issue.review.recommendation = rec;
+const load = async (rec = "approve") => {
+  issue.review.status = rec;
   view.replaceChildren();
   await draw();
 };
@@ -92,7 +92,7 @@ test("the card stacks recommendation, reasons, a labeled field, and no agent bub
   assert.ok(!decision.all().some((node) => node.className.includes("kicker")));
   assert.ok(!decision.all().some((node) => node.className.includes("bubble")));
   assert.ok(!decision.textContent.includes("The reviewing agent recommends"));
-  assert.ok(decision.textContent.includes("Recommended: merge"));
+  assert.ok(decision.textContent.includes("Recommended: approve"));
   assert.ok(decision.textContent.includes("Looks fine."));
   assert.ok(decision.textContent.includes("Small notes."));
   assert.ok(decision.textContent.includes("Why it was not merged automatically"));
@@ -105,9 +105,9 @@ test("the card stacks recommendation, reasons, a labeled field, and no agent bub
   assert.ok(decision.all().indexOf(why) < decision.all().indexOf(field));
 });
 
-test("the verdict reason sits above the summary for merge, reject and unsure", async () => {
-  issue.review.verdict_reason = "Because of the reason.";
-  for (const rec of ["merge", "reject", "unsure"]) {
+test("the review's reason sits above the summary for approve, reject and unsure", async () => {
+  issue.review.reason = "Because of the reason.";
+  for (const rec of ["approve", "reject", "unsure"]) {
     await load(rec);
     const rec_ = view.all().find((node) => node.className.split(/\s+/).includes("rec"));
     const all = rec_.all();
@@ -116,7 +116,7 @@ test("the verdict reason sits above the summary for merge, reject and unsure", a
     assert.equal(reason.textContent, "Because of the reason.");
     assert.ok(all.indexOf(reason) < all.indexOf(summary));
   }
-  delete issue.review.verdict_reason;
+  delete issue.review.reason;
   await load();
   assert.ok(!view.all().some((node) => node.className === "verdict-reason"));
   assert.ok(view.textContent.includes("Looks fine."));

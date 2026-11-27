@@ -1,6 +1,6 @@
 #
-# Review: the review stage. Read the builder's patch and recommend whether
-# it should land. main runs right after a build, many at a time: it applies
+# Review: the review stage. Read the builder's patch and decide whether it
+# should land: approve, reject or unsure. main runs right after a build, many at a time: it applies
 # the patch on the commit it was built on and asks a reviewing agent
 # whether that change should be merged. Integrate replays and tests it
 # afterwards.
@@ -8,14 +8,13 @@
 import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 import "./lib/contract.jh" as contract
-import "./lib/excerpts.jh" as excerpts
 import "./lib/agents.jh" as agents
 
 const reviewer_role = """
   You are the merge gate of an autonomous software factory. You did not
-  write this change. A "merge" from you can land a low-risk change with no
-  human reading it, so recommend it only when you would sign your name
-  under it.
+  write this change. An "approve" from you can land a low-risk change with
+  no human reading it, so approve only when you would sign your name under
+  it.
 
   Judge the patch against the plan's goal and its "Done when" list, and
   against the repository's own rules in its AGENT.md (or AGENTS.md,
@@ -23,33 +22,24 @@ const reviewer_role = """
   other edits are fine when the goal needs them, not when they are
   unrelated.
 
-  Recommend "reject" for what a careful maintainer would block: the goal
-  not met, behaviour changed without a test, an obvious bug, a security
+  Answer "reject" for what a careful maintainer would block: the goal not
+  met, behaviour changed without a test, an obvious bug, a security
   regression, a broken repository rule, unrelated changes, or leftover
-  debugging code. Style preferences are not reasons to reject. Recommend
-  "replan" when the plan itself is wrong: built perfectly, it would still
-  not do what the request needs. Recommend "unsure" when you cannot tell; a
-  human will decide.
+  debugging code. Style preferences are not reasons to reject. Answer
+  "unsure" when you cannot tell, or when the plan itself looks wrong (built
+  perfectly, it would still not do what the request needs): a human will
+  decide.
 
   When the plan ends with "Change requests so far", each request there is
   part of the agreement unless a later one replaces it. A patch that no
   longer meets one, an earlier one included, is a blocking finding:
-  recommend "reject" and name the request in your notes.
+  answer "reject" and name the request in your notes.
 
   A change to the name or parameters of a def the running factory calls
-  (listed under <factory_contract>) is a blocking finding: recommend
+  (listed under <factory_contract>) is a blocking finding: answer
   "reject" and name the def. The running factory refuses to land it. Adding
   a new optional def, or making the change in two steps, is fine.
 """
-
-def normalize(recommendation) {
-  return match recommendation {
-    /^merge$/ => "merge"
-    /^replan$/ => "replan"
-    /reject|block|fail/ => "reject"
-    _ => "unsure"
-  }
-}
 
 # The UI text check for the reviewer, around the UI text rules ($2), when
 # the patch in file $1 changes anything under web/; nothing otherwise, so a
@@ -63,18 +53,13 @@ export script ui_text_review = '''
     "" "$2" "" \
     "Two messages on one panel that contradict each other, old text that the" \
     "new state should have removed, or an internal term in visible text is a" \
-    "blocking finding: recommend \"reject\" and name it in notes. Whatever" \
-    "you recommend, quote in notes the visible text of each changed panel," \
+    "blocking finding: answer \"reject\" and name it in notes. Whatever" \
+    "you answer, quote in notes the visible text of each changed panel," \
     "top to bottom, under a line \"Panel text (<file>):\"." \
     "</ui_text_review>"
 '''
 
-# Integrate calls this after a resolved replay, with its own agent and
-# budget; the review stage calls review_within with its budget line.
-export def review(id, title, plan, dir, patch_file, facts, model, effort) {
-  return review_within(id, title, plan, dir, patch_file, facts, model, effort, "")
-}
-
+# The review prompt. `budget` is the budget line for the agent ("" for none).
 export def review_within(id, title, plan, dir, patch_file, facts, model, effort, budget) {
   config {
     agent.model = "${model}"
@@ -118,27 +103,26 @@ export def review_within(id, title, plan, dir, patch_file, facts, model, effort,
 
     ${ui_check}
 
-    Respond with JSON fields:
-    - recommendation: "merge", "reject", "replan", or "unsure"
-    - verdict_reason: one to three sentences saying why you chose merge,
-      reject, replan or unsure. This is the first thing a human reads.
+    Answer with JSON. Fill every field:
+    - status: "approve", "reject", or "unsure"
+    - reason: one to three sentences saying why you chose approve, reject
+      or unsure. This is the first thing a human reads.
     - summary: two to four sentences telling a human what this change does
       and how it was verified. Open with a one-sentence lead saying what
       the change does, then how it was verified.
       ${style}
       Plain language, no praise.
     - notes: for "reject" or "unsure", the specific problems, one per line.
-      For "merge", anything a human should still look at closely, or "".
+      For "approve", anything a human should still look at closely, or "".
       When you replace key_changes, say what you dropped or added here.
-    - key_changes: optional. The builder's excerpts are under
-      builder_key_changes in the plan. Check them. Return a replacement
-      array, most important first, at most 8, to drop or add an excerpt.
-      Each item is {path, start, end, note}: path as the patch names it,
-      start and end inclusive line numbers on the new side (the old side
-      when the file is deleted), and note one line on why that range is
-      the core. Omit the field to keep the builder's list. A missing or
-      unreadable list does not fail the review.
-    - quality: a whole number from 1 to 10 for the change as a whole,
+    - key_changes: the builder's excerpts are under builder_key_changes in
+      the plan. Check them. To drop or add an excerpt, give a replacement
+      list, most important first, at most 8. Each item is {path, start,
+      end, note}: path as the patch names it, start and end inclusive line
+      numbers on the new side (the old side when the file is deleted), and
+      note one line on why that range is the core. Give [] to keep the
+      builder's list.
+    - quality_score: a whole number from 1 to 10 for the change as a whole,
       judged on correctness, tests, fit with the codebase, docs and scope.
       9-10: correct, tested where it matters, fits the codebase, docs
       updated, nothing unrelated.
@@ -148,8 +132,8 @@ export def review_within(id, title, plan, dir, patch_file, facts, model, effort,
       3-4: real problems: part of the goal missing, weak tests, or
       unrelated changes.
       1-2: wrong or harmful.
-      The score does not replace the recommendation: one blocking defect
-      means "reject", whatever the score.
+      The score does not replace the status: one blocking defect means
+      "reject", whatever the score.
     - quality_note: one to three sentences saying why; the first line is
       what a human reads in a list.
     - confidence_agreement: "agree" or "disagree" with the builder's own
@@ -158,33 +142,9 @@ export def review_within(id, title, plan, dir, patch_file, facts, model, effort,
       apart, say why in quality_note.
     </task>
   """
-  returns "{ recommendation: string, verdict_reason: string, summary: string, notes: string }"
-  # Quality and key_changes are not in the schema above, so a missing or
-  # malformed value never fails the review: each is read leniently. A score
-  # that cannot be read is "not scored". A missing excerpt list keeps the
-  # builder's.
-  const quality = common.score_of(verdict, "quality")
-  const changes = excerpts.key_changes_of(verdict)
-  const fields = common.to_json("recommendation", normalize(verdict.recommendation), "verdict_reason", verdict.verdict_reason, "summary", verdict.summary, "notes", verdict.notes)
-  return common.merge_json(fields, quality, changes)
+  returns "{ status: \"approve\" | \"reject\" | \"unsure\", reason: string, summary: string, notes: string, quality_score: number, quality_note: string, confidence_agreement: \"agree\" | \"disagree\" | \"\", key_changes: [{ path: string, start: number, end: number, note: string }] }"
+  return verdict
 }
-
-export script field = python3'''
-  import json
-  import sys
-
-  print(json.loads(sys.argv[1]).get(sys.argv[2], ""), end="")
-'''
-
-# The reviewer's quality fields of a verdict from review, as a JSON object.
-export script quality_of = python3'''
-  import json
-  import sys
-
-  verdict = json.loads(sys.argv[1])
-  keys = ("quality", "quality_note", "confidence_agreement")
-  print(json.dumps({key: verdict.get(key, "") for key in keys}))
-'''
 
 # The review stage. `tier` is the tier the build ran on; the review is a
 # cross review on the other tier, or another provider when that tier has no
@@ -207,9 +167,11 @@ def review_on(backend, model, id, title, plan, patch, base_sha, tests, effort) {
 
 # Review the builder's patch in the file `patch` on `base`, the commit it
 # was built on. `tests` is the builder's outcome of the tests that cover
-# the change. Returns {recommendation, verdict_reason, summary, notes,
-# quality, quality_note, confidence_agreement}, and key_changes when the
-# reviewer replaces the builder's list.
+# the change. Returns the reviewer's typed answer: {status: approve |
+# reject | unsure, reason, summary, notes, quality_score, quality_note,
+# confidence_agreement, key_changes}; key_changes [] keeps the builder's
+# list. Jaiph checks the shape: an answer that does not match fails the
+# run with the field it got wrong.
 export def run(id, title, plan, patch, base, tests, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("review-${id}")

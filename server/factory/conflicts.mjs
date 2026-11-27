@@ -114,7 +114,7 @@ export function settleConflictBuild(factory, issue, result, run) {
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
   issue.review = {
-    recommendation: "unsure",
+    status: "unsure",
     summary: String(result.summary ?? "").trim() || "The agent resolved the conflicts.",
     notes: `Conflicts were in: ${conflicts.join(", ") || "(none listed)"}.`,
     highlights: conflicts.filter((path) => facts.paths.includes(path)).slice(0, 5).map((path) => ({ path, note: "had a conflict" })),

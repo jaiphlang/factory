@@ -12,7 +12,7 @@ import { clip, megabytes } from "../core/text.mjs";
 import { AUDIT_DEFS } from "./audits.mjs";
 import { isImportDef } from "./imports.mjs";
 import { isShipDef, noteRunDir, runKey } from "./run-dir.mjs";
-import { STAGES, stageKey, stageLabel } from "./stages.mjs";
+import { STAGES, stageKey, stageLabel, statusOf } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
 export const DEFAULT_FLOWS = ".jaiph/factory/flows";
@@ -21,6 +21,9 @@ const MAX_INTERRUPTIONS = 3;
 // What the worker reports for a run whose service process died with it.
 const SERVICE_EXITED = /service process exited/i;
 const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit your [a-z ]*limit|out of (extra )?usage|quota exceeded|credit balance is too low/i;
+// What Jaiph reports when an agent's answer does not match a typed
+// prompt's `returns` schema. Jaiph fails the step and does not retry it.
+const SCHEMA_MISMATCH = /prompt response (?:field|missing required field)|prompt returned invalid JSON/;
 
 export function needsAttention(factory, issue, from, message, note) {
   issue.error = clip(message, 6000);
@@ -55,6 +58,11 @@ export function failIssue(factory, issue, stage, message) {
     issue.limit_retries += 1;
     factory.capacityExhausted(`${key} of ${issue.id} stopped on a usage limit; reading capacity again`);
     factory.store.transition(issue, from, "factory", `${key} stopped on a usage limit; back in line`);
+    return;
+  }
+  if (SCHEMA_MISMATCH.test(message)) {
+    const text = `The agent's answer did not have the shape the ${stageLabel(stage)} asks for, so the run failed (Jaiph checks it against the prompt's returns schema and does not retry). Retry runs it again.\n\n${message}`;
+    factory.needsAttention(issue, from, text, `${stageLabel(stage)} failed: the agent's answer did not match its schema`);
     return;
   }
   factory.needsAttention(issue, from, message, `${stageLabel(stage)} failed`);
@@ -127,8 +135,17 @@ export function refusesPaths(factory, issue, facts, stage) {
   return true;
 }
 
+// The builder (build, or rewire for a workflow edit) answers built,
+// needs_info or failed. Only built has a patch.
 export function settleBuild(factory, issue, result, run) {
   if (issue.type === "sync") return factory.settleConflictBuild(issue, result, run);
+  const status = statusOf("build", result);
+  if (status === "needs_info") return builderAsks(factory, issue, result);
+  if (status === "failed") {
+    const reason = String(result.reason ?? "").trim() || "The builder gave no reason.";
+    factory.needsAttention(issue, "ready", `The builder could not build this: ${reason}\n\nAdd a note to send the issue back to triage with it, or retry to build it again.`, "the builder could not build it");
+    return;
+  }
   const facts = factory.takePatch(issue, run, result, "built");
   issue.feedback = "";
   issue.fresh = false;
@@ -148,6 +165,18 @@ export function settleBuild(factory, issue, result, run) {
   const score = issue.confidence ? `; confidence ${issue.confidence.score ?? "not scored"}` : "";
   // The agent review is next, on this patch at its base.
   factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; tests ${result.check || "not run"}${score}; waiting for agent review`);
+}
+
+// The builder cannot go on without an answer only the requester has. The
+// answer sends the issue to triage, like triage's own question; a workflow
+// edit skips triage, so its answer goes to its next attempt (actions.mjs).
+function builderAsks(factory, issue, result) {
+  const question = String(result.question ?? "").trim();
+  if (!question) throw new Error("The builder answered needs_info without a question.");
+  issue.question = question;
+  issue.form = null;
+  factory.store.say(issue, "agent", "question", question);
+  factory.store.transition(issue, "needs_info", "agent", "the builder needs an answer");
 }
 
 // "backend:model" when the build said which agent built it, else "".
@@ -185,11 +214,12 @@ export function reviewHighlights(raw, paths) {
   return out;
 }
 
-// The review record a result becomes.
+// The review record a result becomes. `status` is approve, reject or
+// unsure (core/status.mjs).
 export function reviewFrom(result, paths, run, patch = {}) {
   return {
-    recommendation: String(result.recommendation ?? "unsure"),
-    verdict_reason: String(result.verdict_reason ?? "").trim(),
+    status: statusOf("review", result),
+    reason: String(result.reason ?? "").trim(),
     summary: String(result.summary ?? ""),
     notes: String(result.notes ?? ""),
     conflicts: String(result.conflicts ?? "none"),
@@ -201,10 +231,11 @@ export function reviewFrom(result, paths, run, patch = {}) {
   };
 }
 
-// The agent review of the builder's patch. Its recommendation, notes and
-// scores are what the gates and the human review see: approve with the
-// gates satisfied makes the patch approved, waiting for Integrate;
-// otherwise it waits for a person in Review, or goes back to its builder.
+// The agent review of the builder's patch. Its status, notes and scores
+// are what the gates and the human review see: approve with the gates
+// satisfied makes the patch approved, waiting for Integrate; reject goes
+// back to its builder; unsure, or anything a gate holds, waits for a
+// person in Review.
 export function settleReview(factory, issue, result, run) {
   const patch = issue.patch ?? {};
   issue.review = reviewFrom(result, patch.paths ?? [], run, { id: patch.id, change_id: patch.change_id });

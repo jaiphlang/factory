@@ -16,6 +16,9 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, riskTier } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
+// The statuses each stage returns first in its result, for settle.mjs.
+export { statusOf } from "../core/status.mjs";
+
 // A run stored before the rename names the check "merge" (stored stage id).
 export function stageKey(stage) {
   return stage === "merge" ? "check" : stage; // stored stage id
@@ -48,9 +51,8 @@ export function triageContext(factory, issue) {
   }
   if (issue.plan) parts.push(`Previous plan:\n${issue.plan}`);
   if (issue.question) parts.push(`You asked: ${issue.question}`);
-  // A reviewer that found the plan wrong sent the issue back with why.
-  for (const entry of issue.thread.filter((item) => item.by === "human" || item.kind === "replan" || item.kind === DEPENDENCY_NOTE).slice(-6)) {
-    parts.push(`${entry.by === "human" ? "Human" : entry.kind === "replan" ? "Reviewer" : "Factory"} (${entry.kind}): ${entry.text}`);
+  for (const entry of issue.thread.filter((item) => item.by === "human" || item.kind === DEPENDENCY_NOTE).slice(-6)) {
+    parts.push(`${entry.by === "human" ? "Human" : "Factory"} (${entry.kind}): ${entry.text}`);
   }
   const kids = typeof factory.children === "function" && Array.isArray(factory.config?.children) ? factory.children().map((child) => child.id).filter(Boolean) : [];
   if (kids.length) parts.push(`Child factories, one repository each: ${kids.join(", ")}. A request that spans more than one is one task per child: set "child" to that id and "after" when its work must land first.`);

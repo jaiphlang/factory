@@ -21,15 +21,15 @@
 
 Ship fast-forwards your checkout and then runs the steps that repository's ship flow adds. Nothing in the engine restarts the factory. For this factory's own repository the [example ship flow](workflows.md#shipping) pulls and then restarts; the new process shows "restarted after ship to <commit>" in Activity ([where the work lands](checking-and-landing.md#where-the-work-lands)).
 
-**One run per unit of work.** Each stage is one exported def in `.jaiph/factory/flows/factory.jh`, which calls `main` in that stage's file ([the workflow contract](contract.md)), called over [`jaiph serve`](https://jaiph.org/how-to/serve). A def takes strings and returns one JSON object. It knows nothing about issue states or schedules, so each one also works by hand with `jaiph run` or as an MCP tool. The factory's own code can expect a def the clone's workflows do not have yet, so before calling one it checks the defs the workers serve (`needsDef` in `server/factory/stages.mjs`). A missing def is never a tick error: a stage waits on its issue with one note ("waiting for the workflows to have the build def, …") and adds no history, anything else that needs it is skipped while the rest of the tick goes on, and `missing_defs` in `/api/status` and a banner name it in one sentence. All of it resumes once the defs are read again after the workflows change.
+**One run per unit of work.** Each stage is one exported def in `.jaiph/factory/flows/factory.jh`, which calls `main` in that stage's file ([the workflow contract](contract.md)), called over [`jaiph serve`](https://jaiph.org/how-to/serve). A def takes strings and returns one JSON object whose first field is `status`, and the factory branches on that status alone; a result without a valid status is a failed run that waits in **Needs attention** with what came back. Agent steps answer through Jaiph's typed `prompt … returns "{…}"`, so Jaiph checks each answer's shape: an answer that does not match fails the run, naming the field, and the issue goes to **Needs attention** saying so (Retry runs it again). A def knows nothing about issue states or schedules, so each one also works by hand with `jaiph run` or as an MCP tool. The factory's own code can expect a def the clone's workflows do not have yet, so before calling one it checks the defs the workers serve (`needsDef` in `server/factory/stages.mjs`). A missing def is never a tick error: a stage waits on its issue with one note ("waiting for the workflows to have the build def, …") and adds no history, anything else that needs it is skipped while the rest of the tick goes on, and `missing_defs` in `/api/status` and a banner name it in one sentence. All of it resumes once the defs are read again after the workflows change.
 
 | Def | Agent? | What it does |
 |---|---|---|
-| `triage` | yes, read-only | Reads the request against the backlog. Decides plan / ask / decline, cuts the work into tasks, rates risk, writes each plan. |
-| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the tests that change can affect (or the full check when [`build_check`](configuration.md) is `full` or that selection is not trusted) with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). |
-| `review` | yes, read-only | A reviewing agent reads the builder's patch on the commit it was built on, right after the build and several at a time, with the builder's test outcome (`tests`). It scores the patch's [quality](scores.md) and recommends merge, reject, replan, or unsure. Its recommendation, notes and scores are what the gates and a human review see. |
+| `triage` | yes, read-only | Reads the request against the backlog. Answers `planned`, `split`, `needs_info` or `declined`, cuts the work into tasks, rates risk, writes each plan. |
+| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the tests that change can affect (or the full check when [`build_check`](configuration.md) is `full` or that selection is not trusted) with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). Answers `built`; `needs_info` when only the requester can answer what it needs (the question goes to you); `failed` when it cannot build the plan (Needs attention, with its reason). |
+| `review` | yes, read-only | A reviewing agent reads the builder's patch on the commit it was built on, right after the build and several at a time, with the builder's test outcome (`tests`). It scores the patch's [quality](scores.md) and answers `approve`, `reject` or `unsure`. Its status, reason, notes and scores are what the gates and a human review see. |
 | `integrate` | only on conflicts | The merge queue. Replays a batch of approved patches onto the newest commit, resolves a conflict with an agent, runs the full tests and the contract check once on the combined tree, bisects a failing batch, and lands each passing patch as one commit ([Checking and landing](checking-and-landing.md#checking-and-landing)). |
-| `rewire` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. |
+| `rewire` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. Answers as build; the answer to its question goes to its next attempt, not to triage. |
 | `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
 | `validate_landed` | **no** | Internal: after Integrate landed a patch that changes the workflows, validates them on the host and rolls the clone back when they would not load. |
 | `land_merge` | **no** | Lands an approved conflict resolution as a merge commit of the clone's commit and yours, and validates the workflows. |
@@ -46,14 +46,16 @@ Ship fast-forwards your checkout and then runs the steps that repository's ship 
 
 ```
 new issue ───────▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
-                      ▲   ├─ask─▶ needs_info ─answer─┘   (risk within the threshold skips scope approval)
-                      │   └─▶ split: the request went to other issues
+                      ▲   ├─needs_info─▶ needs_info ─answer─┘   (risk within the threshold skips scope approval)
+                      │   ├─split─▶ split: the request went to other issues
+                      │   └─declined─▶ rejected
 
-building ─builder guessed the requirements─▶ needs_info (its assumptions are the question)
+building ─needs_info, or the builder guessed the requirements─▶ needs_info (the question, or its assumptions)
+building ─failed─▶ attention (the builder's reason)
 built ─agent review─▶ review ─approve─▶ approved ─integrate─▶ done ─undo─▶ reverted
-       ├─ agent says reject, or quality below the rebuild line ─▶ ready (to build, with notes)
-       ├─ agent says replan ─▶ queued (to triage, with notes)
-       └─ risk within threshold, agent says merge, scores and guardrails pass ─▶ approved
+       ├─ reject, or quality below the rebuild line ─▶ ready (to build, with notes)
+       ├─ unsure ─▶ review (waits for you)
+       └─ risk within threshold, approve, scores and guardrails pass ─▶ approved
 approved ─integrate─▶ ├─ the tests fail, or its conflict cannot be resolved ─▶ ready (to build, with the output)
                       ├─ resolving its conflict changed its own lines ─▶ built (reviewed again)
                       └─ not landed this round ─▶ approved
@@ -68,7 +70,7 @@ queued or needs_info ─delegate─▶ delegated ─child done─▶ review ─a
 
 ### How triage cuts the work
 
-Triage works like a product owner who knows what everyone is doing. With the request it gets the backlog: every open issue with its state, and the request or plan of each one not built yet, plus what was done recently, and the chain of parts assigned to child factories, in order. Issues from authors outside `trusted_authors` show only their id, state and a clipped title, marked untrusted; their text never reaches another issue's triage. When the issue being triaged is itself untrusted, every other issue shows only id, state and clipped title, and a referenced issue shows only its title and state: the decline summary of an untrusted issue can be posted to the public tracker, so it is written without access to private backlog text. Titles stay visible to the agent, so a title can still show up in that summary. It returns a list of tasks, and the control plane applies it:
+Triage works like a product owner who knows what everyone is doing. With the request it gets the backlog: every open issue with its state, and the request or plan of each one not built yet, plus what was done recently, and the chain of parts assigned to child factories, in order. Issues from authors outside `trusted_authors` show only their id, state and a clipped title, marked untrusted; their text never reaches another issue's triage. When the issue being triaged is itself untrusted, every other issue shows only id, state and clipped title, and a referenced issue shows only its title and state: the decline summary of an untrusted issue can be posted to the public tracker, so it is written without access to private backlog text. Titles stay visible to the agent, so a title can still show up in that summary. It answers `planned` with one new task, or `split` with several tasks or one folded into an existing issue (the flow sets the status from the task list it got), and the control plane applies it:
 
 - **One new task** (the usual case): the issue gets the plan.
 - **Several tasks**: each becomes its own issue, linked to the request. The request moves to **Split**.

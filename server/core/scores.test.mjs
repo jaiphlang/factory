@@ -14,26 +14,27 @@ test("a score is a whole number from 1 to 10, as a number or a string", () => {
 });
 
 test("a result without the field is not scored by the workflows; one with a bad value is not scored", () => {
-  assert.equal(confidenceFrom({ check: "passed" }), null, "older workflows: the other gates decide alone");
-  assert.equal(qualityFrom({ recommendation: "merge" }), null);
-  assert.deepEqual(confidenceFrom({ confidence: "", confidence_reason: "", confidence_note: "", assumptions: "[]" }), { score: null, reason: "", note: "", assumptions: [] });
-  assert.equal(qualityFrom({ quality: "great" }).score, null);
+  assert.equal(confidenceFrom({ status: "built", check: "passed" }), null, "workflows that do not score: the other gates decide alone");
+  assert.equal(qualityFrom({ status: "approve" }), null);
+  assert.deepEqual(confidenceFrom({ confidence_score: 0, confidence_reason: "none", confidence_note: "", assumptions: [] }), { score: null, reason: "none", note: "", assumptions: [] });
+  assert.equal(qualityFrom({ quality_score: 11 }).score, null);
+  assert.equal(qualityFrom({ quality_score: 7.5 }).score, null);
 });
 
 test("confidence keeps its reason, note and assumptions, and requirements assumptions cap it at 5", () => {
-  const read = confidenceFrom({ confidence: "6", confidence_reason: "Implementation", confidence_note: "Retry path untested.", assumptions: "[]" });
+  const read = confidenceFrom({ confidence_score: 6, confidence_reason: "implementation", confidence_note: "Retry path untested.", assumptions: [] });
   assert.deepEqual(read, { score: 6, reason: "implementation", note: "Retry path untested.", assumptions: [] });
-  const guessed = confidenceFrom({ confidence: "9", confidence_reason: "requirements", confidence_note: "n", assumptions: JSON.stringify(["the parser", "", 3, "  - plain text  "]) });
+  const guessed = confidenceFrom({ confidence_score: 9, confidence_reason: "requirements", confidence_note: "n", assumptions: [{ text: "the parser" }, { text: "" }, { text: 3 }, { text: "  plain   text  " }] });
   assert.equal(guessed.score, 5);
   assert.deepEqual(guessed.assumptions, ["the parser", "plain text"]);
-  assert.equal(confidenceFrom({ confidence: "9", confidence_reason: "requirements", assumptions: "[]" }).score, 9, "no open assumption, no cap");
-  assert.deepEqual(confidenceFrom({ confidence: "8", assumptions: "one\n- two" }).assumptions, ["one", "two"], "a list that is not JSON is one item per line");
-  assert.equal(confidenceFrom({ confidence: "8", confidence_reason: "vibes" }).reason, "");
+  assert.equal(confidenceFrom({ confidence_score: 9, confidence_reason: "requirements", assumptions: [] }).score, 9, "no open assumption, no cap");
+  assert.deepEqual(confidenceFrom({ confidence_score: 8, assumptions: "one\ntwo" }).assumptions, [], "assumptions are an array of {text} records");
+  assert.equal(confidenceFrom({ confidence_score: 8, confidence_reason: "vibes" }).reason, "");
 });
 
 test("quality keeps its note and whether the reviewer agrees with the builder", () => {
-  assert.deepEqual(qualityFrom({ quality: 8, quality_note: "Fine.", confidence_agreement: "Disagree" }), { score: 8, note: "Fine.", agreement: "disagree" });
-  assert.equal(qualityFrom({ quality: 8, confidence_agreement: "maybe" }).agreement, "");
+  assert.deepEqual(qualityFrom({ quality_score: 8, quality_note: "Fine.", confidence_agreement: "disagree" }), { score: 8, note: "Fine.", agreement: "disagree" });
+  assert.equal(qualityFrom({ quality_score: 8, confidence_agreement: "maybe" }).agreement, "");
 });
 
 test("scores below their minimum, or not scored, each give one reason in plain words", () => {
