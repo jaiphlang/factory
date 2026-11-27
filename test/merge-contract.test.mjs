@@ -1,61 +1,22 @@
-// The check tests a patch against the running factory's contract
-// before agent and human review spend time on it. The check itself is
-// tested on real workflows in flows/contract.test.jh; these tests cover
-// what the control plane does with its verdict, and the prompts that state
-// the rule.
+// Integrate tests every tree it would land against the running factory's
+// contract. The check itself is tested on real workflows in
+// flows/contract.test.jh; these tests cover where Integrate runs it, and the
+// prompts that state the rule.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { mergeDecision } from "../server/factory/gates.mjs";
-import { settleMerge } from "../server/factory/check-settle.mjs";
-import { sendBack } from "../server/factory/verdicts.mjs";
-
 const flow = (name) => readFileSync(new URL(`../flows/${name}`, import.meta.url), "utf8");
 
-// What flows/integrate.jh returns when the patch changes a required def.
-const broken = {
-  check: "failed",
-  conflicts: "none",
-  recommendation: "reject",
-  verdict_reason: "The patch changes a def the running factory calls, so landing would refuse it.",
-  summary: "The patch changes a def the running factory calls, so landing would refuse it.",
-  notes: "factory.jh breaks the running factory's contract:\n- land: parameters changed from (id, patch, base_sha, kind) to (id, patch, base_sha, kind, author); the running factory still calls the old ones",
-  highlights: "[]",
-};
-
-function settle(issue) {
-  const moves = [];
-  const factory = {
-    policy: { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, rebuild_below_quality: 5 },
-    takePatch: (target, _run, result) => { target.patch = { check: result.check }; return { id: "p1", paths: ["flows/factory.jh"], lines: 2 }; },
-    refusesPaths: () => false,
-    store: { transition: (_issue, state, _by, note) => moves.push({ state, note }), say() {} },
-  };
-  factory.mergeDecision = (target, facts) => mergeDecision(factory, target, facts);
-  // settleMerge records the reviewer's quality score (I-0182; none here)
-  // and sends a rejected patch back through sendBack.
-  factory.scoreReview = () => {};
-  factory.sendBack = (target) => sendBack(factory, target);
-  settleMerge(factory, issue, broken, { run_id: "r2" });
-  return moves;
-}
-
-test("a patch the check finds breaking the contract goes back to build, naming the def", () => {
-  // Reviewed already: the check ran in rebase mode.
-  const issue = { id: "I-1", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] } };
-  const moves = settle(issue);
-  assert.deepEqual(moves.map((move) => move.state), ["ready"]);
-  assert.match(moves[0].note, /sent back to build/);
-  assert.match(issue.feedback, /land: parameters changed from \(id, patch, base_sha, kind\) to \(id, patch, base_sha, kind, author\)/);
-});
-
-test("the check tests the contract in both modes, before a clean rebase can pass", () => {
+test("Integrate checks the contract on every tree it tests, and a break fails that patch like the tests", () => {
   const source = flow("integrate.jh");
-  const run = source.slice(source.indexOf("export def main("));
-  assert.ok(run.indexOf("contract.broken_in(") > 0, "merge.run checks the contract");
-  assert.ok(run.indexOf("contract.broken_in(") < run.indexOf('if mode == "rebase"'), "before the rebase mode returns");
+  const tested = source.slice(source.indexOf("export def test_prefix("), source.indexOf("export def bisect("));
+  assert.ok(tested.indexOf("contract.broken_in(") > tested.indexOf("run_tests("), "after the tests, on the same tree");
+  assert.match(tested.replace(/\s+/g, " "), /The patch changes a def the running factory calls, so landing would refuse it\. Never remove a required def or change its parameters: add a new optional def instead, or make the change in two steps\./);
+  assert.match(tested, /return "failed"/);
+  // A failed result goes back to build with that output (integrate-settle.mjs).
+  assert.match(readFileSync(new URL("../server/factory/integrate-settle.mjs", import.meta.url), "utf8"), /function failMember\(/);
 });
 
 test("the builder prompt lists the required defs from contract.json, with the rule", () => {
@@ -70,7 +31,6 @@ test("the review prompts flag a change to a required def as blocking", () => {
   const source = flow("review.jh");
   const role = source.slice(source.indexOf("const reviewer_role"), source.indexOf("def normalize(")).replace(/\s+/g, " ");
   assert.match(role, /A change to the name or parameters of a def the running factory calls \(listed under <factory_contract>\) is a blocking finding: recommend "reject" and name the def\./);
-  // main (the review stage) and integrate.jh share this prompt.
   const review = source.slice(source.indexOf("def review("), source.indexOf("script field"));
   assert.match(review, /\$\{reviewer_role\}/);
   assert.match(review, /<factory_contract>\s*\$\{required\}\s*<\/factory_contract>/);

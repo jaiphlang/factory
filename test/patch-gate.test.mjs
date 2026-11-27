@@ -2,7 +2,7 @@
 // of a patch the control plane cannot read in full.
 
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,35 +83,6 @@ test("write_patch writes the same patch whatever the clone's config says", () =>
     git("config", "format.headers", "Content-Transfer-Encoding: quoted-printable");
     assert.equal(build(), before);
     assert.equal(inspectPatch(before).malformed, "");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("land refuses a patch file that holds a second mail", () => {
-  const dir = mkdtempSync(join(tmpdir(), "patch-gate-"));
-  try {
-    const clone = join(dir, "clone");
-    const patch = join(dir, "land.patch");
-    mkdirSync(join(clone, ".jaiph"), { recursive: true });
-    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: clone, encoding: "utf8" });
-    git("init", "--quiet");
-    writeFileSync(join(clone, "a.txt"), "one\n");
-    writeFileSync(join(clone, ".jaiph", "x"), "one\n");
-    git("add", "-A");
-    git("commit", "--quiet", "-m", "base");
-    const head = git("rev-parse", "HEAD").trim();
-    const mail = (subject, file) => `From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\nFrom: t <t@example.invalid>\nSubject: [PATCH] ${subject}\n\n---\ndiff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-one\n+two\n`;
-    const land = (text) => {
-      writeFileSync(patch, text);
-      return spawnSync("bash", ["-c", gitScript("land_script"), "land", patch, head], { cwd: clone, encoding: "utf8" });
-    };
-    const two = land(mail("a", "a.txt") + mail("b", ".jaiph/x"));
-    assert.notEqual(two.status, 0);
-    assert.match(two.stderr, /not exactly one mail \(found 2\)/);
-    assert.equal(git("rev-parse", "HEAD").trim(), head, "nothing landed");
-    assert.equal(land(mail("a", "a.txt")).status, 0);
-    assert.equal(git("show", "--name-only", "--format=", "HEAD").trim(), "a.txt");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

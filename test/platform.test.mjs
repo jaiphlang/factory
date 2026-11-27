@@ -186,8 +186,9 @@ test("pausing stops new work; the budget counts agent runs only", async () => {
   assert.equal(status.paused, true);
   const dispatches = app.store.dispatches();
   assert.equal(status.budget.used, dispatches.filter((entry) => entry.kind === "run").length);
-  assert.ok(dispatches.some((entry) => entry.kind === "system" && entry.def === "land"));
-  assert.ok(!dispatches.some((entry) => entry.kind === "run" && ["land", "sync", "claude_usage"].includes(entry.def)));
+  assert.ok(dispatches.some((entry) => entry.kind === "system" && entry.def === "capacity"));
+  assert.ok(dispatches.some((entry) => entry.kind === "run" && entry.def === "integrate"), "Integrate may call an agent, so it counts");
+  assert.ok(!dispatches.some((entry) => entry.kind === "run" && ["sync", "capacity", "validate_landed"].includes(entry.def)));
   await api("/api/pause", { paused: false });
   await waitForState(id, ["done"]);
 });
@@ -226,9 +227,9 @@ test("the ledger is open files: Markdown issues and CSV logs that reload exactly
 
   const history = readFileSync(join(dir, "history.csv"), "utf8");
   assert.match(history, /^at,issue,from,to,by,note\n/);
-  assert.ok(history.includes(`,${id},landing,done,factory,landed as ${done.commit.slice(0, 10)}`));
-  assert.match(readFileSync(join(dir, "runs.csv"), "utf8"), new RegExp(`,${id},[0-9a-f-]{36},land,succeeded\\n`));
-  assert.match(readFileSync(join(dir, "dispatch.csv"), "utf8"), new RegExp(`,system,land,[0-9a-f-]{36},${id},land,`));
+  assert.ok(history.includes(`,${id},merging,done,factory,landed as ${done.commit.slice(0, 10)}`));
+  assert.match(readFileSync(join(dir, "runs.csv"), "utf8"), new RegExp(`,${id},[0-9a-f-]{36},integrate,succeeded\\n`));
+  assert.match(readFileSync(join(dir, "dispatch.csv"), "utf8"), new RegExp(`,run,integrate,[0-9a-f-]{36},${id},check,`));
   assert.ok(existsSync(join(dir, "patches", `${id}.patch`)));
   assert.equal(existsSync(join(dir, "issues", `${id}.json`)), false);
 

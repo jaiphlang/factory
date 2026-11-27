@@ -62,7 +62,7 @@ test("a malformed score never fails the build, and the issue shows it is not sco
   const held = await waitForState(id, ["review"]);
   assert.equal(held.patch.check, "passed");
   assert.equal(held.confidence.score, null);
-  assert.match(held.history.find((entry) => entry.to === "reviewed").note, /confidence not scored/);
+  assert.match(held.history.find((entry) => entry.to === "built").note, /confidence not scored/);
   assert.deepEqual(held.merge.reasons, ["the builder's confidence is not scored: its answer had no score from 1 to 10"]);
   assert.equal((await act(id, "reject")).status, 200);
 });

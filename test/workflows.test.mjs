@@ -112,27 +112,25 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.equal((await api("/api/files/prompt", { instruction: " " })).status, 409);
 });
 
-test("a workflow edit that breaks the def contract is flagged by the check and rolled back at landing", async () => {
+test("a workflow edit that breaks the def contract fails in Integrate and goes back to its builder, landing nothing", async () => {
   const edit = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_BREAK" })).json;
-  const held = await waitForState(edit.id, ["review"]);
-  assert.equal(held.review.recommendation, "reject");
-  assert.match(held.review.notes, /agent_ping: removed or no longer exported; the running factory still calls it/);
+  await waitForState(edit.id, ["review"]);
   const head = cloneGit("rev-parse", "HEAD");
   await act(edit.id, "approve");
-  const failed = await waitFor("the rollback", async () => {
+  const sent = await waitFor("the send-back", async () => {
     const issue = (await api(`/api/issues/${edit.id}`)).json;
-    return issue.state === "attention" ? issue : null;
-  });
-  assert.match(failed.error, /agent_ping: removed or no longer exported/);
-  assert.equal(failed.failed_from, "approved");
-  assert.equal(cloneGit("rev-parse", "HEAD"), head);
+    return issue.history.some((entry) => /in Integrate; sent back to build/.test(entry.note ?? "")) ? issue : null;
+  }, 90000);
+  assert.match(sent.thread.findLast((item) => item.kind === "check failed").text, /agent_ping: removed or no longer exported; the running factory still calls it|fails there/);
+  assert.equal(cloneGit("rev-parse", "HEAD"), head, "nothing landed");
   assert.equal(cloneGit("status", "--porcelain", "--untracked-files=no"), "");
+  await waitForState(edit.id, ["review", "attention"], 90000);
   await act(edit.id, "reject");
 });
 
 // The workers grant the keys in contract.json "grants"; a key they do not
 // grant would stop jaiph serve from loading the workflows on every tick.
-test("workflows that use an env key the workers do not grant are refused at landing and on save, naming the key", async () => {
+test("workflows that use an env key the workers do not grant are rolled back after landing and refused on save, naming the key", async () => {
   const edit = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_UNGRANTED" })).json;
   await waitForState(edit.id, ["review"]);
   const head = cloneGit("rev-parse", "HEAD");

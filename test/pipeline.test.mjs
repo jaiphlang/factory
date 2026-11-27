@@ -1,5 +1,5 @@
 // The patch pipeline: build, agent review, merge, the gates and guardrails,
-// replay after the base moves, landing, pulling, and undo.
+// Integrate's replay after the base moves, landing, pulling, and undo.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -27,9 +27,11 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.deepEqual(done.merge, { auto: true, reasons: [] });
   assert.equal((await api("/api/status")).json.idle, null, "nothing is left to start, so nothing is explained");
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
-    ["queued", "triaging", "ready", "building", "reviewed", "merging", "built", "reviewing", "approved", "landing", "done"]);
+    ["queued", "triaging", "ready", "building", "built", "reviewing", "approved", "merging", "done"]);
   const review = done.runs.find((run) => run.def === "review");
-  assert.equal(done.review.run_id, review.run_id, "a clean replay keeps the agent's review; the check calls no agent");
+  assert.equal(done.review.run_id, review.run_id, "the agent review reads the builder's patch; Integrate keeps it");
+  assert.ok(done.runs.some((run) => run.def === "integrate"));
+  assert.equal(cloneGit("log", "-1", "--format=%(trailers:key=Issue,valueonly,separator=)|%(trailers:key=Requested-by,valueonly,separator=)", done.commit), `${id}|inbox`);
 
   const patch = (await api(`/api/issues/${id}/patch`)).json;
   assert.match(patch, /^From [0-9a-f]{40} /, "the artifact is a git patch");
@@ -249,14 +251,14 @@ test("a reviewing agent that says no sends the patch back to build, then to a hu
   assert.equal(held.review.recommendation, "reject");
   assert.match(held.merge.reasons.join(";"), /reviewing agent says "reject"/);
   assert.equal(held.review_fixes, 2, "the default budget is two rounds");
-  // Reviewing after Check: every attempt is checked before the reviewer
-  // sees it. A rejection sends it back to build, so repeated rejections
-  // cost one check each. Only the attempt that stays rejected waits for
-  // a human. That is the intended cost of this order.
-  const attempt = ["build", "integrate", "review"];
+  // The agent review reads each attempt right after its build; nothing is
+  // integrated until a patch is approved. Only the attempt that stays
+  // rejected waits for a human.
+  const attempt = ["build", "review"];
+  assert.equal(held.runs.some((run) => run.def === "integrate"), false, "a rejected patch costs no full check");
   const checked = (issue) => issue.runs.filter((run) => attempt.includes(run.def)).map((run) => run.def);
   const rounds = (n) => Array.from({ length: n }, () => attempt).flat();
-  assert.deepEqual(checked(held), rounds(3), "each attempt is checked, the reviewer rejects it, and it goes back to build");
+  assert.deepEqual(checked(held), rounds(3), "each attempt is reviewed, rejected, and goes back to build");
   const sent = held.history.filter((entry) => /sent back to build/.test(entry.note));
   assert.equal(sent.length, 2, "the first two rejections go back to build");
   assert.match(sent.map((entry) => entry.note).join(";"), /round 1 of 2.*round 2 of 2/);
@@ -270,7 +272,7 @@ test("a reviewing agent that says no sends the patch back to build, then to a hu
     return issue.state === "review" && issue.runs.filter((run) => run.def === "build").length === 6 ? issue : null;
   });
   assert.equal(again.review_fixes, 2, "a human decision starts a fresh budget of two more rounds");
-  assert.deepEqual(checked(again), rounds(6), "the fresh budget checks each attempt the same way");
+  assert.deepEqual(checked(again), rounds(6), "the fresh budget reviews each attempt the same way");
   assert.equal(again.history.filter((entry) => !entry.field && entry.to === "review").length, 2, "only that budget's last rejection waits for a human");
   await act(id, "reject");
 });
@@ -308,7 +310,7 @@ test("a failing check is repaired by the agent before the Check step", async () 
   assert.deepEqual(checks.map((step) => step.status === 0), [false, true], "first check fails, the retry passes");
 });
 
-test("an approval survives a replay that changed nothing, or only the lines around it", async () => {
+test("an approval survives Integrate's replay when it changed nothing, or only the lines around it", async () => {
   await setPolicy({ auto_land: "off" });
   const first = await newIssue("Parallel one");
   const second = await newIssue("Parallel two DEMO_OTHER_FILE");
@@ -320,24 +322,19 @@ test("an approval survives a replay that changed nothing, or only the lines arou
   await act(first.id, "approve");
   await waitForState(first.id, ["done"]);
 
-  // Touches another file: the replay is clean, so the approval stands.
+  // Touches another file: the replay is clean, so it lands as approved.
   await act(second.id, "approve");
   const clean = await waitForState(second.id, ["done"]);
-  assert.ok(clean.history.some((entry) => /base moved since review/.test(entry.note)));
-  assert.ok(clean.history.some((entry) => /unchanged; your approval stands/.test(entry.note)));
-  assert.equal(clean.review.conflicts, "none");
+  assert.equal(clean.history.filter((entry) => entry.to === "review").length, 1);
 
-  // Appends next to the first's line: an agent rebases it off the merge
-  // lane, only the lines around the added one change, and the approval
-  // stands; the lane's merge then replays it cleanly and runs the check.
+  // Appends next to the first's line: Integrate's recover resolves the
+  // conflict, only the lines around the added one change, and it lands
+  // without asking you again.
   await act(third.id, "approve");
   const landed = await waitForState(third.id, ["done"]);
-  assert.notEqual(landed.patch.id, thirdReview.patch.id);
   assert.equal(landed.patch.change_id, thirdReview.patch.change_id);
-  assert.ok(landed.rebased, "an agent rebased it off the lane");
-  assert.ok(landed.runs.some((run) => run.label === "rebase"));
-  assert.ok(landed.thread.some((entry) => /only surrounding code changed, so your approval stands/.test(entry.text)));
   assert.equal(landed.history.filter((entry) => entry.to === "review").length, 1, "you were not asked again");
+  assert.match(cloneGit("log", "-1", "--format=%(trailers:key=Approved-by,valueonly,separator=)", landed.commit), /human/);
   const text = readFileSync(inClone("FACTORY_DEMO.md"), "utf8");
   assert.match(text, /built: Parallel one/);
   assert.match(text, /built: Parallel three/);

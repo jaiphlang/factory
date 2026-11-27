@@ -46,7 +46,8 @@ test("the contract is the stages plus what the factory needs, with only ask and 
   assert.deepEqual(Object.keys(contract), ["triage", "build", "rewire", "review", "integrate", "ship", "sync", "undo", "save_files", "capacity", "selfcheck", "agent_ping"]);
   assert.deepEqual(Object.keys(optional), ["ask", "doctor"]);
   assert.equal(rest.retired, undefined, "no retired section");
-  assert.deepEqual(contract.integrate, ["id", "title", "plan", "patch", "check_cmd", "mode", "tier", "effort", "readings"]);
+  assert.deepEqual(contract.integrate, ["ids", "patches", "plans", "base_sha", "tier", "effort", "readings"]);
+  assert.deepEqual(contract.review, ["id", "title", "plan", "patch", "base_sha", "tests", "tier", "effort", "readings"]);
   for (const old of ["review_patch", "check_patch", "review_merge", "edit_flows", "revert", "pull_into", "land", "land_merge", "resolve_sync", "check_batch"]) {
     assert.equal(contract[old] ?? optional[old], undefined, `${old} is not a contract def`);
   }

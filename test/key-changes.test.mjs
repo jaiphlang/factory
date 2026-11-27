@@ -27,7 +27,8 @@ const { diffView } = await import("../web/lib/format.js");
 const { checkCited } = await import("../server/core/key-changes.mjs");
 const { mergeDecision } = await import("../server/factory/gates.mjs");
 const { reviewHighlights, settleBuild, settleReview } = await import("../server/factory/settle.mjs");
-const { landOrReview, settleMerge } = await import("../server/factory/check-settle.mjs");
+const { landOrReview } = await import("../server/factory/gates.mjs");
+const { takeKeyChanges } = await import("../server/core/key-changes.mjs");
 const { stageCall } = await import("../server/factory/stages.mjs");
 const { scoreReview, sendBack } = await import("../server/factory/verdicts.mjs");
 // The topics the check and the review call as methods of the factory.
@@ -225,7 +226,7 @@ test("an empty cited list is present, so older file marks stay unused", () => {
 test("building stores a checked list, reviewing can replace it, and a replay drops ranges without remapping", () => {
   const text = middle("a.js");
   const later = "diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -40,3 +40,3 @@\n a\n-b\n+c\n";
-  const factoryFor = (patchText) => ({
+  const factoryFor = (patchText) => wire({
     policy: { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 },
     takePatch: (issue) => { issue.patch = { check: "passed", paths: ["a.js"] }; return { id: "p1", paths: ["a.js"], lines: 2, insertions: 1, deletions: 1, change: "c1" }; },
     refusesPaths: () => false,
@@ -255,11 +256,14 @@ test("building stores a checked list, reviewing can replace it, and a replay dro
 
   const replayed = { id: "I-3", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] }, key_changes: checkCited([{ path: "a.js", start: 10, end: 10, note: "the core" }], text) };
   const twin = { id: "I-4", type: "change", risk: 2, approved_patch_id: "", review: { recommendation: "merge", notes: "", highlights: [] } };
+  // Integrate replaced the patch (integrate-settle.mjs); the gates then
+  // decide as for any reviewed patch, whatever the excerpts say.
   const replay = (issue, patchText) => {
     const factory = factoryFor(patchText);
     factory.mergeDecision = (target, seen) => mergeDecision(factory, target, seen);
-    factory.landOrReview = (target, facts) => landOrReview(factory, target, facts);
-    settleMerge(factory, issue, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "", check: "passed", conflicts: "none", highlights: "[]" }, { run_id: "r5" });
+    issue.key_changes = takeKeyChanges(issue.key_changes, {}, patchText, "patch");
+    issue.patch = { check: "passed", paths: ["a.js"] };
+    landOrReview(factory, issue, { id: "p1", paths: ["a.js"], lines: 2, change: "c1" });
     return issue;
   };
   replay(replayed, later);

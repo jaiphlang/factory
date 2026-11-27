@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { settleIntegrateRun } from "../server/factory/integrate-settle.mjs";
 import { failIssue, needsAttention, requeueInterrupted, settle } from "../server/factory/settle.mjs";
 
 function fakeFactory() {
@@ -33,17 +34,17 @@ test("an interrupted build goes back in line", () => {
   assert.match(building.history[0].note, /interrupted by a restart; back in line/);
 });
 
-test("triage, agent review and the check go back to where they started", () => {
+test("triage, agent review and Integrate go back to where they started", () => {
   const factory = fakeFactory();
   const triaging = issue("triaging");
   requeueInterrupted(factory, triaging, "triage", "gone");
   assert.equal(triaging.state, "queued");
   const merging = issue("merging");
   requeueInterrupted(factory, merging, "check", "gone");
-  assert.equal(merging.state, "reviewed");
+  assert.equal(merging.state, "approved", "Integrate takes it again");
   const stored = issue("merging");
   requeueInterrupted(factory, stored, "merge", "gone"); // stored stage id
-  assert.equal(stored.state, "reviewed");
+  assert.equal(stored.state, "approved");
 });
 
 test("after three interruptions in a row the issue waits for a human", () => {
@@ -84,12 +85,19 @@ async function settleRun(stage, state, run, interruptions = 0) {
 
 const EXITED = "The service process exited unexpectedly.";
 
-test("an interrupted run requeues triage, build and the check", async () => {
-  for (const [stage, during, back] of [["triage", "triaging", "queued"], ["build", "building", "ready"], ["review", "reviewing", "built"], ["check", "merging", "reviewed"]]) {
+test("an interrupted run requeues triage, build, the agent review and Integrate", async () => {
+  for (const [stage, during, back] of [["triage", "triaging", "queued"], ["build", "building", "ready"], ["review", "reviewing", "built"]]) {
     const target = await settleRun(stage, during, { status: "interrupted", result_text: "" });
     assert.equal(target.state, back);
     assert.equal(target.interruptions, 1);
   }
+  const factory = fakeFactory();
+  const members = [{ ...issue("merging"), id: "I-1", runs: [], patch: { id: "p1" } }, { ...issue("merging"), id: "I-2", runs: [], patch: { id: "p2" } }];
+  factory.store.getIssue = (id) => members.find((member) => member.id === id);
+  factory.store.saveIssue = () => {};
+  factory.requeueInterrupted = (item, name, message) => requeueInterrupted(factory, item, name, message);
+  await settleIntegrateRun(factory, { run_id: "r1", def: "integrate", batch: ["I-1", "I-2"], patches: ["p1", "p2"], base_sha: "b" }, null, "interrupted", "gone");
+  assert.deepEqual(members.map((member) => [member.state, member.interruptions]), [["approved", 1], ["approved", 1]]);
 });
 
 test("a failed run whose service process exited requeues", async () => {

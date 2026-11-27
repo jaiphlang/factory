@@ -117,7 +117,7 @@ const SYNC = { commit: "5c5c5c53333", subject: "Merge your main into the factory
 test("every stored state has exactly one name, and at most one station", () => {
   assert.deepEqual(Object.keys(STATE).sort(), [...STATES].sort());
   for (const state of STATES) assert.equal(STATIONS.filter((station) => station.states.includes(state)).length, state === "attention" ? 0 : 1, state);
-  assert.equal(STATE.merging[0], "Checking");
+  assert.equal(STATE.merging[0], "Integrating");
   assert.equal(STATE.reviewed[0], "Waiting for the check");
   assert.deepEqual(statesAt("new"), [], "new holds no issue");
 });

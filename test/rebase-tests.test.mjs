@@ -1,34 +1,30 @@
-// The full suite runs once, in Check, on the tree that lands. The rebase
-// agents run no tests of their own on a clean replay and only the touched
-// files' tests after a conflict; the build prompt and AGENT.md never ask
-// for the full suite twice.
+// The full suite runs once, in Integrate, on the tree that lands. The agent
+// that resolves a conflict runs only the touched files' tests; the build
+// prompt and AGENT.md never ask for the full suite twice.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const merge = read("flows/integrate.jh");
+const integrate = read("flows/integrate.jh");
 
-test("both rebase prompts carry the test rule", () => {
-  const rule = /const rebase_test_rule = "([^"]+)"/.exec(merge)[1];
-  assert.match(rule, /replay applied cleanly, run no tests/);
+test("the recover prompt carries the test rule", () => {
+  const rule = /const recover_test_rule = "([^"]+)"/.exec(integrate)[1];
   assert.match(rule, /only the tests for the files you touched while resolving, never npm test as a whole/);
-  assert.match(rule, /Check runs the full suite afterwards/);
-  const resolver = merge.slice(merge.indexOf("def resolve_conflicts("), merge.indexOf("def check_rebased(") > 0 ? merge.indexOf("def check_rebased(") : undefined);
-  assert.match(resolver, /\$\{rebase_test_rule\}/);
-  const run = merge.slice(merge.indexOf("export def main("));
-  assert.match(run, /"rebase" => "- \$\{rebase_test_rule\}"/);
+  assert.match(rule, /Integrate runs the full suite afterwards/);
+  const resolver = integrate.slice(integrate.indexOf("def resolve_conflicts("), integrate.indexOf("script plan_of"));
+  assert.match(resolver, /\$\{recover_test_rule\}/);
   assert.doesNotMatch(rule, /run (the )?full suite|run npm test(?! as)/i);
 });
 
-test("a clean replay in rebase mode returns before any agent or test call", () => {
-  const run = merge.slice(merge.indexOf("export def main("));
-  const clean = run.slice(run.indexOf('if mode == "rebase"'), run.indexOf("const facts"));
-  assert.match(clean, /conflicts == "none"/);
-  assert.doesNotMatch(clean, /prompt|run_check|npm test/);
-  // The rebase lane passes the no-op check command (server/factory/freshen.test.mjs).
-  assert.match(read("server/factory/freshen.mjs"), /check_cmd: "true", mode: "rebase"/);
+test("Integrate runs the full tests once on the combined tree, and again only on prefixes when they fail", () => {
+  const main = integrate.slice(integrate.indexOf("export def main("));
+  assert.equal(main.match(/test_prefix\(/g).length, 1, "one run on the whole batch");
+  assert.match(main, /"failed" => bisect\(/);
+  const tests = integrate.slice(integrate.indexOf("def run_tests("), integrate.indexOf("export def test_prefix("));
+  assert.match(tests, /tests\.run_check\(dir, command, "integrate"\)/);
+  assert.match(tests, /land_step\.flow_tests\(/, "a workflows-only batch runs the flow tests");
 });
 
 test("the build prompt and AGENT.md ask for the full suite only once", () => {
