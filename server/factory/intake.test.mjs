@@ -31,17 +31,19 @@ const factory = {
   withRequests: (issue, text) => withRequests(factory, issue, text),
 };
 
-test("build and the agent review are called with the issue's tier and effort", () => {
-  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low", patch: { base_sha: "abc" } };
-  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort], ["quick", "low"]);
+test("build gets the tier by risk and triage's effort; the review gets the build's tier", () => {
+  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low", risk: 8, patch: { base_sha: "abc" } };
+  // deep_from_risk is 7 when the workflows' agents.jh does not say.
+  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort], ["deep", "low"]);
+  assert.equal(stageCall(factory, "build", { ...issue, risk: 2 })[1].tier, "quick");
   const [def, args] = stageCall(factory, "review", issue);
   assert.equal(def, "review");
-  assert.deepEqual([args.tier, args.effort], ["quick", "low"]);
+  assert.deepEqual([args.tier, args.effort], ["deep", "low"]);
 });
 
-test("an issue created before tier and effort existed passes empty values", () => {
+test("an issue created before tier and effort existed builds deep with no effort", () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", patch: { base_sha: "abc" } };
-  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "review", issue)[1].effort], ["", ""]);
+  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort, stageCall(factory, "review", issue)[1].effort], ["deep", "", ""]);
 });
 
 // Just enough of the factory for settleTriage: it records what was said and

@@ -67,9 +67,9 @@ export function chip(text, tone = "", live = false) {
 
 export const NO_FALLBACK = "No fallback provider configured.";
 
-// True when Claude cannot take work and Cursor is no way out (not usable or unread).
+// True when Claude cannot take work and Cursor is no way out (not logged in or unread).
 export function noFallback(last) {
-  return /^Claude/.test(last?.why ?? "") && !last?.readings?.cursor?.ok;
+  return /^Claude/.test(last?.why ?? "") && !last?.readings?.cursor?.logged_in;
 }
 
 export function stateChip(state) {

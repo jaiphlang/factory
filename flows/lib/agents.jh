@@ -1,126 +1,261 @@
 #
-# The agents the factory may use, and when each can take work. This file is
-# the only place that knows models and backends: the control plane reads
-# capacity through `has_capacity` and passes the readings on, and every job
-# picks its agent here.
+# The agents the factory may use, the limits they work within, and how long
+# each stage may take. This file is the only place that knows models,
+# backends and thresholds: the control plane reads capacity through
+# `has_capacity`, passes the readings to every agent stage, and each stage
+# file picks its agent here and sets it in its own config block. The control
+# plane also reads deep_from_risk and the budget_*_minutes constants from
+# this file (server/factory/agent-policy.mjs reads `const name = "value"`
+# lines), so keep them as plain quoted numbers.
 #
 # roster: for each tier of work, the agents in order of preference, as
-# backend:model. "|" means OR: the first one with capacity takes the work.
-#   deep  - planning, building and reviewing anything non-trivial
-#   quick - small, well-understood changes
+# backend:model. "|" means OR: the first one that is logged in, not out of
+# quota and within every limit takes the work.
+#   deep  - building and reviewing risky or cross-cutting work
+#   quick - triage, audits, small well-understood changes
 #
 const roster = """
   deep: claude:opus | cursor:grok-4.7
   quick: claude:sonnet | cursor:grok-4.6
 """
 
-# Claude has capacity while its session is at or below the first percent
-# used and its week at or below the second ("session,week").
-const claude_max_percent = "90,90"
+# Usage limits, per provider, in percent of what the provider reports
+# (readings.<provider>.quota). A provider takes work while each reported
+# figure is at or below its limit. Deep work stops earlier in the week, so
+# quick work (triage, reviews of deep builds) still has room. Cursor
+# reports no usage today; its limits apply once a reading carries one.
+const claude_session_max_percent = "90"
 
-# Chooses agents from the roster and the capacity readings.
-# argv: roster, claude_max_percent, "t:" + tier ("t:" for all tiers),
-# "r:" + readings. The prefixes keep an empty value from being dropped:
-# Jaiph 0.16.0 does not pass empty arguments to scripts.
-# readings is JSON from the host's reading (see usage.jh), or "" when there
-# are none: then the first agent of each tier is used.
+const claude_week_max_percent = "95"
+
+const deep_claude_week_max_percent = "85"
+
+const cursor_session_max_percent = "90"
+
+const cursor_week_max_percent = "95"
+
+const deep_cursor_week_max_percent = "85"
+
+# Build and rewire run on the deep tier from this risk (triage's 1-10), on
+# quick below it. The control plane applies it when it passes `tier`.
+const deep_from_risk = "7"
+
+# Time budgets per stage, in minutes, for the whole run. The agent is told
+# its budget in the prompt; the control plane stops a run that passes it
+# and leaves the issue for a person, with any partial work kept.
+const budget_triage_minutes = "10"
+
+const budget_build_minutes = "60"
+
+const budget_rewire_minutes = "30"
+
+const budget_review_minutes = "20"
+
+const budget_integrate_minutes = "45"
+
+const budget_audit_minutes = "30"
+
+# Chooses agents from the roster, the limits and the readings.
+# argv: roster, limits ("<tier or *> <provider> <window> <percent>" lines),
+# mode, "r:" + readings. mode is "t:" for every tier (has_capacity),
+# "t:<tier>" for one tier, or "x:<tier>" for the cross review of work
+# built on <tier>: the other tier first, then another provider of <tier>.
+# The prefixes keep an empty value from being dropped: Jaiph 0.16.0 does
+# not pass empty arguments to scripts.
+# readings is JSON, per provider {logged_in, quota: {session, week},
+# out_of_quota, spend}, or "" when the factory has none (the capacity check
+# is off): then the first agent of each tier is used.
 # Prints JSON {ok, why, tiers: {tier: "backend:model" or ""}}.
 script choose = python3'''
   import json
   import sys
 
-  roster_text, limit, wanted, readings_text = sys.argv[1:5]
-  wanted, readings_text = wanted[2:], readings_text[2:]
-  session_limit, _, week_limit = limit.partition(",")
-  session_limit = float(session_limit)
-  week_limit = float(week_limit) if week_limit else session_limit
+  roster_text, limits_text, mode, readings_text = sys.argv[1:5]
+  readings_text = readings_text[2:]
+  kind, _, wanted = mode.partition(":")
   roster = {}
   for line in roster_text.splitlines():
       if ":" not in line:
           continue
       tier, options = line.split(":", 1)
       roster[tier.strip()] = [option.strip() for option in options.split("|") if option.strip()]
+  limits = {}
+  for line in limits_text.splitlines():
+      parts = line.split()
+      if len(parts) == 4:
+          limits[tuple(parts[:3])] = float(parts[3])
 
   readings = json.loads(readings_text) if readings_text.strip() else None
   why = []
+  names = {"claude": "Claude", "cursor": "Cursor"}
 
-  def available(backend):
+  def limit(tier, provider, window):
+      return limits.get((tier, provider, window), limits.get(("*", provider, window)))
+
+  # The rule that stops `backend` from taking work of `tier`, or "".
+  def refusal(tier, backend):
       if readings is None:
-          return True
-      if backend == "claude":
-          claude = readings.get("claude") or {}
-          if claude.get("error"):
-              why.append("Claude usage could not be read: " + claude["error"])
-              return False
-          session, week = claude.get("session"), claude.get("week")
-          if session is None and week is None:
-              why.append("no Claude usage reading")
-              return False
-          if session is not None and session > session_limit:
-              why.append(f"Claude's session is at {session:g}% (limit {session_limit:g}%)")
-              return False
-          if week is not None and week > week_limit:
-              why.append(f"Claude's week is at {week:g}% (limit {week_limit:g}%)")
-              return False
-          return True
-      if backend == "cursor":
-          cursor = readings.get("cursor") or {}
-          if cursor.get("ok"):
-              return True
-          return False
-      why.append(f"unknown backend {backend}")
-      return False
+          return ""
+      name = names.get(backend, backend)
+      reading = readings.get(backend)
+      if not isinstance(reading, dict):
+          return f"no {name} reading"
+      if not reading.get("logged_in"):
+          error = reading.get("error")
+          return f"{name} is not logged in" + (f" ({error})" if error else "")
+      if reading.get("out_of_quota"):
+          return f"{name} is out of quota"
+      quota = reading.get("quota") or {}
+      for window in ("session", "week"):
+          used, most = quota.get(window), limit(tier, backend, window)
+          if used is None or most is None or used <= most:
+              continue
+          own = (tier, backend, window) in limits
+          return f"{name}'s {window} is at {used:g}% (limit {most:g}%{' for ' + tier + ' work' if own else ''})"
+      return ""
 
-  tiers = {}
-  for tier, options in roster.items():
-      if wanted and tier != wanted:
-          continue
-      tiers[tier] = next((option for option in options if available(option.split(":", 1)[0])), "")
+  # A fallback that is not logged in is not news: only the tier's first
+  # agent being logged out is a reason.
+  def first(tier, skip=""):
+      for place, option in enumerate(roster.get(tier, [])):
+          backend = option.split(":", 1)[0]
+          if backend == skip:
+              continue
+          rule = refusal(tier, backend)
+          if not rule:
+              return option
+          if place == 0 or " is not logged in" not in rule:
+              why.append(rule)
+      return ""
+
   if wanted and wanted not in roster:
       sys.exit(f"no tier {wanted!r} in the roster")
-  ok = all(tiers.values())
+  if kind == "x":
+      agent = next((found for found in (first(tier) for tier in roster if tier != wanted) if found), "")
+      if not agent:
+          # No other tier has room: another provider of the build's tier.
+          built_on = first(wanted).split(":", 1)[0]
+          agent = first(wanted, skip=built_on) if built_on else ""
+      tiers = {"review": agent}
+  else:
+      tiers = {tier: first(tier) for tier in roster if not wanted or tier == wanted}
+  ok = any(tiers.values())
   print(json.dumps({"ok": ok, "why": "; ".join(dict.fromkeys(why)), "tiers": tiers}))
 '''
 
-# Prints one part of the agent chosen for a tier: "backend" or "model".
+# The one agent of a choice, as "backend:model". Fails with "waiting for
+# capacity: <the rules that failed> (no agent is within its usage limits)".
+# The control plane reads a failure that names a usage limit as a wait for
+# capacity: the issue goes back in line and capacity is read again
+# (server/factory/settle.mjs, USAGE_LIMIT).
 # The name must not be reused in another workflow file: Jaiph 0.16.0 gives
 # same-named scripts of different files one shared file.
-script agent_part = python3'''
+script chosen_agent = python3'''
   import json
   import sys
 
-  choice, part = json.loads(sys.argv[1]), sys.argv[2]
+  choice = json.loads(sys.argv[1])
   agent = next(iter(choice["tiers"].values()), "")
   if not agent:
-      sys.exit("no agent has capacity for this work: " + (choice["why"] or "the roster is empty"))
-  backend, _, model = agent.partition(":")
-  print(backend if part == "backend" else model, end="")
+      sys.exit("waiting for capacity: " + (choice["why"] or "no agent is logged in") + " (no agent is within its usage limits)")
+  print(agent, end="")
 '''
 
+script agent_part = python3'''
+  import sys
+
+  backend, _, model = sys.argv[1].partition(":")
+  print(backend if sys.argv[2] == "backend" else model, end="")
+'''
+
+# The limits as lines for `choose`: "<tier or *> <provider> <window> <percent>".
+def limits() {
+  const lines = """
+    * claude session ${claude_session_max_percent}
+    * claude week ${claude_week_max_percent}
+    deep claude week ${deep_claude_week_max_percent}
+    * cursor session ${cursor_session_max_percent}
+    * cursor week ${cursor_week_max_percent}
+    deep cursor week ${deep_cursor_week_max_percent}
+  """
+  return lines
+}
+
 # Can agents take work now? `readings` as from usage.read. Returns JSON
-# {ok, why, tiers: {tier: "backend:model" or ""}}: ok when every tier has an
-# agent with capacity.
+# {ok, why, tiers: {tier: "backend:model" or ""}}: ok when any tier has an
+# agent within its limits.
 export def has_capacity(readings) {
-  return choose(roster, claude_max_percent, "t:", "r:${readings}")
+  const rules = limits()
+  return choose(roster, rules, "t:", "r:${readings}")
 }
 
-# The backend for a tier of work, given the readings ("" for the first in
-# the roster). Fails when no agent of that tier has capacity.
-export def backend_for(tier, readings) {
-  const choice = choose(roster, claude_max_percent, "t:${tier}", "r:${readings}")
-  return agent_part(choice, "backend")
-}
-
-# The model for a tier of work, like backend_for.
-export def model_for(tier, readings) {
-  const choice = choose(roster, claude_max_percent, "t:${tier}", "r:${readings}")
-  return agent_part(choice, "model")
-}
-
-# "" and anything other than quick is deep: the choice factory.jh makes
-# before it asks backend_for.
+# "" and anything other than quick is deep.
 script tier_or_deep = 'if [ "$1" = quick ]; then printf quick; else printf deep; fi'
 
 export def tier(name) {
   return tier_or_deep(name)
+}
+
+# The agent for a tier of work, as "backend:model": the first in the
+# roster's tier that is logged in, not out of quota and within every
+# limit. Fails with "waiting for capacity: <rule>" when none is.
+export def pick(tier, readings) {
+  const rules = limits()
+  const name = tier_or_deep(tier)
+  const choice = choose(roster, rules, "t:${name}", "r:${readings}")
+  const agent = chosen_agent(choice)
+  return agent
+}
+
+# The reviewer of work built on `tier`: the other tier (a deep build gets a
+# quick review and the other way round), else another provider of the
+# build's tier. Fails like pick.
+export def cross_pick(tier, readings) {
+  const rules = limits()
+  const name = tier_or_deep(tier)
+  const choice = choose(roster, rules, "x:${name}", "r:${readings}")
+  const agent = chosen_agent(choice)
+  return agent
+}
+
+export def backend_of(agent) {
+  return agent_part(agent, "backend")
+}
+
+export def model_of(agent) {
+  return agent_part(agent, "model")
+}
+
+# The backend and model for a tier, for the defs that still set both in
+# factory.jh (integrate, resolve_sync).
+export def backend_for(tier, readings) {
+  const agent = pick(tier, readings)
+  const backend = agent_part(agent, "backend")
+  return backend
+}
+
+export def model_for(tier, readings) {
+  const agent = pick(tier, readings)
+  const model = agent_part(agent, "model")
+  return model
+}
+
+# A stage's budget in minutes: triage, build, rewire, review, integrate or
+# audit.
+export def budget_minutes(stage) {
+  return match stage {
+    "triage" => budget_triage_minutes
+    "build" => budget_build_minutes
+    "rewire" => budget_rewire_minutes
+    "review" => budget_review_minutes
+    "integrate" => budget_integrate_minutes
+    "audit" => budget_audit_minutes
+    _ => fail "no budget for this stage"
+  }
+}
+
+# The line every agent prompt of a stage carries about its budget.
+export def budget_note(stage) {
+  const minutes = budget_minutes(stage)
+  return "You have ${minutes} minutes for this step; stop and report what you have before then. The factory stops the run at ${minutes} minutes and keeps only what you have written by then."
 }

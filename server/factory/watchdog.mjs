@@ -9,6 +9,10 @@
 // sentence in Activity and on the issue. A fix counts on the issue
 // (`interventions`); the third in a row goes to attention instead.
 //
+// Budgets: a run past its stage's budget_<stage>_minutes in the
+// workflows' lib/agents.jh is stopped and its issue waits for a person
+// (budget.mjs).
+//
 // Symptoms: a run with no sign of life for policy.stall_minutes (while its
 // agent is at work, no output and no heartbeat reporting that much silence;
 // otherwise no new event in its journal; never while it waits for a check
@@ -54,7 +58,8 @@ const minutes = (ms) => Math.max(1, Math.round(ms / 60000));
 const short = (runId) => String(runId).slice(0, 8);
 
 function stateOf(factory) {
-  factory.watchdogState ??= { symptoms: [], since: new Map(), told: new Map(), journals: new Map(), revived: new Map(), tick: null, pauses: [] };
+  factory.watchdogState ??= { symptoms: [], since: new Map(), told: new Map(), journals: new Map(), revived: new Map(), waits: new Map(), tick: null, pauses: [] };
+  factory.watchdogState.waits ??= new Map();
   return factory.watchdogState;
 }
 
@@ -189,8 +194,11 @@ async function revive(factory, state, symptoms, now) {
 // long, or past its stage's time limit. Silence counts from the end of the last grace
 // period at the earliest, and a pause does not count against the time
 // limit. A heartbeat's own count may include a pause, so one whose silence
-// began before stall checks resumed is no evidence.
+// began before stall checks resumed is no evidence. Returns the runs over
+// their time budget (budget.mjs); neither a pause nor a wait for a check
+// slot counts against a budget.
 function runs(factory, state, symptoms, now) {
+  const over = [];
   const limit = (factory.policy.stall_minutes ?? DEFAULT_STALL_MINUTES) * 60000;
   const { pauses } = state;
   const checking = !inGrace(pauses, now);
@@ -206,6 +214,14 @@ function runs(factory, state, symptoms, now) {
     // Waiting for a check slot is not silence; it ends at the last look
     // that saw the wait.
     const waited = lastWait(factory, entry.run_id);
+    const span = state.waits.get(entry.run_id) ?? { ms: 0, last: null };
+    if (waited === now) {
+      if (span.last !== null) span.ms += now - span.last;
+      span.last = now;
+    } else {
+      span.last = null;
+    }
+    state.waits.set(entry.run_id, span);
     if (!checking) continue;
     const started = Date.parse(entry.started_at) || now;
     const beats = activity?.silent_s && (activity.beat_at ?? now) - activity.silent_s * 1000 >= resumed;
@@ -231,6 +247,8 @@ function runs(factory, state, symptoms, now) {
       const agent = beats ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
       symptoms.push({ type: "stalled", ...run, text: `No new event from ${name} for ${minutes(quiet)} minutes${agent}.` });
     }
+    const budget = factory.overBudget?.(entry, ran - span.ms);
+    if (budget) over.push(budget);
     const stageLimit = STAGE_LIMIT_MINUTES[stageKey(entry.stage)];
     if (stageLimit && ran >= stageLimit * 60000) {
       symptoms.push({ type: "overtime", ...run, text: `The ${name} has run for ${minutes(ran)} minutes, past its stage's limit of ${stageLimit}.` });
@@ -238,7 +256,9 @@ function runs(factory, state, symptoms, now) {
   }
   const active = new Set(factory.store.state.active.map((entry) => entry.run_id));
   for (const runId of state.journals.keys()) if (!active.has(runId)) state.journals.delete(runId);
+  for (const runId of state.waits.keys()) if (!active.has(runId)) state.waits.delete(runId);
   forgetOutput(factory, active);
+  return over;
 }
 
 // Work waits, nothing runs, and nothing the factory knows explains it: not
@@ -301,7 +321,8 @@ export async function watch(factory, now = Date.now(), mono = null) {
   orphans(factory, state, seen, now);
   staleRuns(factory);
   await revive(factory, state, symptoms, now);
-  runs(factory, state, symptoms, now);
+  const over = runs(factory, state, symptoms, now);
+  if (over.length) await factory.stopOverBudget(over);
   if (!inGrace(state.pauses, now)) idle(factory, state, seen, symptoms, now);
   if (factory.errorRun && now - factory.errorRun.since >= REPEAT_MS) {
     symptoms.push({ type: "tick_error", text: `The same tick error has repeated for ${minutes(now - factory.errorRun.since)} minutes: ${factory.lastError}` });

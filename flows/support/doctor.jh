@@ -18,6 +18,7 @@
 # read). When neither works, the doctor says so and cancels the run.
 #
 import "../lib/common.jh" as common
+import "../lib/agents.jh" as agents
 
 # $1 is "inspect" or "treat"; $2 the run id, $3 its def, $4 its issue id;
 # for "treat", $5 the agent's choice as JSON {action, pids, remove_lock,
@@ -317,6 +318,24 @@ const role = """
   what to do. You cannot run anything yourself: a script carries out your
   choice, and only within the run's own processes and scratch clone.
 """
+
+# The doctor, on the quick tier and with no agent tools.
+export def main(symptom, run_id, run_def, issue, tail, readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return doctor_on(backend, model, symptom, run_id, run_def, issue, tail)
+}
+
+def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
+    agent.cursor_flags = "--mode ask"
+  }
+  return run(symptom, run_id, run_def, issue, tail)
+}
 
 # Diagnoses run `run_id` of def `run_def` for issue `issue`. `symptom` is
 # the watchdog's sentence, `tail` the end of the run's journal. Returns JSON

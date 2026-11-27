@@ -2,6 +2,23 @@
 # Documentation parity audit: where the docs disagree with the code.
 #
 import "./security_audit.jh" as security
+import "../lib/agents.jh" as agents
+
+# The docs parity schedule, on the quick tier.
+export def main(docs_paths, readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return docs_parity_on(backend, model, docs_paths)
+}
+
+def docs_parity_on(backend, model, docs_paths) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return docs_parity(docs_paths, "${module.dir}/../../skills")
+}
 
 # Documentation parity: does the documentation still describe what the code
 # does? `docs_paths` names where the docs live, for example "README.md docs/".

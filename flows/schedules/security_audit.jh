@@ -4,6 +4,7 @@
 #
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git
+import "../lib/agents.jh" as agents
 
 const auditor_role = """
   You are an auditor in an autonomous software factory. You inspect; you do
@@ -50,11 +51,14 @@ export def report_audit(source, brief) {
   const before = common.worktree_fingerprint()
   const out = common.artifacts_dir()
   const skills = common.skills_index("audit")
+  const budget_line = agents.budget_note("audit")
 
   prompt """
     <role>
     ${auditor_role}
     </role>
+
+    ${budget_line}
 
     ${skills}
 
@@ -146,6 +150,22 @@ script collect_security = python3'''
       json.dump({"summary": summary, "findings": findings}, handle)
 '''
 
+# The security audit schedule, on the quick tier like every audit.
+export def main(profile, budget, scope, readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return security_on(backend, model, profile, budget, scope)
+}
+
+def security_on(backend, model, profile, budget, scope) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return security(profile, budget, scope, "${module.dir}/../../skills")
+}
+
 # Security audit driven by the vendored security-audit skill (Cloudflare,
 # MIT; see skills/security-audit/LICENSE). The skill's own validators and
 # report files are kept as run artifacts.
@@ -154,8 +174,11 @@ export def security(profile, budget, scope, skills_dir) {
   const before = common.worktree_fingerprint()
   const out = common.artifacts_subdir("security-audit")
   const skill = "${skills_dir}/security-audit"
+  const budget_line = agents.budget_note("audit")
 
   prompt """
+    ${budget_line}
+
     Read ${skill}/SKILL.md and follow it in FULL AUDIT MODE. This is an
     unattended scheduled run: do not ask questions; every setup value is
     resolved here.

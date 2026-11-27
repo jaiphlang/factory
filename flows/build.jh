@@ -11,6 +11,7 @@ import "./lib/git.jh" as git
 import "./lib/contract.jh" as contract
 import "./lib/excerpts.jh" as excerpts
 import "./lib/tests.jh" as tests
+import "./lib/agents.jh" as agents
 
 const builder_role = """
   You are an engineer in an autonomous software factory. A human approved
@@ -153,6 +154,7 @@ def verify(id, dir, check_cmd, title, model, effort, scores, changes) {
     agent.model = "${model}"
   }
   const effort_line = common.effort_note(effort)
+  const budget = agents.budget_note("build")
   const rubric = common.confidence_rubric()
   const excerpts_rubric = excerpts.key_changes_rubric()
   if check_cmd == "" {
@@ -170,6 +172,7 @@ def verify(id, dir, check_cmd, title, model, effort, scores, changes) {
 
       <task>
       ${effort_line}
+      ${budget}
       You are working on: ${title}
       Task directory: ${dir}
 
@@ -197,15 +200,35 @@ def verify(id, dir, check_cmd, title, model, effort, scores, changes) {
   return "passed"
 }
 
-# Build one task. `feedback` carries requested changes ("" on the first
-# attempt): every human request since the plan was approved, oldest first,
-# then any reviewer notes on the last attempt. `prior_patch` is the path of
-# the previous attempt's patch, or "" to start from the base. The result adds
-# the builder's confidence (confidence, confidence_reason, confidence_note,
-# assumptions) and, when the answer included one, key_changes (see
-# optional_results in contract.json).
-# `model` and `effort` come from triage; "" keeps the defaults.
-export def main(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
+# The build stage. `tier` is "deep" or "quick": the control plane passes
+# deep from agents.jh's deep_from_risk up, quick below it. The agent is the
+# first of that tier in lib/agents.jh with room under `readings` ("" for
+# the roster's first), set by build_on's config. `effort` comes from triage;
+# "" keeps the agent's default.
+export def main(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings) {
+  const agent = agents.pick(tier, readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, effort)
+}
+
+def build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, effort) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
+}
+
+# Build one task with the agent already chosen. `feedback` carries
+# requested changes ("" on the first attempt): every human request since
+# the plan was approved, oldest first, then any reviewer notes on the last
+# attempt. `prior_patch` is the path of the previous attempt's patch, or ""
+# to start from the base. The result adds the builder's confidence
+# (confidence, confidence_reason, confidence_note, assumptions) and, when
+# the answer included one, key_changes (see optional_results in
+# contract.json).
+export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort) {
   config {
     run.recover_limit = 3
     agent.model = "${model}"
@@ -218,6 +241,7 @@ export def main(id, title, plan, feedback, check_cmd, prior_patch, model, effort
   const skills = common.skills_index("build")
   const related = common.context_index()
   const effort_line = common.effort_note(effort)
+  const budget = agents.budget_note("build")
   const rubric = common.confidence_rubric()
   const excerpts_rubric = excerpts.key_changes_rubric()
   const ui_rules = common.ui_text_rules()
@@ -248,6 +272,7 @@ export def main(id, title, plan, feedback, check_cmd, prior_patch, model, effort
 
     <task id="${id}">
     ${effort_line}
+    ${budget}
     Task directory: ${dir}
     Title: ${title}
 

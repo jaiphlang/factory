@@ -12,7 +12,7 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-import { AGENT_SECRETS, dockerCommand, localCommand } from "./commands.mjs";
+import { AGENT_SECRETS, IMPORT_UNLOCK, dockerCommand, localCommand } from "./commands.mjs";
 import { stopOrphans } from "./containers.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { commandArgs, hostName, knownName, remoteCommand, sshPort, tunnelArgs, validateWorkerHost, validateWorkerSsh } from "./ssh-args.mjs";
@@ -38,7 +38,7 @@ export const WRAPPER = [
 
 // The environment the worker gets in host isolation. Grants of other keys
 // (a tracker token) are made empty: they stay on this machine.
-const PROCESS_KEYS = ["JAIPH_SERVE_TOKEN", "JAIPH_RUNS_DIR", "JAIPH_SERVE_MAX_CONCURRENT", "JAIPH_SERVE_EXPOSE_DOCS", "JAIPH_PROMPT_RETRY_DELAYS", ...AGENT_SECRETS, "JAIPH_AGENT_MODEL"];
+const PROCESS_KEYS = ["JAIPH_SERVE_TOKEN", "JAIPH_RUNS_DIR", "JAIPH_SERVE_MAX_CONCURRENT", "JAIPH_SERVE_EXPOSE_DOCS", "JAIPH_PROMPT_RETRY_DELAYS", ...Object.keys(IMPORT_UNLOCK), ...AGENT_SECRETS, "JAIPH_AGENT_MODEL"];
 // What ssh itself needs from this machine's environment: no credential of ours.
 const SSH_ENV = ["PATH", "HOME", "USER", "LOGNAME", "SSH_AUTH_SOCK", "LANG", "LC_ALL", "TMPDIR"];
 

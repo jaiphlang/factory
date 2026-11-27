@@ -9,6 +9,7 @@ import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 import "./lib/contract.jh" as contract
 import "./lib/excerpts.jh" as excerpts
+import "./lib/agents.jh" as agents
 
 const reviewer_role = """
   You are the merge gate of an autonomous software factory. You did not
@@ -68,7 +69,13 @@ export script ui_text_review = '''
     "</ui_text_review>"
 '''
 
+# Integrate calls this after a resolved replay, with its own agent and
+# budget; the review stage calls review_within with its budget line.
 export def review(id, title, plan, dir, patch_file, facts, model, effort) {
+  return review_within(id, title, plan, dir, patch_file, facts, model, effort, "")
+}
+
+export def review_within(id, title, plan, dir, patch_file, facts, model, effort, budget) {
   config {
     agent.model = "${model}"
   }
@@ -94,6 +101,7 @@ export def review(id, title, plan, dir, patch_file, facts, model, effort) {
 
     <task id="${id}">
     ${effort_line}
+    ${budget}
     Title: ${title}
 
     <approved_plan>
@@ -178,12 +186,31 @@ export script quality_of = python3'''
   print(json.dumps({key: verdict.get(key, "") for key in keys}))
 '''
 
+# The review stage. `tier` is the tier the build ran on; the review is a
+# cross review on the other tier, or another provider when that tier has no
+# room (agents.cross_pick), chosen from `readings` and set by review_on's
+# config.
+export def main(id, title, plan, patch, base_sha, tests, tier, effort, readings) {
+  const agent = agents.cross_pick(tier, readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return review_on(backend, model, id, title, plan, patch, base_sha, tests, effort)
+}
+
+def review_on(backend, model, id, title, plan, patch, base_sha, tests, effort) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return run(id, title, plan, patch, base_sha, tests, model, effort)
+}
+
 # Review the builder's patch in the file `patch` on `base`, the commit it
 # was built on. `tests` is the builder's outcome of the tests that cover
 # the change. Returns {recommendation, verdict_reason, summary, notes,
 # quality, quality_note, confidence_agreement}, and key_changes when the
 # reviewer replaces the builder's list.
-export def main(id, title, plan, patch, base, tests, model, effort) {
+export def run(id, title, plan, patch, base, tests, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("review-${id}")
   git.apply_at_base(dir, base, patch)
@@ -192,7 +219,8 @@ export def main(id, title, plan, patch, base, tests, model, effort) {
     - Integrate replays the patch on the newest commit and runs the full
       tests before it lands; nothing lands that fails them
   """
-  const verdict = review(id, title, plan, dir, patch, facts, model, effort)
+  const budget = agents.budget_note("review")
+  const verdict = review_within(id, title, plan, dir, patch, facts, model, effort, budget)
   common.assert_untouched(before, "The review")
   git.drop_scratch("review-${id}")
   return verdict

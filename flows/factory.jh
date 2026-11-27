@@ -17,11 +17,15 @@
 # control plane still calls until the stages take their work over, then the
 # customization schedules call by name (imports, commands, audits).
 #
-# Jaiph reads agent.backend, and the agent flags, only from this file, and a
-# config block has to be the first statement of its def. Each agent def
-# computes its agent and calls a helper here whose only statements are that
-# config and the stage. Where the prompt lives in the stage, the stage sets
-# agent.model; otherwise the helper sets it too.
+# The defs here are thin: they pass the contract parameters, readings
+# included, to the stage file, and the stage file chooses its agent in
+# lib/agents.jh and sets agent.backend and agent.model in its own config
+# block. Jaiph lets only the entry file set agent.backend and the agent
+# flags unless JAIPH_AGENT_BACKEND_IMPORT_UNLOCK,
+# JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK and
+# JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK are 1; both workers set them
+# (server/workers/commands.mjs, docker/worker-entrypoint.sh). integrate and
+# resolve_sync still choose here until their stages are rewritten.
 #
 import "./triage.jh" as triage_stage
 import "./build.jh" as build_stage
@@ -58,17 +62,7 @@ config {
 # decline it. Read-only. Returns JSON {decision, kind, risk, title, summary,
 # plan, question, form}. `context` holds earlier answers or feedback, or "".
 export def triage(id, title, body, context, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return triage_on(backend, model, id, title, body, context)
-}
-
-def triage_on(backend, model, id, title, body, context) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return triage_stage.main(id, title, body, context)
+  return triage_stage.main(id, title, body, context, readings)
 }
 
 # Implement an approved plan in a scratch clone and run the check command
@@ -77,57 +71,27 @@ def triage_on(backend, model, id, title, body, context) {
 # plus key_changes when the answer included a list. The
 # change is published as the artifact changes.patch. `feedback`
 # is requested changes or ""; `prior_patch` is the path of the previous
-# attempt's patch or "". `tier` ("deep" or "quick") and `effort` are
-# triage's choice; "" means deep and the agent's default effort.
+# attempt's patch or "". `tier` is "deep" from agents.jh's deep_from_risk
+# up and "quick" below it, by the issue's risk; `effort` is triage's choice.
 export def build(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings) {
-  const chosen = agents.tier(tier)
-  const backend = agents.backend_for(chosen, readings)
-  const model = agents.model_for(chosen, readings)
-  return build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, effort)
-}
-
-def build_on(backend, model, id, title, plan, feedback, check_cmd, prior_patch, effort) {
-  config {
-    agent.backend = "${backend}"
-  }
-  return build_stage.main(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
+  return build_stage.main(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings)
 }
 
 # Change the factory's own workflows from a written instruction. The agent
 # may read the whole repository and change only .jaiph/. Returns the same
 # shape as build.
 export def rewire(id, instruction, feedback, prior_patch, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return rewire_on(backend, model, id, instruction, feedback, prior_patch)
-}
-
-def rewire_on(backend, model, id, instruction, feedback, prior_patch) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return rewire_stage.main(id, instruction, feedback, prior_patch)
+  return rewire_stage.main(id, instruction, feedback, prior_patch, readings)
 }
 
 # Review the builder's patch on the commit it was built on, right after
 # the build, so several reviews run at once. `tests` is the builder's
-# outcome of the tests that cover the change. Returns {recommendation,
-# verdict_reason, summary, notes, quality, quality_note,
-# confidence_agreement}, and key_changes when the reviewer replaces the
-# builder's list.
+# outcome of the tests that cover the change; `tier` is the build's, and
+# the review runs on the other. Returns {recommendation, verdict_reason,
+# summary, notes, quality, quality_note, confidence_agreement}, and
+# key_changes when the reviewer replaces the builder's list.
 export def review(id, title, plan, patch, base_sha, tests, tier, effort, readings) {
-  const chosen = agents.tier(tier)
-  const backend = agents.backend_for(chosen, readings)
-  const model = agents.model_for(chosen, readings)
-  return review_on(backend, model, id, title, plan, patch, base_sha, tests, effort)
-}
-
-def review_on(backend, model, id, title, plan, patch, base_sha, tests, effort) {
-  config {
-    agent.backend = "${backend}"
-  }
-  return review_stage.main(id, title, plan, patch, base_sha, tests, model, effort)
+  return review_stage.main(id, title, plan, patch, base_sha, tests, tier, effort, readings)
 }
 
 # The merge queue: replay approved patches onto base_sha, resolve a
@@ -187,54 +151,20 @@ export def selfcheck() {
 
 # Prove the agent backend is reachable with one tiny prompt.
 export def agent_ping(readings) {
-  const backend = agents.backend_for("quick", readings)
-  const model = agents.model_for("quick", readings)
-  return ping_on(backend, model)
+  return runtime.agent_ping(readings)
 }
 
-def ping_on(backend, model) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return runtime.ping()
-}
-
-# Answer a question for the Help page's assistant. ask_on gives the agent no
+# Answer a question for the Help page's assistant. The agent gets no
 # tools, no MCP servers and no permission to run or write. Returns JSON
 # {answer}. Optional in contract.json.
 export def ask(question, history, context, readings) {
-  const backend = agents.backend_for("quick", readings)
-  const model = agents.model_for("quick", readings)
-  return ask_on(backend, model, question, history, context)
-}
-
-def ask_on(backend, model, question, history, context) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
-    agent.cursor_flags = "--mode ask"
-  }
-  return assistant.run(question, history, context)
+  return assistant.main(question, history, context, readings)
 }
 
 # Diagnose a run the watchdog flagged as hung, with the quick tier and no
 # agent tools. Returns JSON {diagnosis, action, details}. Optional.
 export def doctor(symptom, run_id, run_def, issue, tail, readings) {
-  const backend = agents.backend_for("quick", readings)
-  const model = agents.model_for("quick", readings)
-  return doctor_on(backend, model, symptom, run_id, run_def, issue, tail)
-}
-
-def doctor_on(backend, model, symptom, run_id, run_def, issue, tail) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
-    agent.cursor_flags = "--mode ask"
-  }
-  return doctor_flow.run(symptom, run_id, run_def, issue, tail)
+  return doctor_flow.main(symptom, run_id, run_def, issue, tail, readings)
 }
 
 # Internal, not contract. Host def. After the factory fast-forwarded the
@@ -293,62 +223,22 @@ export def run_command(command) {
 
 # Scheduled security audit. profile: quick | standard | deep. Read-only.
 export def security_audit(profile, budget, scope, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return security_audit_on(backend, model, profile, budget, scope)
-}
-
-def security_audit_on(backend, model, profile, budget, scope) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return security_flow.security(profile, budget, scope, "${module.dir}/../skills")
+  return security_flow.main(profile, budget, scope, readings)
 }
 
 # Scheduled documentation parity audit. Read-only; returns findings.
 export def docs_parity(docs_paths, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return docs_parity_on(backend, model, docs_paths)
-}
-
-def docs_parity_on(backend, model, docs_paths) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return docs_flow.docs_parity(docs_paths, "${module.dir}/../skills")
+  return docs_flow.main(docs_paths, readings)
 }
 
 # Scheduled dependency audit: known vulnerabilities and risky drift.
 export def dependency_audit(readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return dependency_audit_on(backend, model)
-}
-
-def dependency_audit_on(backend, model) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return improvement.dependencies()
+  return improvement.dependency_audit(readings)
 }
 
 # Scheduled code health audit. focus example: "src/". Read-only.
 export def code_health(focus, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return code_health_on(backend, model, focus)
-}
-
-def code_health_on(backend, model, focus) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return improvement.code_health(focus)
+  return improvement.code_health_audit(focus, readings)
 }
 
 # Weekly improvement audit: a script mines run journals into a redacted
@@ -356,33 +246,13 @@ def code_health_on(backend, model, focus) {
 # it may open to confirm a pattern. window is days of history, "" for 7.
 # Returns findings.
 export def improvement_audit(budget, window, readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return improvement_audit_on(backend, model, budget, window)
-}
-
-def improvement_audit_on(backend, model, budget, window) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return improvement.run(budget, window)
+  return improvement.main(budget, window, readings)
 }
 
 # Scheduled chaos check. It cannot run in the agent container: there it
 # returns no findings and says why.
 export def chaos_check(readings) {
-  const backend = agents.backend_for("deep", readings)
-  const model = agents.model_for("deep", readings)
-  return chaos_check_on(backend, model)
-}
-
-def chaos_check_on(backend, model) {
-  config {
-    agent.backend = "${backend}"
-    agent.model = "${model}"
-  }
-  return chaos.run("", "/.dockerenv /run/.containerenv", "/proc/1/cgroup")
+  return chaos.main(readings)
 }
 
 # Print the factory's def surface. The factory is driven through

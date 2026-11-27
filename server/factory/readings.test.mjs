@@ -1,0 +1,115 @@
+// The readings every agent stage gets: per provider, what the capacity def
+// read, plus out_of_quota and the spend counted from the run journals.
+
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { RunsReader } from "../workspace/index.mjs";
+import { journalPrompts, readSpend, sumSpend } from "./spend.mjs";
+import { capacityExhausted, readingsArg, usage, OUT_OF_QUOTA_MS } from "./usage.mjs";
+
+const NOW = Date.parse("2026-11-27T15:00:00Z");
+const MINUTE = 60000;
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+
+// One run journal: a run of `def` with prompts [backend, start, minutes, status].
+function events(runId, def, prompts, source = "factory.jh") {
+  const out = [{ type: "RUN_START", def, source, ts: iso(prompts[0]?.[1] ?? NOW), run_id: runId }];
+  prompts.forEach(([backend, start, minutes, status = 0], index) => {
+    const step = `${runId}:1:${index}`;
+    out.push({ type: "PROMPT_START", ts: iso(start), step_id: step, backend });
+    out.push({ type: "PROMPT_END", ts: iso(start + minutes * MINUTE), step_id: step, backend, status });
+  });
+  return out;
+}
+
+function runsDir(journals) {
+  const dir = mkdtempSync(join(tmpdir(), "spend-runs-"));
+  journals.forEach((lines, index) => {
+    const day = lines[0].ts.slice(0, 10);
+    const run = join(dir, day, `10-00-0${index}-factory.jh`);
+    mkdirSync(run, { recursive: true });
+    writeFileSync(join(run, "run_summary.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+  });
+  return dir;
+}
+
+test("spend is prompt minutes per provider and stage, today and over the last 7 days", () => {
+  const dir = runsDir([
+    events("b1", "build", [["claude", NOW - 2 * 60 * MINUTE, 30], ["claude", NOW - 60 * MINUTE, 12.5]]),
+    events("b2", "build", [["claude", NOW - 3 * 24 * 60 * MINUTE, 40]]),
+    events("r1", "review", [["cursor", NOW - 30 * MINUTE, 5]]),
+    events("a1", "docs_parity", [["claude", NOW - 20 * MINUTE, 7]]),
+    events("old", "build", [["claude", NOW - 8 * 24 * 60 * MINUTE, 99]]),
+    // An agent's nested `jaiph run` writes its own journal: not counted.
+    events("b1", "main", [["claude", NOW - 10 * MINUTE, 50]], "other.jh"),
+  ]);
+  assert.deepEqual(readSpend(dir, NOW), {
+    claude: { build: { today: 42.5, week: 82.5 }, audit: { today: 7, week: 7 } },
+    cursor: { review: { today: 5, week: 5 } },
+  });
+});
+
+test("a prompt that never ended is not spend, and today starts at 00:00 UTC", () => {
+  const lines = events("t1", "triage", [["claude", NOW - 16 * 60 * MINUTE, 2]]);
+  lines.push({ type: "PROMPT_START", ts: iso(NOW - MINUTE), step_id: "open", backend: "claude" });
+  assert.deepEqual(sumSpend(journalPrompts(lines.map((line) => JSON.stringify(line)).join("\n")), NOW), { claude: { triage: { today: 0, week: 2 } } });
+});
+
+function fakeFactory({ dir, tiers = { deep: "claude:opus", quick: "claude:sonnet" }, issues = [], keys = {} } = {}) {
+  const state = {
+    usage: { at: iso(NOW - MINUTE), ok: true, why: "", tiers, readings: { claude: { logged_in: true, quota: { session: 40, week: 60 }, session_resets: "6pm" }, cursor: { logged_in: true, quota: {} } } },
+    active: [],
+  };
+  return {
+    config: { runsDir: dir ?? mkdtempSync(join(tmpdir(), "spend-empty-")) },
+    policy: { usage_gate: true },
+    store: { state, saveState() {}, getIssue: (id) => issues.find((issue) => issue.id === id) ?? null },
+    runs: dir ? Object.assign(new RunsReader(dir), { keyForRunId: (runId) => keys[runId] ?? null }) : { keyForRunId: () => null },
+  };
+}
+
+test("every provider's readings carry logged_in, quota, out_of_quota and spend", () => {
+  const dir = runsDir([events("b1", "build", [["claude", NOW - 60 * MINUTE, 10]])]);
+  const readings = JSON.parse(readingsArg(fakeFactory({ dir }), NOW));
+  assert.deepEqual(readings, {
+    claude: { logged_in: true, quota: { session: 40, week: 60 }, session_resets: "6pm", out_of_quota: false, spend: { build: { today: 10, week: 10 } } },
+    cursor: { logged_in: true, quota: {}, out_of_quota: false, spend: {} },
+  });
+  const off = fakeFactory({ dir });
+  off.policy.usage_gate = false;
+  assert.equal(readingsArg(off, NOW), "", "with the gate off each tier takes its first agent");
+});
+
+test("a prompt that failed on a usage limit marks its provider out of quota and holds the gate", () => {
+  const dir = runsDir([events("b9", "build", [["claude", NOW - 10 * MINUTE, 3, 1]])]);
+  const issue = { id: "I-0009", runs: [{ run_id: "b9" }] };
+  const factory = fakeFactory({ dir, issues: [issue], keys: { b9: "2026-11-27~10-00-00-factory.jh" } });
+  capacityExhausted(factory, "build of I-0009 stopped on a usage limit; reading capacity again", NOW);
+  assert.ok(factory.store.state.out_of_quota.claude);
+  assert.equal(JSON.parse(readingsArg(factory, NOW)).claude.out_of_quota, true);
+  assert.equal(JSON.parse(readingsArg(factory, NOW)).cursor.out_of_quota, false);
+  // A fresh reading that still picks Claude does not open the gate.
+  factory.store.state.usage = { ...factory.store.state.usage, at: iso(NOW), ok: true, stale: false };
+  const held = usage(factory, NOW);
+  assert.equal(held.state, "holding");
+  assert.equal(held.last.why, "Claude is out of quota");
+  // One that moved the work to Cursor does.
+  factory.store.state.usage.tiers = { deep: "cursor:grok-4.7", quick: "cursor:grok-4.6" };
+  assert.equal(usage(factory, NOW).state, "open");
+  factory.store.state.usage.tiers = { deep: "claude:opus" };
+  factory.store.state.usage.at = iso(NOW + OUT_OF_QUOTA_MS);
+  assert.equal(usage(factory, NOW + OUT_OF_QUOTA_MS).state, "open", "the mark ends after OUT_OF_QUOTA_MS");
+});
+
+test("a stage that refused for want of capacity ran no prompt, so nothing is marked", () => {
+  const dir = runsDir([events("b8", "build", [])]);
+  const issue = { id: "I-0008", runs: [{ run_id: "b8" }] };
+  const factory = fakeFactory({ dir, issues: [issue], keys: { b8: "2026-11-27~10-00-00-factory.jh" } });
+  capacityExhausted(factory, "build of I-0008 stopped on a usage limit; reading capacity again", NOW);
+  assert.equal(factory.store.state.out_of_quota, undefined);
+  assert.equal(factory.store.state.usage.ok, false, "but the gate holds and reads capacity again");
+});

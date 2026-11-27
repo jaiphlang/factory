@@ -299,6 +299,19 @@ test("both workers grant the keys contract.json lists, and nothing else", async 
   assert.deepEqual(granted.map((key) => (key === "oauth" ? "CLAUDE_CODE_OAUTH_TOKEN" : key)), GRANTED);
 });
 
+// Stage files set agent.backend and the agent flags in their own config
+// blocks; Jaiph applies them from an imported module only with these set.
+test("both workers let the stage files choose their agent", async () => {
+  const { IMPORT_UNLOCK } = await import("./commands.mjs");
+  const names = ["JAIPH_AGENT_BACKEND_IMPORT_UNLOCK", "JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK", "JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK"];
+  assert.deepEqual(Object.keys(IMPORT_UNLOCK), names);
+  const local = { ...config(""), isolation: "host", cloneDir: "/nonexistent", jaiph: ["jaiph"], entry: "/nonexistent/factory.jh", githubApi: "", chaosCommand: "" };
+  const { env } = new Worker(local, "all").localCommand();
+  for (const name of names) assert.equal(env[name], "1", name);
+  const entrypoint = readFileSync(new URL("../../docker/worker-entrypoint.sh", import.meta.url), "utf8");
+  for (const name of names) assert.match(entrypoint, new RegExp(`^export ${name}=1$`, "m"), name);
+});
+
 test("with no last good commit a local worker serves the shipped workflows for the host defs only", async (t) => {
   const state = mkdtempSync(join(tmpdir(), "factory-shipped-"));
   const clone = join(state, "clone");

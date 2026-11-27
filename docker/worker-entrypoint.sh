@@ -12,6 +12,13 @@ set -euo pipefail
 entry="${FACTORY_ENTRY:-/repo/.jaiph/factory/flows/factory.jh}"
 [ -f "$entry" ] || { echo "worker: $entry is missing; mount the factory's clone at /repo" >&2; exit 1; }
 
+# Stage files choose their agent per step in their own config blocks; Jaiph
+# applies agent.backend and the agent flags from an imported module only
+# with these set (server/workers/commands.mjs sets them for local workers).
+export JAIPH_AGENT_BACKEND_IMPORT_UNLOCK=1
+export JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK=1
+export JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK=1
+
 mkdir -p "$HOME"
 # The mounts belong to the host user; tell git that is expected.
 git config --global --add safe.directory '*'

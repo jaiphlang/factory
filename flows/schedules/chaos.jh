@@ -9,6 +9,7 @@
 #
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git
+import "../lib/agents.jh" as agents
 
 const investigator_role = """
   You are an investigator in an autonomous software factory. The chaos
@@ -125,6 +126,23 @@ script chaos_findings = python3'''
   }))
 '''
 
+# The chaos check schedule, on the quick tier. It cannot run in the agent
+# container: there it returns no findings and says why.
+export def main(readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return chaos_on(backend, model)
+}
+
+def chaos_on(backend, model) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return run("", "/.dockerenv /run/.containerenv", "/proc/1/cgroup")
+}
+
 # `command` is the harness command, "" for the default. `markers` and
 # `cgroup` say what counts as a container (see docs/chaos.md), so a test can
 # stand in for either. Returns {source, summary, findings[]}: no findings
@@ -143,12 +161,15 @@ export def run(command, markers, cgroup) {
   }
   const before = common.worktree_fingerprint()
   const skills = common.skills_index("audit")
+  const budget_line = agents.budget_note("audit")
   prompt """
     <role>
     ${investigator_role}
     </role>
 
     ${skills}
+
+    ${budget_line}
 
     <harness_result>
     ${result}

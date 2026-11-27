@@ -6,6 +6,7 @@
 # prompt.
 #
 import "../lib/common.jh" as common
+import "../lib/agents.jh" as agents
 
 const role = """
   You answer questions about a software factory for the maintainer who runs
@@ -14,6 +15,25 @@ const role = """
   run anything, open files, or change an issue or a setting; when asked to,
   say what the maintainer can do in the UI instead.
 """
+
+# The Help page's question, on the quick tier. ask_on gives the agent no
+# tools, no MCP servers and no permission to run or write.
+export def main(question, history, context, readings) {
+  const agent = agents.pick("quick", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return ask_on(backend, model, question, history, context)
+}
+
+def ask_on(backend, model, question, history, context) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+    agent.claude_flags = "--permission-mode default --strict-mcp-config --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand"
+    agent.cursor_flags = "--mode ask"
+  }
+  return run(question, history, context)
+}
 
 # Answer `question`. `history` holds earlier turns of the chat as Q:/A:
 # pairs, or "". `context` is the control plane's snapshot. Returns JSON

@@ -78,7 +78,7 @@ const status = {
       at: new Date().toISOString(),
       tiers: { deep: "cursor:grok-4.7" },
       why: "Claude is at 98% (limit 90%)",
-      readings: { claude: { session: 8, week: 98 }, cursor: { ok: true } },
+      readings: { claude: { logged_in: true, quota: { session: 8, week: 98 } }, cursor: { logged_in: true, quota: {} } },
     },
   },
   clone: { workspace: "/repo", path: "/clone", ahead: 0 },

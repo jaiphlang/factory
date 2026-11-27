@@ -1,29 +1,30 @@
 # The factory recipe
 
-`factory.jh` is the registry: it exports one def per stage of the contract, named as in `contract.json`, and each one chooses the agent and calls `main` in that stage's file. A def's name and parameters stay in `factory.jh`; what a stage does lives in its file. [The workflow contract](../docs/contract.md) is the convention a workflow set keeps. This page is the map of the files.
+`factory.jh` is the registry: it exports one def per stage of the contract, named as in `contract.json`, and each one passes its parameters, `readings` included, to `main` in that stage's file. A def's name and parameters stay in `factory.jh`; what a stage does lives in its file. [The workflow contract](../docs/contract.md) is the convention a workflow set keeps. This page is the map of the files.
 
 Four places are yours to change. The rest is the factory's own recipe.
 
 - [`lib/tests.jh`](lib/tests.jh) runs the project's check command. Build and a sync resolution get it passed in; Integrate reads it from factory.json (`check_command`).
-- [`lib/agents.jh`](lib/agents.jh) chooses which agent takes which work.
+- [`lib/agents.jh`](lib/agents.jh) chooses which agent takes which work, within which limits, and how many minutes each stage may take.
 - [`ship.jh`](ship.jh) is what Ship does after the pull.
 - [`schedules/`](schedules) holds the scheduled jobs.
 
-Jaiph applies the agent backend and the agent flags only from `factory.jh`, so those lines stay in the entry file.
+Each stage file chooses its agent in `lib/agents.jh` and sets `agent.backend` and `agent.model` in the config block of a small `*_on` helper. Jaiph applies a backend or agent flags from an imported file only with `JAIPH_AGENT_BACKEND_IMPORT_UNLOCK`, `JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK` and `JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK` set to `1`, which both workers do. `integrate` and `resolve_sync` still choose in `factory.jh`.
 
 ## Stages
 
-One file per stage, at the top of `flows/`, each with `export def main`. In pipeline order. Inputs are the stage's parameters (the agent is chosen in `factory.jh`, which passes the model); the output is the JSON the stage returns.
+One file per stage, at the top of `flows/`, each with `export def main`. In pipeline order. Inputs are the stage's parameters; agent stages also take `readings` and pick their agent from it; the output is the JSON the stage returns.
 
-**Triage** — [`triage.jh`](triage.jh) — agent, read-only. Inputs: issue id, title, body, earlier context. Output: decision, kind, risk, tier, effort, priority, title, summary, plan, question, form, tasks.
+**Triage** — [`triage.jh`](triage.jh) — agent on the quick tier, read-only. Inputs: issue id, title, body, earlier context. Output: decision, kind, risk, tier, effort, priority, title, summary, plan, question, form, tasks.
 
-**Build** — [`build.jh`](build.jh) — agent. Inputs: id, title, plan, feedback, the check command, a prior patch, model, effort. Output: the patch stats, the check result, and the builder's confidence. The patch is `changes.patch`.
+**Build** — [`build.jh`](build.jh) — agent. Inputs: id, title, plan, feedback, the check command, a prior patch, tier (by risk), effort. Output: the patch stats, the check result, and the builder's confidence. The patch is `changes.patch`.
 
 **Rewire** — [`rewire.jh`](rewire.jh) — agent. Build for the factory's own workflows: changes only the workflows, from a written instruction.
 
-**Review** — [`review.jh`](review.jh) — agent, read-only. Inputs: id, title, plan, the builder's patch, the commit it was built on, the builder's tests outcome, model, effort. Output: recommendation, verdict, summary, notes, highlights, quality. Runs right after the build.
+**Review** — [`review.jh`](review.jh) — agent on the other tier from the build. Inputs: id, title, plan, the builder's patch, the commit it was built on, the builder's tests outcome, the build's tier, effort, readings. Output: recommendation, verdict, summary, notes, highlights, quality. Runs right after the build.
 
 **Integrate** — [`integrate.jh`](integrate.jh) — the merge queue; an agent only when a replay conflicts. Inputs: issue ids, patch files and plan files (one line each, in landing order), the commit to integrate onto, model, effort. Replays the patches, resolves a conflict (`recover`), runs [`lib/tests.jh`](lib/tests.jh) once on the combined tree (the check command from factory.json, or the flow tests when only the workflows change) and the contract check, bisects a failing batch. Output: status (`landed`, `failed`, `unresolved`), commits, base, failed id, output, changed; the landed commits are the artifact `landed.bundle`.
+
 
 **Ship** — [`ship.jh`](ship.jh) — **[host]**. Inputs: your checkout and branch. Output: `{head, refused, steps}`. The default only fast-forwards. A refused pull stops the flow before `after_pull`. The first line of the comment above `ship` in `factory.jh` is the button's subtitle.
 
@@ -67,7 +68,7 @@ Not stages.
 ## Lib
 
 - [`lib/tests.jh`](lib/tests.jh) — the check command, as the factory passes it. Do not paste a command into this file.
-- [`lib/agents.jh`](lib/agents.jh) — roster, backends, models.
+- [`lib/agents.jh`](lib/agents.jh) — roster, limits, `deep_from_risk`, stage budgets; `pick`, `cross_pick`, `budget_note`.
 - [`lib/usage.jh`](lib/usage.jh) — reads Claude's usage and whether Cursor can log in.
 - [`lib/git.jh`](lib/git.jh) — scratch clones, patches, sync, merges, pull.
 - [`lib/common.jh`](lib/common.jh) — JSON, scores, skills index.

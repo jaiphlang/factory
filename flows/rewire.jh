@@ -13,6 +13,7 @@ import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 import "./lib/excerpts.jh" as excerpts
 import "./build.jh" as build_flow
+import "./lib/agents.jh" as agents
 
 const editor_role = """
   You maintain the workflows of an autonomous software factory. They are
@@ -47,9 +48,28 @@ export def flows_dir() {
   return common.repo_relative("${module.dir}")
 }
 
-# The rewire stage: edit the factory's workflows. `instruction` is what a human asked for.
-# `feedback` and `prior_patch` continue a previous attempt, as in a build.
-export def main(id, instruction, feedback, prior_patch) {
+# The rewire stage: edit the factory's workflows. `instruction` is what a
+# human asked for. `feedback` and `prior_patch` continue a previous attempt,
+# as in a build. A workflow edit is always risk 10 (it changes the
+# factory's own gates), at or above deep_from_risk, so it runs on the deep
+# tier; the agent is chosen in lib/agents.jh from `readings`.
+export def main(id, instruction, feedback, prior_patch, readings) {
+  const agent = agents.pick("deep", readings)
+  const backend = agents.backend_of(agent)
+  const model = agents.model_of(agent)
+  return rewire_on(backend, model, id, instruction, feedback, prior_patch)
+}
+
+def rewire_on(backend, model, id, instruction, feedback, prior_patch) {
+  config {
+    agent.backend = "${backend}"
+    agent.model = "${model}"
+  }
+  return run(id, instruction, feedback, prior_patch)
+}
+
+# Edit the workflows with the agent already chosen.
+export def run(id, instruction, feedback, prior_patch) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("flows-${id}")
   const base = git.head(dir)
@@ -60,6 +80,7 @@ export def main(id, instruction, feedback, prior_patch) {
   const flows = flows_dir()
   const rubric = common.confidence_rubric()
   const excerpts_rubric = excerpts.key_changes_rubric()
+  const budget = agents.budget_note("rewire")
 
   const answer = prompt """
     <role>
@@ -71,6 +92,7 @@ export def main(id, instruction, feedback, prior_patch) {
     ${skills}
 
     <flow_edit id="${id}">
+    ${budget}
     Task directory: ${dir}
     Workflows directory (in the task directory): ${flows}
 
