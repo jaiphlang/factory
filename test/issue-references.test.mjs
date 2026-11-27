@@ -66,7 +66,7 @@ test("a referenced plan is clipped, and the request is used when there is no pla
 test("a reverted issue says so, with its commit and the revert", () => {
   const factory = fakeFactory([issue("I-0042", { state: "reverted", commit: "abc123", reverted_by: "def456", plan: "Do it this way." })]);
   const text = referencedIssues(factory, issue("I-0050", { body: "I reverted I-0042, do it another way" }));
-  assert.match(text, /State: reverted\nReverted: it landed as abc123 and was undone by def456\./);
+  assert.match(text, /State: reverted\nUndone: it landed as abc123 and was taken out by def456\./);
   assert.match(text, /Do it this way\./);
 });
 
@@ -95,7 +95,7 @@ test("triage and build receive the block through forAgent", () => {
   assert.match(triage.context, /Old plan\./);
   const [def, build] = stageCall(factory, "build", target);
   assert.equal(def, "build");
-  assert.match(build.plan, /^New plan\.\n\n## Referenced issues[\s\S]*Reverted: it landed as abc/);
+  assert.match(build.plan, /^New plan\.\n\n## Referenced issues[\s\S]*Undone: it landed as abc/);
   assert.ok(factory.passed.includes(triage.context) && factory.passed.includes(build.plan));
 
   const plain = issue("I-0051", { plan: "Only this." });

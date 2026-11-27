@@ -22,11 +22,10 @@ import { agentPlan } from "./stages.mjs";
 export const INTEGRATE_DEF = "integrate";
 
 // The approved issues Integrate takes, in landing order: by priority, then
-// oldest. A submitted patch waits for its `after` here; a sync resolution
-// lands on its own path (driveLane).
+// oldest. A submitted patch waits for its `after` here.
 export function mergeable(factory, issues) {
   const waits = (issue) => issue.type === "patch" && Boolean(factory.waitingFor(issue));
-  return byPriority(issues).filter((issue) => issue.state === "approved" && issue.type !== "sync" && issue.patch && !waits(issue));
+  return byPriority(issues).filter((issue) => issue.state === "approved" && issue.patch && !waits(issue));
 }
 
 const alone = (factory, issue) => factory.changesWorkflows(issue);

@@ -1,55 +1,95 @@
 #
-# Ship: what the Ship button and a Ship schedule run, on the host worker,
-# with no prompts. The default only pulls: it fast-forwards your checkout to
-# the factory's clone exactly as pull_into does (it refuses when the checkout
-# is on another branch, has uncommitted changes or has commits the clone
-# lacks) and never merges or forces.
+# Ship: deploy. What the Ship button and a Ship schedule run, on the host
+# worker, with no prompts. The factory passes the commit to ship (the
+# clone's head when you pressed Ship), your checkout and its branch.
 #
-# Add your own steps to `after_pull`: restart a factory that runs from this
-# checkout, redeploy, push. They run only after a successful pull; a refused
-# pull stops the flow before them. The comment above `ship` in factory.jh is
-# the button's subtitle: change it when your steps change what Ship does.
+# The default recipe pulls `commit` into your checkout: it fast-forwards the
+# checkout and refuses when it is on another branch, has uncommitted changes
+# or has commits the clone lacks; it never merges or forces. Replace or
+# extend `main` with your own steps: restart a factory that runs from this
+# checkout, redeploy, publish, push. The comment above `ship` in factory.jh
+# is the button's subtitle: change it when your steps change what Ship does.
 #
-import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 
-# Why a refused pull was refused: its message, trimmed, never empty.
-script ship_refusal = python3'''
+# Fast-forwards your checkout ($2) to commit $1 of the factory's clone (the
+# workspace) on branch $3, and prints the checkout's new head. Refuses,
+# saying why, unless the checkout is a clean git checkout on that branch
+# and behind the commit; any other failure says what git said.
+script pull_commit = '''
+  set -euo pipefail
+  commit="$1"; target="$2"; branch="$3"; clone="$PWD"
+  if [ ! -d "$target" ]; then
+    echo "your checkout $target is not a directory" >&2; exit 1
+  fi
+  if ! git -C "$clone" cat-file -e "$commit^{commit}" 2>/dev/null; then
+    echo "the factory's clone has no commit $commit" >&2; exit 1
+  fi
+  if ! git -C "$clone" merge-base --is-ancestor "$commit" "refs/heads/$branch" 2>/dev/null; then
+    echo "$commit is not on the factory's $branch" >&2; exit 1
+  fi
+  cd "$target"
+  if ! top="$(git rev-parse --show-toplevel 2>&1)"; then
+    echo "$target is not a git checkout: $top" >&2; exit 1
+  fi
+  current="$(git symbolic-ref --quiet --short HEAD || true)"
+  if [ "$current" != "$branch" ]; then
+    echo "your checkout is on '${current:-a detached commit}', not '$branch'" >&2; exit 1
+  fi
+  if ! changes="$(git status --porcelain --untracked-files=no 2>&1)"; then
+    echo "git status failed in your checkout: $changes" >&2; exit 1
+  fi
+  if [ -n "$changes" ]; then
+    count="$(printf '%s\n' "$changes" | wc -l | tr -d ' ')"
+    if [ "$count" = 1 ]; then files="1 file"; else files="$count files"; fi
+    echo "your checkout has uncommitted changes in $files" >&2; exit 1
+  fi
+  if ! git -C "$clone" merge-base --is-ancestor "$(git rev-parse HEAD)" "$commit" 2>/dev/null; then
+    echo "your $branch has commits the factory's clone has not taken yet; ship again once it has synced" >&2; exit 1
+  fi
+  if ! out="$(git fetch --quiet "$clone" "$branch" 2>&1)"; then
+    echo "git fetch failed: ${out:-it gave no reason}" >&2; exit 1
+  fi
+  if ! out="$(git merge --quiet --ff-only "$commit" 2>&1)"; then
+    echo "git pull failed: ${out:-it gave no reason}" >&2; exit 1
+  fi
+  git rev-parse HEAD
+'''
+
+# The ship result. Each argument carries a one-letter prefix and a colon,
+# so an empty value is not dropped: status, commit, steps (one per line)
+# and reason.
+script ship_result = python3'''
+  import json
   import sys
 
-  print(sys.argv[1].strip() or "the pull failed and gave no reason", end="")
+  status, commit, steps, reason = (arg[2:] for arg in sys.argv[1:5])
+  print(json.dumps({"status": status, "commit": commit, "steps": [line.strip() for line in steps.splitlines() if line.strip()],
+                    "reason": reason.strip() or ("" if status == "shipped" else "it gave no reason")}))
 '''
 
 # Why the pull was refused, or "" when it fast-forwarded the checkout.
-def refusal(target, branch) {
-  git.pull_into(target, branch) catch (problem) {
-    return ship_refusal(problem)
+def refusal(commit, target, branch) {
+  pull_commit(commit, target, branch) catch (problem) {
+    return "${problem}"
   }
   return ""
 }
 
-# Your steps after a successful pull. `target` is your checkout, now at
-# `head`; the workspace is the factory's clone. Return what they did, one
-# line per step, for the Ship result ("" for none). A step that fails fails
-# the run, and the Ship result shows its error.
-def after_pull(target, head) {
-  return ""
-}
-
-# Pulls, then runs your steps. Returns JSON {head, refused, steps}: head is
-# the commit your checkout is on now ("" when refused), refused is why the
-# pull was refused ("" when it was not), steps what after_pull did.
-export def main(target, branch) {
+# Pulls `commit` into your checkout `target` on `branch`. Returns {status:
+# shipped | refused | failed, commit, steps: [one line per step], reason}:
+# refused when the pull was refused (nothing changed), failed when a later
+# step failed.
+export def main(commit, target, branch) {
   git.in_repo()
-  # A literal "" argument would be dropped, so the empty ones are names.
-  const none = ""
-  const refused = refusal(target, branch)
+  const refused = refusal(commit, target, branch)
   if refused != "" {
-    log "Ship stopped, the pull was refused: ${refused}"
-    return common.to_json("head", none, "refused", refused, "steps", none)
+    log "Ship refused: ${refused}"
+    return ship_result("s:refused", "c:${commit}", "t:", "r:${refused}")
   }
-  const head = git.head(target)
-  log "Pulled ${target} to ${head}"
-  const steps = after_pull(target, head)
-  return common.to_json("head", head, "refused", none, "steps", steps)
+  log "Pulled ${commit} into ${target}"
+  const steps = "Pulled ${commit} into your checkout."
+  # Your steps go here, each adding a line to steps. One that fails can
+  # return ship_result("s:failed", "c:${commit}", "t:${steps}", "r:<why>").
+  return ship_result("s:shipped", "c:${commit}", "t:${steps}", "r:")
 }

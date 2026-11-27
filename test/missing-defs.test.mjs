@@ -1,6 +1,6 @@
 // A workflow set that lacks an optional def is skipped with one plain note:
 // no tick error, and the note is not repeated on later ticks. Shipping runs
-// the ship def, or pull_into when the workflows have no ship def.
+// the ship def; a workflow set without one ships nothing until it has it.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -17,16 +17,19 @@ function fakeFactory({ needsSync = false } = {}) {
     baseBranch: "main",
     config: { workspace: "/work" },
     policy: { usage_gate: true },
-    workers: { agentCredentials: () => [] },
     store: { state: { pull: { pending: true }, active: [], usage: null }, saveState() {} },
-    repo: { needsSync: () => needsSync },
+    repo: { needsSync: () => needsSync, head: () => "c".repeat(40), aheadCommits: () => [] },
+    workers: { agentCredentials: () => [], up: () => true, roleOf: () => "agent" },
     syncProblem: () => "",
-    conflictIssue: () => null,
+    startSync: async () => { factory.dispatched.push("sync"); },
     laneBusy: () => false,
     log: (line) => factory.logs.push(line),
     missingDefNote: (def) => missingDefNote(factory, def),
     needsDef: (def) => check(factory, def),
-    dispatch: async (def) => { factory.dispatched.push(def); },
+    dispatch: async (def, args) => {
+      factory.dispatched.push(def);
+      factory.args = args;
+    },
   };
   factory.usage = (at) => usage(factory, at);
   factory.refreshUsage = (at) => refreshUsage(factory, at);
@@ -47,27 +50,20 @@ test("a missing sync def before a ship is skipped once", async () => {
   assert.equal(factory.logs.filter((line) => line.includes("no sync def")).length, 1);
 });
 
-test("without a ship def a missing pull_into def keeps the ship queued with one note", async () => {
+test("without a ship def the ship stays queued with one note: there is no fallback", async () => {
   const factory = fakeFactory();
+  factory.defParams = { capacity: [], sync: [], pull_into: [] };
   for (let tick = 0; tick < 3; tick++) await driveShip(factory);
   assert.deepEqual(factory.dispatched, []);
   assert.equal(factory.store.state.pull.pending, true);
-  assert.equal(factory.logs.filter((line) => line.includes("no pull_into def")).length, 1);
-  assert.equal(factory.logs.filter((line) => line.includes("no ship def")).length, 0);
+  assert.equal(factory.logs.filter((line) => line.includes("no ship def")).length, 1);
 });
 
-test("a workflow set without a ship def falls back to pull_into", async () => {
+test("a workflow set that serves the ship def ships through it, with the clone's head", async () => {
   const factory = fakeFactory();
-  factory.defParams = { capacity: [], sync: [], pull_into: [] };
-  await driveShip(factory);
-  assert.deepEqual(factory.dispatched, ["pull_into"]);
-  assert.equal(factory.logs.length, 0);
-});
-
-test("a workflow set that serves the ship def ships through it", async () => {
-  const factory = fakeFactory();
-  factory.defParams = { capacity: [], sync: [], pull_into: [], ship: [] };
+  factory.defParams = { capacity: [], sync: [], ship: [] };
   await driveShip(factory);
   assert.deepEqual(factory.dispatched, ["ship"]);
+  assert.deepEqual(factory.args, { commit: "c".repeat(40), target: "/work", branch: "main" });
   assert.equal(factory.logs.length, 0);
 });

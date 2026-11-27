@@ -1,6 +1,6 @@
 // Credentials for a custom ship flow. factory.json `ship_env` names variables;
 // the values are the factory's own environment. Only the host's `ship` run
-// is granted them. Every other def, including the pull_into fallback, is
+// is granted them. Every other def is
 // granted empty when it declares the name. Agents are not granted these
 // names, even when one is also an agent credential.
 

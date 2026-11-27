@@ -4,12 +4,12 @@
 
 Four places are yours to change. The rest is the factory's own recipe.
 
-- [`lib/tests.jh`](lib/tests.jh) runs the project's check command. Build and a sync resolution get it passed in; Integrate reads it from factory.json (`check_command`).
+- [`lib/tests.jh`](lib/tests.jh) runs the project's check command. Build gets it passed in; Integrate reads it from factory.json (`check_command`).
 - [`lib/agents.jh`](lib/agents.jh) chooses which agent takes which work, within which limits, and how many minutes each stage may take.
-- [`ship.jh`](ship.jh) is what Ship does after the pull.
+- [`ship.jh`](ship.jh) is what Ship does: deploy. The default pulls the shipped commit into your checkout; replace or extend its `main`.
 - [`schedules/`](schedules) holds the scheduled jobs.
 
-Each stage file chooses its agent in `lib/agents.jh` and sets `agent.backend` and `agent.model` in the config block of a small `*_on` helper. Jaiph applies a backend or agent flags from an imported file only with `JAIPH_AGENT_BACKEND_IMPORT_UNLOCK`, `JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK` and `JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK` set to `1`, which both workers do. `integrate` and `resolve_sync` still choose in `factory.jh`.
+Each stage file chooses its agent in `lib/agents.jh` and sets `agent.backend` and `agent.model` in the config block of a small `*_on` helper. Jaiph applies a backend or agent flags from an imported file only with `JAIPH_AGENT_BACKEND_IMPORT_UNLOCK`, `JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK` and `JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK` set to `1`, which both workers do. `integrate` still chooses in `factory.jh`. Sync and undo pick the deep tier in [`lib/history.jh`](lib/history.jh), only when a replay conflicts.
 
 ## Stages
 
@@ -25,20 +25,17 @@ One file per stage, at the top of `flows/`, each with `export def main`. In pipe
 
 **Integrate** — [`integrate.jh`](integrate.jh) — the merge queue; an agent only when a replay conflicts. Inputs: issue ids, patch files and plan files (one line each, in landing order), the commit to integrate onto, model, effort. Replays the patches, resolves a conflict (`recover`), runs [`lib/tests.jh`](lib/tests.jh) once on the combined tree (the check command from factory.json, or the flow tests when only the workflows change) and the contract check, bisects a failing batch. Output: status (`landed`, `failed`, `unresolved`), commits, base, failed id, output, changed; the landed commits are the artifact `landed.bundle`.
 
+**Ship** — [`ship.jh`](ship.jh) — **[host]**. Inputs: the commit to ship, your checkout and its branch. Output: `{status: shipped | refused | failed, commit, steps, reason}`, `steps` one line per step. The default pulls the commit into your checkout and refuses when it cannot fast-forward. The first line of the comment above `ship` in `factory.jh` is the button's subtitle.
 
-**Ship** — [`ship.jh`](ship.jh) — **[host]**. Inputs: your checkout and branch. Output: `{head, refused, steps}`. The default only fast-forwards. A refused pull stops the flow before `after_pull`. The first line of the comment above `ship` in `factory.jh` is the button's subtitle.
+**Sync** — [`sync.jh`](sync.jh) — an agent only when a replay conflicts. Inputs: your commit (`upstream`, fetched into the clone by the factory), the branch, your note on an earlier attempt, readings. Fast-forwards when the clone has nothing unshipped, else rebases the unshipped commits onto your commit in a scratch clone with `recover` on a conflict. Output: `{status: in-sync | fast-forwarded | rebased | unresolved, head, rewritten, summary, bundle}`; a rebase's commits are the artifact `synced.bundle`, and the factory moves the clone.
 
-**Sync** — [`sync.jh`](sync.jh) — **[host]**. Inputs: your checkout and branch. Output: `status|head|upstream`.
-
-**Undo** — [`undo.jh`](undo.jh) — **[host]**. Input: the commit to undo. Output: `{commit}`.
+**Undo** — [`undo.jh`](undo.jh) — an agent only when a replay conflicts. Inputs: issue id, its commit, `shipped` ("true" when your checkout has the commit), readings. Drops an unshipped commit, replaying the commits after it (artifact `undone.bundle`); otherwise writes the inverse patch as the artifact `undo.patch`. Output: `{status: undone | needs_change, head, rewritten, patch, base_sha, summary}`.
 
 ## Internal steps
 
 Not contract defs: the control plane still calls them through `factory.jh` until the stages take their work over.
 
-- [`steps/land.jh`](steps/land.jh) — **[host]**. `validate_landed` validates the workflows after Integrate landed a change to them, rolling the clone back when they would not load; `land_merge` lands a resolved sync as a merge and validates. The validation is also what Settings saves run.
-- [`support/sync_resolve.jh`](support/sync_resolve.jh) — agent. `resolve_sync`: resolves a sync conflict in a scratch clone and runs the test recipe.
-- [`host/pull_into.jh`](host/pull_into.jh) — **[host]**. The fast-forward Ship falls back to when `ship` is not served. Output: `{head}`.
+- [`steps/land.jh`](steps/land.jh) — **[host]**. `validate_landed` validates the workflows after Integrate, a sync or an undo moved the clone to commits that change them, rolling the clone back when they would not load. The validation is also what Settings saves run.
 
 ## Schedules
 
@@ -70,7 +67,8 @@ Not stages.
 - [`lib/tests.jh`](lib/tests.jh) — the check command, as the factory passes it. Do not paste a command into this file.
 - [`lib/agents.jh`](lib/agents.jh) — roster, limits, `deep_from_risk`, stage budgets; `pick`, `cross_pick`, `budget_note`.
 - [`lib/usage.jh`](lib/usage.jh) — reads Claude's usage and whether Cursor can log in.
-- [`lib/git.jh`](lib/git.jh) — scratch clones, patches, sync, merges, pull.
+- [`lib/git.jh`](lib/git.jh) — scratch clones, patches, rollback, saved files.
+- [`lib/history.jh`](lib/history.jh) — rewriting the factory's history for sync and undo: replay, `recover`, the bundle, the inverse patch.
 - [`lib/common.jh`](lib/common.jh) — JSON, skills index.
 - [`lib/excerpts.jh`](lib/excerpts.jh) — how the builder names its `key_changes`.
 - [`lib/prompts.jh`](lib/prompts.jh) — shared wording: effort, writing style, UI text rules, confidence rubric.

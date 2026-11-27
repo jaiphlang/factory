@@ -1,7 +1,7 @@
 // The ledger schema this factory writes. Migration NNNN brings a ledger to schema N.
 // Bump this when a migration is added, in the same change as the module.
 
-export const CURRENT_SCHEMA = 7;
+export const CURRENT_SCHEMA = 8;
 
 export function newerSchemaMessage(found) {
   return `This ledger is schema ${found}, which is newer than this factory's schema ${CURRENT_SCHEMA}, so the factory did not start.`;

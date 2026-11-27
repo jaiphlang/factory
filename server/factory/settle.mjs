@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
 import { clip, megabytes } from "../core/text.mjs";
-import { isShipDef, noteRunDir, runKey } from "./run-dir.mjs";
+import { noteRunDir, runKey } from "./run-dir.mjs";
 import { STAGES, stageKey, stageLabel, statusOf } from "./stages.mjs";
 
 // Where init puts the workflows; the "flows" setting can move them.
@@ -136,7 +136,6 @@ export function refusesPaths(factory, issue, facts, stage) {
 // The builder (build, or rewire for a workflow edit) answers built,
 // needs_info or failed. Only built has a patch.
 export function settleBuild(factory, issue, result, run) {
-  if (issue.type === "sync") return factory.settleConflictBuild(issue, result, run);
   const status = statusOf("build", result);
   if (status === "needs_info") return builderAsks(factory, issue, result);
   if (status === "failed") {
@@ -253,27 +252,23 @@ export function settleReview(factory, issue, result, run) {
 // change whose patch touches the workflows directory. Landing it validates
 // the workflows and rolls back when they break; the worker then restarts.
 export function changesWorkflows(factory, issue) {
-  return issue.type === "flows" || issue.type === "sync" || workflowPaths(issue.patch?.paths ?? [], factory.config?.flowsRel ?? DEFAULT_FLOWS).length > 0;
+  return issue.type === "flows" || workflowPaths(issue.patch?.paths ?? [], factory.config?.flowsRel ?? DEFAULT_FLOWS).length > 0;
 }
 
 // The landing after Integrate validated the workflows it changed
-// (validate_landed), or a resolved sync landed as a merge (land_merge).
-export function settleLand(factory, issue, result) {
+// (validate_landed).
+export async function settleLand(factory, issue, result) {
   issue.commit = issue.landing?.commit || String(result.commit ?? "");
   delete issue.landing;
   issue.landed_at = new Date().toISOString();
   rmSync(join(factory.config.handoffDir, `${issue.id}.patch`), { force: true });
   if (factory.changesWorkflows(issue)) factory.flowsChanged = true;
-  if (issue.type === "sync") {
-    // The clone now has your commit: syncing goes on as usual.
-    factory.store.state.sync = null;
-    factory.store.saveState();
-  }
   factory.store.transition(issue, "done", "factory", `landed as ${issue.commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
   // The landed snapshot moves only after the commit is complete, so a
   // sibling never reads the clone mid-landing.
   factory.refreshLanded?.();
   factory.noteConflicts?.();
+  await factory.afterLanding?.(issue);
 }
 
 // The worker answered nothing useful: the call timed out, the connection
@@ -307,8 +302,10 @@ export async function settle(factory, entry) {
   const status = run ? run.status : "interrupted";
   const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
 
-  if (entry.def === "undo" || entry.def === "revert") return factory.settleRevert(entry, run, status, text); // stored def name
-  if (isShipDef(entry.def)) return factory.settleShip(entry, run, status, text);
+  // A sync's or an undo's rewrite that changed the workflows, validated.
+  if (entry.validates) return factory.settleValidated(entry, run, status, text);
+  if (entry.def === "undo" || entry.def === "revert") return factory.settleUndo(entry, run, status, text); // stored def name
+  if (entry.def === "ship") return factory.settleShip(entry, run, status, text);
   // Integrate settles every issue it took, landed or not (integrate-settle.mjs).
   if (entry.batch) return factory.settleIntegrateRun(entry, run, status, text);
   const stage = stageKey(entry.stage);
@@ -342,7 +339,7 @@ export async function settle(factory, entry) {
       if (stage === "triage") factory.settleTriage(issue, result);
       else if (stage === "build") factory.settleBuild(issue, result, run);
       else if (stage === "review") factory.settleReview(issue, result, run);
-      else factory.settleLand(issue, result);
+      else await factory.settleLand(issue, result);
       issue.limit_retries = 0;
       issue.interruptions = 0;
       issue.interventions = 0;
@@ -357,7 +354,7 @@ export async function settle(factory, entry) {
   } else if (entry.def === "capacity") {
     factory.settleUsage(run, status, text);
   } else if (entry.def === "sync") {
-    factory.settleSync(run, status, text);
+    await factory.settleSync(entry, run, status, text);
   } else if (entry.def === "save_files") {
     factory.settleSave(entry, run, status, text);
   } else if (entry.def === "selfcheck" && status === "succeeded") {

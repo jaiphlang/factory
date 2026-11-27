@@ -1,7 +1,9 @@
 // The shipped ship flow (flows/ship.jh), run by jaiph on scratch
-// repositories: by default it is the pull and nothing else, with pull_into's
-// refusals and result, and git's own reason for any other failure. A step a
-// repository adds runs after a successful pull, never after a refused one.
+// repositories: by default it pulls the commit it is given into your
+// checkout and returns {status: shipped | refused | failed, commit, steps,
+// reason}, with git's own reason for any other failure. A step a
+// repository adds to main runs after a successful pull, never after a
+// refused one, and a step that fails makes the ship failed.
 
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
@@ -15,36 +17,44 @@ const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const root = mkdtempSync(join(tmpdir(), "factory-ship-"));
 const git = (cwd, ...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd, encoding: "utf8" }).trim();
 
-// Calls ship.main on one checkout and pull_into on a twin of it.
+// Calls ship.main with the clone's head.
 const ENTRY = `import "./ship.jh" as ship
 import "./lib/git.jh" as git
 
-def pull_outcome(target, branch) {
-  git.pull_into(target, branch) catch (problem) {
-    return "refused: \${problem}"
-  }
-  return "pulled"
-}
-
-export def main(ship_target, pull_target, branch) {
-  const shipped = ship.main(ship_target, branch)
-  const pulled = pull_outcome(pull_target, branch)
-  return "\${pulled}|\${shipped}"
+export def main(target, branch) {
+  const head = git.head(".")
+  return ship.main(head, target, branch)
 }
 `;
 
-// A repository step: it records the commit next to the checkout and says so.
-const MARK_STEP = `script mark_shipped = '''
-  echo "$2" > "$1.marker"
-  printf "marked %s" "$2"
-'''
+// A repository's own step after the pull, as a repository adds it to main:
+// it records the commit next to the checkout, or fails when a .fail file is
+// there, and its line joins the steps.
+const MARK_STEP = [
+  "script mark_shipped = '''",
+  '  echo "$2" > "$1.marker"',
+  '  test ! -e "$1.fail"',
+  '  printf "marked %s" "$2"',
+  "'''",
+  "",
+  "def marked(commit, target, steps) {",
+  "  mark_shipped(target, commit) catch (problem) {",
+  '    return ship_result("s:failed", "c:${commit}", "t:${steps}", "r:the marker step failed")',
+  "  }",
+  '  const line = "marked ${commit}"',
+  '  const all = """',
+  '    ${steps}',
+  '    ${line}',
+  '  """',
+  '  return ship_result("s:shipped", "c:${commit}", "t:${all}", "r:")',
+  "}",
+  "",
+].join("\n");
 
-def after_pull(target, head) {
-  return mark_shipped(target, head)
-}`;
+const DEFAULT_RETURN = 'return ship_result("s:shipped", "c:${commit}", "t:${steps}", "r:")';
 
-// The factory's clone (the jaiph workspace, holding the workflows) and two
-// identical checkouts of it, set up by `arrange`.
+// The factory's clone (the jaiph workspace, holding the workflows) and a
+// checkout of it, set up by `arrange`. `step` adds the repository's step.
 function scenario(name, arrange, { step = false } = {}) {
   const dir = join(root, name);
   const clone = join(dir, "clone");
@@ -56,34 +66,26 @@ function scenario(name, arrange, { step = false } = {}) {
   const flows = join(dir, "flows");
   mkdirSync(join(flows, "lib"), { recursive: true });
   for (const file of ["common.jh", "git.jh", "prompts.jh"]) cpSync(join(home, "flows", "lib", file), join(flows, "lib", file));
-  const ship = readFileSync(join(home, "flows", "ship.jh"), "utf8");
-  const custom = ship.replace(/def after_pull\(target, head\) \{\n {2}return ""\n\}/, MARK_STEP);
-  assert.notEqual(custom, ship, "ship.jh has the after_pull this test replaces");
-  writeFileSync(join(flows, "ship.jh"), step ? custom : ship);
+  let ship = readFileSync(join(home, "flows", "ship.jh"), "utf8");
+  if (step) {
+    const custom = ship.replace(DEFAULT_RETURN, "return marked(commit, target, steps)");
+    assert.notEqual(custom, ship, "ship.jh has the return this test replaces");
+    ship = `${custom}\n${MARK_STEP}`;
+  }
+  writeFileSync(join(flows, "ship.jh"), ship);
   writeFileSync(join(flows, "try.jh"), ENTRY);
-  const targets = ["ship", "pull"].map((which) => {
-    const target = join(dir, which);
-    git(dir, "clone", "--quiet", clone, target);
-    return target;
-  });
-  for (const target of targets) arrange({ clone, target });
-  const args = ["run", "--env", `FACTORY_SCRATCH=${join(dir, "scratch")}`, "--workspace", clone, join(flows, "try.jh"), "--", ...targets, "main"];
-  const ran = new Promise((done) => {
+  const target = join(dir, "checkout");
+  git(dir, "clone", "--quiet", clone, target);
+  arrange({ clone, target });
+  const args = ["run", "--env", `FACTORY_SCRATCH=${join(dir, "scratch")}`, "--workspace", clone, join(flows, "try.jh"), "--", target, "main"];
+  return new Promise((done) => {
     execFile(process.env.FACTORY_JAIPH ?? "jaiph", args, { cwd: clone, env: { ...process.env, JAIPH_RUNS_DIR: join(dir, "runs") }, timeout: 180000 }, (error, stdout, stderr) => {
       const out = String(stdout);
-      const at = out.lastIndexOf('|{"head"');
+      const at = out.lastIndexOf('{"status"');
       if (error || at < 0) return done({ error: `jaiph run failed: ${error?.message ?? ""}\n${out}\n${stderr}` });
-      const start = out.lastIndexOf("\n", out.lastIndexOf("\n", at) - 1);
-      done({
-        pulled: out.slice(out.lastIndexOf("PASS def main"), at).replace(/^[^\n]*\n/, "").trim(),
-        shipped: JSON.parse(out.slice(at + 1).trim().split("\n")[0]),
-        start,
-        clone,
-        targets,
-      });
+      done({ shipped: JSON.parse(out.slice(at).trim().split("\n")[0]), clone, target });
     });
   });
-  return ran;
 }
 
 const commitInClone = ({ clone }, path = "README.md") => {
@@ -91,22 +93,12 @@ const commitInClone = ({ clone }, path = "README.md") => {
   git(clone, "add", "-A");
   git(clone, "commit", "--quiet", "-m", `land ${path}`);
 };
-const once = (fn) => {
-  let done = false;
-  return (context) => {
-    if (!done) fn(context);
-    done = true;
-  };
-};
 
 const runs = {};
 before(() => {
-  const landed = (more = () => {}) => {
-    const land = once(commitInClone);
-    return (context) => {
-      land(context);
-      more(context);
-    };
+  const landed = (more = () => {}) => (context) => {
+    commitInClone(context);
+    more(context);
   };
   runs.behind = scenario("behind", landed());
   runs.branch = scenario("branch", landed(({ target }) => git(target, "checkout", "--quiet", "-b", "topic")));
@@ -118,11 +110,12 @@ before(() => {
   }));
   // Not a refusal of the flow's own: git itself cannot fast-forward.
   runs.untracked = scenario("untracked", (context) => {
-    if (!existsSync(join(context.clone, "NEW.md"))) commitInClone(context, "NEW.md");
+    commitInClone(context, "NEW.md");
     writeFileSync(join(context.target, "NEW.md"), "mine, not tracked\n");
   });
   runs.gone = scenario("gone", landed(({ target }) => rmSync(target, { recursive: true, force: true })));
   runs.stepShipped = scenario("step-shipped", landed(), { step: true });
+  runs.stepFailed = scenario("step-failed", landed(({ target }) => writeFileSync(`${target}.fail`, "")), { step: true });
   runs.stepRefused = scenario("step-refused", landed(({ target }) => writeFileSync(join(target, "README.md"), "edited\n")), { step: true });
 });
 
@@ -134,46 +127,50 @@ async function result(name) {
   return outcome;
 }
 
-test("behind the clone: ship fast-forwards your checkout exactly as pull_into does, and runs no step of its own", async () => {
-  const { pulled, shipped, clone, targets } = await result("behind");
+test("shipped: the default pulls the commit into your checkout, as one step", async () => {
+  const { shipped, clone, target } = await result("behind");
   const head = git(clone, "rev-parse", "HEAD");
-  assert.equal(pulled, "pulled");
-  assert.deepEqual(shipped, { head, refused: "", steps: "" });
-  for (const target of targets) assert.equal(git(target, "rev-parse", "HEAD"), head);
+  assert.deepEqual(shipped, { status: "shipped", commit: head, steps: [`Pulled ${head} into your checkout.`], reason: "" });
+  assert.equal(git(target, "rev-parse", "HEAD"), head);
 });
 
 for (const [name, reason] of [
   ["branch", "your checkout is on 'topic', not 'main'"],
   ["dirty", "your checkout has uncommitted changes in 1 file"],
-  ["ahead", "your main has commits the factory's clone has not taken yet; pull again"],
+  ["ahead", "your main has commits the factory's clone has not taken yet; ship again once it has synced"],
 ]) {
-  test(`ship refuses as pull_into does: ${reason}`, async () => {
-    const { pulled, shipped, clone, targets } = await result(name);
-    assert.equal(pulled, `refused: ${reason}`);
-    assert.deepEqual(shipped, { head: "", refused: reason, steps: "" });
-    for (const target of targets) assert.notEqual(git(target, "rev-parse", "HEAD"), git(clone, "rev-parse", "HEAD"), "never merged or forced");
+  test(`refused, and nothing changed: ${reason}`, async () => {
+    const { shipped, clone, target } = await result(name);
+    assert.deepEqual(shipped, { status: "refused", commit: git(clone, "rev-parse", "HEAD"), steps: [], reason });
+    assert.notEqual(git(target, "rev-parse", "HEAD"), git(clone, "rev-parse", "HEAD"), "never merged or forced");
   });
 }
 
-test("any other failure is refused with what git said, by both", async () => {
-  const { pulled, shipped } = await result("untracked");
-  assert.match(shipped.refused, /^git pull failed: .*untracked working tree files would be overwritten/s);
-  assert.equal(pulled, `refused: ${shipped.refused}`);
-  assert.equal(shipped.head, "");
+test("any other failure of the pull is refused with what git said", async () => {
+  const { shipped } = await result("untracked");
+  assert.equal(shipped.status, "refused");
+  assert.match(shipped.reason, /^git pull failed: .*untracked working tree files would be overwritten/s);
   const gone = await result("gone");
-  assert.match(gone.shipped.refused, /^your checkout \S+ship is not a directory$/);
-  assert.match(gone.pulled, /^refused: your checkout \S+pull is not a directory$/);
+  assert.equal(gone.shipped.status, "refused");
+  assert.match(gone.shipped.reason, /^your checkout \S+checkout is not a directory$/);
 });
 
-test("a repository's own step runs after a successful pull, and its words are the result's steps", async () => {
-  const { shipped, clone, targets } = await result("stepShipped");
+test("a repository's own step runs after the pull and adds its line to the steps", async () => {
+  const { shipped, clone, target } = await result("stepShipped");
   const head = git(clone, "rev-parse", "HEAD");
-  assert.deepEqual(shipped, { head, refused: "", steps: `marked ${head}` });
-  assert.equal(readFileSync(`${targets[0]}.marker`, "utf8").trim(), head);
+  assert.deepEqual(shipped, { status: "shipped", commit: head, steps: [`Pulled ${head} into your checkout.`, `marked ${head}`], reason: "" });
+  assert.equal(readFileSync(`${target}.marker`, "utf8").trim(), head);
+});
+
+test("failed: a step that fails after the pull", async () => {
+  const { shipped, clone } = await result("stepFailed");
+  const head = git(clone, "rev-parse", "HEAD");
+  assert.deepEqual(shipped, { status: "failed", commit: head, steps: [`Pulled ${head} into your checkout.`], reason: "the marker step failed" });
 });
 
 test("a refused pull stops the flow: the repository's step never runs", async () => {
-  const { shipped, targets } = await result("stepRefused");
-  assert.deepEqual(shipped, { head: "", refused: "your checkout has uncommitted changes in 1 file", steps: "" });
-  assert.equal(existsSync(`${targets[0]}.marker`), false);
+  const { shipped, target } = await result("stepRefused");
+  assert.equal(shipped.status, "refused");
+  assert.equal(shipped.reason, "your checkout has uncommitted changes in 1 file");
+  assert.equal(existsSync(`${target}.marker`), false);
 });

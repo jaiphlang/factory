@@ -161,7 +161,7 @@ Theme and background are kept in this browser. See [Appearance](appearance.md).
 
 ## Restarting
 
-A restart after Ship is a step the repository adds to `flows/ship.jh`, after the pull. It is not an automatic pull. See [Restarting](running.md#restarting).
+A restart after Ship is a step the repository adds to `main` in `flows/ship.jh`. It is not an automatic pull. See [Restarting](running.md#restarting).
 
 ## The factory's own code
 

@@ -8,8 +8,8 @@ const WAIT = ["queued", "ready", "plan_review", "review", "reviewed", "approved"
 const STAGE_ORDER = ["triage", "plan", "build", "review", "rebase", "check", "land"];
 const DEF_STAGE = {
   triage: "triage", plan: "plan", build: "build", review: "review",
-  integrate: "check", land: "land", land_merge: "land", validate_landed: "land", check_batch: "check",
-  review_patch: "review", check_patch: "check", review_merge: "check", // stored def name
+  integrate: "check", land: "land", validate_landed: "land", check_batch: "check",
+  land_merge: "land", review_patch: "review", check_patch: "check", review_merge: "check", // stored def name
 };
 const OUTCOMES = ["failed", "interrupted", "cancelled"];
 

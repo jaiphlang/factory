@@ -1,12 +1,55 @@
 #
-# Sync [host]: the sync stage. Bring the factory's clone up to date with your checkout.
+# Sync: the sync stage. Brings your main into the factory's clone with
+# linear history. With no unshipped commits the clone fast-forwards to your
+# main; otherwise the factory's unshipped commits are rebased onto it in a
+# scratch clone, and a conflict goes to an agent (recover, lib/history.jh).
+# The clone itself is read-only here: the factory moves it to the result.
 #
+# `upstream` is the commit of your `branch` that the factory fetched into
+# its clone before calling this; `feedback` is your note on an earlier
+# attempt that stopped on a conflict, or "".
+#
+import "./lib/common.jh" as common
 import "./lib/git.jh" as git
+import "./lib/history.jh" as history
 
-# Bring the clone up to date with your checkout.
-export def main(upstream, branch) {
+# The JSON result of a sync that rewrote nothing.
+script sync_result = python3'''
+  import json
+  import sys
+
+  status, head, summary = sys.argv[1:4]
+  print(json.dumps({"status": status, "head": head, "rewritten": {}, "summary": summary, "bundle": ""}))
+'''
+
+def rebase(upstream, branch, feedback, readings) {
+  const out = common.artifacts_dir()
+  const dir = history.open("sync")
+  const count = history.history_step("sync", out, dir, upstream)
+  log "Rebasing ${count} unshipped commit(s) onto your ${branch} at ${upstream}."
+  const purpose = "rebasing the factory's unshipped commits onto your ${branch} (${upstream}) so its history stays linear"
+  history.replay(dir, out, "sync", purpose, feedback, readings)
+  const result = history.history_step("finish", out, "synced.bundle", "rebased")
+  history.close("sync")
+  return result
+}
+
+# Brings your `branch` at commit `upstream` into the clone. Returns {status:
+# in-sync | fast-forwarded | rebased | unresolved, head, rewritten: {old:
+# new}, summary, bundle}. A rebase publishes the new commits as the
+# artifact synced.bundle; unresolved keeps the clone's head and says which
+# commit conflicts and why it could not be resolved.
+export def main(upstream, branch, feedback, readings) {
   git.in_repo()
-  const record = git.sync(upstream, branch)
-  log "Sync with ${upstream} ${branch}: ${record}"
-  return record
+  const before = common.worktree_fingerprint()
+  const plan = history.history_step("plan", ".", upstream)
+  const head = git.head(".")
+  const result = match plan {
+    "in-sync" => sync_result("in-sync", head, "The clone already has your ${branch}.")
+    "fast-forward" => sync_result("fast-forwarded", upstream, "The clone had no unshipped commits, so it fast-forwards to your ${branch}.")
+    _ => rebase(upstream, branch, feedback, readings)
+  }
+  history.untouched(before, "A sync")
+  log "Synced with your ${branch} at ${upstream}: ${plan}"
+  return result
 }

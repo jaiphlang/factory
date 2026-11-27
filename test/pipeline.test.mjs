@@ -125,39 +125,35 @@ test("the clone takes your new commits before the next merge", async () => {
   await waitForState(id, ["done"]);
   assert.ok(existsSync(inClone("NOTES.md")));
   assert.match(cloneGit("log", "--format=%s"), /human commit/);
+  assert.equal(cloneGit("rev-list", "--merges", "HEAD"), "", "taken without a merge commit");
 });
 
-test("a sync conflict is resolved by an agent and lands as a merge after approval", async () => {
+test("a sync conflict is resolved by an agent while the factory's commits are rebased onto yours, keeping history linear", async () => {
   // The factory lands a line in FACTORY_DEMO.md; you add a different line
-  // at the same place in your checkout, without pulling first.
+  // at the same place in your checkout, without shipping first.
   const { id } = await newIssue("Before a conflict");
-  await waitForState(id, ["done"]);
+  const landed = await waitForState(id, ["done"]);
   const path = join(repo, "FACTORY_DEMO.md");
   writeFileSync(path, `${existsSync(path) ? readFileSync(path, "utf8") : ""}- a line written by a human\n`);
   git("add", "FACTORY_DEMO.md");
   git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "human edit of the demo file");
   const mine = git("rev-parse", "HEAD");
 
-  const conflict = await waitFor("the conflict issue to reach review", async () => {
-    const issue = app.store.listIssues().find((item) => item.type === "sync");
-    return issue && issue.state === "review" ? issue : null;
+  const clone = await waitFor("the rebase", async () => {
+    const status = (await api("/api/status")).json.clone;
+    return !status.needs_sync && status.sync?.status === "rebased" ? status : null;
   });
-  assert.equal(conflict.upstream, mine);
-  assert.match(conflict.review.notes, /FACTORY_DEMO\.md/);
-  assert.equal(conflict.patch.check, "passed");
-  assert.equal(conflict.merge.auto, false);
-  assert.match((await api("/api/status")).json.clone.sync_error, new RegExp(`${conflict.id} resolves it`));
-
-  assert.equal((await act(conflict.id, "approve")).status, 200);
-  await waitForState(conflict.id, ["done"]);
-  assert.equal(cloneGit("rev-parse", "HEAD^2"), mine, "a merge commit with your commit as its second parent");
+  assert.equal(clone.sync_error, "");
+  assert.equal(cloneGit("merge-base", "--is-ancestor", mine, "HEAD"), "", "the clone has your commit");
+  assert.equal(cloneGit("rev-list", "--merges", `${mine}..HEAD`), "", "no merge commit: history stays linear");
   const merged = readFileSync(inClone("FACTORY_DEMO.md"), "utf8");
   assert.match(merged, /a line written by a human/);
   assert.match(merged, /built: Before a conflict/);
   assert.doesNotMatch(merged, /^(<<<<<<<|=======|>>>>>>>)/m);
-  const status = (await api("/api/status")).json.clone;
-  assert.equal(status.needs_sync, false);
-  assert.equal(status.sync_error, "");
+  const moved = (await api(`/api/issues/${id}`)).json;
+  assert.notEqual(moved.commit, landed.commit, "the landed issue's commit follows the rebase");
+  assert.equal(cloneGit("merge-base", "--is-ancestor", moved.commit, "HEAD"), "");
+  assert.equal(cloneGit("log", "-1", "--format=%s", moved.commit), "Before a conflict");
 });
 
 test("a patch too large to show is kept, flagged, and waits for a human", async () => {
@@ -342,15 +338,15 @@ test("an approval survives Integrate's replay when it changed nothing, or only t
   await setPolicy({ auto_land: "low" });
 });
 
-test("a landed issue can be undone with a revert commit", async () => {
+test("Undo drops a commit that has not shipped from the clone, and the issue shows as undone", async () => {
   const { id } = await newIssue("To be undone");
   const done = await waitForState(id, ["done"]);
   assert.equal((await act(id, "undo")).status, 200);
-  const reverted = await waitForState(id, ["reverted"]);
-  assert.equal(cloneGit("rev-parse", "HEAD"), reverted.reverted_by);
-  assert.match(cloneGit("log", "-1", "--format=%s"), /^Revert "To be undone"/);
+  const undone = await waitForState(id, ["reverted"]);
+  assert.equal(undone.reverted_by, "", "no revert commit");
+  assert.match(undone.history.at(-1).note, /dropped from the factory's clone before it shipped/);
+  assert.throws(() => cloneGit("merge-base", "--is-ancestor", done.commit, "HEAD"), "the commit is gone from the clone's history");
   assert.doesNotMatch(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /To be undone/);
-  assert.ok(done.commit);
 });
 
 test("a patched file can be read whole, before and after the patch", async () => {

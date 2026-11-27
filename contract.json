@@ -47,16 +47,21 @@
       "readings"
     ],
     "ship": [
+      "commit",
       "target",
       "branch"
     ],
     "sync": [
       "upstream",
-      "branch"
+      "branch",
+      "feedback",
+      "readings"
     ],
     "undo": [
       "id",
-      "commit"
+      "commit",
+      "shipped",
+      "readings"
     ],
     "save_files": [
       "source_dir",

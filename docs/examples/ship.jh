@@ -1,16 +1,11 @@
 #
 # Restart this factory after Ship. init does not install it.
-# Add this step to ship.jh (an installation's copy is
-# .jaiph/factory/flows/ship.jh) and call it from main after the pull. The
-# file already pulls and stops when the pull is refused, so do not copy
-# this over the whole file: a second ship_refusal script would clash with
-# the one already there. Imports are ./lib/, the same paths the real file
-# uses.
-# Set the first line of the comment above ship in factory.jh to
-# "Pulls and restarts the factory."
+# Add the script below to ship.jh (an installation's copy is
+# .jaiph/factory/flows/ship.jh) and replace its main with this one. The
+# file already has refusal, ship_result and pull_commit, so do not copy
+# this over the whole file. Set the first line of the comment above ship
+# in factory.jh to "Pulls and restarts the factory."
 #
-import "./lib/common.jh" as common
-import "./lib/git.jh" as git
 
 # Restart the factory that runs from this checkout. `jaiph-factory` when it
 # is on PATH, otherwise this repository's launcher. The command returns at
@@ -24,8 +19,27 @@ script restart_factory = '''
   fi
 '''
 
-# Pulls and restarts the factory.
-def restart_step(target, head) {
-  log "Restarting the factory after ship to ${head}"
-  return restart_factory(target)
+def restarted(commit, target, steps) {
+  restart_factory(target) catch (problem) {
+    return ship_result("s:failed", "c:${commit}", "t:${steps}", "r:the restart failed: ${problem}")
+  }
+  const done = """
+    ${steps}
+    Restarted the factory.
+  """
+  return ship_result("s:shipped", "c:${commit}", "t:${done}", "r:")
+}
+
+# Pulls `commit` into your checkout, then restarts the factory that runs
+# from it.
+export def main(commit, target, branch) {
+  git.in_repo()
+  const refused = refusal(commit, target, branch)
+  if refused != "" {
+    log "Ship refused: ${refused}"
+    return ship_result("s:refused", "c:${commit}", "t:", "r:${refused}")
+  }
+  const steps = "Pulled ${commit} into your checkout."
+  log "Restarting the factory after ship to ${commit}"
+  return restarted(commit, target, steps)
 }

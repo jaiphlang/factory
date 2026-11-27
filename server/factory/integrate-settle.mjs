@@ -115,6 +115,7 @@ async function landed(factory, issue, commit, base) {
   issue.landed_at = new Date().toISOString();
   if (factory.changesWorkflows(issue)) factory.flowsChanged = true;
   factory.store.transition(issue, "done", "factory", `landed as ${commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
+  await factory.afterLanding?.(issue);
 }
 
 // Resolving a conflict changed the patch's own lines: what was approved is
@@ -270,7 +271,7 @@ function holdText(factory, issue, run, text, base) {
 // patch; nothing else changes.
 export function noteConflicts(factory) {
   for (const issue of factory.store.listIssues()) {
-    if (!["built", "reviewing", "review", "approved"].includes(issue.state) || !issue.patch?.id || issue.type === "sync") continue;
+    if (!["built", "reviewing", "review", "approved"].includes(issue.state) || !issue.patch?.id) continue;
     const text = factory.store.readPatch(issue.id);
     if (text === null) continue;
     const clean = issue.patch.base_sha === factory.repo.head() || factory.repo.replaysCleanly(text);

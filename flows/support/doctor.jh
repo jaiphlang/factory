@@ -40,7 +40,7 @@ script doctor_clinic use FACTORY_SCRATCH = python3'''
   import time
 
   ACTIONS = ("killed", "cleaned", "cancel_run", "restart_worker", "open_issue", "none")
-  PREFIX = {"build": "build", "rewire": "flows", "resolve_sync": "sync", "review": "review", "integrate": "check"}
+  PREFIX = {"build": "build", "rewire": "flows", "undo": "undo", "review": "review", "integrate": "check"}
   # A run started before the stage rename names its def the old way (stored def name).
   PREFIX.update({"edit_flows": "flows", "review_patch": "review", "check_patch": "check", "review_merge": "check"})  # stored def name
   # Scratch clones opened before the check rename used this prefix (stored path).

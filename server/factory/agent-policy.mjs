@@ -15,7 +15,7 @@ import { normalizeRisk } from "../core/risk.mjs";
 export const DEFAULT_DEEP_FROM_RISK = 7;
 
 // The budget (and spend) stage of a run, by its def. Defs with no stage
-// (land, sync, ship, ask, doctor, …) have no budget. A scheduled run that
+// (validate_landed, ship, ask, doctor, …) have no budget. A scheduled run that
 // calls an agent counts as "audit" (budgetMinutes): the factory names no
 // schedule def.
 const DEF_STAGE = {
@@ -27,6 +27,8 @@ const DEF_STAGE = {
   review_patch: "review", // stored def name
   integrate: "integrate",
   check_patch: "integrate", // stored def name
+  sync: "sync",
+  undo: "undo",
   review_merge: "integrate", // stored def name
 };
 

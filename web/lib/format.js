@@ -26,7 +26,7 @@ export const STATE = {
   merging: ["Integrating", "run", "integrate"],
   landing: ["Integrating", "run", "integrate"],
   done: ["Done", "ok", "done"],
-  reverted: ["Undone", "", "closed"],
+  reverted: ["Undone", "", "closed"], // stored state id
   rejected: ["Rejected", "", "closed"],
   split: ["Split", "", "closed"],
   attention: ["Needs attention", "bad", ""],

@@ -14,7 +14,7 @@ Today a factory and a repository are the same thing. Every part below assumes on
 |---|---|---|
 | `factory.json` | Read from the repository's `.jaiph/factory` (or `FACTORY_CONFIG`). Settings commits it to the factory's one clone. | [Configuration](configuration.md), `server/workspace/config.mjs` |
 | Project | One `project` name and one `workspace`. | `config.mjs` |
-| Clone | One clone under `state/clone`, one base branch. Sync, land, revert and pull all use it. | [Pipeline](checking-and-landing.md#where-the-work-lands) |
+| Clone | One clone under `state/clone`, one base branch. Integrate, sync, undo and ship all use it. | [Pipeline](checking-and-landing.md#where-the-work-lands) |
 | Ledger | One folder, one `history.csv`, `runs.csv` and `dispatch.csv`. | [Ledger](ledger.md) |
 | Issue ids | One sequence, `I-0001` upward (`nextId` in `server/ledger/index.mjs`). References match `I-\d{4,}`. | `server/factory/stages.mjs`, `web/lib/format.js` |
 | Budget and concurrency | `max_runs_per_day`, `max_agents`, `max_parallel_builds`, one landing at a time, one capacity gate. | [Pipeline](capacity.md#what-runs-at-once) |
@@ -60,7 +60,7 @@ Proposed order: the repository's flows, then the factory root's flows, then the 
 
 **Pick the whole set, not def by def.** One `jaiph serve` serves one directory. `factory.jh` must export every def in [contract.json](../contract.json), and defs import helpers (`lib/agents.jh`, `lib/usage.jh`) from the same set. Mixing a repository's `build` with the root's `triage` would join files that were never compiled or tested together. So the lookup takes the first directory whose `factory.jh` passes the contract check, and serves that set for the repository.
 
-**The host defs never come from a repository.** `sync`, `undo`, `ship`, `save_files`, `capacity`, `validate_landed`, `land_merge`, and any def a schedule runs with `"worker": "host"` (such as the GitHub import) run on the host worker. That worker writes the clone and holds tracker tokens and your stored logins. They always come from the root set. The engine already knows this list (`HOST_DEFS`).
+**The host defs never come from a repository.** `validate_landed`, `ship`, `save_files`, `capacity`, and any def a schedule runs with `"worker": "host"` (such as the GitHub import) run on the host worker. That worker writes the clone and holds tracker tokens and your stored logins. They always come from the root set. The engine already knows this list (`HOST_DEFS`).
 
 ### Threat notes for repository flows
 
@@ -142,7 +142,7 @@ Open them in this order, and only after the questions are answered. Every **high
 |---|---|---|
 | 1 | Config: read `repositories` with per-repository keys and the fallback and merge rules above. Validate the file and keep today's file as one repository. No behaviour yet. | medium (5) |
 | 2 | Ledger: optional `repo` on issues, default repository when it is missing, `?repo=` on the list APIs. | **high** (stored format) |
-| 3 | Clones: one clone per repository for sync, land, revert, pull and conflict issues, and one landing queue per repository. | **high** (patch gates, landing) |
+| 3 | Clones: one clone per repository for Integrate, sync, undo and ship, and one landing queue per repository. | **high** (patch gates, landing) |
 | 4 | Patch gates per repository: the `.jaiph/` and workflow-path rules against each repository's `flowsRel`, with additive `sensitive_paths`. | **high** (patch gates) |
 | 5 | Agent workers: one `jaiph serve` container per repository, each mounting its own clone and its declared siblings read-only. | **high** (sandboxing) |
 | 6 | Flow lookup: whole-set lookup with the contract check, `"flows": "repo"` opt-in, host defs only from the root, and a hold on synced flow changes. | **high** (flow gates, trust) |

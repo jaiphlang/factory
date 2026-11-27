@@ -156,8 +156,10 @@ test("the list names the flows a schedule may run and whether each calls an agen
   const { flows, commands } = (await api("/api/schedules")).json;
   assert.equal(commands, undefined, "commands are a def like any other");
   const names = flows.map((flow) => flow.name);
-  for (const name of ["security_audit", "run_command", "import_github_issues"]) assert.ok(names.includes(name), name);
-  for (const host of ["sync", "land", "save_files", "capacity", "undo"]) assert.ok(!names.includes(host), `${host} writes to the clone`);
+  assert.ok(names.includes("security_audit"));
+  assert.ok(names.includes("import_github_issues"), "the factory does not know the import: any def may be scheduled");
+  for (const host of ["save_files", "capacity", "validate_landed"]) assert.ok(!names.includes(host), `${host} writes to the clone`);
+  for (const rewrite of ["sync", "undo"]) assert.ok(!names.includes(rewrite), `${rewrite} moves the clone: never on a schedule`);
   assert.equal(app.workers.roleOf("import_github_issues"), "agent", "the factory does not know the import: its schedule names the host");
   assert.ok(flows.find((flow) => flow.name === "security_audit").params.includes("profile"));
   assert.equal(flows.find((flow) => flow.name === "security_audit").agent, true);
@@ -196,7 +198,7 @@ test("a Ship schedule is suggested disabled, takes no args, and runs the ship fl
   });
   assert.equal(last.status, "succeeded", last.summary);
   const head = git("rev-parse", "HEAD");
-  assert.equal(last.summary, `shipped to ${head.slice(0, 10)}`);
+  assert.equal(last.summary, `shipped to ${head.slice(0, 10)}: Pulled ${head} into your checkout.`);
   assert.equal(head, app.repo.head(), "your checkout is at the clone's commit");
   assert.ok(app.store.dispatches().some((entry) => entry.def === "ship" && entry.schedule === "ship" && entry.run_id === last.run_id), "the ship def ran, for the schedule");
 });

@@ -7,19 +7,19 @@
                             ▼
 ┌───────────────── control plane ─────────────────┐       ┌──────────── agent worker ────────────┐
 │ intake + ledger  cron clock   web UI + API      │ HTTP  │ jaiph serve .jaiph/factory/flows     │
-│ state machine, gates, guardrails                │──────▶│ triage · build · review              │
-│ reads every patch as data                       │       │ integrate · rewire · audits          │
+│ state machine, gates, guardrails                │──────▶│ triage · build · review · rewire     │
+│ reads every patch as data                       │       │ integrate · sync · undo · audits     │
 └───────────────┬─────────────────────────────────┘       │ repository: read-only   output: patch│
                 │ HTTP                                    └──────────────────────────────────────┘
                 ▼
         ┌──────── host worker ────────┐
-        │ sync · undo · validate      │   scripts only, no agent, no key
-        │ save_files · ship           │   ship fast-forwards your checkout
+        │ validate · save_files       │   scripts only, no agent, no key
+        │ ship                        │   ship pulls into your checkout
         │ capacity                    │   reads agent usage with your stored logins
         └─────────────────────────────┘
 ```
 
-Ship fast-forwards your checkout and then runs the steps that repository's ship flow adds. Nothing in the engine restarts the factory. For this factory's own repository the [example ship flow](workflows.md#shipping) pulls and then restarts; the new process shows "restarted after ship to <commit>" in Activity ([where the work lands](checking-and-landing.md#where-the-work-lands)).
+Ship runs the repository's ship flow, which by default pulls the shipped commit into your checkout; a repository replaces or extends its steps. Nothing in the engine restarts the factory. For this factory's own repository the [example ship flow](workflows.md#shipping) pulls and then restarts; the new process shows "restarted after ship to <commit>" in Activity ([where the work lands](checking-and-landing.md#where-the-work-lands)).
 
 **One run per unit of work.** Each stage is one exported def in `.jaiph/factory/flows/factory.jh`, which calls `main` in that stage's file ([the workflow contract](contract.md)), called over [`jaiph serve`](https://jaiph.org/how-to/serve). A def takes strings and returns one JSON object whose first field is `status`, and the factory branches on that status alone; a result without a valid status is a failed run that waits in **Needs attention** with what came back. Agent steps answer through Jaiph's typed `prompt … returns "{…}"`, so Jaiph checks each answer's shape: an answer that does not match fails the run, naming the field, and the issue goes to **Needs attention** saying so (Retry runs it again). A def knows nothing about issue states or schedules, so each one also works by hand with `jaiph run` or as an MCP tool. The factory's own code can expect a def the clone's workflows do not have yet, so before calling one it checks the defs the workers serve (`needsDef` in `server/factory/stages.mjs`). A missing def is never a tick error: a stage waits on its issue with one note ("waiting for the workflows to have the build def, …") and adds no history, anything else that needs it is skipped while the rest of the tick goes on, and `missing_defs` in `/api/status` and a banner name it in one sentence. All of it resumes once the defs are read again after the workflows change.
 
@@ -30,10 +30,10 @@ Ship fast-forwards your checkout and then runs the steps that repository's ship 
 | `review` | yes, read-only | A reviewing agent reads the builder's patch on the commit it was built on, right after the build and several at a time, with the builder's test outcome (`tests`). It scores the patch's [quality](scores.md) and answers `approve`, `reject` or `unsure`. Its status, reason, notes and scores are what the gates and a human review see. |
 | `integrate` | only on conflicts | The merge queue. Replays a batch of approved patches onto the newest commit, resolves a conflict with an agent, runs the full tests and the contract check once on the combined tree, bisects a failing batch, and lands each passing patch as one commit ([Checking and landing](checking-and-landing.md#checking-and-landing)). |
 | `rewire` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. Answers as build; the answer to its question goes to its next attempt, not to triage. |
-| `resolve_sync` | yes | When the clone cannot take your commits because both sides changed the same lines: merges your commit into a scratch clone, resolves the conflicts keeping both sides, and runs the check. |
-| `validate_landed` | **no** | Internal: after Integrate landed a patch that changes the workflows, validates them on the host and rolls the clone back when they would not load. |
-| `land_merge` | **no** | Lands an approved conflict resolution as a merge commit of the clone's commit and yours, and validates the workflows. |
-| `sync`, `undo`, `ship`, `save_files` | **no** | Take your new commits; undo a landed issue; run Ship; commit a file edited in the UI. |
+| `sync` | only on conflicts | Takes your new commits with linear history: fast-forwards the clone, or rebases its unshipped commits onto your commit with an agent's `recover` on a conflict ([Taking your commits](checking-and-landing.md#taking-your-commits)). |
+| `undo` | only on conflicts | Undoes a landed issue: drops an unshipped commit, or returns the inverse patch of a shipped one, which the factory files as an "Undo I-0042" issue ([Undo](checking-and-landing.md#undo)). |
+| `validate_landed` | **no** | Internal: after Integrate, a sync or an undo moved the clone to commits that change the workflows, validates them on the host and rolls the clone back when they would not load. |
+| `ship`, `save_files` | **no** | Run Ship (required; it returns `shipped`, `refused` or `failed`); commit a file edited in the UI. |
 | `import_github_issues` | **no**, on the host worker | Customization, not contract: [the GitHub import](schedules.md#the-github-import-and-write-back) files a tracker's issues through the API and writes their outcomes back. |
 | `security_audit` | yes, read-only | Customization: runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
 | `docs_parity`, `dependency_audit`, `code_health`, `improvement_audit`, `chaos_check` | yes, read-only | Customization: the other example audits; `improvement_audit` mines run journals ([schedules](schedules.md#the-improvement-audit)); `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
@@ -51,7 +51,7 @@ new issue ───────▶ queued ─triage─▶ plan_review ─approve
 
 building ─needs_info, or the builder guessed the requirements─▶ needs_info (the question, or its assumptions)
 building ─failed─▶ attention (the builder's reason)
-built ─agent review─▶ review ─approve─▶ approved ─integrate─▶ done ─undo─▶ reverted
+built ─agent review─▶ review ─approve─▶ approved ─integrate─▶ done ─undo─▶ reverted (shown as Undone)
        ├─ reject, or quality below the rebuild line ─▶ ready (to build, with notes)
        ├─ unsure ─▶ review (waits for you)
        └─ risk within threshold, approve, scores and guardrails pass ─▶ approved

@@ -291,7 +291,7 @@ elif '- status: "approve"' in prompt:  # review
     else:
         verdict("approve", "A one-line change that the check command passed.",
                 summary="Appends one line to FACTORY_DEMO.md naming the task. The check command passed on the rebased tree.")
-elif "Replaying it on the current commit" in prompt or "<merge_conflict" in prompt:  # conflict resolution
+elif "Replaying it on the current commit" in prompt or "<history_conflict>" in prompt:  # conflict resolution
     root = directory("Task directory")
     for folder, dirs, files in os.walk(root):
         dirs[:] = [name for name in dirs if name != ".git"]
@@ -306,7 +306,10 @@ elif "Replaying it on the current commit" in prompt or "<merge_conflict" in prom
             if len(kept) != len(lines):
                 with open(path, "w", encoding="utf-8") as handle:
                     handle.writelines(kept)
-    print("Resolved the conflicts, keeping both sides.")
+    if "<history_conflict>" in prompt:  # sync and undo want a typed answer
+        print(json.dumps({"summary": "Resolved the conflicts, keeping both sides."}))
+    else:
+        print("Resolved the conflicts, keeping both sides.")
 elif "<flow_edit" in prompt:  # edit the factory's workflows
     root = directory("Task directory")
     flows = os.path.join(root, ".jaiph", "factory", "flows")

@@ -35,7 +35,7 @@ function setup() {
     repo,
     baseBranch: "main",
     config: { workspace },
-    defParams: { ship: ["target", "branch"] },
+    defParams: { ship: ["commit", "target", "branch"] },
     store: { state: { pull: null, active: [] }, saveState() {}, logDispatch() {}, listIssues: () => issues },
     log() {},
     laneBusy: () => false,
@@ -49,7 +49,7 @@ function setup() {
     queueShip(factory);
     await driveShip(factory);
     git(workspace, "pull", "--quiet", "--ff-only", cloneDir, "main");
-    settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ head: git(workspace, "rev-parse", "HEAD"), refused: "", steps: "" }) }, "succeeded", "");
+    settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ status: "shipped", commit: git(workspace, "rev-parse", "HEAD"), steps: [], reason: "" }) }, "succeeded", "");
   };
   return { factory, issues, land, ship, cloneDir };
 }
@@ -101,7 +101,7 @@ test("an old ledger: its last successful pull counts as a ship; with none, your 
 
 test("a refused or failed ship records no ship", () => {
   const { factory } = setup();
-  settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ head: "", refused: "your checkout has uncommitted changes in 2 files", steps: "" }) }, "succeeded", "");
+  settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ status: "refused", commit: "", steps: [], reason: "your checkout has uncommitted changes in 2 files" }) }, "succeeded", "");
   settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: "" }, "failed", "boom");
   assert.equal(factory.store.state.ships, undefined);
   assert.equal(lastShip(factory), null);

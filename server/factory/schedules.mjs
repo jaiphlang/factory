@@ -32,10 +32,12 @@ function notRunning(factory, id, what) {
 
 const has = (factory, def) => Object.hasOwn(factory.defParams, def);
 
-// A def the factory itself runs on the host worker (sync, undo, saves,
-// capacity, …) writes to the clone, so a schedule cannot run it. Ship is
-// the exception: what the Ship button runs, queued the same way.
-const schedulable = (factory, def) => def === SHIP_DEF || factory.workers.roleOf(def) !== "host";
+// A host def writes to the clone, so a schedule cannot run one; ship is
+// the exception: what the Ship button runs, queued the same way. Sync and
+// undo run where agents run, but their result moves the clone: never on a
+// schedule.
+const REWRITES = ["sync", "undo"];
+const schedulable = (factory, def) => !REWRITES.includes(def) && (def === SHIP_DEF || factory.workers.roleOf(def) !== "host");
 // The parameters a schedule sets. Ship's come from the factory: your
 // checkout and its branch.
 const paramsOf = (factory, def) => (def === SHIP_DEF ? [] : factory.defParams[def]);

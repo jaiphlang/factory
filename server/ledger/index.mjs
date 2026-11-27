@@ -138,7 +138,7 @@ export class Store {
       if (!name.endsWith(".md")) continue;
       const issue = parseIssue(readFileSync(join(issuesDir, name), "utf8"));
       // Files written before a field existed do not have it.
-      for (const field of ["parent", "after", "child", "hold", "untrusted", "audited", "tier", "effort", "upstream", "suggested_risk"]) issue[field] ??= "";
+      for (const field of ["parent", "after", "child", "hold", "untrusted", "audited", "tier", "effort", "upstream", "undoes", "suggested_risk"]) issue[field] ??= "";
       issue.children ??= [];
       issue.delegated ??= null;
       this.issues.set(issue.id, issue);
@@ -202,7 +202,7 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", note = "" }) {
+  createIssue({ title, body = "", source = "human", state = "queued", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", undoes = "", note = "" }) {
     const id = this.nextId();
     const now = new Date().toISOString();
     const issue = {
@@ -245,7 +245,8 @@ export class Store {
       delegated: null, // when delegated: the child factory, its issue id, and that issue's last known state
       untrusted, // set when untrusted input was folded into or referenced by this issue: it never merges without a human
       audited, // the audit-filed issue this one was split from, absorbed or references: it never merges without a human
-      upstream, // type "sync": your commit the clone could not take (see conflicts.mjs)
+      upstream, // stored on sync-conflict issues, which are no longer filed (migration 0007)
+      undoes, // an "Undo I-x" issue: the landed issue whose commit its patch takes out (clone.mjs)
       approved_patch_id: "",
       approved_change_id: "", // the approved patch's change id (core/patch.mjs): a replay that matches it keeps the approval
       commit: "",

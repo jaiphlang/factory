@@ -1,12 +1,13 @@
-// Shipping: bringing landed work to your checkout. Only a human (the Ship
-// button) or a Ship schedule starts it; nothing ships after a landing. The
-// workflows' `ship` def (ship.jh) runs on the host worker: the pull, then
-// the repository's own steps, such as a restart or a deploy. Workflows
-// without it fall back to pull_into, the pull alone.
+// Shipping: deploying landed work. Only a human (the Ship button) or a Ship
+// schedule starts it; nothing ships after a landing. The workflows' `ship`
+// def (ship.jh, required) runs on the host worker with the commit to ship:
+// the default pulls it into your checkout, and a repository adds its own
+// steps, such as a restart or a deploy. It returns {status: shipped |
+// refused | failed, commit, steps, reason}.
 //
 // Shipping is queued: the clone first takes your new commits (a
 // fast-forward fails while your branch has commits the clone has not
-// merged), then the flow runs. The tick starts each step (`driveShip`) when
+// taken), then the flow runs. The tick starts each step (`driveShip`) when
 // the lane is free, also while the factory is paused, because a human asked
 // for it. Only the tick starts lane runs: two at once would both write to
 // the clone.
@@ -14,6 +15,7 @@
 import { retainShipRuns } from "../core/ship-runs.mjs";
 import { redactInPlace, redactRun, shipRunsDir } from "../core/ship-env.mjs";
 import { clip } from "../core/text.mjs";
+import { WorkerBusy } from "../workers/index.mjs";
 import { CLONE_WRITERS } from "./clone.mjs";
 
 export const SHIP_DEF = "ship";
@@ -29,22 +31,11 @@ export function bindSecrets(factory) {
     bare(values.length ? redactRun(message, values) : message);
   };
 }
-// The def that ships when the workflows have no ship def.
-const FALLBACK_DEF = "pull_into";
-
-export const isShipDef = (def) => def === SHIP_DEF || def === FALLBACK_DEF;
-
-// The def that ships: the workflows' ship, else pull_into.
-export function shipDef(factory) {
-  return Object.hasOwn(factory.defParams ?? {}, SHIP_DEF) ? SHIP_DEF : FALLBACK_DEF;
-}
-
 // What the Ship button shows under its label: the first line of the ship
-// def's description in factory.jh, or what the fallback does.
+// def's description in factory.jh.
 export function shipInfo(factory) {
-  const def = shipDef(factory);
-  const described = def === SHIP_DEF ? String(factory.defDescriptions?.[SHIP_DEF] ?? "").split("\n")[0].trim() : "";
-  return { def, description: clip(described, 120) || "Fast-forwards your checkout" };
+  const described = String(factory.defDescriptions?.[SHIP_DEF] ?? "").split("\n")[0].trim();
+  return { def: SHIP_DEF, description: clip(described, 120) || "Runs the workflows' ship flow" };
 }
 
 // Ship button or schedule. A ship already queued stays the one that runs.
@@ -89,53 +80,56 @@ export async function driveShip(factory) {
   if (needsSync ? factory.laneBusy() : factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def))) return;
   if (needsSync) {
     const problem = factory.syncProblem();
-    // A conflict an agent is resolving: shipping waits for the resolution
-    // to land and then goes on by itself.
-    const resolving = problem ? factory.conflictIssue() : null;
-    if (resolving) {
-      if (pull.waiting !== resolving.id) {
-        pull.waiting = resolving.id;
-        factory.store.saveState();
-      }
-    } else if (problem) {
+    if (problem) {
       finish(factory, pull, { ok: false, refused: true, error: `the factory's clone cannot take your new commits: ${problem}` });
     } else if (factory.needsDef("sync")) {
-      await factory.dispatch("sync", { upstream: factory.config.workspace, branch: factory.baseBranch }, { by: pull.by ?? "human", lane: true });
+      await factory.startSync({ by: pull.by ?? "human" });
     }
     return;
   }
-  const def = shipDef(factory);
-  // Shipping stays queued until the workflows have a def for it; the status says why.
-  if (!factory.needsDef(def)) return;
-  pull.pending = false;
+  // Shipping stays queued until the workflows have the ship def; the status says why.
+  if (!factory.needsDef(SHIP_DEF)) return;
   // What this ship carries: the commits your checkout does not have yet.
   pull.carrying = factory.repo.aheadCommits?.() ?? [];
+  const commit = factory.repo.head();
+  try {
+    await factory.dispatch(SHIP_DEF, { commit, target: factory.config.workspace, branch: factory.baseBranch }, {
+      by: pull.by ?? "human", lane: true, commit, ...(pull.schedule ? { schedule: pull.schedule } : {}),
+    });
+  } catch (error) {
+    // A busy worker takes it on a later tick.
+    if (error instanceof WorkerBusy) throw error;
+    finish(factory, pull, { ok: false, refused: false, error: `the ship could not start: ${error.message}` });
+    return;
+  }
+  // Pending until the run is active, so the outcome is never read in between.
+  pull.pending = false;
   factory.store.saveState();
-  await factory.dispatch(def, { target: factory.config.workspace, branch: factory.baseBranch }, {
-    by: pull.by ?? "human", lane: true, ...(pull.schedule ? { schedule: pull.schedule } : {}),
-  });
 }
 
-// What the run says. pull_into fails when it refuses; the ship flow returns
-// its refusal, so a failed ship run is a failed step or flow.
 function hidden(factory, text) {
   return redactRun(text, factory.config?.shipSecrets ?? []);
 }
 
+// What the run says: shipped with its steps, refused (nothing changed) or
+// failed (a step, or the flow itself).
 function outcome(factory, entry, run, status, text) {
   text = hidden(factory, text);
-  if (status !== "succeeded") {
-    const refused = entry.def === FALLBACK_DEF && status === "failed";
-    return { ok: false, refused, error: clip(text, 1500) || `${entry.def} ${status}` };
-  }
+  if (status !== "succeeded") return { ok: false, refused: false, error: clip(text, 1500) || `ship ${status}` };
   let result;
   try {
     result = JSON.parse(run.result_text);
   } catch {
-    return { ok: false, error: `the ${entry.def} run returned no JSON result: ${clip(hidden(factory, String(run.result_text ?? "")), 300)}` };
+    return { ok: false, refused: false, error: `the ship run returned no JSON result: ${clip(hidden(factory, String(run.result_text ?? "")), 300)}` };
   }
-  if (result?.refused) return { ok: false, refused: true, error: clip(hidden(factory, String(result.refused)), 1500) };
-  return { ok: true, error: "", head: hidden(factory, String(result?.head ?? "")), steps: clip(hidden(factory, String(result?.steps ?? "").trim()), 1500) };
+  const reason = clip(hidden(factory, String(result?.reason ?? "").trim()), 1500);
+  const kind = String(result?.status ?? "");
+  if (kind === "refused") return { ok: false, refused: true, error: reason || "the ship flow refused and gave no reason" };
+  if (kind === "failed") return { ok: false, refused: false, error: reason || "the ship flow failed and gave no reason" };
+  if (kind !== "shipped") return { ok: false, refused: false, error: `the ship flow returned an unknown status: ${clip(kind, 60) || "none"}` };
+  const steps = Array.isArray(result.steps) ? result.steps.map((step) => String(step).trim()).filter(Boolean).join("\n") : String(result.steps ?? "").trim();
+  const head = hidden(factory, String(result.commit ?? "")) || String(entry.commit ?? "");
+  return { ok: true, error: "", head, steps: clip(hidden(factory, steps), 1500) };
 }
 
 export function settleShip(factory, entry, run, status, text) {
