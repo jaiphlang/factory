@@ -15,7 +15,10 @@
 # files. Order here: the stages, then what the factory itself needs
 # (save_files … doctor), then defs marked "internal, not contract" that the
 # control plane still calls until the stages take their work over, then the
-# customization schedules call by name (imports, commands, audits).
+# customization: defs a schedule names (the GitHub import, the command
+# runner, the audits). The factory knows none of those by name; a schedule
+# in factory.json says which def it runs and on which worker. Change or
+# delete them freely.
 #
 # The defs here are thin: they pass the contract parameters, readings
 # included, to the stage file, and the stage file chooses its agent in
@@ -204,23 +207,25 @@ export def pull_into(target, branch) {
   return pull_flow.pull_into(target, branch)
 }
 
-# Host def, for an import schedule. List the open GitHub issues of `project`
-# carrying `label`. Returns JSON {source, project, items[]}.
+# Customization: the GitHub import. Schedule it with "worker": "host" (the
+# token and the factory's API are there). Files the open issues of
+# `project` carrying `label` through the factory's API and, with write_back
+# "yes", comments on each imported issue once it ends. Returns {summary}.
 export def import_github_issues(project, label, trusted_authors, write_back) {
   return github.import_issues(project, label, trusted_authors, write_back)
 }
 
-# Host def. Post `message` on GitHub issue `number` of `project`.
-export def comment_github_issue(project, number, message) {
-  return github.comment_issue(project, number, message)
-}
-
-# Run a command schedule's shell command on the agent worker, without an
-# agent credential.
+# Customization: run a shell command in a scratch clone, without an agent
+# credential, on the agent worker (the default). Schedule it with
+# args {"command": "…"}.
 export def run_command(command) {
   return runtime.run_command(command)
 }
 
+# Customization: the audits. Each returns {source, summary, findings[]};
+# the factory files every finding for triage as an "audit:<source>" issue,
+# which never merges without a person.
+#
 # Scheduled security audit. profile: quick | standard | deep. Read-only.
 export def security_audit(profile, budget, scope, readings) {
   return security_flow.main(profile, budget, scope, readings)
@@ -258,5 +263,5 @@ export def chaos_check(readings) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; stages: triage, build, rewire, review, integrate, ship, sync, undo; factory: save_files, capacity, selfcheck, agent_ping, ask, doctor; schedules: security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, run_command, import_github_issues, comment_github_issue."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; stages: triage, build, rewire, review, integrate, ship, sync, undo; factory: save_files, capacity, selfcheck, agent_ping, ask, doctor; customization: security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, run_command, import_github_issues."
 }

@@ -30,7 +30,7 @@ test("the same patch from a human merges, and untrusted input still waits", () =
   assert.deepEqual(decide(ready({ source: "human" })), { auto: true, reasons: [] });
   const external = decide(ready({ source: "import:github", external: { type: "github", author: "mallory", trusted: false } }));
   assert.equal(external.auto, false);
-  assert.match(external.reasons.join(), /not in the import schedule's trusted_authors/);
+  assert.match(external.reasons.join(), /whom the import did not mark trusted/);
 });
 
 test("issues derived from an audit finding keep the gate", () => {

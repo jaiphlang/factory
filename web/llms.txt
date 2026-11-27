@@ -35,7 +35,7 @@ curl -X POST -H "$T" -H "$J" $F/api/issues \
   -d '{"title": "Show the build time on each run", "body": "What and why, in plain words.", "priority": "medium"}'
 ```
 
-`priority` is one of `very high`, `high`, `medium`, `low`, `lowest`. Put one change in one issue; triage may split larger requests. A ready-made patch goes in `patch` (text) with an optional `name`.
+`priority` is one of `very high`, `high`, `medium`, `low`, `lowest`. Put one change in one issue; triage may split larger requests. A ready-made patch goes in `patch` (text) with an optional `name`. An integration that files issues from a tracker sends `external` (`{type, id, url, trusted}`, `trusted` true only for an author you vouch for); the same outside issue is filed once, and `GET /api/issues?external=<type>&unreported=1` lists the ones that ended with their `outcome`, until `POST /api/issues/<id>/reported` with `{state}` marks each one.
 
 ## Act on an issue
 

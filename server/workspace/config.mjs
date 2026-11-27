@@ -105,36 +105,38 @@ export function validatePolicy(policy) {
   return policy;
 }
 
-// A schedule runs one action on its cron: `def`, a def of the served
-// workflows with `args`, or `command`, a shell string (see docs/schedules.md).
-// Exactly one is set. Whether the def exists is checked against the
-// workflows when they are loaded (main.mjs) and when the API changes a schedule.
-const COMMAND_MAX = 4000;
+// A schedule runs one exported def of the served workflows on its cron,
+// with `args`, on the worker it names: "agent" (the default, where agents
+// run) or "host" (no agent credential; it holds tracker tokens and the
+// factory's API address). The factory names no schedule def: integrations,
+// command runners and audits are the workflows' own (docs/schedules.md).
+// Whether the def exists is checked against the workflows when they are
+// loaded (main.mjs) and when the API changes a schedule.
+const SCHEDULE_WORKERS = ["agent", "host"];
 
 function validateSchedule(schedule) {
-  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) throw new Error("a schedule is an object with id, cron and def or command");
+  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) throw new Error("a schedule is an object with id, cron and def");
   if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(schedule.id ?? "")) {
     throw new Error(`schedule id must be lowercase letters, digits, "-" or "_": "${schedule.id}"`);
   }
-  const { id, def, command, args } = schedule;
+  const { id, def, args, worker } = schedule;
   try {
     parseCron(schedule.cron);
   } catch (error) {
     throw new Error(`schedule "${id}" cron: ${error.message}`);
   }
   if (schedule.title !== undefined && typeof schedule.title !== "string") throw new Error(`schedule "${id}" title must be text`);
-  if ((def === undefined) === (command === undefined)) throw new Error(`schedule "${id}" needs exactly one of def (a flow) or command`);
-  if (def !== undefined && (typeof def !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(def))) throw new Error(`schedule "${id}" def must be the name of a def in factory.jh: "${def}"`);
-  if (command !== undefined) {
-    if (typeof command !== "string" || !command.trim()) throw new Error(`schedule "${id}" command must be a non-empty shell command`);
-    if (command.length > COMMAND_MAX) throw new Error(`schedule "${id}" command is over ${COMMAND_MAX} characters`);
-    if (args !== undefined) throw new Error(`schedule "${id}" args go with a def, not a command`);
-  }
+  if (schedule.command !== undefined) throw new Error(`schedule "${id}" has a command; a schedule runs a def now: set def to a def of factory.jh that runs the command, and pass the command in args (docs/schedules.md)`);
+  if (def === undefined) throw new Error(`schedule "${id}" needs def, the def of factory.jh it runs`);
+  if (typeof def !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(def)) throw new Error(`schedule "${id}" def must be the name of a def in factory.jh: "${def}"`);
   if (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args))) throw new Error(`schedule "${id}" args must be an object`);
+  if (worker !== undefined && !SCHEDULE_WORKERS.includes(worker)) throw new Error(`schedule "${id}" worker must be "agent" or "host", got: ${JSON.stringify(worker)}`);
   return {
     id,
     title: schedule.title || id,
-    ...(def === undefined ? { command } : { def, args: args ?? {} }),
+    def,
+    args: args ?? {},
+    ...(worker === "host" ? { worker } : {}),
     cron: schedule.cron,
     enabled: schedule.enabled !== false,
   };

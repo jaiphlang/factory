@@ -14,6 +14,8 @@ export {
   // The check slots in scratch, re-exported by config.mjs.
   CheckSlots, checkCpus,
 } from "./config.mjs";
+// The workflows' way to the API, written by main.mjs once the server listens.
+export { makeFlowsToken, writeApiFile } from "../core/api-file.mjs";
 export { Files, checkPath } from "./files.mjs";
 export { graphOf, resolveSource } from "./graph.mjs";
 // Release-update rollback and the launcher lock live in their own files and

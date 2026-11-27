@@ -9,8 +9,6 @@ import { join } from "node:path";
 
 import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, inspectPatch, patchFileSizes, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
 import { clip, megabytes } from "../core/text.mjs";
-import { AUDIT_DEFS } from "./audits.mjs";
-import { isImportDef } from "./imports.mjs";
 import { isShipDef, noteRunDir, runKey } from "./run-dir.mjs";
 import { STAGES, stageKey, stageLabel } from "./stages.mjs";
 
@@ -323,15 +321,8 @@ export async function settle(factory, entry) {
     // Triage declined the request or moved it to other issues: what waited for it goes back to triage.
     if (stage === "triage" && issue.state === "rejected") await factory.releaseDependents(issue, "declined at triage");
     if (stage === "triage" && issue.state === "split") await factory.releaseDependents(issue, `split into ${issue.children.join(", ")}`);
-  } else if (AUDIT_DEFS.includes(entry.def)) {
-    factory.settleAudit(entry, run ?? { run_id: entry.run_id, status, result_text: text });
-  } else if (entry.schedule && isImportDef(entry.def)) {
-    factory.settleImport(entry, run, status, text);
   } else if (entry.schedule) {
-    factory.settleScheduled(entry, status, text);
-  } else if (entry.report_for) {
-    const issue = factory.store.getIssue(entry.report_for);
-    if (issue && status !== "succeeded") factory.store.say(issue, "factory", "could not report to the tracker", clip(text, 800) || `report ${status}`);
+    factory.settleScheduled(entry, status, text, run);
   } else if (entry.def === "capacity") {
     factory.settleUsage(run, status, text);
   } else if (entry.def === "sync") {

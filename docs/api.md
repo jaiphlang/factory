@@ -8,7 +8,7 @@ Every request passes these checks, in this order, before any route runs:
 
 1. **Host.** The `Host` header must be one the factory serves (loopback names with its port, `FACTORY_HOST`, `FACTORY_PUBLIC_HOSTS`), else `421`.
 2. **Origin.** A cross-origin `Origin` is refused with `403`.
-3. **Token.** With a token configured, send it as `authorization: Bearer <token>` or as the `factory_token` cookie that `POST /api/login` sets. Without it: `401 token required`. Where the token comes from, and `FACTORY_TOKEN=off`: [the UI token](configuration.md#the-ui-token).
+3. **Token.** With a token configured, send it as `authorization: Bearer <token>` or as the `factory_token` cookie that `POST /api/login` sets. Without it: `401 token required`. Where the token comes from, and `FACTORY_TOKEN=off`: [the UI token](configuration.md#the-ui-token). The workflows' token, which flows on the host worker read from `FACTORY_API` ([schedules](schedules.md#reaching-the-factorys-api)), opens only `GET /api/issues`, `POST /api/issues`, `GET /api/issues/<id>` and `POST /api/issues/<id>/reported`; any other call with it is `401`.
 4. **Body.** Every `POST` must send `content-type: application/json` (else `415`) and a JSON object (else `400`). The limit is 1 MB, or 15 MB for `POST /api/attachments` and `POST /api/issues` (else `413`).
 
 `POST /api/login` is the one call that skips the token check: `{token}` answers `200 {ok: true}` with the cookie (`HttpOnly`, `SameSite=Strict`, 30 days) or `401 wrong token`. With no token configured it always answers 200.
@@ -50,13 +50,14 @@ Ways in and the patch rules: [Ways in](intake.md). States and actions: [the pipe
 
 | Route | Request | Answer |
 |---|---|---|
-| `GET /api/issues` | | `200 {issues}`: the short card of each. |
-| `POST /api/issues` | `title` or `body` (one is required); optional `priority` (`high`, `medium`, `low`), `suggested_risk` (1-10 or `null`), `source` (`api`, else `human`). With `patch` (text) and optionally `name`: a [submitted patch](intake.md#submitted-patches), `body` is its note. | `201` the issue. `400` for no message, a bad `priority` or `suggested_risk`, or an unreadable patch. |
+| `GET /api/issues` | query `external` (a type, such as `github`), `unreported` (`1`) | `200 {issues}`: the short card of each. `external` keeps the issues filed from there; `unreported=1` keeps those that ended (done, rejected, undone) and are not marked reported, and each card then has `outcome`, the factory's sentence for it ([outside issues](intake.md#outside-issues)). |
+| `POST /api/issues` | `title` or `body` (one is required); optional `priority` (`very high`, `high`, `medium`, `low`, `lowest`), `suggested_risk` (1-10 or `null`), `source` (`api`, `audit:<name>`, else `human`), `external` (`{type, id, url, trusted}`, optional `project` and `author`). With `patch` (text) and optionally `name`: a [submitted patch](intake.md#submitted-patches), `body` is its note. | `201` the issue; `200` the issue already filed for the same `external` `type`, `project` and `id`. `400` for no message, a bad `priority`, `suggested_risk` or `external`, or an unreadable patch. |
 | `GET /api/issues/<id>` | | `200` the issue with `runs` (and their summaries), `related`, `has_patch`, `cancellable`; `404` unknown. |
 | `GET /api/issues/<id>/patch` | | `200` the patch as text; `404` when none yet. |
 | `GET /api/issues/<id>/file` | query `path`, `side` (`before`, else `after`) | `200 {path, side, text}`, or `missing`, `binary`, `too_large` instead of `text`. `404` when the patch does not change `path`; `409` without a base or when the patch no longer applies. |
 | `GET /api/issues/<id>/raw` | same query | `200` the raw image, audio or video bytes (10 MB at most). `415` for another type, `404` when absent on that side, `413` when too large. |
 | `POST /api/issues/<id>/action` | `action` and its fields | `200` the issue. `409` when the action is not available in the issue's state. |
+| `POST /api/issues/<id>/reported` | `{state}`: the issue's current end state | `200 {id, state, reported}`; `409` when the issue has no `external` or is not in that end state. |
 | `POST /api/issues/<id>/delegate` | `{child}` | `200` the issue; `409` on refusal. [Factories](factories.md) |
 | `GET /api/search` | query `q` (200 characters) | `200 {results}`: up to 8 issues. |
 | `POST /api/attachments` | `{data}`: base64 image | `201 {name, ref}`; `400` when it is not an accepted image. |
@@ -104,8 +105,8 @@ Fields and rules: [Schedules](schedules.md#the-api).
 
 | Route | Request | Answer |
 |---|---|---|
-| `GET /api/schedules` | | `200 {schedules, flows, commands, suggestions}`. |
-| `POST /api/schedules` | `{id, title, cron, def, args}` or `{id, title, cron, command}`; optional `enabled` | `202 {run_id}`; `200 {schedules}` when the file does not change; `409` when invalid (`400` for an import schedule's bad `project`). |
+| `GET /api/schedules` | | `200 {schedules, flows, suggestions}`; each flow is `{name, params, agent}`, `agent` true when it takes `readings`. |
+| `POST /api/schedules` | `{id, title, cron, def, args}`; optional `worker` (`agent` or `host`), `enabled` | `202 {run_id}`; `200 {schedules}` when the file does not change; `409` when invalid. |
 | `POST /api/schedules/<id>` | the fields to change | as above; `404` for an unknown id. |
 | `POST /api/schedules/<id>/delete` | | as above; `404` for an unknown id. |
 | `POST /api/schedules/<id>/run` | | `202 {run_id}`, or `202 {queued: true}` for Ship; `404` for an unknown id. |

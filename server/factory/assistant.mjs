@@ -32,8 +32,8 @@ function settingsBlock(factory) {
   const budget = factory.budget();
   const usage = factory.usage();
   const tiers = Object.entries(usage.last?.tiers ?? {}).map(([tier, agent]) => `${tier} ${agent || "none"}`).join(", ");
-  // Schedule commands and child factories can hold credentials: only names.
-  const schedules = factory.schedules().map((schedule) => `${schedule.id} (${schedule.cron}, ${schedule.enabled ? "on" : "off"}, ${schedule.command === undefined ? schedule.def : "a shell command"})`);
+  // Schedule args and child factories can hold credentials: only names.
+  const schedules = factory.schedules().map((schedule) => `${schedule.id} (${schedule.cron}, ${schedule.enabled ? "on" : "off"}, ${schedule.def}${schedule.worker === "host" ? " on the host worker" : ""})`);
   return [
     `Project: ${config.project || "unknown"}`,
     `Version: ${config.version || "unknown"}`,

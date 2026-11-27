@@ -27,10 +27,13 @@ test("the shipped agents.jh names every constant the factory reads", () => {
   assert.equal(values.budget_build_minutes, "60");
 });
 
-test("budgets come from the clone's agents.jh, by the run's def", () => {
+test("budgets come from the clone's agents.jh, by the run's def, and a scheduled agent run has the audit budget", () => {
   const factory = clone('const budget_build_minutes = "60"\nconst budget_audit_minutes = "25"\nconst budget_review_minutes = "soon"\n');
+  factory.defParams = { docs_parity: ["docs_paths", "readings"], run_command: ["command"] };
   assert.equal(budgetMinutes(factory, "build"), 60);
-  assert.equal(budgetMinutes(factory, "docs_parity"), 25, "every audit def shares the audit budget");
+  assert.equal(budgetMinutes(factory, { def: "docs_parity", schedule: "docs" }), 25, "every scheduled def that takes readings shares the audit budget");
+  assert.equal(budgetMinutes(factory, { def: "run_command", schedule: "lint" }), null, "a scheduled script calls no agent: no budget");
+  assert.equal(budgetMinutes(factory, "docs_parity"), null, "the factory knows no audit def by name");
   assert.equal(budgetMinutes(factory, "review"), null, "not a positive number: no budget");
   assert.equal(budgetMinutes(factory, "triage"), null, "not named: no budget");
   assert.equal(budgetMinutes(factory, "land"), null, "a def with no stage has no budget");

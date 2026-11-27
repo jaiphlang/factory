@@ -32,7 +32,7 @@ export function issueCard(issue, reason) {
     after: issue.after,
     delegated: issue.delegated && { child: issue.delegated.child, issue: issue.delegated.issue, state: issue.delegated.state },
     type: issue.type ?? "change",
-    external: issue.external && { type: issue.external.type, id: issue.external.id, url: issue.external.url, trusted: issue.external.trusted },
+    external: issue.external && externalCard(issue.external),
     patch: issue.patch && {
       files: issue.patch.files,
       insertions: issue.patch.insertions,
@@ -50,6 +50,17 @@ export function issueCard(issue, reason) {
         : "",
     created_at: issue.created_at,
     updated_at: issue.updated_at,
+  };
+}
+
+// Where an issue filed from outside came from, as the API shows it.
+// `reported` is the end state a client last marked reported, or "".
+function externalCard(external) {
+  return {
+    type: external.type, id: external.id, url: external.url, trusted: external.trusted,
+    ...(external.project ? { project: external.project } : {}),
+    ...(external.author ? { author: external.author } : {}),
+    reported: external.reported ?? "",
   };
 }
 
@@ -140,14 +151,43 @@ function readSuggestedRisk(body) {
 }
 
 // The source an API client may set. "api" stays api. An audit source is kept,
-// and it can only add the human gate. Anything else is stored as a human
+// and it can only add the human gate. An issue filed from outside takes its
+// external type as its source (github). Anything else is stored as a human
 // issue, so a client cannot pick a source that removes a gate.
-function intakeSource(source) {
+function intakeSource(source, external) {
   const value = String(source ?? "");
+  if (external && (value === "" || value === external.type)) return external.type;
   if (value === "api") return "api";
   if (/^audit:[A-Za-z0-9_-]{1,80}$/.test(value)) return value;
   return "human";
 }
+
+// The sources the factory uses itself; an external type cannot be one.
+const RESERVED_TYPES = ["human", "api", "file", "flows", "sync", "patch", "factory", "parent", "audit"];
+
+// `external` from a client: where an issue filed from outside came from.
+// type (a lowercase word: github), id (the tracker's id), url, trusted
+// (true only when the client vouches for the author; anything else is
+// untrusted, and the patch never merges without a person), and optional
+// project and author. Null when the body has none.
+function readExternal(body) {
+  if (body.external === undefined || body.external === null) return null;
+  const given = body.external;
+  if (!given || typeof given !== "object" || Array.isArray(given)) throw new HttpError(400, "external must be an object: {type, id, url, trusted}");
+  const type = String(given.type ?? "");
+  if (!/^[a-z][a-z0-9_-]{0,39}$/.test(type) || RESERVED_TYPES.includes(type) || type.startsWith("audit")) throw new HttpError(400, "external.type must be a lowercase word naming where the issue came from, such as github");
+  const id = String(given.id ?? "").trim();
+  if (!id || id.length > 200) throw new HttpError(400, "external.id must be the issue's id where it came from, at most 200 characters");
+  const url = String(given.url ?? "");
+  if (url && !/^https?:\/\/\S{1,2000}$/.test(url)) throw new HttpError(400, "external.url must be an http or https address");
+  if (given.trusted !== undefined && typeof given.trusted !== "boolean") throw new HttpError(400, "external.trusted must be true or false");
+  const text = (key, limit) => String(given[key] ?? "").replace(/\s+/g, " ").trim().slice(0, limit);
+  return { type, project: text("project", 200), id, url, author: text("author", 100), trusted: given.trusted === true, reported: "" };
+}
+
+// The issue already filed for the same external issue, if any.
+const sameExternal = (store, external) => store.findIssue((issue) => issue.external?.type === external.type
+  && (issue.external.project ?? "") === external.project && String(issue.external.id) === external.id);
 
 // Files a submitted patch; a patch that cannot be read is refused with why.
 function submitted(factory, fields) {
@@ -184,22 +224,39 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
   }
   if (head === "issues") {
     if (!id && method === "GET") {
-      const issues = store.listIssues();
+      // ?external=<type> lists the issues filed from there; &unreported=1
+      // only those that ended and are not marked reported, each with its
+      // outcome in plain words (server/factory/outcomes.mjs).
+      const type = url?.searchParams.get("external") ?? "";
+      const onlyUnreported = url?.searchParams.get("unreported") === "1";
+      let issues = store.listIssues();
+      if (type) issues = issues.filter((issue) => issue.external?.type === type);
+      const ended = (issue) => Boolean(factory?.unreported?.(issue));
+      if (onlyUnreported) issues = issues.filter(ended);
       const marks = factory?.shippedMarks?.(issues);
-      return send(200, { issues: issues.map((issue) => ({ ...issueCard(issue, factory?.waitReason?.(issue)), ...shippedField(marks, issue) })) });
+      return send(200, { issues: issues.map((issue) => ({
+        ...issueCard(issue, factory?.waitReason?.(issue)),
+        ...shippedField(marks, issue),
+        ...(ended(issue) ? { outcome: factory.outcomeMessage(issue) } : {}),
+      })) });
     }
     if (!id && method === "POST") {
       const text = String(body.body ?? "");
       const priority = body.priority ?? "";
       if (priority !== "" && !isPriority(priority)) throw new HttpError(400, `priority must be one of ${PRIORITIES.join(", ")}`);
       const suggested_risk = readSuggestedRisk(body);
-      const source = intakeSource(body.source);
+      const external = readExternal(body);
+      const source = intakeSource(body.source, external);
+      // An external issue is filed once: the same one again answers 200
+      // with the issue already filed.
+      const seen = external && sameExternal(store, external);
+      if (seen) return send(200, seen);
       // A ready-made patch: its own subject is the title, and the message,
       // when there is one, goes along as a note for triage.
-      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim() }));
+      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim(), external }));
       const title = String(body.title ?? "").trim() || provisionalTitle(text);
       if (!title) throw new HttpError(400, "a message is required");
-      const issue = store.createIssue({ title, body: text, source, priority, suggested_risk });
+      const issue = store.createIssue({ title, body: text, source, priority, suggested_risk, external, by: external ? "factory" : "human" });
       return send(201, issue);
     }
     const issue = store.getIssue(id);
@@ -246,6 +303,13 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     if (sub === "raw" && method === "GET") {
       const { bytes, type } = mediaFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after");
       return image(Readable.from([bytes]), bytes.length, type, { "cache-control": "no-store", "content-security-policy": "sandbox" });
+    }
+    // A client that told the issue's origin how it ended marks it, so the
+    // outcome is listed as unreported no more.
+    if (sub === "reported" && method === "POST") {
+      const marked = factory.markReported(issue, String(body.state ?? ""));
+      if (!marked.ok) throw new HttpError(409, marked.error);
+      return send(200, { id: issue.id, state: issue.state, reported: issue.external.reported });
     }
     if (sub === "delegate" && method === "POST") {
       await factory.delegate(issue.id, String(body.child ?? ""));

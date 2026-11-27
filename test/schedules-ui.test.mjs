@@ -60,10 +60,14 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 let schedules = [];
 let sent = [];
 let refuse = null;
-const github = { id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues", args: { project: "acme/widgets", label: "factory", trusted_authors: "", write_back: "no" }, enabled: false };
+// The page draws whatever suggestions the server sends; this one stands in for any.
+const github = { id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues", args: { project: "acme/widgets", label: "factory", trusted_authors: "", write_back: "no" }, worker: "host", enabled: false };
 const choices = {
-  flows: [{ name: "security_audit", params: ["profile", "scope"] }, { name: "build", params: [] }, { name: "import_github_issues", params: ["project", "label", "trusted_authors", "write_back"] }],
-  commands: true,
+  flows: [
+    { name: "security_audit", params: ["profile", "scope"], agent: true }, { name: "build", params: [], agent: true },
+    { name: "import_github_issues", params: ["project", "label", "trusted_authors", "write_back"], agent: false },
+    { name: "run_command", params: ["command"], agent: false },
+  ],
   suggestions: [github],
 };
 globalThis.fetch = async (url, options) => {
@@ -85,7 +89,7 @@ hooks.refresh = async () => schedulesView();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 const byId = (id) => view.querySelector(`#${id}`);
 const text = (node) => node.textContent;
-const nightly = { id: "nightly", title: "Nightly", cron: "30 1 * * *", command: "npm test", enabled: true, next_run_at: null, last: null, running: false };
+const nightly = { id: "nightly", title: "Nightly", cron: "30 1 * * *", def: "run_command", args: { command: "npm test" }, enabled: true, next_run_at: null, last: null, running: false };
 const audit = { id: "security", title: "Security audit", cron: "0 2 * * *", def: "security_audit", args: { profile: "quick" }, enabled: true, next_run_at: null, last: null, running: false };
 
 test("New schedule opens a form with the flow dropdown, its args, and the cron builder", async () => {
@@ -95,11 +99,12 @@ test("New schedule opens a form with the flow dropdown, its args, and the cron b
   assert.ok(text(view).includes("No schedules."));
   view.querySelectorAll("button").find((node) => text(node) === "New schedule").fire("click");
   await flush();
-  assert.deepEqual(byId("sched-flow").children.map((node) => node.value), ["security_audit", "build", "import_github_issues"]);
+  assert.deepEqual(byId("sched-flow").children.map((node) => node.value), ["security_audit", "build", "import_github_issues", "run_command"]);
   assert.equal(byId("sched-enabled").checked, true, "a new schedule starts enabled");
   assert.deepEqual(view.querySelectorAll("input").filter((node) => node.attrs["data-arg"]).map((node) => node.attrs["data-arg"]), ["profile", "scope"]);
   assert.ok(byId("cron-preset"));
-  assert.equal(byId("sched-command").hidden, true);
+  assert.equal(byId("sched-worker").value, "agent", "the agent worker is the default");
+  assert.match(text(view), /Calls an agent: waits for capacity/);
 });
 
 test("adding a flow schedule sends def, args and cron, then closes the form", async () => {
@@ -115,18 +120,19 @@ test("adding a flow schedule sends def, args and cron, then closes the form", as
   assert.equal(view.querySelector("form"), null);
 });
 
-test("a command schedule sends the command, and notes the sandbox", async () => {
+test("a schedule on the host worker sends worker host, and the note says it calls no agent", async () => {
   sent = [];
   ui.scheduleForm = { id: "" };
   await schedulesView();
-  byId("sched-kind").value = "command";
-  byId("sched-kind").fire("change");
-  assert.match(text(view), /worker sandbox/);
-  byId("sched-command").value = "npm run lint";
+  byId("sched-flow").value = "run_command";
+  byId("sched-flow").fire("change");
+  assert.match(text(view), /Calls no agent: starts on time and is free/);
+  byId("arg-command").value = "npm run lint";
+  byId("sched-worker").value = "host";
   byId("sched-title").value = "Lint";
   view.querySelector("form").fire("submit");
   await flush();
-  assert.deepEqual(sent[0][1], { title: "Lint", cron: "0 2 * * *", command: "npm run lint", enabled: true, id: "lint" });
+  assert.deepEqual(sent[0][1], { title: "Lint", cron: "0 2 * * *", def: "run_command", args: { command: "npm run lint" }, enabled: true, worker: "host", id: "lint" });
 });
 
 test("a server refusal shows under the field it names, and keeps the form as typed", async () => {
@@ -179,11 +185,12 @@ test("editing fills the form from the schedule and sends the changes to its id",
   assert.deepEqual(sent, [["/api/schedules/security", { title: "Security audit", cron: "0 6 * * 1", def: "security_audit", args: { profile: "quick" }, enabled: true }]]);
 });
 
-test("editing a command schedule opens on Command with its text", async () => {
+test("editing a schedule opens on its flow, its worker and its args", async () => {
   ui.scheduleForm = { id: "nightly" };
   await schedulesView();
-  assert.equal(byId("sched-command").value, "npm test");
-  assert.equal(byId("sched-flow").hidden, true);
+  assert.equal(byId("sched-flow").value, "run_command");
+  assert.equal(byId("sched-worker").value, "agent");
+  assert.equal(byId("arg-command").value, "npm test");
   ui.scheduleForm = null;
 });
 
@@ -230,7 +237,7 @@ test("Esc on an unedited edit form cancels; an edited one does not", async () =>
   ui.scheduleForm = { id: "nightly" };
   await schedulesView();
   assert.equal(esc().command.id, "cancel");
-  byId("sched-command").value = "npm run lint";
+  byId("arg-command").value = "npm run lint";
   assert.equal(esc().handled, false);
   ui.scheduleForm = null;
 });
@@ -245,13 +252,13 @@ test("Cancel's Esc hint follows the schedule form's dirty() flag", async () => {
   const hint = cancel.all().find((node) => node.tag === "kbd");
   assert.equal(hint.className, "key-hint");
   assert.equal(cancel.attrs.title, "Cancel (Esc)");
-  const field = byId("sched-command");
+  const field = byId("arg-command");
   field.value = "npm run lint";
   field.dispatchEvent({ type: "input" });
   assert.ok(hint.className.split(/\s+/).includes("off"));
   assert.equal(cancel.attrs.title, "Cancel (Esc off)");
   assert.equal(cancel.attrs["aria-label"], "Cancel (Esc off)");
-  field.value = nightly.command;
+  field.value = nightly.args.command;
   field.dispatchEvent({ type: "input" });
   assert.equal(hint.className, "key-hint");
   assert.equal(cancel.attrs.title, "Cancel (Esc)");
@@ -272,6 +279,7 @@ test("the page has no connectors, and a suggestion fills the add form, disabled,
   assert.equal(byId("sched-title").value, "Check GitHub issues every 15 minutes");
   assert.equal(byId("sched-id").value, "github-issues");
   assert.equal(byId("sched-flow").value, "import_github_issues");
+  assert.equal(byId("sched-worker").value, "host");
   const arg = (name) => view.querySelectorAll("input").find((node) => node.attrs["data-arg"] === name).value;
   assert.deepEqual([arg("project"), arg("label"), arg("write_back")], ["acme/widgets", "factory", "no"]);
   assert.equal(byId("cron-raw").value, "*/15 * * * *");
@@ -281,7 +289,7 @@ test("the page has no connectors, and a suggestion fills the add form, disabled,
   await flush();
   assert.deepEqual(sent, [["/api/schedules", {
     title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues",
-    args: { project: "acme/widgets", label: "factory", write_back: "no" }, enabled: false, id: "github-issues",
+    args: { project: "acme/widgets", label: "factory", write_back: "no" }, enabled: false, worker: "host", id: "github-issues",
   }]]);
   assert.equal(ui.scheduleForm, null);
 });

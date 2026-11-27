@@ -6,7 +6,10 @@
 // cannot send that). With a token (FACTORY_TOKEN, or the one init stored),
 // every API call also needs it, as a bearer header or the cookie set by
 // POST /api/login. Only FACTORY_TOKEN=off, or an install from before init
-// stored one, runs without.
+// stored one, runs without. The workflows' token (config.flowsToken, made
+// at each start and given to the host worker's flows through the file
+// FACTORY_API names, server/core/api-file.mjs) opens only FLOWS_CALLS:
+// filing and reading issues, and marking an outcome reported.
 //
 // This file is the guard, the dispatcher and the static file server. The
 // routes themselves are one file per topic next to it.
@@ -41,6 +44,16 @@ const CSP = [
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
+
+// What the workflows' token may call: [method, head, id?, sub?].
+const FLOWS_CALLS = [
+  ["GET", "issues", false, ""],
+  ["POST", "issues", false, ""],
+  ["GET", "issues", true, ""],
+  ["POST", "issues", true, "reported"],
+];
+
+const flowsCall = (method, head, id, sub) => FLOWS_CALLS.some(([m, h, withId, s]) => m === method && h === head && Boolean(id) === withId && (sub ?? "") === s);
 
 function sameToken(given, expected) {
   const a = Buffer.from(String(given));
@@ -104,10 +117,12 @@ export function createHandler(context, { webDir, mermaid }) {
     if (origin && new URL(origin).host !== host) throw new HttpError(403, "cross-origin request refused");
   }
 
-  function authorized(request) {
+  // `call` is [method, head, id, sub] of the request, for the workflows' token.
+  function authorized(request, call) {
     if (!config.token) return true;
     const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
     if (bearer && sameToken(bearer, config.token)) return true;
+    if (bearer && config.flowsToken && sameToken(bearer, config.flowsToken)) return flowsCall(...call);
     const cookie = /(?:^|;\s*)factory_token=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
     return Boolean(cookie && sameToken(decodeURIComponent(cookie), config.token));
   }
@@ -123,7 +138,7 @@ export function createHandler(context, { webDir, mermaid }) {
         "set-cookie": `factory_token=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
       });
     }
-    if (!authorized(request)) throw new HttpError(401, "token required");
+    if (!authorized(request, [method, head, id, sub])) throw new HttpError(401, "token required");
 
     const call = {
       method,

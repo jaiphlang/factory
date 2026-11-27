@@ -32,10 +32,10 @@ import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { DEFAULT_WORKER_IMAGE, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
-import { ARCHIVE_EVERY_MS, COMMAND_DEF, TOPICS } from "./topics.mjs";
+import { ARCHIVE_EVERY_MS, TOPICS } from "./topics.mjs";
 
 export { SNAPSHOT_MS } from "./descendants.mjs";
-export { ARCHIVE_EVERY_MS, COMMAND_DEF };
+export { ARCHIVE_EVERY_MS };
 export { STAGES } from "./stages.mjs";
 
 // The Factory object holds the state every topic works on, the settings,
@@ -172,9 +172,11 @@ export class Factory {
   // An agent def that takes `readings` gets the last capacity readings, so
   // it picks its agent in agents.jh (see usage.mjs). `on`: the worker to
   // run it on, instead of the one new runs of `def` go to (the doctor runs
-  // on the container of the run it treats).
-  async dispatch(def, args, link, on = null) {
-    const role = this.workers.roleOf(def);
+  // on the container of the run it treats; a schedule with "worker":
+  // "host" on the host worker), and `as` its role when that is not the
+  // def's own.
+  async dispatch(def, args, link, on = null, as = null) {
+    const role = as ?? this.workers.roleOf(def);
     if (on ? !on.running : !this.workers.up(role)) throw new ActionError(`The ${(on ?? this.workers.for(def)).label} cannot run ${def} now: it is down, or serves the shipped workflows for the host defs only.`);
     // The tick checks with needsDef first; this catches the rest, in one sentence.
     if (!this.needsDef(def)) throw new ActionError(this.missingDefNote(def));
@@ -185,9 +187,8 @@ export class Factory {
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
     this.store.addActive(entry);
     // Only agent work counts against the daily budget.
-    const free = role === "host" || def === "selfcheck" || def === COMMAND_DEF;
-    // (Host defs include the imports: polling a tracker is not agent work;
-    // a command schedule runs on the agent worker but calls no agent.)
+    const free = role === "host" || def === "selfcheck" || Boolean(link.schedule && !this.callsAgent(def));
+    // (A scheduled def that takes no readings calls no agent, wherever it runs.)
     // A run's label ("check-only") is its note, so the issue's runs keep it.
     this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link, note: link.label });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
@@ -276,14 +277,14 @@ export class Factory {
       const newMinute = minute !== this.lastMinute;
       this.lastMinute = minute;
       const agent = this.workers.up("agent");
-      // An import schedule runs on the host worker, the others on the agent worker.
-      const roleOf = (schedule) => this.workers.roleOf(schedule.command === undefined ? schedule.def : COMMAND_DEF);
+      // A schedule runs on the worker it names, the agent worker by default.
+      const roleOf = (schedule) => this.scheduleRole(schedule);
       const due = newMinute
         ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && this.workers.up(roleOf(schedule)) && cronMatches(parseCron(schedule.cron), now)
-          && this.needsDef(schedule.command === undefined ? schedule.def : COMMAND_DEF))
+          && this.needsDef(schedule.def))
         : [];
-      // A command or an import calls no agent, so it waits for neither capacity nor budget.
-      const free = (schedule) => schedule.command !== undefined || roleOf(schedule) === "host";
+      // A def that takes no readings calls no agent, so it waits for neither capacity nor budget.
+      const free = (schedule) => roleOf(schedule) === "host" || !this.callsAgent(schedule.def);
       for (const schedule of due.filter(free)) {
         await this.runSchedule(schedule, "cron").catch((error) => {
           if (error instanceof WorkerBusy) throw error;
@@ -293,7 +294,6 @@ export class Factory {
       this.queueSchedules(due.filter((schedule) => !free(schedule)));
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
-      if (host) await this.reportOutcomes(issues);
       await this.pollDelegated(issues);
       // A part for a child is filed only once the part it waits for has landed there.
       await this.advanceChains(issues);

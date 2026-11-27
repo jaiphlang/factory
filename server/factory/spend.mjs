@@ -4,8 +4,8 @@
 // directory's days are UTC days); `week` is the last 7 days. Only runs of
 // the served workflows count (an agent's nested `jaiph run` writes its own
 // journal), and only prompts that ended. The stage is the run's def
-// (agent-policy.mjs stageOfDef: triage, build, rewire, review, integrate,
-// audit), else the def name itself. Runs moved to the archive are not
+// (agent-policy.mjs stageOfDef: triage, build, rewire, review, integrate),
+// else the def name itself (an audit counts under its own def). Runs moved to the archive are not
 // read, so with run_retention_days under 7 the week is short.
 //
 // The result is part of the `readings` every agent stage gets

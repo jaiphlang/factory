@@ -6,12 +6,12 @@ import { existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { ARCHIVE_EVERY_MS, COMMAND_DEF, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
+import { ARCHIVE_EVERY_MS, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, openLedger } from "./boot.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile,
+  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -45,6 +45,8 @@ export async function start(env = process.env) {
   const agents = resolveMaxAgents(config.policy, env);
   config.maxConcurrent = agents.max;
   config.maxAgentsFromEnv = agents.fromEnv;
+  // The token the workflows call the API with; new at each start.
+  config.flowsToken = makeFlowsToken();
 
   // A restart asked for by `jaiph-factory restart` leaves the commit it
   // shipped to. An ordinary restart leaves no marker and nothing extra.
@@ -125,9 +127,7 @@ export async function start(env = process.env) {
   };
   for (const problem of workers.problems()) log(problem.kind === "down" ? problem.error : `the ${problem.label} serves ${problem.kind === "shipped" ? "the shipped" : "older"} workflows: ${problem.error.split("\n")[0]}`);
   for (const schedule of config.schedules) {
-    if (schedule.command !== undefined) {
-      if (!defs.includes(COMMAND_DEF)) refuse(`schedule "${schedule.id}" runs a command, which needs the ${COMMAND_DEF} def; factory.jh does not export it`);
-    } else if (!defs.includes(schedule.def)) refuse(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
+    if (!defs.includes(schedule.def)) refuse(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
   }
   for (const note of legacyNotes(config)) log(note);
   recoverOrphans(store, factory);
@@ -175,6 +175,8 @@ export async function start(env = process.env) {
     server.listen(config.port, config.host, done);
   });
   config.port = server.address().port;
+  // The host worker's flows read the API address and their token from here.
+  writeApiFile(config);
 
   // A child's first merges wait until this returns: the last stored policy
   // applies at once, and a parent that is down does not unblock them.

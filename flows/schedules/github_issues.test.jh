@@ -21,11 +21,14 @@ script saved_answer = python3'''
   print(handle.name, end="")
 '''
 
+# The item with id $2 in the items file $1 (from github_items), as sorted
+# JSON, or "none".
 script item = python3'''
   import json
   import sys
 
-  answer = json.loads(sys.argv[1])
+  with open(sys.argv[1], encoding="utf-8") as handle:
+      answer = json.load(handle)
   match = [entry for entry in answer["items"] if entry["id"] == sys.argv[2]]
   print(json.dumps(match[0], sort_keys=True) if match else "none", end="")
 '''
@@ -38,12 +41,14 @@ def refused(project, trusted, write_back) {
   return "imported"
 }
 
-def commented(project, number) {
-  const message = "hello"
-  github.comment_issue(project, number, message) catch (problem) {
+# The API path of issue `number` of `project`, or the refusal: the
+# write-back posts only to such a path.
+def numbered(project, number) {
+  github.github_path(project, number) catch (problem) {
     return "refused: ${problem}"
   }
-  return "commented"
+  const path = github.github_path(project, number)
+  return path
 }
 
 # The API path of `project`, or the refusal. An empty const passed from a
@@ -67,8 +72,8 @@ def issue_path() {
 # The imported item with id `id`, as sorted JSON, or "none".
 def imported(trusted, id) {
   const saved = saved_answer()
-  const answer = github.github_items(saved, "o/r", trusted)
-  return item(answer, id)
+  const items = github.github_items(saved, "o/r", trusted)
+  return item(items, id)
 }
 
 test "an issue by a login outside trusted_authors is marked untrusted, and pull requests are skipped" {
@@ -114,11 +119,11 @@ test "a project that is not owner/repo is refused before any request, on import 
   expect_equal dots sentence
   const owner = refused("/widgets", "none", "none")
   expect_equal owner sentence
-  const comment = commented("a/..", "7")
+  const comment = numbered("a/..", "7")
   expect_equal comment sentence
-  const number = commented("acme/widgets", "7a")
+  const number = numbered("acme/widgets", "7a")
   expect_equal number "refused: number must be a GitHub issue number, digits only."
-  const climb = commented("acme/widgets", "7/../../x")
+  const climb = numbered("acme/widgets", "7/../../x")
   expect_equal climb "refused: number must be a GitHub issue number, digits only."
 }
 

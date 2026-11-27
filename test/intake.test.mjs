@@ -1,5 +1,5 @@
-// How work arrives: a GitHub import schedule, scheduled audits, the drop
-// folder, and what triage does with a request.
+// How work arrives: the GitHub import example and the API it files through,
+// scheduled audits, the drop folder, and what triage does with a request.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -27,27 +27,13 @@ async function saved(path, body) {
   assert.equal(record.status, "succeeded", record.error);
 }
 
-test("the suggested GitHub import saves disabled, files issues once with untrusted authors marked, and writes back", async () => {
-  const suggested = async () => (await api("/api/schedules")).json.suggestions.find((entry) => entry.id === "github-issues");
-  assert.equal(await suggested(), undefined, "no GitHub origin, no suggestion with an empty project");
-  git("remote", "add", "origin", "https://github.com/acme/widgets.git");
-  try {
-    const suggestion = await suggested();
-    assert.deepEqual(suggestion, {
-      id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues",
-      args: { project: "acme/widgets", label: "factory", trusted_authors: "", write_back: "no" }, enabled: false,
-    });
-    // What the form sends for it: empty fields are left out.
-    await saved("/api/schedules", { ...suggestion, args: { project: "acme/widgets", label: "factory", write_back: "no" } });
-    const listed = async () => (await api("/api/schedules")).json;
-    const added = (await listed()).schedules.find((entry) => entry.id === "github-issues");
-    assert.equal(added.enabled, false, "a saved suggestion is disabled");
-    assert.equal(added.next_run_at, null);
-    assert.equal((await suggested()), undefined, "a suggestion already added is not offered again");
-    await saved("/api/schedules/github-issues", { args: { project: "acme/widgets", label: "factory", trusted_authors: "maintainer, other", write_back: "yes" } });
-  } finally {
-    git("remote", "remove", "origin");
-  }
+test("the GitHub import, an example flow on the host worker, files issues through the API once, marks untrusted authors, and writes back", async () => {
+  const suggestions = (await api("/api/schedules")).json.suggestions;
+  assert.ok(!suggestions.some((entry) => entry.def === "import_github_issues"), "the factory suggests no integration: it knows none");
+  await saved("/api/schedules", {
+    id: "github-issues", title: "Check GitHub issues every 15 minutes", cron: "*/15 * * * *", def: "import_github_issues", worker: "host",
+    args: { project: "acme/widgets", label: "factory", trusted_authors: "maintainer, other", write_back: "yes" }, enabled: false,
+  });
 
   github.issues = [
     { number: 7, title: "Crash on empty input", body: "Steps: run with no arguments.", html_url: "https://github.test/acme/widgets/issues/7", user: { login: "stranger" }, labels: [{ name: "factory" }] },
@@ -69,10 +55,12 @@ test("the suggested GitHub import saves disabled, files issues once with untrust
   assert.match(call.url, /labels=factory/);
   assert.equal(call.auth, "Bearer test-token");
 
-  const issues = (await api("/api/issues")).json.issues;
+  const issues = (await api("/api/issues?external=github")).json.issues;
+  assert.equal(issues.length, 2);
   const stranger = issues.find((issue) => issue.title === "Crash on empty input");
   const trusted = issues.find((issue) => issue.title === "Tidy the changelog");
-  assert.deepEqual(stranger.external, { type: "github", id: "7", url: "https://github.test/acme/widgets/issues/7", trusted: false });
+  assert.deepEqual(stranger.external, { type: "github", id: "7", url: "https://github.test/acme/widgets/issues/7", trusted: false, project: "acme/widgets", author: "stranger", reported: "" });
+  assert.equal(stranger.source, "github");
   assert.equal(trusted.external.trusted, true);
   const strangerDetail = (await api(`/api/issues/${stranger.id}`)).json;
   assert.match(strangerDetail.body, /Imported from https:\/\/github\.test\/acme\/widgets\/issues\/7, opened by stranger/);
@@ -80,47 +68,39 @@ test("the suggested GitHub import saves disabled, files issues once with untrust
     assert.equal((await api(`/api/issues/${issue.id}`)).json.history[0].to, "queued", "every imported issue starts waiting for triage");
   }
 
-  // The trusted author's issue runs straight through and is reported.
+  // The trusted author's issue runs straight through; the next import run reports it.
   const landed = await waitForState(trusted.id, ["done"]);
   assert.equal(landed.merge.auto, true);
-  const report = await waitFor("the comment", async () => github.comments.find((comment) => comment.number === "8"));
-  assert.match(report.body, new RegExp(`landed a change for this issue as commit \`${landed.commit.slice(0, 12)}\``));
+  const unreported = (await api("/api/issues?external=github&unreported=1")).json.issues;
+  assert.deepEqual(unreported.map((issue) => issue.id), [trusted.id]);
+  const landedLine = new RegExp(`landed a change for this issue as commit \`${landed.commit.slice(0, 12)}\``);
+  assert.match(unreported[0].outcome, landedLine);
+  assert.equal((await runImport()).summary, "2 issue(s), 0 new, 1 reported");
+  assert.match(github.comments.find((comment) => comment.number === "8").body, landedLine);
+  assert.equal((await api(`/api/issues/${trusted.id}`)).json.external.reported, "done");
 
   // An untrusted author's issue is triaged and built, but never merges without a human.
   const held = await waitForState(stranger.id, ["review"]);
-  assert.match(held.merge.reasons.join(";"), /github issue by stranger, who is not in the import schedule's trusted_authors/);
+  assert.match(held.merge.reasons.join(";"), /github issue by stranger, whom the import did not mark trusted/);
   await act(stranger.id, "reject", { text: "Cannot reproduce." });
-  const declined = await waitFor("the second comment", async () => github.comments.find((comment) => comment.number === "7"));
+  await runImport();
+  const declined = github.comments.find((comment) => comment.number === "7");
   // An untrusted author gets the fixed sentence only, never the reject note (I-0304).
   assert.match(declined.body, /not working on this issue/);
   assert.doesNotMatch(declined.body, /Cannot reproduce/);
 
   const again = await runImport();
-  assert.equal(again.summary, "2 issue(s), 0 new", "an issue is filed once");
-  await sleep(600);
-  assert.equal(github.comments.length, 2, "each outcome is reported once");
-  const dispatches = app.store.dispatches();
-  assert.ok(dispatches.some((entry) => entry.def === "comment_github_issue"), "write-back runs the import flow's comment def");
-  assert.ok(dispatches.every((entry) => !["import_github_issues", "comment_github_issue"].includes(entry.def) || (entry.kind === "system" && app.workers.roleOf(entry.def) === "host")),
-    "the import and its write-back run on the host worker and do not use the agent budget");
+  assert.equal(again.summary, "2 issue(s), 0 new", "an issue is filed once, and each outcome is reported once");
+  assert.equal(github.comments.length, 2);
+  const dispatches = app.store.dispatches().filter((entry) => entry.def === "import_github_issues");
+  assert.ok(dispatches.length >= 4 && dispatches.every((entry) => entry.kind === "system"), "the import calls no agent and does not use the agent budget");
   await saved("/api/schedules/github-issues/delete", {});
 });
 
-test("an import's project must be a GitHub owner/repo: refused when saved, and an older one fails its run before any request", async () => {
-  const sentence = "project must be a GitHub owner/repo, such as acme/widgets.";
-  const schedule = (project) => ({ id: "gh", cron: "0 3 * * *", def: "import_github_issues", args: { project, label: "factory", write_back: "no" }, enabled: false });
-  for (const project of ["../x", "a/b/c", "a/..", "/widgets", "-acme/widgets", ""]) {
-    const refused = await api("/api/schedules", schedule(project));
-    assert.deepEqual([refused.status, refused.json.error], [400, sentence], project);
-  }
-  await saved("/api/schedules", schedule("a-b/c.d_e"));
-  assert.equal((await api("/api/schedules/gh", { args: { project: "a-b/c.d_e/x" } })).status, 400, "a change is checked too");
-  await saved("/api/schedules/gh/delete", {});
-
-  // Saved before the check: left as it is, and refused by the flow.
+test("an import's project must be a GitHub owner/repo: the flow refuses it before any request", async () => {
   const file = ".jaiph/factory/factory.json";
   const raw = JSON.parse(readFileSync(inClone(file), "utf8"));
-  raw.schedules.push(schedule("../x"));
+  raw.schedules.push({ id: "gh", cron: "0 3 * * *", def: "import_github_issues", worker: "host", args: { project: "../x", label: "factory", write_back: "no" }, enabled: false });
   assert.equal((await save([{ path: file, content: `${JSON.stringify(raw, null, 2)}\n` }])).status, "succeeded");
   await waitFor("the schedule to load", async () => (await api("/api/schedules")).json.schedules.find((entry) => entry.id === "gh"));
   const requests = github.requests.length;
@@ -133,6 +113,25 @@ test("an import's project must be a GitHub owner/repo: refused when saved, and a
   assert.match(last.summary, /project must be a GitHub owner\/repo, such as acme\/widgets\./);
   assert.equal(github.requests.length, requests, "no request was sent");
   await saved("/api/schedules/gh/delete", {});
+});
+
+test("the factory's API files an outside issue once and refuses a reserved type; the workflows find it in api.json", async () => {
+  const external = { type: "tracker", id: "T-1", url: "https://tracker.test/T-1", trusted: false, author: "someone" };
+  const first = await api("/api/issues", { title: "From a tracker", body: "DEMO_DECLINE", external });
+  assert.equal(first.status, 201);
+  assert.equal(first.json.source, "tracker");
+  const second = await api("/api/issues", { title: "From a tracker again", body: "DEMO_DECLINE", external });
+  assert.deepEqual([second.status, second.json.id], [200, first.json.id], "the same outside issue is filed once");
+  for (const type of ["human", "api", "audit", "Bad Type"]) {
+    assert.equal((await api("/api/issues", { title: "x", external: { ...external, type } })).status, 400, type);
+  }
+  assert.equal((await api("/api/issues", { title: "x", external: { ...external, id: "T-2", trusted: "yes" } })).status, 400);
+  assert.equal((await api(`/api/issues/${first.json.id}/reported`, { state: "done" })).status, 409, "only its current end state");
+
+  // The host worker's flows read the address and their token from here.
+  const file = JSON.parse(readFileSync(join(app.config.stateDir, "api.json"), "utf8"));
+  assert.equal(file.url, base);
+  assert.equal(file.token, app.config.flowsToken);
 });
 
 test("scheduled audits file findings once, for triage, and a rejected one stays rejected", async () => {

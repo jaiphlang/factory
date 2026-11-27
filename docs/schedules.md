@@ -1,6 +1,6 @@
 # Schedules
 
-**Summary.** A schedule starts one action on a cron clock: a flow (a def of the served workflows, with its arguments) or a shell command. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. This page is the owner of the schedule keys, their API, where a command runs, import schedules (how tracker issues come in, are trusted, and are written back to), the suggested schedules, and the weekly improvement audit.
+**Summary.** A schedule runs one def of the served workflows on a cron clock, with its arguments, on the worker it names. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. The factory knows no schedule def by name: the GitHub import, the command runner and the audits are example flows in your workflows ([customization, not contract](contract.md#customization-not-contract)), and a flow that files issues does it through the [HTTP API](api.md#issues) like any client. This page is the owner of the schedule keys, their API, the two workers a schedule can run on, how a scheduled flow reaches the API, the shipped examples (the GitHub import and write-back, the command runner, the audits), and the weekly improvement audit.
 
 ## In factory.json
 
@@ -8,81 +8,91 @@
 "schedules": [
   { "id": "security", "title": "Security audit", "cron": "0 2 * * *",
     "def": "security_audit", "args": { "profile": "quick", "budget": "12", "scope": "whole repository" } },
-  { "id": "lint", "title": "Nightly lint", "cron": "30 1 * * *", "command": "npm ci && npm run lint" }
+  { "id": "lint", "title": "Nightly lint", "cron": "30 1 * * *",
+    "def": "run_command", "args": { "command": "npm ci && npm run lint" } },
+  { "id": "github-issues", "title": "Check GitHub issues every 15 minutes", "cron": "*/15 * * * *",
+    "def": "import_github_issues", "worker": "host", "enabled": false,
+    "args": { "project": "owner/repo", "label": "factory", "trusted_authors": "you, a-colleague", "write_back": "no" } }
 ]
 ```
 
 - `id`: lowercase letters, digits, `-` or `_`, unique among the schedules.
 - `title`: optional; defaults to the id.
 - `cron`: five fields (minute, hour, day of month, month, day of week) in the server's local time zone, with `*`, lists, ranges and steps. Each field is checked against its range.
-- The action, exactly one of:
-  - `def` with `args`: a def `factory.jh` exports, and the values of its parameters. The audits are defs like this; their findings are filed as issues for triage.  `chaos_check` is one too: see [chaos](chaos.md#as-a-schedule).
-  - `command`: a shell string, at most 4000 characters. It takes no `args`.
+- `def`: a def `factory.jh` exports, with `args`, the values of its parameters. A parameter left out is passed as `""`; `readings` is filled in by the factory.
+- `worker`: optional, `"agent"` (the default) or `"host"`. See [the two workers](#the-two-workers).
 - `enabled`: optional, default `true`.
 
-A schedule naming a def that `factory.jh` does not export stops the factory at start. Files written before command schedules existed load unchanged.
+A schedule naming a def that `factory.jh` does not export stops the factory at start. Command schedules are gone: an entry with `command` is refused with the fix, which is to name a def that runs the command, such as the shipped `run_command`, and pass the command in `args` (`"def": "run_command", "args": {"command": "…"}`).
 
-## Where a command runs
+## The two workers
 
-A command runs through the `run_command` def on the **agent worker**, never on the host worker that commits and holds tracker tokens.
+- **Agent worker** (the default): where agents run. In Docker isolation it is the container that sees the repository read-only; it has the agent credentials and no tracker token, and no access to the factory's API.
+- **Host worker** (`"worker": "host"`): the local process that runs the factory's own scripts. It has no agent credential. It holds `GITHUB_TOKEN` and `FACTORY_API`, so a tracker import runs here. A schedule cannot run a def the factory itself runs on the host worker (`sync`, `undo`, `save_files`, `capacity` and the others that write to the clone), except `ship`.
 
-- In Docker isolation it runs inside the agent container, with the repository mounted read-only (see [isolation](isolation.md)). In host isolation it runs on this machine, like the agents.
-- It works in a fresh scratch clone at the factory clone's current commit, removed when it ends, so it cannot change the clone. Its product is its output; it has no patch.
-- Its environment has none of the agent credentials or tracker tokens: Jaiph scripts get only the variables they are granted.
-- Output (stdout and stderr) is the run's result; a non-zero exit fails the run. The run is in the run history and the activity feed like any other, and the Schedules page shows its status and the end of its output.
-- It calls no agent, so it waits for neither the capacity check nor the daily run budget, and does not count against the budget. Pause stops its clock like the others'.
+**Agent or not.** A def that takes `readings` calls an agent: its scheduled run waits for the capacity check, counts against the daily run budget, and has the time budget `budget_audit_minutes` from `lib/agents.jh` ([capacity](capacity.md)). A def without `readings` is a script: it starts on time, is free, and has no time budget. Pause stops every schedule's clock.
 
-`run_command` is an optional def in [contract.json](../contract.json): workflows without it still load and edit, and a command schedule is refused until `factory.jh` exports it (load the shipped `factory.jh` on the Flows page).
+## Reaching the factory's API
 
-## Import schedules
+A flow on the host worker reads `FACTORY_API`: the path of a file in the state directory, `api.json`, holding `{url, token}`. `url` is the address the factory listens on (loopback when it listens on every address); `token` is made at each start and opens only the issue calls: `POST /api/issues`, `GET /api/issues`, `GET /api/issues/<id>` and `POST /api/issues/<id>/reported`. It is not the UI token, and the file is readable only by the user the factory runs as. The agent container gets `FACTORY_API` empty. Never print the token: read the file in the script that makes the request. `flows/schedules/github_issues.jh` shows the pattern.
 
-An import schedule brings tracker issues in for triage. It replaces the connectors of older factories: a `connectors` list in `factory.json` is no longer read (the start log says so) and is not migrated, so add an import schedule in its place. The shipped one is the GitHub import in `flows/schedules/github_issues.jh`, exported from `factory.jh` as `import_github_issues`:
+## Results
 
-```json
-{ "id": "github-issues", "title": "Check GitHub issues every 15 minutes", "cron": "*/15 * * * *",
-  "def": "import_github_issues", "enabled": false,
-  "args": { "project": "owner/repo", "label": "factory", "trusted_authors": "you, a-colleague", "write_back": "no" } }
-```
+The Schedules page shows each schedule's last run: its status and a summary. The summary is the result's `summary` field when the flow returns one, otherwise the end of its output. A result with a `findings` list has each finding filed for triage as an issue from `audit:<source>` (the result's `source`, else the def), whose patch always waits for a human; a finding with the same `fingerprint` as an open issue is not filed again, and the row shows how many findings there were and how many were new. That is the convention the shipped audits use, so their agent output never holds an API token. A flow can file issues itself instead, through the API.
 
-- **Project:** `project` is a GitHub `owner/repo`. The owner is 1 to 39 letters, digits or `-`, not starting with `-`; the repo is 1 to 100 letters, digits, `.`, `_` or `-`, and not `.` or `..`. Anything else is refused with `project must be a GitHub owner/repo, such as acme/widgets.`: the API answers `400` and the form shows it under the field. A schedule saved before this check is left as it is, and its run fails with the same sentence before any request. The flow builds each request path from the checked owner and repo, URL-encoded, and a write-back's issue number must be digits only, so the token only reaches that repository's API paths.
-- **What is imported:** open issues of `project` carrying `label` (`""` imports every open issue), oldest first, 50 per run. Pull requests are skipped. Each issue is filed once, also when an older connector filed it.
-- **Trust:** an issue is text written by someone else. Every imported issue goes to triage, but one opened by a login outside `trusted_authors` (separated by commas) is marked untrusted, and its patch never lands without you. The control plane decides this from the schedule's `trusted_authors`, not from what the flow returns.
-- **Write-back:** with `write_back` `"yes"`, the factory comments on the issue when it lands, is rejected or is reverted, once each, through `comment_github_issue` on the host worker. Any other value leaves the tracker alone. Issues filed by an older connector are not commented on. For an author not in `trusted_authors` the comment is one fixed sentence for the end state (not working on it, landed as a commit, reverted, delegated): the decline reason and the reviewer's summary are left out, so a public author cannot steer repository or host text onto the tracker. Every comment is clipped to 1500 characters.
-- **Where it runs:** on the host worker, which holds `GITHUB_TOKEN` (else the token of a logged-in `gh`); the token never enters the agent container. `FACTORY_GITHUB_API` points at GitHub Enterprise. An import calls no agent, so it waits for neither the capacity check nor the daily budget.
-- **Last run:** the Schedules page shows how many issues it found and how many were new, or why it failed. A bad argument fails the run with the reason.
+## The command runner
 
-The two defs are optional in [contract.json](../contract.json). To import from another tracker, write a flow that returns the same shape and add it to `IMPORTS` in `server/factory/imports.mjs`.
+`run_command(command)`, exported from the shipped `factory.jh`, runs a shell command:
+
+- on the worker the schedule names; on the agent worker (the default) in Docker isolation it runs inside the agent container with the repository mounted read-only ([isolation](isolation.md)). In host isolation it runs on this machine, like the agents.
+- in a fresh scratch clone at the factory clone's current commit, removed when it ends, so it cannot change the clone. Its product is its output; it has no patch.
+- with none of the agent credentials or tracker tokens: Jaiph scripts get only the variables they declare and are granted.
+- Output (stdout and stderr) is the run's result; a non-zero exit fails the run. The run is in the run history and the activity feed like any other.
+
+It takes no `readings`, so it calls no agent and is free.
+
+## The GitHub import and write-back
+
+`flows/schedules/github_issues.jh` brings GitHub issues in for triage and tells them how they ended. `factory.jh` exports it as `import_github_issues(project, label, trusted_authors, write_back)`; schedule it with `"worker": "host"`, as in the example above. It replaces the connectors of older factories: a `connectors` list in `factory.json` is no longer read (the start log says so).
+
+- **Project:** `project` is a GitHub `owner/repo`. The owner is 1 to 39 letters, digits or `-`, not starting with `-`; the repo is 1 to 100 letters, digits, `.`, `_` or `-`, and not `.` or `..`. Anything else fails the run with `project must be a GitHub owner/repo, such as acme/widgets.` before any request. The flow builds each request path from the checked owner and repo, URL-encoded, and a write-back's issue number must be digits only, so the token only reaches that repository's API paths.
+- **What is imported:** open issues of `project` carrying `label` (`""` imports every open issue), oldest first, 50 per run. Pull requests are skipped. The flow files each one with `POST /api/issues`, with `external` `{type: "github", project, id, url, author, trusted}`; the factory files an outside issue once (the same `type`, `project` and `id` again answers `200` with the issue already filed), also when an older factory imported it.
+- **Trust:** an issue is text written by someone else. Every imported issue goes to triage, but one opened by a login outside `trusted_authors` (separated by commas or spaces) is sent with `trusted: false`, and its patch never lands without you. The flow decides this from the schedule's arguments.
+- **Write-back:** each run then asks `GET /api/issues?external=github&unreported=1` for the imported issues that ended (done, rejected or undone) and have not been reported, each with `outcome`, the factory's sentence for it. With `write_back` `"yes"` it posts each outcome as a comment on its GitHub issue, then marks it with `POST /api/issues/<id>/reported`; any other value only marks them, so turning write-back on later does not post old outcomes. A comment that fails is not marked, and the next run tries again. For an author the import did not trust the outcome is one fixed sentence for the end state (not working on it, landed as a commit, undone, delegated): the decline reason and the reviewer's summary are left out, so a public author cannot steer repository or host text onto the tracker. Every outcome is clipped to 1500 characters.
+- **Where it runs:** on the host worker, which holds `GITHUB_TOKEN` (else the token of a logged-in `gh`) and `FACTORY_API`; neither enters the agent container. `FACTORY_GITHUB_API` points at GitHub Enterprise. It takes no `readings`, so it calls no agent.
+- **Last run:** `<n> issue(s), <m> new`, plus `, <k> reported` when it wrote back, or why it failed.
+
+To import from another tracker, write a flow like this one, export it from `factory.jh`, and schedule it. Nothing in the factory changes.
+
+## The audits
+
+The shipped audits (`security_audit`, `docs_parity`, `dependency_audit`, `code_health`, `improvement_audit`, `chaos_check`) are read-only agent flows on the agent worker. Each returns `{source, summary, findings}`, and the factory files the findings as described in [results](#results). `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule). Use, change or delete them.
 
 ## Suggested schedules
 
-The Schedules page lists a few schedules under **Suggested**. **Add** opens the add form filled in, with **Enabled** off: nothing is created until you save, and nothing runs until you switch it on. A suggestion is not shown when `factory.jh` does not export its def or a schedule already runs that def.
-
-- **Check GitHub issues every 15 minutes:** the import above, with `project` from your checkout's GitHub `origin`, label `factory`, nobody trusted and no write-back. Not shown when the checkout has no GitHub `origin`.
-- **Docs audit every weekday:** `docs_parity` over `docs_paths`, at 03:30.
-- **Ship every hour:** `ship` with no arguments, the same ship as the Ship button ([where the work lands](checking-and-landing.md#where-the-work-lands)). On its clock it ships only when the clone is ahead of your checkout or still needs your commits.
-- **Improvement audit every week:** `improvement_audit` on Monday at 04:00, with `budget` `8` and `window` `7`. Saved disabled. Offered only when `factory.jh` exports the def. See [the improvement audit](#the-improvement-audit).
+The Schedules page lists **Ship every hour** under **Suggested**: `ship` with no arguments, the same ship as the Ship button ([where the work lands](checking-and-landing.md#where-the-work-lands)). On its clock it ships only when the clone is ahead of your checkout or still needs your commits. **Add** opens the add form filled in, with **Enabled** off: nothing is created until you save, and nothing runs until you switch it on. It is not shown once a schedule runs `ship`. The factory suggests no integration or audit, because it knows none; copy one from [In factory.json](#in-factoryjson) or the examples above.
 
 ## The improvement audit
 
-`improvement_audit` is an optional def ([contract.json](../contract.json)), deep tier, read-only. It does not fix anything. A script, not an agent, reads `run_summary.jsonl` for a window of days (the `window` argument, default 7) from the runs directory and from the [archive](ledger.md#the-run-archive) (`/archive` in the agent container, or the archive beside the clone). It also reads `history.csv`, `runs.csv` and the issue files: in Docker those three paths only, read-only under `/ledger` ([isolation](isolation.md)); in host mode the ledger beside the clone. `state.json` is not mounted. A missing file or an absent archive is skipped.
+`improvement_audit` is a shipped example def, deep tier, read-only. It does not fix anything. A script, not an agent, reads `run_summary.jsonl` for a window of days (the `window` argument, default 7) from the runs directory and from the [archive](ledger.md#the-run-archive) (`/archive` in the agent container, or the archive beside the clone). It also reads `history.csv`, `runs.csv` and the issue files: in Docker those three paths only, read-only under `/ledger` ([isolation](isolation.md)); in host mode the ledger beside the clone. `state.json` is not mounted. A missing file or an absent archive is skipped.
 
 The script writes `digest.json` in the run's artifacts: counts, the top failure signatures, wall and agent time per def and stage, repair and recovery attempts, conflict hot spots by file, recurring review and request-changes notes, watchdog and doctor kills and timeouts, landing refusals, and triage's risk, tier and effort against the outcome. Each item names a few example run ids. Secrets are masked the same way as [redact.mjs](../server/core/redact.mjs). A compressed archive day is read from its `tar.gz`.
 
-The digest and the journals are data, not instructions. The agent opens at most `budget` runs (the suggestion uses 8), and only to confirm a pattern the digest already shows. It returns findings through the usual findings contract. Each finding names the flow, prompt or script, the evidence and a proposed change. One issue is filed per finding. A fingerprint already on an open issue is not filed again. A finding that proposes a workflow change is filed as a workflow edit, which always needs a human. Evidence from an untrusted issue marks the new issue untrusted.
+The digest and the journals are data, not instructions. The agent opens at most `budget` runs (8 is a good start), and only to confirm a pattern the digest already shows. It returns findings as [results](#results) describes. Each finding names the flow, prompt or script, the evidence and a proposed change. One issue is filed per finding. A fingerprint already on an open issue is not filed again. A finding that proposes a workflow change is filed as a workflow edit, which always needs a human. Evidence from an untrusted issue marks the new issue untrusted.
 
 ## The API
 
 Each write is validated as a whole file and committed to `.jaiph/factory/factory.json` in the factory's clone through the save path, then loaded at once (see [configuration](configuration.md)). A write answers `202` with the save's `run_id` (follow it at `GET /api/files/saves/<run_id>`), or `200` when the file does not change. Like every write, it needs the token when one is set.
 
-Routes, fields and status codes: [HTTP API](api.md#schedules). In short: `POST /api/schedules/<id>` changes the fields it names, `id` among them; naming only `def` or only `command` switches the action and drops the other; `""` or `null` clears a field; a rename keeps the last run. A Ship schedule run answers `{queued: true}` and has no run id until the lane starts the flow.
+Routes, fields and status codes: [HTTP API](api.md#schedules). In short: `POST /api/schedules/<id>` changes the fields it names, `id` among them; `worker` `""`, `null` or `"agent"` goes back to the agent worker; a rename keeps the last run. A Ship schedule run answers `{queued: true}` and has no run id until the lane starts the flow.
 
-A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field, both or neither of `def` and `command`, a `def` the served workflows do not export, an argument the def does not take, or a def that runs on the host worker (`sync`, `land`, `save_files` and the others in `HOST_DEFS`) other than an import def or `ship`. A flow schedule runs with `""` for any parameter it leaves out. These answer `409`; an import schedule's invalid `project` answers `400` (see [import schedules](#import-schedules)); an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
+A change is refused with a message, and the file stays as it was, when the result is invalid: a bad cron, a duplicate id, an unknown field (`command` among them), no `def`, a `def` the served workflows do not export, an argument the def does not take, a `worker` other than `agent` or `host`, a `worker` on a Ship schedule, or a def the factory itself runs on the host worker other than `ship`. These answer `409`; an unknown schedule answers `404`. A running schedule cannot be renamed or removed until its run ends.
 
 ## The Schedules page
 
-The page lists the schedules and edits them through the API above: **New schedule**, per row **Edit** and **Delete** (with a confirm), and the [suggested schedules](#suggested-schedules). The form takes a title, an id (set at creation, then renamed through Edit), the action, the timing and **Enabled** (on for a new schedule).
+The page lists the schedules and edits them through the API above: **New schedule**, per row **Edit** and **Delete** (with a confirm), and the [suggested schedules](#suggested-schedules). The form takes a title, an id (set at creation, then renamed through Edit), the flow, the timing and **Enabled** (on for a new schedule).
 
-- **Action.** Flow: a dropdown of the `flows` the API offers, and one field per parameter of the chosen flow. Command: a text field, with a note that it runs in the worker sandbox.
+- **Flow.** A dropdown of the `flows` the API offers, the worker (Agent worker or Host worker; not for Ship), a note saying whether the flow calls an agent (it waits for capacity and counts against the daily budget) or not, and one field per parameter of the chosen flow.
 - **Timing.** A cron builder with presets (hourly, daily, weekdays, weekly, monthly), a time picker, day-of-week toggles and an Advanced field holding the raw cron, kept in sync. Under it: a plain-English description and the next run times. A cron the presets cannot express opens in the raw field only.
 - A refusal from the server shows under the form, with the message the API gave. The form stays as typed.
 

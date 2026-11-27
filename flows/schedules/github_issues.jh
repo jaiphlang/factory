@@ -1,23 +1,36 @@
 #
-# GitHub issues: bring open issues in for triage, and comment back on them.
+# GitHub issues: bring open issues in for triage, and tell them how they
+# ended. An example integration: the factory knows nothing about GitHub,
+# and this flow talks to it through its HTTP API like any client.
 #
-# A sample of an import flow. An import schedule calls import_issues on a
-# cron clock (factory.jh exports it as import_github_issues); it runs on the
-# host worker with the tracker's token, never where agents run, and returns
-# issues in one shape:
+# A schedule runs import_issues on a cron clock on the host worker
+# ("worker": "host"), which holds the tracker's token and the factory's API
+# (FACTORY_API names a file with {url, token}; the token opens only the
+# issue calls). factory.jh exports it as import_github_issues. Each run:
 #
-#   { "source", "project", "items": [ { id, url, title, body, labels, author, trusted } ] }
+#   1. lists the open issues of `project` carrying `label`;
+#   2. files each one with POST /api/issues, with external {type: "github",
+#      project, id, url, author, trusted}; trusted is true only for an
+#      author in trusted_authors, and an untrusted author's patch never
+#      merges without a person. The factory files an issue once: the same
+#      one again answers 200, not 201;
+#   3. writes back: GET /api/issues?external=github&unreported=1 lists the
+#      issues that ended (done, rejected, undone) with their outcome in
+#      plain words; with write_back "yes" each outcome is posted as a
+#      comment, and every one is then marked with POST
+#      /api/issues/<id>/reported, so an outcome is told once. With
+#      write_back "no" they are only marked.
 #
-# The control plane files each new item for triage and remembers which it
-# has seen. It decides trust itself from the schedule's trusted_authors, so
-# `trusted` here is only what a run by hand shows. To import from another
-# tracker, write a flow like this one, export it from factory.jh, and add it
-# to IMPORTS in the control plane (server/factory/imports.mjs).
+# It returns {summary}, which the Schedules page shows. To import from
+# another tracker, write a flow like this one and export it from
+# factory.jh; nothing in the factory changes.
 #
 # GitHub: GITHUB_TOKEN when the operator granted one, otherwise the token of
 # a logged-in `gh`. FACTORY_GITHUB_API overrides the API address (GitHub
 # Enterprise, tests).
 #
+import "../lib/common.jh" as common
+
 # The API path of GitHub project $1 (owner/repo), or of its issue $2 when
 # $2 is not "": "/repos/<owner>/<repo>[/issues/<number>]", each part checked
 # and URL-encoded. A request that carries the token is built only from this
@@ -102,14 +115,17 @@ script github_fetch use GITHUB_TOKEN FACTORY_GITHUB_API = python3'''
   print(path, end="")
 '''
 
-# Turns the GitHub answer in file $1 (removed after reading) into the import
-# shape for project $2. Pull requests are skipped. An item whose author is
-# not in trusted_authors ($3) is marked untrusted.
+# Turns the GitHub answer in file $1 (removed after reading) into the
+# issues to file for project $2, written to a temporary file whose path it
+# prints: 50 issue bodies do not fit in one argument. Pull requests are
+# skipped. An item whose author is not in trusted_authors ($3) is marked
+# untrusted.
 export script github_items = python3'''
   import json
   import os
   import re
   import sys
+  import tempfile
 
   path, project, trusted = sys.argv[1], sys.argv[2], sys.argv[3]
   with open(path, encoding="utf-8") as handle:
@@ -131,61 +147,157 @@ export script github_items = python3'''
           "author": author,
           "trusted": bool(author) and author in logins,
       })
-  print(json.dumps({"source": "github", "project": project, "items": items}))
+  handle, out = tempfile.mkstemp(prefix="github-items-", suffix=".json")
+  with os.fdopen(handle, "w", encoding="utf-8") as stream:
+      json.dump({"source": "github", "project": project, "items": items}, stream)
+  print(out, end="")
 '''
 
-# Posts message $2 on the issue at API path $1 (from github_path).
-script github_comment use GITHUB_TOKEN FACTORY_GITHUB_API = python3'''
+# Files the items in file $1 (from github_items; removed after reading)
+# through the factory's API. Prints "<n> issue(s), <m> new".
+script file_issues use FACTORY_API = python3'''
+  import json
+  import os
+  import sys
+  import urllib.error
+  import urllib.request
+
+  def factory_api(method, path, body=None):
+      where = os.environ.get("FACTORY_API") or ""
+      if not where:
+          sys.exit("the import files issues through the factory's API, which this worker does not have: run the schedule on the host worker (worker: host)")
+      with open(where, encoding="utf-8") as handle:
+          api = json.load(handle)
+      request = urllib.request.Request(api["url"].rstrip("/") + path, method=method,
+          data=None if body is None else json.dumps(body).encode(),
+          headers={"Authorization": f"Bearer {api['token']}", "Content-Type": "application/json"})
+      try:
+          with urllib.request.urlopen(request, timeout=30) as response:
+              return response.status, json.load(response)
+      except urllib.error.HTTPError as error:
+          sys.exit(f"the factory answered {error.code} for {method} {path}: {error.read().decode(errors='replace')[:300]}")
+      except (urllib.error.URLError, ValueError) as error:
+          sys.exit(f"could not reach the factory: {error}")
+
+  path = sys.argv[1]
+  with open(path, encoding="utf-8") as handle:
+      answer = json.load(handle)
+  os.remove(path)
+  project, items = answer["project"], answer["items"]
+  new = 0
+  for item in items:
+      author = item["author"] or "unknown"
+      where = item["url"] or "github:" + project + "#" + item["id"]
+      text = item["body"] or "(The issue has no description.)"
+      body = f"{text}\n\n_Imported from {where}, opened by {author}._"
+      status, _ = factory_api("POST", "/api/issues", {
+          "title": item["title"] or f"github issue {item['id']}",
+          "body": body,
+          "source": "github",
+          "external": {"type": "github", "project": project, "id": item["id"], "url": item["url"],
+                       "author": item["author"], "trusted": item["trusted"] is True},
+      })
+      if status == 201:
+          new += 1
+  print(f"{len(items)} issue(s), {new} new", end="")
+'''
+
+# Tells GitHub project $1 how its imported issues ended: with write_back
+# $2 "yes" each outcome the factory lists is posted as a comment, then
+# marked reported; with "no" it is only marked, so turning write_back on
+# later does not post old outcomes. Prints ", <n> reported" or "".
+script report_outcomes use GITHUB_TOKEN FACTORY_GITHUB_API FACTORY_API = python3'''
   import json
   import os
   import re
   import subprocess
   import sys
   import urllib.error
+  import urllib.parse
   import urllib.request
 
-  path, message = sys.argv[1], sys.argv[2]
-  if not re.fullmatch(r"/repos/[A-Za-z0-9._%-]+/[A-Za-z0-9._%-]+/issues/[0-9]+", path):
-      sys.exit(f"not a GitHub issue path: {path!r}")
-  base = (os.environ.get("FACTORY_GITHUB_API") or "https://api.github.com").rstrip("/")
-  token = os.environ.get("GITHUB_TOKEN") or ""
-  if not token:
+  def factory_api(method, path, body=None):
+      where = os.environ.get("FACTORY_API") or ""
+      if not where:
+          sys.exit("the write-back reads outcomes through the factory's API, which this worker does not have: run the schedule on the host worker (worker: host)")
+      with open(where, encoding="utf-8") as handle:
+          api = json.load(handle)
+      request = urllib.request.Request(api["url"].rstrip("/") + path, method=method,
+          data=None if body is None else json.dumps(body).encode(),
+          headers={"Authorization": f"Bearer {api['token']}", "Content-Type": "application/json"})
       try:
-          token = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True,
-                                 timeout=20).stdout.strip()
+          with urllib.request.urlopen(request, timeout=30) as response:
+              return json.load(response)
+      except urllib.error.HTTPError as error:
+          sys.exit(f"the factory answered {error.code} for {method} {path}: {error.read().decode(errors='replace')[:300]}")
+      except (urllib.error.URLError, ValueError) as error:
+          sys.exit(f"could not reach the factory: {error}")
+
+  def github_token():
+      token = os.environ.get("GITHUB_TOKEN") or ""
+      if token:
+          return token
+      try:
+          return subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=20).stdout.strip()
       except (OSError, subprocess.TimeoutExpired):
-          token = ""
-  if not token:
-      sys.exit("commenting on GitHub needs GITHUB_TOKEN or a logged-in gh")
-  request = urllib.request.Request(
-      f"{base}{path}/comments",
-      data=json.dumps({"body": message}).encode(),
-      headers={"Accept": "application/vnd.github+json", "User-Agent": "jaiph-factory",
-               "Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-      method="POST")
-  try:
-      with urllib.request.urlopen(request, timeout=30) as response:
-          print(json.dumps({"url": json.load(response).get("html_url", "")}))
-  except urllib.error.HTTPError as error:
-      sys.exit(f"GitHub answered {error.code}: {error.read().decode(errors='replace')[:300]}")
-  except (urllib.error.URLError, ValueError) as error:
-      sys.exit(f"could not reach GitHub: {error}")
+          return ""
+
+  # The same rules as github_path.
+  def issue_path(project, number):
+      parts = project.split("/")
+      if (len(parts) != 2 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", parts[0])
+              or not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", parts[1]) or parts[1] in (".", "..")):
+          return None
+      if not re.fullmatch(r"[0-9]+", number):
+          return None
+      return "/repos/" + "/".join(urllib.parse.quote(part, safe="") for part in parts) + f"/issues/{number}"
+
+  def comment(path, message, token):
+      base = (os.environ.get("FACTORY_GITHUB_API") or "https://api.github.com").rstrip("/")
+      request = urllib.request.Request(f"{base}{path}/comments", data=json.dumps({"body": message}).encode(), method="POST",
+          headers={"Accept": "application/vnd.github+json", "User-Agent": "jaiph-factory",
+                   "Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+      try:
+          with urllib.request.urlopen(request, timeout=30):
+              return ""
+      except urllib.error.HTTPError as error:
+          return f"GitHub answered {error.code}"
+      except (urllib.error.URLError, ValueError) as error:
+          return f"could not reach GitHub: {error}"
+
+  project, write_back = sys.argv[1], sys.argv[2]
+  listed = factory_api("GET", "/api/issues?external=github&unreported=1")["issues"]
+  ended = [issue for issue in listed if (issue.get("external") or {}).get("project") == project]
+  token = github_token() if write_back == "yes" and ended else ""
+  if write_back == "yes" and ended and not token:
+      sys.exit("writing back to GitHub needs GITHUB_TOKEN or a logged-in gh")
+  told, problems = 0, []
+  for issue in ended:
+      if write_back == "yes":
+          path = issue_path(project, str(issue["external"]["id"]))
+          problem = comment(path, issue["outcome"], token) if path else "not a GitHub issue number"
+          if problem:
+              # Not marked: the next run tries again.
+              problems.append(f"{issue['id']}: {problem}")
+              continue
+          told += 1
+      factory_api("POST", f"/api/issues/{urllib.parse.quote(issue['id'])}/reported", {"state": issue["state"]})
+  if problems:
+      sys.exit("could not write back " + "; ".join(problems))
+  print(f", {told} reported" if told else "", end="")
 '''
 
 # Lists the open issues of `project` (owner/repo) carrying `label`, or every
-# open issue when it is "". `write_back` is read by the control plane, which
-# calls comment_issue when an imported issue ends; it is checked here so a typo
-# fails the first run.
+# open issue when it is "", files the new ones through the factory's API,
+# and tells GitHub how the imported ones ended when write_back is "yes".
+# Returns {summary}.
 export def import_issues(project, label, trusted_authors, write_back) {
   const none = ""
   const path = github_path(project, none)
   import_args(trusted_authors, write_back)
   const fetched = github_fetch(path, label)
-  return github_items(fetched, project, trusted_authors)
-}
-
-# Posts `message` on issue `number` of `project`.
-export def comment_issue(project, number, message) {
-  const path = github_path(project, number)
-  return github_comment(path, message)
+  const items = github_items(fetched, project, trusted_authors)
+  const filed = file_issues(items)
+  const reported = report_outcomes(project, write_back)
+  return common.to_json("summary", "${filed}${reported}")
 }

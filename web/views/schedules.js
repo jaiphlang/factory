@@ -11,7 +11,7 @@ import { saved, scheduleForm } from "./schedule-form.js";
 const toggle = (name, on, change) =>
   h("input", { type: "checkbox", checked: on, "aria-label": `${name} enabled`, onchange: (event) => change(event.target.checked) });
 
-const action = (schedule) => schedule.command ?? `${schedule.def}(${Object.values(schedule.args).map((value) => JSON.stringify(value)).join(", ")})`;
+const action = (schedule) => `${schedule.def}(${Object.values(schedule.args ?? {}).map((value) => JSON.stringify(value)).join(", ")})${schedule.worker === "host" ? " on the host worker" : ""}`;
 
 export async function schedulesView() {
   const [status, { schedules, ...choices }] = await Promise.all([api("/status"), api("/schedules")]);
@@ -22,7 +22,7 @@ export async function schedulesView() {
   const suggestions = choices.suggestions ?? [];
   paint([schedules, choices, status.paused, form?.id, form?.preset?.id], () => [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Schedules"),
-      h("p", {}, "Flows and commands on a cron clock (server local time). Audit findings go to triage.")),
+      h("p", {}, "Flows of your workflows on a cron clock (server local time). Findings they return, and issues they file, go to triage.")),
       form ? null : h("button", { onclick: () => open("") }, "New schedule")),
     banners(),
     form && (!form.id || editing) ? scheduleForm(editing, choices) : null,
