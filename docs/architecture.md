@@ -54,7 +54,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `integrate.mjs` | Integrate, the merge queue: which approved patches go as one batch, in landing order, and starting the run. |
 | `integrate-settle.mjs` | Settling Integrate: landing its bundle on the clone, the guard on what lands, where each patch goes next, and the note on patches that no longer apply. |
 | `commit-message.mjs` | The commit a landed issue becomes: subject, trailers and author, written into the patch Integrate gets. |
-| `overlap.mjs` | Builds that would touch the same files as a running build or an approved patch wait. |
+| `overlap.mjs` | A build that would touch a file an approved, unlanded patch changes waits for it to land. |
 | `gates.mjs` | The auto-approve decision after the agent review: every reason a patch waits for a human. |
 | `verdicts.mjs` | What the [scores](scores.md) and the reviewer decide: ask after a build, build again, back to triage. |
 | `actions.mjs` | What a human can do to an issue, and in which states. |

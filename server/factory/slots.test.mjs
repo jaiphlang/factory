@@ -114,7 +114,7 @@ test("the batch the lane offers takes one slot for Integrate, next to the agent 
   assert.deepEqual(started, ["review I-2", "integrate I-1,I-3"]);
 });
 
-test("a build whose plan names a file another build or an approved patch touches waits, and says why", async () => {
+test("a build whose plan names a file an approved patch touches waits; a running build holds nothing", async () => {
   const issues = [
     { id: "I-1", state: "building", plan: "Change `server/a.mjs`." },
     { id: "I-2", state: "ready", plan: "Also edit server/a.mjs and docs/b.md." },
@@ -126,14 +126,12 @@ test("a build whose plan names a file another build or an approved patch touches
   factory.buildOverlap = (issue, list) => buildOverlap(factory, issue, list);
   factory.store.listIssues = () => issues;
   await fill(factory, issues);
-  assert.deepEqual(started, ["build I-5"]);
-  assert.equal(issues[1].waiting, "waiting for I-1, which is building and changes server/a.mjs");
-  assert.equal(issues[1].wait_kind, "blocked");
+  assert.deepEqual(started, ["build I-2", "build I-5"], "a running build that names the same file does not hold I-2");
   assert.equal(issues[3].waiting, "waiting for I-3, which is approved and not landed yet and changes docs/c.md");
-  issues[0].state = "done";
+  assert.equal(issues[3].wait_kind, "blocked");
   issues[2].state = "done";
   await fill(factory, issues);
-  assert.deepEqual(started, ["build I-5", "build I-2", "build I-4"], "once that work landed or stopped, the builds start");
+  assert.deepEqual(started, ["build I-2", "build I-5", "build I-4"], "once the approved patch landed, the build starts");
 });
 
 test("with every slot taken, the issue next in line keeps the waiting note", async () => {

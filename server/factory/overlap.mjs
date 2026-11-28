@@ -1,8 +1,9 @@
 // Builds that would touch the same files wait. A build does not start
-// while its plan names a file that a running build's plan names, or that
-// an approved patch not landed yet changes: the later patch would conflict
-// with it, and Integrate would have to resolve that. It waits only while
-// that other work is in flight; nothing else is held.
+// while its plan names a file that an approved patch not landed yet
+// changes: that patch lands soon, and building on top of it avoids a
+// conflict for Integrate to resolve. A running build holds nothing: builds
+// can run for an hour, a plan's paths are only a guess, and Integrate
+// replays and resolves conflicts itself.
 
 // A path a plan names: a file in backticks, or a path with a directory
 // ("server/factory/slots.mjs"). A bare word with a dot ("README.md") outside
@@ -21,7 +22,7 @@ export function planPaths(text) {
 }
 
 // The work a ready issue's build would collide with: { issue, path } for
-// the first running build or approved, unlanded patch that touches a file
+// the first approved, unlanded patch that touches a file
 // its plan names, or null.
 export function buildOverlap(factory, issue, issues = null) {
   const mine = planPaths(issue.plan);
@@ -29,8 +30,7 @@ export function buildOverlap(factory, issue, issues = null) {
   for (const other of issues ?? factory.store.listIssues?.() ?? []) {
     if (other.id === issue.id) continue;
     let theirs = null;
-    if (other.state === "building") theirs = planPaths(other.plan);
-    else if (["approved", "merging", "landing"].includes(other.state)) theirs = new Set(other.patch?.paths ?? []);
+    if (["approved", "merging", "landing"].includes(other.state)) theirs = new Set(other.patch?.paths ?? []);
     if (!theirs) continue;
     const path = [...mine].find((item) => theirs.has(item));
     if (path) return { issue: other, path };
