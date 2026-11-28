@@ -74,5 +74,9 @@
       ],
       "enabled": false
     }
+  ],
+  "ship_env": [
+    "FACTORY_GITLAB_API",
+    "GITLAB_TOKEN"
   ]
 }
