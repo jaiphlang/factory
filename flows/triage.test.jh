@@ -54,16 +54,25 @@ test "a plan with no task fails the run" {
   expect_contain out "triage answered planned with no task"
 }
 
-test "an answer outside the schema fails the run with the field named" {
+test "an answer outside the schema twice fails the run with the field named" {
+  mock prompt "{\"status\":\"ask\",\"reason\":\"\",\"question\":\"Which?\",\"form\":\"\",\"tasks\":[]}"
   mock prompt "{\"status\":\"ask\",\"reason\":\"\",\"question\":\"Which?\",\"form\":\"\",\"tasks\":[]}"
   const out = triage_flow.main("T-8", "t", "b", "", "") allow_failure
   expect_contain out "prompt response field \"status\" must be one of"
 }
 
-test "a task without a field fails the run" {
+test "a task without a field, twice, fails the run" {
+  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"risk\":1,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
   mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"risk\":1,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
   const out = triage_flow.main("T-9", "t", "b", "", "") allow_failure
   expect_contain out "prompt response field \"tasks[0].existing\" is missing"
+}
+
+test "an answer outside the schema is asked for once more" {
+  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"risk\":1,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
+  mock prompt "{\"status\":\"declined\",\"reason\":\"restated\",\"question\":\"\",\"form\":\"\",\"tasks\":[]}"
+  const out = triage_flow.main("T-11", "t", "b", "", "")
+  expect_contain out "restated"
 }
 
 test "triage tells the agent its budget" {

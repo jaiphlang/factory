@@ -136,15 +136,9 @@ def triage_on(backend, model, id, title, body, context) {
 }
 
 # Triage one new issue with the agent already chosen.
-export def run(id, title, body, context) {
-  git.in_repo()
-  const before = common.worktree_fingerprint()
-
-  const skills = common.skills_index("triage")
-  const related = common.context_index()
-  const style = common.writing_style()
-  const budget = agents.budget_note("triage")
-
+# The triage agent's typed answer, written to the file `kept`. A separate
+# def so run can catch an answer that does not match the schema (again).
+def ask_triage(kept, note, id, title, body, context, skills, related, style, budget) {
   const answer = prompt """
     <role>
     ${role}
@@ -291,13 +285,59 @@ export def run(id, title, body, context) {
       - after: "" for none, a task number like "1", or an issue id
       - child: "" for this repository, or a child factory id from the
         context
+    ${note}
     </task>
   """
   returns "{ status: \"planned\" | \"split\" | \"needs_info\" | \"declined\", reason: string, question: string, form: string, tasks: [{ title: string, kind: \"bug\" | \"feature\" | \"docs\" | \"chore\" | \"security\" | \"refactor\" | \"test\", risk: number, tier: \"quick\" | \"deep\", effort: \"low\" | \"medium\" | \"high\", priority: \"\" | \"lowest\" | \"low\" | \"medium\" | \"high\" | \"very high\", summary: string, plan: string, existing: string, after: string, child: string }] }"
+  stdin answer -> common.save_stdin(kept)
+}
+
+# The answer did not match the schema (jaiph names the field): triage once
+# more, told what was wrong. A second mismatch, or any other failure, fails
+# the run.
+export def again(kept, problem, id, title, body, context, skills, related, style, budget) {
+  triage_shape_error(problem) catch (other) {
+    fail "${problem}"
+  }
+  logwarn "Triage ${id}: the answer did not have the required shape; asking once more."
+  const note = """
+    Your previous answer did not have the shape the factory asks for:
+    ${problem}
+    Answer again with every field filled, using "" for an empty text field
+    (existing, after and child included) and [] for an empty list.
+  """
+  ask_triage(kept, note, id, title, body, context, skills, related, style, budget)
+}
+
+# Exits 0 when the failure text $1 is jaiph's report of an answer that does
+# not match its `returns` schema.
+script triage_shape_error = python3'''
+  import re
+  import sys
+
+  sys.exit(0 if re.search(r"prompt response (field|missing required field)|prompt returned invalid JSON", sys.argv[1]) else 1)
+'''
+
+script triage_read_answer = 'cat "$1"'
+
+export def run(id, title, body, context) {
+  git.in_repo()
+  const before = common.worktree_fingerprint()
+
+  const skills = common.skills_index("triage")
+  const related = common.context_index()
+  const style = common.writing_style()
+  const budget = agents.budget_note("triage")
+
+  const out = common.artifacts_dir()
+  const kept = "${out}/triage-answer.json"
+  ask_triage(kept, "", id, title, body, context, skills, related, style, budget) catch (problem) {
+    again(kept, problem, id, title, body, context, skills, related, style, budget)
+  }
 
   common.assert_untouched(before, "Triage")
 
-  const result = stdin answer -> triage_result()
-  log "Triage ${id}: ${answer.status} ${answer.reason}"
+  const result = stdin triage_read_answer(kept) -> triage_result()
+  log "Triage ${id} answered"
   return result
 }
