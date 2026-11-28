@@ -1,7 +1,7 @@
 {
   "flows": "flows",
   "base_branch": "",
-  "check": "echo \"no-op\"",
+  "check": "npm test && jaiph test flows",
   "docs_paths": "README.md docs/",
   "policy": {
     "plan_approval": "risky",
