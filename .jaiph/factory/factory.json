@@ -73,6 +73,24 @@
         "FACTORY_GITHUB_API"
       ],
       "enabled": false
+    },
+    {
+      "id": "gitlab-issues",
+      "title": "GitLab issues",
+      "cron": "*/15 * * * *",
+      "def": "import_gitlab_issues",
+      "args": {
+        "project": "group/project",
+        "label": "factory",
+        "trusted_authors": "",
+        "write_back": "no"
+      },
+      "worker": "host",
+      "env": [
+        "GITLAB_TOKEN",
+        "FACTORY_GITLAB_API"
+      ],
+      "enabled": false
     }
   ],
   "ship_env": [
