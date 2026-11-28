@@ -5,6 +5,7 @@
 
 import { h } from "../lib/dom.js";
 import { prose } from "../lib/format.js";
+import { deleteLink } from "./anno-delete.js";
 import { annotations, flat, planBlocks, toText } from "./anno-text.js";
 
 export { annotations, planBlocks, toText };
@@ -13,7 +14,7 @@ export { annotations, planBlocks, toText };
 const drafts = new Map();
 
 function draftOf(id) {
-  if (!drafts.has(id)) drafts.set(id, { notes: new Map(), editing: null, seq: 0 });
+  if (!drafts.has(id)) drafts.set(id, { notes: new Map(), editing: null, seq: 0, deleting: new Map() });
   return drafts.get(id);
 }
 
@@ -189,6 +190,10 @@ export function annotatedPlan(id, onChange = () => {}) {
   // replace the control before its click lands.
   const keepFocus = (event) => event.preventDefault?.();
 
+  // Notes whose delete is counting down live in the draft, so a rebuilt plan
+  // shows the same count and the countdown never outlives its box.
+  const deleting = draft.deleting;
+
   const marginNote = (note) => {
     const short = flat(note.quote).slice(0, 40);
     if (draft.editing === note.id) {
@@ -217,16 +222,7 @@ export function annotatedPlan(id, onChange = () => {}) {
     return h("div", { class: "anno-note", "data-anno": note.id },
       h("p", { "data-anno": `${note.id}-text`, onmousedown: keepFocus, onclick: () => edit(note) }, note.comment.trim()),
       h("div", { class: "anno-actions" },
-        h("button", {
-          class: "small",
-          "data-anno": `${note.id}-delete`,
-          "aria-label": `Delete comment on "${short}"`,
-          onmousedown: keepFocus,
-          onclick: () => {
-            drop(note);
-            redraw(null);
-          },
-        }, "Delete")));
+        deleteLink({ note, short, deleting, redraw, drop, keepFocus })));
   };
 
   const markFor = (note) => {
@@ -370,6 +366,7 @@ export function annotatedPlan(id, onChange = () => {}) {
     annotations: () => annotations(blocks, draft.notes),
     toText: (free) => toText(annotations(blocks, draft.notes), free),
     forget: () => {
+      for (const pending of draft.deleting.values()) pending.cancel();
       drafts.delete(id);
       if (active?.onKey === onKey) active = null;
     },

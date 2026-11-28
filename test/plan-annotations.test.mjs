@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const { annotations, planBlocks, toText } = await import("../web/views/annotate.js");
+const { delayedDelete } = await import("../web/views/anno-delete.js");
 
 const PLAN = "### Goal\nShip it.\n\nFirst line\nsecond line\n- change `foo.js`\n  * nested\n\n```js\nnpm test\n```\nAfter.";
 
@@ -89,4 +90,19 @@ test("a comment box floats right with a max-width and padding, comments are yell
   assert.match(css, /\.anno-note \{[^}]*border-left: 4px solid #d69e2e/s);
   assert.doesNotMatch(css, /anno-mark\.removed/);
   assert.match(css, /\.anno-block\[data-kind="item"\]:not\(:has\(\+ \.anno-block\[data-kind="item"\]\)\)/);
+});
+
+test("a delayed delete counts down, can be cancelled, and fires after 5 s", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const ticks = [];
+  let done = 0;
+  const cancel = delayedDelete(5, (left) => ticks.push(left), () => done++);
+  t.mock.timers.tick(2000);
+  cancel();
+  t.mock.timers.tick(10000);
+  assert.deepEqual(ticks, [4, 3]);
+  assert.equal(done, 0);
+  delayedDelete(5, (left) => ticks.push(left), () => done++);
+  t.mock.timers.tick(5000);
+  assert.equal(done, 1);
 });

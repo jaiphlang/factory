@@ -1369,6 +1369,7 @@ table.calibrate .num {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
+  justify-content: flex-end;
 }
 
 .anno-note {
