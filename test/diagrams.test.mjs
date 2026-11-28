@@ -199,10 +199,34 @@ test("a drawn diagram zooms, fits and pans, and ignores a drag at fit size", asy
   assert.equal(image.style.transform, afterWheel);
 });
 
+test("the diagram box grows with zoom and never drops below its original height", async () => {
+  const root = prose(`\`\`\`mermaid\n${FLOW}\n\`\`\``);
+  await settle();
+  await settle();
+  const [figure] = root.all("figure");
+  const [out, zoomIn, fit] = figure.all("button");
+  const viewport = figure.children.find((node) => String(node.className).includes("diagram-viewport"));
+  viewport.offsetHeight = 200;
+  const height = () => parseFloat(viewport.style.height);
+  zoomIn.listeners.click();
+  const first = height();
+  assert.equal(first, 250);
+  zoomIn.listeners.click();
+  assert.ok(height() > first, "zoom in grows the box");
+  out.listeners.click();
+  assert.equal(height(), first, "zoom out shrinks it");
+  out.listeners.click();
+  assert.equal(viewport.style.height, "", "back at fit size the box has its original height");
+  out.listeners.click();
+  assert.equal(viewport.style.height, "200px", "zoomed out it stays at the original height");
+  fit.listeners.click();
+  assert.equal(viewport.style.height, "");
+});
+
 test("plans, questions and the conversation (where triage summaries go) are drawn with prose", () => {
   const issue = readFileSync(new URL("../web/views/issue.js", import.meta.url), "utf8");
   const timeline = readFileSync(new URL("../web/views/timeline.js", import.meta.url), "utf8");
-  assert.match(issue, /prose\(issue\.question\)/);
+  assert.match(issue, /question\.render\(issue\.question\)/);
   assert.match(issue, /prose\(issue\.plan\)/);
   assert.match(timeline, /prose\(entry\.text\)/);
 });

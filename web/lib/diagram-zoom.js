@@ -11,8 +11,11 @@ function tool(label, text, onclick) {
   return h("button", { type: "button", class: "small", "aria-label": label, title: label, onclick }, text);
 }
 
-function apply(image, viewport, scale, x, y) {
+function apply(image, viewport, scale, x, y, baseHeight) {
   image.style ??= {};
+  viewport.style ??= {};
+  // The box grows with the zoom and never shrinks below its height at zoom 1.
+  viewport.style.height = scale === 1 || !baseHeight ? "" : `${Math.round(baseHeight * Math.max(1, scale))}px`;
   const fitted = scale === 1;
   image.style.transform = fitted ? "" : `translate(${x}px, ${y}px) scale(${scale})`;
   viewport.className = fitted ? "diagram-viewport" : "diagram-viewport is-zoomed";
@@ -25,16 +28,18 @@ export function zoomable(image) {
   let x = 0;
   let y = 0;
   let drag = null;
+  let baseHeight = 0;
   image.setAttribute("draggable", "false");
   const viewport = h("div", { class: "diagram-viewport" }, image);
   const clamp = (next) => {
+    if (scale === 1) baseHeight = viewport.offsetHeight || 0;
     scale = Math.min(MAX, Math.max(MIN, next));
     if (scale === 1) {
       x = 0;
       y = 0;
       drag = null;
     }
-    apply(image, viewport, scale, x, y);
+    apply(image, viewport, scale, x, y, baseHeight);
   };
 
   viewport.addEventListener("pointerdown", (event) => {
@@ -48,7 +53,7 @@ export function zoomable(image) {
     x += event.clientX - drag.x;
     y += event.clientY - drag.y;
     drag = { x: event.clientX, y: event.clientY };
-    apply(image, viewport, scale, x, y);
+    apply(image, viewport, scale, x, y, baseHeight);
     event.preventDefault();
   });
   const stop = () => { drag = null; };

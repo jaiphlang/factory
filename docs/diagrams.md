@@ -5,7 +5,7 @@
 ## What you see
 
 - A block whose opening fence is ` ```mermaid ` is drawn as a diagram at its own size, never wider than the text. Its source is under **Source**, one click away. Other fenced blocks stay code.
-- Zoom in, zoom out and **Fit** change its size (a quarter to four times). Dragging pans once it is zoomed; Ctrl or Cmd with the wheel also zooms, and the wheel alone still scrolls the page.
+- Zoom in, zoom out and **Fit** change its size (a quarter to four times). Zooming in also makes the box taller in step with the zoom, so the drawing shows without scrolling; zooming out shrinks it back, never below its height at fit size. Dragging pans once it is zoomed; Ctrl or Cmd with the wheel also zooms, and the wheel alone still scrolls the page.
 - A diagram that does not parse shows its source as a code block with a one-line error (`Diagram not drawn: Parse error on line 2`). The rest of the page renders as usual.
 - Diagrams follow the light and dark theme. Switching the theme draws them again.
 - A plan with a diagram still reads as plain Markdown wherever it is not drawn. Triage's prompt asks for small diagrams (about 12 nodes) and words that make sense on their own.
