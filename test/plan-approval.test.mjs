@@ -2,7 +2,16 @@
 // (there is no browser in the test suite) with the API stubbed.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, mock } from "node:test";
+
+// Delete starts a 5 s countdown (anno-delete.js). These tests are about what
+// a finished delete leaves, so the countdown runs on mocked timers and
+// deleteNow lets it finish at once.
+mock.timers.enable({ apis: ["setInterval"] });
+const deleteNow = () => {
+  anno("-delete").click();
+  mock.timers.tick(5000);
+};
 
 class FakeNode {}
 class Text extends FakeNode {
@@ -397,7 +406,7 @@ test("selecting another phrase closes the open note, and drops it when empty", a
   blur(anno("-input"));
   assert.equal(marks().map((node) => node.textContent).join(""), "foo.js");
   assert.equal(button("approve").hidden, true);
-  anno("-delete").click();
+  deleteNow();
   assert.equal(button("approve").hidden, false);
 });
 
@@ -409,7 +418,7 @@ test("Delete removes a comment, and Backspace or Delete never strike plan text",
   anno("-mark").click();
   assert.equal(anno("-input").value, "rename");
   blur(anno("-input"));
-  anno("-delete").click();
+  deleteNow();
   assert.equal(button("approve").hidden, false);
   select("npm test");
   const back = press("Backspace");
@@ -430,7 +439,7 @@ test("a redraw keeps the notes and the button swap", async () => {
   await draw();
   assert.ok(marks().some((node) => node.textContent === "add a test" && node.className.includes("comment")));
   assert.equal(button("approve").hidden, true);
-  anno("-delete").click();
+  deleteNow();
   assert.equal(button("approve").hidden, false);
 });
 
@@ -448,7 +457,7 @@ test("a note on a block the plan edit changed is dropped", async () => {
   type(view.querySelector("#plan-edit"), PLAN);
   text("Done").click();
   assert.ok(marks().some((node) => node.textContent === "foo.js"));
-  anno("-delete").click();
+  deleteNow();
 });
 
 test("comment fields do not share a data-keep key", async () => {
@@ -460,8 +469,8 @@ test("comment fields do not share a data-keep key", async () => {
   assert.equal(anno("-input").attrs["data-keep"], undefined);
   type(anno("-input"), "b");
   blur(anno("-input"));
-  anno("-delete").click();
-  anno("-delete").click();
+  deleteNow();
+  deleteNow();
 });
 
 test("a poll with an edited plan keeps an open comment", async () => {
@@ -475,7 +484,7 @@ test("a poll with an edited plan keeps an open comment", async () => {
   assert.equal(anno("-input").value, "keep me");
   assert.equal(button("approve").hidden, true);
   blur(anno("-input"));
-  anno("-delete").click();
+  deleteNow();
   text("Edit plan").click();
   type(view.querySelector("#plan-edit"), PLAN);
   text("Done").click();
@@ -494,7 +503,7 @@ test("selecting the same phrase reopens its note, and an overlapping phrase is i
   assert.equal(anno("-input"), undefined);
   assert.ok(view.all().some((node) => node.tag === "p" && node.textContent === "ab"));
   assert.equal(marks().some((node) => node.textContent === "foo"), false);
-  anno("-delete").click();
+  deleteNow();
 });
 
 test("a repeated word opens a note only in the block that was selected", async () => {
@@ -542,7 +551,7 @@ test("an overlapping phrase does not reject, send the plan back, or leave the pa
   assert.equal(back.defaultPrevented, true);
   assert.equal(location.hash, "#/issue/I-1");
   assert.equal(marks().some((node) => node.textContent === "foo"), false);
-  anno("-delete").click();
+  deleteNow();
 });
 
 test("selecting an issue id comments on that link", async () => {
@@ -562,7 +571,7 @@ test("selecting an issue id comments on that link", async () => {
     const back = press("Backspace", view.all().find((node) => node.tag === "a" && node.textContent === "I-0042"));
     assert.equal(back.defaultPrevented, true);
     assert.equal(location.hash, "#/issue/I-1");
-    anno("-delete").click();
+    deleteNow();
   } finally {
     issue.plan = PLAN;
     location.hash = "#/issue/I-1";
@@ -641,7 +650,7 @@ test("selecting text inside a saved note does not open another note", async () =
   assert.equal(anno("-input"), undefined);
   assert.equal(anno("-text").textContent, "a");
   assert.equal(marks().length, 1);
-  anno("-delete").click();
+  deleteNow();
 });
 
 test("a poll restores the comment caret and leaves another field focused", async () => {
@@ -660,7 +669,7 @@ test("a poll restores the comment caret and leaves another field focused", async
   assert.equal(anno("-input").value, "keep me");
   assert.equal(document.activeElement, view.querySelector("#note-revise"));
   blur(anno("-input"));
-  anno("-delete").click();
+  deleteNow();
 });
 
 test("Approve clears orphaned notes so they do not return later", async () => {

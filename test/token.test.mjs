@@ -69,7 +69,9 @@ test("init stores the token in the state directory, owner-only, and nowhere in t
   assert.equal(statSync(join(stateDir, "token")).mode & 0o777, 0o600);
   const config = readFileSync(join(repo, ".jaiph", "factory", "factory.json"), "utf8");
   assert.ok(!config.includes(token));
-  assert.doesNotMatch(config, /token/i);
+  // Schedules may list env names such as GITHUB_TOKEN; what must never be in
+  // factory.json is a token setting or its value.
+  assert.doesNotMatch(config, /"(factory_)?token"\s*:/i);
   assert.equal(git("status", "--porcelain"), "", "the state directory is ignored");
   for (const file of git("ls-files").split("\n")) assert.ok(!readFileSync(join(repo, file), "utf8").includes(token), `${file} holds the token`);
 });

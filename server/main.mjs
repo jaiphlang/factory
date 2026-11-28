@@ -214,6 +214,12 @@ export async function start(env = process.env) {
     clearInterval(childTimer);
     server.close();
     server.closeAllConnections?.();
+    // Nothing may write to the state directory once stop returns: let a tick
+    // in progress finish (at most 10 s), wait for a snapshot being
+    // published, and write the search index now rather than on its timer.
+    for (let waited = 0; factory.ticking && waited < 10000; waited += 50) await new Promise((done) => setTimeout(done, 50));
+    await landed.pending?.catch(() => {});
+    store.index?.flush?.();
     await unwind();
   };
   return { config, store, factory, workers, runs, repo, files, skills, context, server, stop, restart };

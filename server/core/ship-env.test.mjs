@@ -95,7 +95,7 @@ test("an issue, the dispatch log and status do not keep the value", () => {
       codeStatus: () => null, missingDefs: [], missingDefNote: () => "", waitCounts: () => ({}), waitReason: () => null,
       idleReason: () => null, symptoms: () => [], lastError: `failed ${SECRET}`, lastErrorDetails: SECRET,
       budget: () => ({ used: 0, limit: 1, exhausted: false }), checkWait: () => "", syncProblem: () => "", lastPause: () => null,
-      nextWorkerImage: () => "", loadIssue: () => null, conflictIssue: () => null,
+      nextWorkerImage: () => "", loadIssue: () => null, conflictIssue: () => null, updateStatus: () => null,
       localStatus: () => ({ overrides: ["policy.max_agents"], loose: ["highest risk accepted without you"] }),
     },
     workers: { restarts: 0, lines: [`leak ${SECRET}`], problems: () => [] },
