@@ -97,8 +97,8 @@ function activityFeed(events) {
   const limit = ui.activityLimit ?? ACTIVITY_PAGE;
   return [
     h("ul", { class: "feed activity" }, events.slice(0, limit).map((event) =>
-      h("li", { class: event.issue ? "" : "plain" },
-        event.issue ? h("a", { class: "id", href: `#/issue/${event.issue}` }, event.issue) : null,
+      h("li", {},
+        event.issue ? h("a", { class: "id", href: `#/issue/${event.issue}` }, event.issue) : h("span", { class: "id", title: event.tag ? String(event.tag) : undefined }, String(event.tag ?? "").toLowerCase()),
         h("span", { class: "feed-what" },
           event.issue && event.title ? h("span", { class: "feed-title" }, event.title) : null,
           h("span", { class: event.issue ? "feed-meta muted" : "feed-text" },

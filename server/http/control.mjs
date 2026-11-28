@@ -167,10 +167,11 @@ export function activityEvents({ store }) {
     for (const row of issueActivity(issue)) events.push(row);
   }
   for (const entry of store.dispatches().slice(-200)) {
-    if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}` });
-    else if (["child", "archive", "ship", "batch"].includes(entry.kind)) events.push({ at: entry.at, by: entry.by, text: entry.note });
-    else if (entry.kind === "watchdog") events.push({ at: entry.at, by: entry.by, text: entry.note, ...(entry.issue ? { issue: entry.issue, title: store.getIssue(entry.issue)?.title } : {}) });
-    else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id });
+    // `tag` is what the entry was logged with: its kind, or the def for a scheduled run. Old entries may have neither.
+    if (entry.kind === "control") events.push({ at: entry.at, by: entry.by, text: `factory ${entry.note}`, tag: "factory" });
+    else if (["child", "archive", "ship", "batch", "integrate"].includes(entry.kind)) events.push({ at: entry.at, by: entry.by, text: entry.note, tag: entry.kind === "batch" ? "integrate" : entry.kind });
+    else if (entry.kind === "watchdog") events.push({ at: entry.at, by: entry.by, text: entry.note, ...(entry.issue ? { issue: entry.issue, title: store.getIssue(entry.issue)?.title } : { tag: entry.kind }) });
+    else if (entry.schedule) events.push({ at: entry.at, by: entry.by ?? "cron", text: `started ${entry.def} (${entry.schedule})`, run_id: entry.run_id, ...(entry.def ? { tag: entry.def } : {}) });
   }
   return redactTree(events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 80), store.secretValues ?? []);
 }

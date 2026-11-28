@@ -198,6 +198,22 @@ test("Floor activity shows an issue event on two lines and a plain event on one"
   assert.match(plain.textContent, /^paused · human · /);
 });
 
+test("Floor activity puts a recorded tag in the id column and keeps legacy rows aligned", async () => {
+  const at = new Date().toISOString();
+  events = [
+    { text: "integrated I-0380: landed I-0380", by: "factory", at, tag: "Integrate" },
+    { text: "started gitlab-issues (hourly)", by: "cron", at, tag: "gitlab-issues" },
+    { text: "old row", by: "factory", at },
+  ];
+  forgetSignature();
+  await floorView();
+  events = [];
+  const rows = view.querySelectorAll("li");
+  assert.deepEqual(rows.map((row) => row.querySelector("span").textContent), ["integrate", "gitlab-issues", ""]);
+  for (const row of rows) assert.equal(row.querySelector("span").className, "id");
+  assert.equal(rows[2].children.length, 2);
+});
+
 const activityEvents = (n) => Array.from({ length: n }, (_, i) => ({
   issue: `I-${String(i + 1).padStart(4, "0")}`, title: `Event ${i + 1}`, text: "updated", by: "factory", at: new Date().toISOString(),
 }));

@@ -29,7 +29,7 @@ export function waitsForWriter(factory, entry) {
   if (!entry.writer_wait_logged) {
     entry.writer_wait_logged = true;
     factory.store.saveState();
-    factory.store.logDispatch({ at: new Date().toISOString(), kind: "batch", by: "factory", note: `${writer.def} has held the clone for over ${Math.round(limit / 60000)} minutes; settling ${entry.batch ? entry.batch.join(", ") : entry.def} without waiting for it` });
+    factory.store.logDispatch({ at: new Date().toISOString(), kind: "integrate", by: "factory", note: `${writer.def} has held the clone for over ${Math.round(limit / 60000)} minutes; settling ${entry.batch ? entry.batch.join(", ") : entry.def} without waiting for it` });
   }
   return false;
 }

@@ -838,6 +838,14 @@ tr.link:hover td {
   color: var(--muted);
 }
 
+/* A long recorded tag, such as a schedule's def, is clipped; its full name is in the title. */
+.feed.activity .id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Chips group sits on the first line of the row. */
 .item > .row,
 .item > .chip {
@@ -1491,13 +1499,9 @@ textarea.short {
 }
 
 .feed.activity > li {
-  grid-template-columns: 62px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   align-items: start;
   padding: var(--space-4) var(--space-8);
-}
-
-.feed.activity > li.plain .feed-what {
-  grid-column: 1 / -1;
 }
 
 /* Pin column (18px) + the feed gap, so the note lines up with audit text. */
@@ -1506,10 +1510,10 @@ textarea.short {
   padding-left: calc(18px + var(--space-12));
 }
 
-/* Id column (62px) + the feed gap + the row's horizontal padding, so Load more lines up with titles. */
+/* Id column (72px, wide enough for a tag like integrate) + the feed gap + the row's horizontal padding, so Load more lines up with titles. */
 .feed-more {
   margin-top: var(--space-12);
-  padding-left: calc(62px + var(--space-12) + var(--space-8));
+  padding-left: calc(72px + var(--space-12) + var(--space-8));
 }
 
 .feed .pin {

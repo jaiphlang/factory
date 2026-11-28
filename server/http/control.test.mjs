@@ -67,3 +67,16 @@ test("an event from another issue cannot split a settle across the feed", () => 
   assert.ok(texts.includes("created from human"));
   assert.equal(events.length, 3);
 });
+
+test("activity rows without an issue carry the recorded kind or def as a tag", () => {
+  const dispatches = [
+    { at: "2026-01-01T00:00:01Z", kind: "integrate", by: "factory", note: "integrated I-1: landed I-1" },
+    { at: "2026-01-01T00:00:02Z", kind: "run", def: "gitlab-issues", schedule: "hourly", by: "cron" },
+    { at: "2026-01-01T00:00:03Z", kind: "ship", by: "human", note: "shipped" },
+    { at: "2026-01-01T00:00:04Z", kind: "run", schedule: "hourly", by: "cron" },
+    { at: "2026-01-01T00:00:05Z", kind: "batch", by: "factory", note: "old batch row" },
+    { at: "2026-01-01T00:00:06Z", kind: "control", by: "human", note: "paused" },
+  ];
+  const events = activityEvents({ store: { listIssues: () => [], dispatches: () => dispatches, state: {} } });
+  assert.deepEqual(events.map((event) => event.tag), ["factory", "integrate", undefined, "ship", "gitlab-issues", "integrate"]);
+});

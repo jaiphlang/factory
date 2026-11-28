@@ -40,7 +40,7 @@ export const CONFLICT_NOTE = "This patch conflicts with main now; Integrate will
 const git = (factory, ...args) => factory.repo.git(factory.config.cloneDir, ...args);
 
 function activity(factory, note) {
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "batch", by: "factory", note });
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "integrate", by: "factory", note });
 }
 
 function back(factory, issue, note) {
