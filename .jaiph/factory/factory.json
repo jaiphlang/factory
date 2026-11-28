@@ -55,6 +55,24 @@
         "focus": "the whole repository"
       },
       "enabled": false
+    },
+    {
+      "id": "github-issues",
+      "title": "GitHub issues",
+      "cron": "*/15 * * * *",
+      "def": "import_github_issues",
+      "args": {
+        "project": "owner/repo",
+        "label": "factory",
+        "trusted_authors": "",
+        "write_back": "no"
+      },
+      "worker": "host",
+      "env": [
+        "GITHUB_TOKEN",
+        "FACTORY_GITHUB_API"
+      ],
+      "enabled": false
     }
   ]
 }
