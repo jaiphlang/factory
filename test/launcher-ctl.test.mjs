@@ -172,9 +172,13 @@ test("node bin/factory restarts through the launcher, keeps its environment, and
     const before = (await started.call("/activity")).json.events.filter((event) => event.text === "factory restarting").length;
     const unmarked = await started.call("/restart", {});
     assert.equal(unmarked.status, 202);
+    // The old process logs "factory restarting" before it stops answering:
+    // only an answer after it went down comes from the new one.
+    let wentDown = false;
     await started.waitFor("an unmarked restart", async () => {
-      const now = await started.status();
-      if (!now) return null;
+      const now = await started.status().catch(() => null);
+      if (!now) wentDown = true;
+      if (!now || !wentDown) return null;
       const list = (await started.call("/activity")).json.events;
       const restarting = list.filter((event) => event.text === "factory restarting").length;
       const shipped = list.filter((event) => event.text.includes("restarted after ship")).length;

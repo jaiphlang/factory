@@ -82,7 +82,8 @@ test("an unreachable host says so in place; once it answers the worker starts wi
   assert.equal((await post("/worker/trust", { fingerprint: remote.key.offered })).status, 202);
   await until(async () => (await get("/status")).worker.problems[0]?.reason === "unreachable");
   const { worker } = await get("/status");
-  assert.match(worker.problems[0].error, /^Cannot reach build@box over ssh/);
+  // The ssh start or the host-key read may notice first; both say the host is unreachable.
+  assert.match(worker.problems[0].error, /^Cannot reach build@box (over ssh|to read its host key)/);
   assert.equal((await get("/status")).worker_remote.key.accepted, remote.key.offered);
   assert.equal((await post("/worker/retry")).status, 202);
   await new Promise((done) => setTimeout(done, 600));

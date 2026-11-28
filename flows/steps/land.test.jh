@@ -134,3 +134,41 @@ test "the load check grants ship_env and schedule env names and still refuses an
   expect_contain out "loaded"
   expect_contain out "factory.jh uses OTHER_TOKEN, which this installation does not grant"
 }
+
+# A temporary git repository with a workflows directory, flows/, and one
+# staged file at $1.
+script scratch_save_repo = '''
+  repo=$(mktemp -d "${TMPDIR:-/tmp}/factory-save-XXXXXX")
+  git -C "$repo" init -q
+  mkdir -p "$repo/flows" "$repo/.jaiph/factory"
+  echo "export def ping() {}" > "$repo/flows/factory.jh"
+  echo "{}" > "$repo/.jaiph/factory/factory.json"
+  git -C "$repo" add "$1"
+  printf "%s" "$repo"
+'''
+
+def run_save_tests(flows, command) {
+  host.staged_flow_tests(flows, command) catch (problem) {
+    return "refused: ${problem}"
+  }
+  return host.staged_flow_tests(flows, command)
+}
+
+def save_tests(staged, command) {
+  const repo = scratch_save_repo(staged)
+  const out = run_save_tests("${repo}/flows", command)
+  drop_flows(repo)
+  return out
+}
+
+test "a save that changes no workflow file skips the flow tests" {
+  const out = save_tests(".jaiph/factory/factory.json", "false")
+  expect_contain out "no workflow file changed, flow tests skipped"
+}
+
+test "a save that changes a workflow file runs the flow tests, and their failure refuses it" {
+  const passed = save_tests("flows/factory.jh", "true")
+  expect_contain passed "tests pass"
+  const failed = save_tests("flows/factory.jh", "false")
+  expect_contain failed "refused: the flow tests fail"
+}

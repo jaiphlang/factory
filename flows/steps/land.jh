@@ -25,6 +25,27 @@ export script flow_tests use FACTORY_JAIPH = python3'''
   print("tests pass", end="")
 '''
 
+# The flow tests for a save ($1 the workflows directory): run only when the
+# staged change touches a file under it. A save of factory.json alone runs
+# no flow test, since the contract and load checks cover what it changes.
+# $2, for tests, replaces the jaiph command.
+export script staged_flow_tests use FACTORY_JAIPH = python3'''
+  import os
+  import shlex
+  import subprocess
+  import sys
+
+  staged = subprocess.run(["git", "-C", sys.argv[1], "diff", "--cached", "--name-only", "--", "."], capture_output=True, text=True, check=True).stdout.strip()
+  if not staged:
+      print("no workflow file changed, flow tests skipped", end="")
+      sys.exit(0)
+  jaiph = shlex.split((sys.argv[2] if len(sys.argv) > 2 else "") or os.environ.get("FACTORY_JAIPH") or "jaiph")
+  tested = subprocess.run([*jaiph, "test", sys.argv[1]], capture_output=True, text=True, timeout=600)
+  if tested.returncode != 0:
+      sys.exit("the flow tests fail:\n" + (tested.stdout + tested.stderr).strip()[-4000:])
+  print("tests pass", end="")
+'''
+
 # The env keys the load check grants, space-separated, or "-" when the
 # installation is older than that list. The contract's "grants", plus every
 # ship_env name and schedule env name in factory.json and in the names file
@@ -195,12 +216,13 @@ export def flows_dir() {
 }
 
 # Compiles, checks the running factory's contract (the same contract check
-# as Integrate) and runs the flow tests, then loads the workflows as the
+# as Integrate) and runs the flow tests when the save changes a workflow
+# file, then loads the workflows as the
 # workers will (load_workflows), within 60 seconds.
 export def validate() {
   const flows = flows_dir()
   const matched = contract.contract_script("check", flows)
-  const tested = flow_tests(flows)
+  const tested = staged_flow_tests(flows)
   const grants = granted_env()
   const loaded = load_workflows(flows, "60", grants)
   return "${matched}; ${tested}; ${loaded}"

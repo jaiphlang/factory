@@ -254,7 +254,14 @@ export function useFactory() {
     await app?.stop();
     githubServer.close();
     gitlabServer.close();
-    rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    rmSync(related, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // A run that outlived stop may still write its journal into the repo.
+    reap([repo]);
+    for (const dir of [repo, related]) {
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch (error) {
+        console.error(`could not remove ${dir}: ${error.message}`);
+      }
+    }
   });
 }

@@ -12,7 +12,7 @@ class Element {
   addEventListener() {}
 }
 globalThis.Node = Element;
-globalThis.document = { createElement: (tag) => new Element(tag), createElementNS: (ns, tag) => new Element(tag), createTextNode: (text) => new Text(text) };
+globalThis.document = { getElementById: () => null, querySelector: () => null, createElement: (tag) => new Element(tag), createElementNS: (ns, tag) => new Element(tag), createTextNode: (text) => new Text(text) };
 
 const { healthBanner, healthPanel } = await import("../web/views/health.js");
 const { byName } = await import("../web/lib/format.js");
