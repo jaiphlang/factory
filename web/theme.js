@@ -34,6 +34,11 @@
     if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+=*$/.test(image)) return;
     document.documentElement.style.setProperty("--bg-image", 'url("' + image + '")');
     document.documentElement.setAttribute("data-bg-image", "");
+    var modes = { fill: ["cover", "no-repeat"], fit: ["contain", "no-repeat"], stretch: ["100% 100%", "no-repeat"], mosaic: ["auto", "repeat"], center: ["auto", "no-repeat"] };
+    var mode = localStorage.getItem("jaiph-background-image-mode");
+    var layout = modes[Object.prototype.hasOwnProperty.call(modes, mode) ? mode : "fill"];
+    document.documentElement.style.setProperty("--bg-size", layout[0]);
+    document.documentElement.style.setProperty("--bg-repeat", layout[1]);
   } catch (error) {
     // Nothing saved, or storage is blocked; the gradient shows.
   }

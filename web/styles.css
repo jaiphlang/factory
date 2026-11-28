@@ -105,7 +105,7 @@ body {
 /* A chosen picture replaces the gradient; the veil keeps text readable. */
 html[data-bg-image] body {
   background: linear-gradient(color-mix(in srgb, var(--bg) 30%, transparent), color-mix(in srgb, var(--bg) 30%, transparent)),
-    var(--bg-image) center / cover no-repeat fixed;
+    var(--bg-image) center / var(--bg-size, cover) var(--bg-repeat, no-repeat) fixed;
 }
 
 a {

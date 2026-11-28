@@ -124,8 +124,31 @@ test("background image: validates, saves, loads, clears and rejects", async () =
 });
 
 test("image background styles and pre-paint script exist", () => {
-  assert.match(read("web/styles.css"), /html\[data-bg-image\] body \{[^}]*var\(--bg-image\) center \/ cover no-repeat fixed/);
+  assert.match(read("web/styles.css"), /html\[data-bg-image\] body \{[^}]*var\(--bg-image\) center \/ var\(--bg-size, cover\) var\(--bg-repeat, no-repeat\) fixed/);
   assert.match(read("web/theme.js"), /jaiph-background-image/);
+});
+
+test("background image fill mode: maps, falls back, clears", async () => {
+  const mod = await import("../web/lib/background-image.js");
+  const mem = {};
+  const storage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } };
+  const props = {};
+  const root = { style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; } }, setAttribute() {}, removeAttribute() {} };
+  const expected = { fill: ["cover", "no-repeat"], fit: ["contain", "no-repeat"], stretch: ["100% 100%", "no-repeat"], mosaic: ["auto", "repeat"], center: ["auto", "no-repeat"] };
+  for (const [name, [size, repeat]] of Object.entries(expected)) {
+    mod.applyMode(name, root);
+    assert.deepEqual([props["--bg-size"], props["--bg-repeat"]], [size, repeat]);
+  }
+  assert.deepEqual(Object.keys(mod.MODES), Object.keys(expected));
+  mem[mod.MODE_KEY] = "mosaic";
+  assert.equal(mod.savedMode(storage), "mosaic");
+  mem[mod.MODE_KEY] = "bogus";
+  assert.equal(mod.savedMode(storage), "fill");
+  assert.equal(mod.validMode("toString"), "fill");
+  mem[mod.MODE_KEY] = "fit";
+  mod.clearImage(storage);
+  assert.equal(mem[mod.MODE_KEY], undefined);
+  assert.match(read("web/theme.js"), /jaiph-background-image-mode/);
 });
 
 test("only the Floor Activity feed stacks its text; History entries stay inline", () => {

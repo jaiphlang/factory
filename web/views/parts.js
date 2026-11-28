@@ -1,7 +1,7 @@
 // Pieces more than one page shows.
 
 import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
-import { clearImage, encodeImage, savedImage, saveImage } from "../lib/background-image.js";
+import { clearImage, encodeImage, MODES, savedImage, savedMode, saveImage, saveMode } from "../lib/background-image.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
 import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
@@ -325,9 +325,15 @@ export function commandButton(attrs, label, command) {
 // Choose a picture from this computer to replace the gradient; Remove brings the gradient back.
 export function imageControl(gate) {
   const file = h("input", { type: "file", accept: "image/*", "aria-label": "Background image" });
+  const mode = h("select", { "aria-label": "Fill", onchange: () => saveMode(mode.value) },
+    ...Object.entries(MODES).map(([value, { label }]) => h("option", { value }, label)));
+  mode.value = savedMode();
+  mode.hidden = !savedImage();
   const remove = h("button", { class: "small", type: "button", onclick: () => {
     clearImage();
     remove.hidden = true;
+    mode.hidden = true;
+    mode.value = savedMode();
     toast("Saved");
   } }, "Remove image");
   remove.hidden = !savedImage();
@@ -337,13 +343,14 @@ export function imageControl(gate) {
     try {
       saveImage(await encodeImage(chosen));
       remove.hidden = false;
+      mode.hidden = false;
       toast("Saved");
     } catch (error) {
       fieldError(file, error.message);
     }
     file.value = "";
   });
-  return gate("Background image", h("div", { class: "row" }, file, remove), "Replaces the gradient; kept in this browser only");
+  return gate("Background image", h("div", { class: "row" }, file, mode, remove), "Replaces the gradient; kept in this browser only");
 }
 
 // One bullet per score that exists; the builder's guesses nest under confidence.

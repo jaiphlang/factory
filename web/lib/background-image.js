@@ -4,6 +4,35 @@
 // page paints without a flash.
 
 export const IMAGE_KEY = "jaiph-background-image";
+export const MODE_KEY = "jaiph-background-image-mode";
+// How the picture is laid out: CSS background-size and background-repeat. theme.js repeats this table.
+export const MODES = {
+  fill: { label: "Fill", size: "cover", repeat: "no-repeat" },
+  fit: { label: "Fit", size: "contain", repeat: "no-repeat" },
+  stretch: { label: "Stretch", size: "100% 100%", repeat: "no-repeat" },
+  mosaic: { label: "Mosaic", size: "auto", repeat: "repeat" },
+  center: { label: "Center", size: "auto", repeat: "no-repeat" },
+};
+export const DEFAULT_MODE = "fill";
+
+export const validMode = (value) => (typeof value === "string" && Object.hasOwn(MODES, value) ? value : DEFAULT_MODE);
+
+export function applyMode(value, root = document.documentElement) {
+  const mode = MODES[validMode(value)];
+  root.style.setProperty("--bg-size", mode.size);
+  root.style.setProperty("--bg-repeat", mode.repeat);
+}
+
+export function saveMode(value, storage = localStorage) {
+  const mode = validMode(value);
+  try { storage.setItem(MODE_KEY, mode); } catch (error) { /* Applied for this visit only. */ }
+  applyMode(mode);
+}
+
+export function savedMode(storage = localStorage) {
+  try { return validMode(storage.getItem(MODE_KEY)); } catch (error) { return DEFAULT_MODE; }
+}
+
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 export const MAX_WIDTH = 1920;
 export const MAX_HEIGHT = 1080;
@@ -70,7 +99,8 @@ export function saveImage(value, storage = localStorage) {
 
 export function clearImage(storage = localStorage) {
   applyImage(null);
-  try { storage.removeItem(IMAGE_KEY); } catch (error) { /* Nothing was saved. */ }
+  applyMode(DEFAULT_MODE);
+  try { storage.removeItem(IMAGE_KEY); storage.removeItem(MODE_KEY); } catch (error) { /* Nothing was saved. */ }
 }
 
 export function savedImage(storage = localStorage) {
