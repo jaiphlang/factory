@@ -107,14 +107,18 @@ function decision(issue) {
 
   switch (issue.state) {
     case "needs_info": {
-      // With a form, the text box is an optional comment or an answer of your own.
       const form = answerForm(issue);
+      // Like the plan, the question takes comments; its own draft key keeps them apart.
+      const question = annotatedPlan(`${issue.id}-question`);
       const send = async () => {
-        const text = form ? form.answer(read("answer")) : read("answer");
-        if (text !== null && await act("answer", { text }, "Answer sent")) form?.forget();
+        const typed = question.toText(read("answer")), text = form ? form.answer(typed) : typed;
+        if (text !== null && await act("answer", { text }, "Answer sent")) {
+          question.forget();
+          form?.forget();
+        }
       };
       // The question is agent text, so it may carry Markdown and a diagram.
-      return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", prose(issue.question),
+      return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", question.render(issue.question),
         form?.node,
         form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), note("answer")) : note("answer", "Your answer"),
         buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: send }, "Send answer", "primary"),
