@@ -162,13 +162,17 @@ export async function waitForState(id, states, timeoutMs = 60000) {
 export const act = (id, action, extra = {}) => api(`/api/issues/${id}/action`, { action, ...extra });
 export const newIssue = async (title, body = "x") => (await api("/api/issues", { title, body })).json;
 // Settings are commits to factory.json: wait for the save to land.
+// A save that changes a workflow runs the flow tests, which can take minutes
+// under a full suite.
+const SAVE_MS = 180000;
+
 export async function saveSettings(body) {
   const started = await api("/api/settings", body);
   if (started.status !== 202) return started;
   const record = await waitFor("the settings to be saved", async () => {
     const state = (await api(`/api/files/saves/${started.json.run_id}`)).json;
     return state.status === "running" ? null : state;
-  });
+  }, SAVE_MS);
   return { status: record.status === "succeeded" ? 200 : 400, json: record };
 }
 export const setPolicy = (policy) => saveSettings({ policy });
@@ -179,7 +183,7 @@ export async function save(files) {
   return waitFor("the save to settle", async () => {
     const record = (await api(`/api/files/saves/${started.json.run_id}`)).json;
     return record.status === "running" ? null : record;
-  });
+  }, SAVE_MS);
 }
 
 // Kills, with SIGKILL, every process whose command line names one of `dirs`

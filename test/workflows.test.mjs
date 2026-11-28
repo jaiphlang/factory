@@ -75,7 +75,8 @@ test("the first start files a workflow edit adapting the workflows, and runs the
   assert.equal(adapted.history[0].to, "ready");
   assert.ok(adapted.patch.paths.every((path) => path.startsWith(".jaiph/")));
   await act(adapt.id, "approve");
-  await waitForState(adapt.id, ["done"]);
+  // Integrate runs the flow tests on the edit; under a full suite that can take minutes.
+  await waitForState(adapt.id, ["done"], 180000);
 });
 
 test("an issue patch that touches .jaiph is refused", async () => {
