@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, byName, chip, live, phaseOf, runTag, stageWord } from "../lib/format.js";
+import { ago, byName, chip, live, phaseOf, runTag } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, legend, line } from "./parts.js";
@@ -141,34 +141,26 @@ export async function floorView(arg = "") {
   }
 }
 
-// One in-flight row. An issue run opens the issue; the def name opens the
+// One in-flight row. An issue run opens the issue; its tag opens the
 // run (a nested link is invalid, so the row is not itself an anchor). A
 // schedule run still opens the run.
 function runningItem(entry) {
   const runHref = entry.key ? `#/run/${encodeURIComponent(entry.key)}` : "#/runs";
   const dest = entry.issue ? `#/issue/${entry.issue}` : runHref;
-  const name = entry.issue ? stageWord(entry.def) : entry.def;
-  const def = entry.issue
-    ? h("a", {
-        class: entry.title ? "mono" : "title mono",
-        href: runHref,
-        onclick: (event) => {
-          event.stopPropagation?.();
-          location.hash = runHref;
-        },
-      }, name)
-    : entry.title
-      ? h("span", { class: "mono" }, name)
-      : h("div", { class: "title mono" }, name);
+  const def = entry.title
+    ? h("span", { class: "mono" }, entry.def)
+    : h("div", { class: "title mono" }, entry.def);
   const elapsed = live(entry.started_at, "ago");
   const since = entry.note ?? (elapsed ? ["started ", elapsed] : null);
-  const body = entry.title
-    ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, def, since ? [" · ", since] : null))
-    : h("span", {}, def, h("div", { class: "sub" }, since));
+  const body = entry.issue
+    ? h("span", {}, entry.title ? h("div", { class: "title" }, entry.title) : null, h("div", { class: "sub" }, since))
+    : entry.title
+      ? h("span", {}, h("div", { class: "title" }, entry.title), h("div", { class: "sub" }, def, since ? [" · ", since] : null))
+      : h("span", {}, def, h("div", { class: "sub" }, since));
   const children = [
     h("span", { class: "id" }, entry.issue ?? entry.schedule ?? "—"),
     body,
-    runningChip(entry),
+    entry.issue ? runLink(runningChip(entry), runHref) : runningChip(entry),
   ];
   const go = () => { location.hash = dest; };
   if (!entry.issue) return h("a", { class: "item", href: dest, onclick: go }, ...children);
@@ -178,6 +170,17 @@ function runningItem(entry) {
     onclick: go,
     onkeydown: (event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); go(); } },
   }, ...children);
+}
+
+// The tag as the link to the run; the row itself opens the issue.
+function runLink(node, href) {
+  return h("a", {
+    href,
+    onclick: (event) => {
+      event.stopPropagation?.();
+      location.hash = href;
+    },
+  }, node);
 }
 
 // The run's tag: its label as one word with the explanation on hover, else

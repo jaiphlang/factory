@@ -129,7 +129,7 @@ function issueLinks() {
   return view.querySelectorAll("a").filter((node) => (node.attrs.href ?? "").startsWith("#/issue/"));
 }
 
-test("clicking a Running now row goes to the issue; the stage word goes to the run", async () => {
+test("clicking a Running now row goes to the issue; the tag goes to the run", async () => {
   forgetSignature();
   location.hash = "#/";
   await floorView();
@@ -143,7 +143,8 @@ test("clicking a Running now row goes to the issue; the stage word goes to the r
   location.hash = "#/";
   const def = defLink(issueRow);
   assert.equal(def.attrs.href, issueRunHref);
-  assert.equal(def.textContent, "Build");
+  assert.equal(def.textContent, "build");
+  assert.doesNotMatch(issueRow.textContent, /Build/);
   def.click();
   assert.equal(location.hash, issueRunHref);
   assert.notEqual(location.hash, "#/issue/I-0001");
