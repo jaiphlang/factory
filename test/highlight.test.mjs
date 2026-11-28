@@ -52,7 +52,7 @@ test("markup-looking text stays text", () => {
 test("diff rows keep their marker and their add/del class", () => {
   const patch = "diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1,2 +1,2 @@\n-let a\n+const a = 1\n ok\n";
   const root = diffView(patch);
-  const body = root.children[0].children[1];
+  const body = root.children[0].children[1].children[1];
   const [hunk, del, add] = body.children;
   assert.equal(hunk.className, "hunk");
   assert.equal(hunk.textContent, "@@ -1,2 +1,2 @@");

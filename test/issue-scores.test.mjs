@@ -82,7 +82,7 @@ const load = async (extra = {}) => {
   await tick();
 };
 const rec = () => view.all().find((node) => node.className.split(/\s+/).includes("rec"));
-const patch = () => view.all().find((node) => node.tag === "h2" && node.textContent === "Patch")?.parent?.parent;
+const patch = () => view.all().filter((node) => node.tag === "section" && node.className.split(/\s+/).includes("panel") && /file\(s\)/.test(node.textContent)).at(-1);
 const scores = (root) => root?.all().find((node) => node.className.split(/\s+/).includes("scores"));
 const bullets = (root) => scores(root)?.querySelector("ul").children.filter((node) => node.tag === "li") ?? [];
 const before = (root, a, b) => {

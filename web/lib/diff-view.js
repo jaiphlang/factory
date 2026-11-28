@@ -1,6 +1,5 @@
-// A patch as files you can open. With cited excerpts (`keyChanges`), those
-// ranges render above the full diff. With only the older file marks
-// (`highlights`), those files come first under "Key changes".
+// A patch as files you can open: "Key changes" on top (cited excerpts, or for
+// older issues the marked files), then the full diff under "All changes".
 
 import { emptyState, h } from "./dom.js";
 import { highlight } from "./highlight.js";
@@ -21,11 +20,12 @@ const MEDIA = {
   video: /\.(mp4|webm)$/i,
 };
 
-function diffRow(raw, path) {
+// With `num` (a string, possibly blank) the row gets a line-number gutter.
+function diffRow(raw, path, num = null) {
   const hunk = raw.startsWith("@@");
   const kind = hunk ? "hunk" : raw.startsWith("+") ? "add" : raw.startsWith("-") ? "del" : "";
   const marked = !hunk && /^[-+ ]/.test(raw);
-  return h("div", { class: kind }, marked ? raw[0] : null, hunk ? raw || " " : highlight(marked ? raw.slice(1) : raw, path));
+  return h("div", { class: num === null ? kind : `${kind} full`.trim() }, num === null ? null : h("span", { class: "ln" }, num), marked ? raw[0] : null, hunk ? raw || " " : highlight(marked ? raw.slice(1) : raw, path));
 }
 
 function rowId(row) {
@@ -150,30 +150,35 @@ function windowOf(file, item) {
   return { first, last, anchor: hits[0] };
 }
 
-function droppedNote(count) {
-  if (!count) return null;
-  const noun = count === 1 ? "range" : "ranges";
-  const be = count === 1 ? "is" : "are";
-  const verb = count === 1 ? "was" : "were";
-  return `${count} cited ${noun} ${be} outside the change and ${verb} left out.`;
+// The new-side number of a row for the excerpt gutter: blank for a deleted
+// line (and for context in a deleted file, whose lines are all old-side).
+function gutter(file, meta) {
+  if (meta.kind === "del" && !file.deleted) return "";
+  return String(file.deleted ? meta.oldLine ?? "" : meta.newLine ?? "");
 }
 
-// One cited range: the file name links to that place in the full diff.
-function citedView(file, item, span, id) {
+// One cited range: the description above a box whose header is the file name,
+// linking to that place in the full diff, over the cited lines with numbers.
+function citedView(file, item, span, id, all) {
   const rows = [];
-  for (let index = span.first; index <= span.last; index += 1) rows.push(diffRow(file.meta[index].raw, file.path));
-  return h("div", { class: "diff-excerpt" },
-    h("a", { class: "diff-path", href: `#${id}`, onclick: (event) => {
-      event.preventDefault();
-      document.getElementById?.(id)?.scrollIntoView?.({ block: "center" });
-    } }, file.path),
-    item.note ? h("p", { class: "diff-note" }, item.note) : null,
-    h("div", { class: "diff-body" }, rows));
+  for (let index = span.first; index <= span.last; index += 1) {
+    const meta = file.meta[index];
+    rows.push(diffRow(meta.raw, file.path, meta.kind === "hunk" || meta.kind === "mark" ? null : gutter(file, meta)));
+  }
+  return h("div", { class: "diff-item" },
+    item.note ? h("p", { class: "diff-desc" }, `${String(item.note).replace(/[.:\s]+$/, "")}:`) : null,
+    h("div", { class: "diff-excerpt" },
+      h("a", { class: "diff-path", href: `#${id}`, onclick: (event) => {
+        event.preventDefault();
+        all.open = true;
+        document.getElementById?.(id)?.scrollIntoView?.({ block: "center" });
+      } }, file.path),
+      h("div", { class: "diff-body" }, rows)));
 }
 
 // Excerpts whose lines are in the diff. A range the diff does not contain
 // is skipped, never shown from the top of the file.
-function citedSection(files, keyChanges) {
+function citedItems(files, keyChanges, all) {
   const shown = [];
   keyChanges.kept.forEach((item, index) => {
     const file = files.find((one) => one.path === item.path);
@@ -185,41 +190,41 @@ function citedSection(files, keyChanges) {
       id = `kc-${index}`;
       row.setAttribute("id", id);
     }
-    shown.push(citedView(file, item, span, id));
+    shown.push(citedView(file, item, span, id, all));
   });
-  const note = droppedNote(keyChanges.dropped);
-  if (shown.length === 0) return note ? h("p", { class: "muted diff-dropped" }, note) : null;
-  return h("section", { class: "diff-group" }, h("h3", {}, "Key changes"), note ? h("p", { class: "muted diff-dropped" }, note) : null, shown);
+  return shown;
 }
 
-function highlightGroups(files, highlights, key, load, rawUrl) {
+// Files the reviewer marked, with each note above its box. Empty when none
+// of the marked files are in the patch.
+function highlightItems(files, highlights, key, load, rawUrl) {
+  // `files` is a fresh parse: a row element can sit in one place only, and All changes holds the originals.
   const notes = new Map();
   for (const item of Array.isArray(highlights) ? highlights : []) {
     if (typeof item?.path === "string" && !notes.has(item.path)) notes.set(item.path, String(item.note ?? ""));
   }
-  const keyFiles = [...notes.keys()].map((path) => files.find((file) => file.path === path)).filter(Boolean);
-  if (keyFiles.length === 0) return files.map((file) => fileView(file, "", key, load, rawUrl));
-  const rest = files.filter((file) => !keyFiles.includes(file));
-  return [
-    h("section", { class: "diff-group" }, h("h3", {}, "Key changes"), keyFiles.map((file) => fileView(file, notes.get(file.path), key, load, rawUrl, true))),
-    rest.length ? h("section", { class: "diff-group" }, h("h3", {}, "Other changes"), rest.map((file) => fileView(file, "", key, load, rawUrl))) : null,
-  ];
+  return [...notes.keys()].map((path) => files.find((file) => file.path === path)).filter(Boolean)
+    .map((file) => h("div", { class: "diff-item" },
+      notes.get(file.path) ? h("p", { class: "diff-desc" }, notes.get(file.path)) : null,
+      fileView(file, "", `${key}:key`, load, rawUrl, true)));
 }
 
-// `keyChanges` ({ kept, dropped } from the factory) draws those excerpts
-// above the full diff and ignores file highlights. With no list, `highlights`
-// still groups files the way it always has.
+// Two parts: "Key changes" (always visible) and "All changes", the full diff,
+// collapsed only when the line limit cut it. `keyChanges` ({ kept, dropped }
+// from the factory) gives cited excerpts and ignores file highlights; with no
+// list, `highlights` fills Key changes with whole files.
 export function diffView(text, { key = "", load = null, rawUrl = null, highlights = [], keyChanges = null } = {}) {
   const root = h("div");
   const { files, truncated, total } = parseDiff(text);
-  if (truncated) root.append(h("p", { class: "muted" }, `Showing the first 6000 of ${total} lines.`));
+  const all = h("details", { class: "diff-all", open: truncated ? null : true },
+    h("summary", {}, h("h2", {}, "All changes")),
+    files.map((file) => fileView(file, "", key, load, rawUrl)),
+    files.length === 0 ? emptyState("The diff is empty.") : null);
   const cited = keyChanges && typeof keyChanges === "object" && Array.isArray(keyChanges.kept);
-  if (cited) {
-    const section = citedSection(files, keyChanges);
-    if (section) root.append(section);
-    root.append(...files.map((file) => fileView(file, "", key, load, rawUrl)));
-  } else root.append(...highlightGroups(files, highlights, key, load, rawUrl).filter(Boolean));
-  if (files.length === 0) root.append(emptyState("The diff is empty."));
+  const items = cited ? citedItems(files, keyChanges, all) : highlightItems(parseDiff(text).files, highlights, key, load, rawUrl);
+  if (items.length) root.append(h("section", { class: "diff-group" }, h("h2", {}, "Key changes"), items));
+  if (truncated) root.append(h("p", { class: "muted" }, `Showing the first 6000 of ${total} lines.`));
+  root.append(all);
   return root;
 }
 

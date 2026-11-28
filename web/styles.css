@@ -1791,12 +1791,24 @@ pre,
   background: var(--sunken);
 }
 
-.diff-dropped {
-  margin: var(--space-8) 0 0;
+.diff-desc {
+  margin: 0 0 var(--space-4);
 }
 
-.diff-group h3 {
-  font-size: 13px;
+.push-right {
+  margin-left: auto;
+}
+
+.diff-all {
+  margin-top: var(--space-24);
+}
+
+.diff-all summary {
+  cursor: pointer;
+}
+
+.diff-all summary h2 {
+  display: inline;
 }
 
 .diff-note {

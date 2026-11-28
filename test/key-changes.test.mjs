@@ -42,34 +42,48 @@ const wire = (factory) => Object.assign(factory, {
 const patch = (...paths) => paths.map((path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`).join("");
 const byClass = (name) => (node) => node.className === name;
 const fileOrder = (node) => node.all(byClass("diff-file")).map((file) => file.children[0].textContent);
-const headings = (node) => node.all((child) => child.tag === "h3").map((child) => child.textContent);
+const headings = (node) => node.all((child) => child.tag === "h2").map((child) => child.textContent);
 
-test("highlighted files come first with their notes, the rest under Other changes", () => {
+test("highlighted files go under Key changes with their notes, and every file is under All changes", () => {
   const view = diffView(patch("a.js", "b.js", "c.js", "d.js"), {
     highlights: [{ path: "c.js", note: "the new rule" }, { path: "gone.js", note: "not in the patch" }, { path: "a.js", note: "its caller" }],
   });
-  assert.deepEqual(headings(view), ["Key changes", "Other changes"]);
-  const [key, other] = view.all(byClass("diff-group"));
+  assert.deepEqual(headings(view), ["Key changes", "All changes"]);
+  assert.doesNotMatch(view.textContent, /Other changes/);
+  const [key] = view.all(byClass("diff-group"));
   assert.deepEqual(fileOrder(key), ["c.js", "a.js"]);
-  assert.deepEqual(fileOrder(other), ["b.js", "d.js"]);
-  assert.deepEqual(key.all(byClass("diff-note")).map((note) => note.textContent), ["the new rule", "its caller"]);
-  assert.equal(other.all(byClass("diff-note")).length, 0);
+  assert.deepEqual(fileOrder(view.all(byClass("diff-all"))[0]), ["a.js", "b.js", "c.js", "d.js"]);
+  assert.deepEqual(key.all(byClass("diff-desc")).map((note) => note.textContent), ["the new rule", "its caller"]);
+  assert.equal(view.all(byClass("diff-note")).length, 0);
+  const [item] = key.all(byClass("diff-item"));
+  assert.equal(item.all(byClass("diff-file"))[0].all(byClass("diff-desc")).length, 0);
   assert.doesNotMatch(view.textContent, /not in the patch/);
 });
 
 test("without highlights, or with none that match, the diff renders as before", () => {
   for (const highlights of [undefined, [], [{ path: "gone.js", note: "x" }], "nonsense", [null, { note: "no path" }]]) {
     const view = diffView(patch("a.js", "b.js"), { highlights });
-    assert.deepEqual(headings(view), []);
+    assert.deepEqual(headings(view), ["All changes"]);
     assert.equal(view.all(byClass("diff-group")).length, 0);
     assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
   }
 });
 
-test("when every file is highlighted there is no Other changes group", () => {
+test("when every file is highlighted, All changes still lists them", () => {
   const view = diffView(patch("a.js"), { highlights: [{ path: "a.js", note: "" }] });
-  assert.deepEqual(headings(view), ["Key changes"]);
-  assert.equal(view.all(byClass("diff-note")).length, 0);
+  assert.deepEqual(headings(view), ["Key changes", "All changes"]);
+  assert.equal(view.all(byClass("diff-desc")).length, 0);
+});
+
+test("a highlighted file has its own rows in Key changes, so All changes keeps its rows", () => {
+  const view = diffView(patch("a.js"), { highlights: [{ path: "a.js", note: "n" }] });
+  const rowsOf = (node) => node.all((child) => child.tag === "div" && /\b(add|del)\b/.test(child.className));
+  const [key] = view.all(byClass("diff-group"));
+  const [all] = view.all(byClass("diff-all"));
+  const inKey = rowsOf(key);
+  const inAll = rowsOf(all);
+  assert.ok(inKey.length > 0 && inAll.length > 0);
+  assert.ok(inKey.every((row) => !inAll.includes(row)));
 });
 
 test("review highlights are sanitized: only patch paths, no duplicates, at most 5", () => {
@@ -131,13 +145,14 @@ test("a review result without a reason stores an empty reason", () => {
 
 const longPatch = (path, hunks) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n` + hunks.map(({ at, context, changes }) =>
   `@@ -${at},${context + changes} +${at},${context + changes} @@\n${Array.from({ length: context }, (_, i) => ` c${i}\n`).join("")}${Array.from({ length: changes }, (_, i) => `+n${i}\n`).join("")}`).join("");
+const keyGroup = (view) => view.all(byClass("diff-group"))[0] ?? view;
 const diffRows = (view) => view.all((node) => ["add", "del", "hunk", ""].includes(node.className) && node.tag === "div" && node.children.length > 0 && node.className !== "diff-body" && node.className !== "diff-file");
 const buttons = (view, label) => view.all((node) => node.tag === "button" && node.textContent === label);
 
 test("a long key-change diff shows the busiest hunk, capped, with a count and expand button", () => {
   const text = longPatch("a.js", [{ at: 1, context: 3, changes: 2 }, { at: 50, context: 10, changes: 30 }]);
   const view = diffView(text, { highlights: [{ path: "a.js", note: "n" }] });
-  const rows = diffRows(view);
+  const rows = diffRows(keyGroup(view));
   assert.equal(rows.length, 20);
   assert.match(rows[0].textContent, /^@@ -50,/);
   assert.match(view.textContent, /Showing 20 of 48 diff lines/);
@@ -148,7 +163,7 @@ test("a long key-change diff shows the busiest hunk, capped, with a count and ex
 
 test("a short key-change diff, and files outside Key changes, show whole with no button", () => {
   const short = diffView(longPatch("a.js", [{ at: 1, context: 3, changes: 10 }]), { highlights: [{ path: "a.js", note: "n" }] });
-  assert.equal(diffRows(short).length, 15);
+  assert.equal(diffRows(keyGroup(short)).length, 15);
   assert.equal(buttons(short, "Show whole diff").length, 0);
   const plain = diffView(longPatch("a.js", [{ at: 1, context: 5, changes: 40 }]));
   assert.equal(diffRows(plain).length, 47);
@@ -168,9 +183,8 @@ test("cited excerpts from the middle of two files render above the full diff and
   ], twoFiles);
   const view = diffView(twoFiles, { keyChanges: checked, highlights: [{ path: "a.js", note: "FILEMARK" }] });
   const plain = diffView(twoFiles);
-  assert.deepEqual(headings(view), ["Key changes"]);
-  assert.doesNotMatch(view.textContent, /Other changes|FILEMARK/);
-  assert.match(view.textContent, /1 cited range is outside the change and was left out/);
+  assert.deepEqual(headings(view), ["Key changes", "All changes"]);
+  assert.doesNotMatch(view.textContent, /Other changes|FILEMARK|cited range|left out/);
   const excerpts = view.all(byClass("diff-excerpt"));
   assert.equal(excerpts.length, 2);
   assert.deepEqual(excerpts.map((node) => node.all((child) => child.tag === "a")[0].textContent), ["b.js", "a.js"]);
@@ -179,7 +193,7 @@ test("cited excerpts from the middle of two files render above the full diff and
     assert.match(excerpt.textContent, /CORE/);
     assert.doesNotMatch(excerpt.textContent, /HEAD/);
   }
-  assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
+  assert.deepEqual(fileOrder(view.all(byClass("diff-all"))[0]), ["a.js", "b.js"]);
   assert.equal(fileRows(view).length, fileRows(plain).length);
   assert.match(fileRows(view).map((row) => row.textContent).join("\n"), /a.js-HEAD/);
   const anchor = view.all((node) => node.attrs?.id === "kc-0");
@@ -198,19 +212,18 @@ test("cited excerpts from the middle of two files render above the full diff and
   assert.deepEqual(scrolled, [["kc-0", { block: "center" }]]);
 });
 
-test("a range outside the hunks is a note, not the top of the file", () => {
+test("a range outside the hunks is left out silently, not shown from the top of the file", () => {
   const checked = checkCited([{ path: "a.js", start: 100, end: 110, note: "NOTSHOWN" }], twoFiles);
   const view = diffView(twoFiles, { keyChanges: checked });
-  assert.deepEqual(headings(view), []);
+  assert.deepEqual(headings(view), ["All changes"]);
   assert.equal(view.all(byClass("diff-excerpt")).length, 0);
-  assert.match(view.textContent, /1 cited range is outside the change and was left out/);
-  assert.doesNotMatch(view.textContent, /NOTSHOWN/);
+  assert.doesNotMatch(view.textContent, /cited range|left out|NOTSHOWN/);
   assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
 });
 
 test("a patch with no key_changes shows the full diff only", () => {
   const view = diffView(twoFiles, { keyChanges: null, highlights: [] });
-  assert.deepEqual(headings(view), []);
+  assert.deepEqual(headings(view), ["All changes"]);
   assert.equal(view.all(byClass("diff-group")).length, 0);
   assert.equal(view.all(byClass("diff-excerpt")).length, 0);
   assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
@@ -218,9 +231,56 @@ test("a patch with no key_changes shows the full diff only", () => {
 
 test("an empty cited list is present, so older file marks stay unused", () => {
   const view = diffView(twoFiles, { keyChanges: { kept: [], dropped: 0, cited: [] }, highlights: [{ path: "b.js", note: "FILEMARK" }] });
-  assert.deepEqual(headings(view), []);
+  assert.deepEqual(headings(view), ["All changes"]);
   assert.doesNotMatch(view.textContent, /FILEMARK|Key changes/);
   assert.deepEqual(fileOrder(view), ["a.js", "b.js"]);
+});
+
+const cited = (view) => view.all(byClass("diff-excerpt"));
+const oneCited = () => diffView(twoFiles, { keyChanges: checkCited([{ path: "a.js", start: 10, end: 10, note: "the core of a" }], twoFiles) });
+
+test("the description sits above the code box, and the box header is the file name link", () => {
+  const view = oneCited();
+  const [item] = view.all(byClass("diff-item"));
+  assert.equal(item.children[0].textContent, "the core of a:");
+  assert.equal(item.children[1].className, "diff-excerpt");
+  assert.doesNotMatch(cited(view)[0].textContent, /the core of a/);
+  const header = cited(view)[0].children[0];
+  assert.equal(header.tag, "a");
+  assert.equal(header.textContent, "a.js");
+  assert.equal(header.attrs.href, "#kc-0");
+});
+
+test("the box shows line numbers, blank on the new side for a deleted line", () => {
+  const rows = cited(oneCited())[0].all((node) => node.tag === "div" && node.className.includes("full"));
+  const numbers = rows.map((row) => row.children[0].textContent);
+  assert.ok(rows.length > 2);
+  assert.equal(rows.find((row) => row.className.includes("del")).children[0].textContent, "");
+  assert.equal(rows.find((row) => row.className.includes("add")).children[0].textContent, "10");
+  assert.ok(numbers.includes("9"));
+});
+
+test("All changes is open for a small patch and collapsed when the line limit applies; Key changes stays visible", () => {
+  const small = oneCited();
+  assert.equal(small.all(byClass("diff-all"))[0].attrs.open, "");
+  assert.doesNotMatch(small.textContent, /Showing the first/);
+  const big = `${twoFiles}${"diff --git a/z.js b/z.js\n@@ -1 +1 @@\n"}${"+x\n".repeat(6100)}`;
+  const view = diffView(big, { keyChanges: checkCited([{ path: "a.js", start: 10, end: 10, note: "n" }], big) });
+  assert.equal(view.all(byClass("diff-all"))[0].attrs.open, undefined);
+  assert.match(view.textContent, /Showing the first 6000 of \d+ lines/);
+  const group = view.all(byClass("diff-group"))[0];
+  assert.equal(group.all(byClass("diff-all")).length, 0);
+  assert.equal(group.all(byClass("diff-excerpt")).length, 1);
+});
+
+test("the file name link opens All changes before scrolling", () => {
+  const view = oneCited();
+  const link = cited(view)[0].children[0];
+  document.getElementById = () => ({ scrollIntoView() {} });
+  const all = view.all(byClass("diff-all"))[0];
+  all.open = false;
+  link.listeners.find(([name]) => name === "click")[1]({ preventDefault() {} });
+  assert.equal(all.open, true);
 });
 
 test("building stores a checked list, reviewing can replace it, and a replay drops ranges without remapping", () => {
