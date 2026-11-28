@@ -769,3 +769,23 @@ test("the release banner shows on every page after the errors and is never folde
   assert.match(notice.textContent, /follows a branch/);
   ui.status = status;
 });
+
+test("the watchdog notice can be dismissed, stays gone, and a newer one shows again", () => {
+  const entry = (text, at) => ({ at, by: "doctor", issue: "I-0007", text });
+  const now = Date.now();
+  const older = entry("Ran over budget.", new Date(now - 60000).toISOString());
+  ui.status = { ...status, paused: true, health: { findings: [], idle: null, pause: null, interventions: [older] } };
+  assert.equal(h("div", {}, banners()).children.length, 2, "the notice folds with the paused banner");
+  const before = h("div", {}, banners());
+  assert.match(before.textContent, /1 more notice\(s\)/);
+  buttonsNamed(before, "Dismiss")[0].click();
+  const after = h("div", {}, banners());
+  assert.equal(after.children.length, 1, "the fold count drops with the dismissed notice");
+  assert.doesNotMatch(after.textContent, /Ran over budget|more notice/);
+  assert.ok(stored["jaiph-dismissed-notice"], "remembered in this browser");
+  const newer = entry("Stopped another run.", new Date(now - 1000).toISOString());
+  ui.status = { ...ui.status, health: { findings: [], idle: null, pause: null, interventions: [newer, older] } };
+  assert.match(h("div", {}, banners()).textContent, /Stopped another run\./);
+  delete stored["jaiph-dismissed-notice"];
+  ui.status = status;
+});

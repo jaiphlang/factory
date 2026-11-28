@@ -2,6 +2,7 @@
 
 import { emptyState, h } from "../lib/dom.js";
 import { ago, byName } from "../lib/format.js";
+import { forgetSignature, hooks } from "../lib/state.js";
 
 // The release banner is drawn with the health banner in the shared banner area.
 export { releaseBanner } from "./release.js";
@@ -9,12 +10,32 @@ export { releaseBanner } from "./release.js";
 // A banner for the newest intervention, for an hour; null before and after.
 const BANNER_MS = 60 * 60000;
 
+// A dismissal is kept in this browser, keyed by the notice; when storage is
+// blocked it lasts until reload.
+const DISMISSED_KEY = "jaiph-dismissed-notice";
+let dismissedHere = "";
+
+const noticeKey = (entry) => `${entry.at} ${entry.text}`;
+
+function dismissedNotice() {
+  try { return localStorage.getItem(DISMISSED_KEY) ?? dismissedHere; } catch (error) { return dismissedHere; }
+}
+
+function dismiss(entry) {
+  dismissedHere = noticeKey(entry);
+  try { localStorage.setItem(DISMISSED_KEY, dismissedHere); } catch (error) { /* Storage can be blocked; the dismissal lasts until reload. */ }
+  forgetSignature();
+  hooks.refresh();
+}
+
 export function healthBanner(status) {
   const last = status.health?.interventions?.[0];
   if (!last || Date.now() - Date.parse(last.at) > BANNER_MS) return null;
+  if (dismissedNotice() === noticeKey(last)) return null;
   return h("div", { class: "banner", role: "status" },
     last.issue ? [h("a", { href: `#/issue/${last.issue}` }, last.issue), " "] : null,
-    `${last.text} (${byName(last.by)}, ${ago(last.at)})`);
+    `${last.text} (${byName(last.by)}, ${ago(last.at)}) `,
+    h("button", { class: "small", onclick: () => dismiss(last) }, "Dismiss"));
 }
 
 // "paused for 52 minutes (machine asleep); stall checks resumed at 20:05",
