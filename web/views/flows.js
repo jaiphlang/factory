@@ -216,7 +216,7 @@ export async function flowsView(arg) {
 
     return [
       h("div", { class: "head" },
-        h("div", {}, h("h1", {}, "Flows"),
+        h("div", {},
           h("p", {}, "The factory's workflows, in .jaiph. Agents working on issues cannot edit them.")),
         h("button", { onclick: () => { flow.prompting = true; hooks.refresh(true); } }, "Edit with a prompt")),
       banners(),

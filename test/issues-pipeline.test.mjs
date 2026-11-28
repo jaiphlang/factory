@@ -140,8 +140,7 @@ test("the line starts with a plus button that counts nothing, and the page is he
   assert.ok(!STATIONS.some((station) => station.key === "inbox"));
   await issuesView();
   const titles = root.all((node) => node.tag === "h1");
-  assert.equal(titles.length, 1);
-  assert.equal(titles[0].textContent, "Issues");
+  assert.equal(titles.length, 0, "a top-level page starts with its content");
 });
 
 test("the open form keeps the line on top and has Send, Cancel, then Attach patch", async () => {

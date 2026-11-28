@@ -100,7 +100,6 @@ export async function issuesView(arg = "") {
       });
     };
     return [
-      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Issues"))),
       banners(),
       h("section", { class: "panel" }, line(issues, status.policy, station?.key, status.lane_hold), legend(issues)),
       ui.newIssue ? h("form", { class: "panel", onsubmit: submit },
@@ -113,7 +112,7 @@ export async function issuesView(arg = "") {
             h("select", { id: "suggested-risk", name: "suggested_risk" },
               h("option", { value: "", selected: true }, "Not set"),
               ...Array.from({ length: 10 }, (_, i) => h("option", { value: String(i + 1) }, String(i + 1)))))),
-        h("div", { class: "row actions form-actions" },
+        h("div", { class: "row actions" },
           h("button", { ...keyAttrs("primary", "Send"), type: "submit", class: "send", "data-cmd": "send-issue", "data-primary": "" },
             icon("M3 5h18v14H3z", "m3 7 9 6 9-6"), "Send", keyHint("primary")),
           commandButton({ type: "button", "data-cancel": "", onclick: toggleForm }, "Cancel", "cancel"),

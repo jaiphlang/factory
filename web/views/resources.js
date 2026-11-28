@@ -34,7 +34,7 @@ export async function resourcesView() {
   const [status, skills] = await Promise.all([api("/status"), api("/skills")]);
   ui.status = status;
   paint([status.context, status.isolation, skills, ui.resources.form], () => [
-    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Resources"),
+    h("div", { class: "head" }, h("div", {},
       h("p", {}, "What agents read besides this repository."))),
     banners(),
     relatedPanel(status),

@@ -1,4 +1,4 @@
-// How a plan splits into blocks, and how margin notes become the change
+// How a plan splits into blocks, and how comment boxes become the change
 // request. The quoting rule lives here; the select-to-comment interaction does not.
 
 export const flat = (text) => text.replace(/\s+/g, " ").trim();

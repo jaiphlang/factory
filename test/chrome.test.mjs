@@ -157,24 +157,15 @@ test("the top bar shows Search and the demo chip, not Pause, theme, or isolation
   assert.doesNotMatch(side, /☀|☾/);
 });
 
-test("the top bar is Floor Issues Schedules Resources Flows Help then More with Factories Runs Settings", () => {
+test("the top bar lists every page in the nav, with no More menu, and marks the current one", () => {
   ui.status = { ...status };
-  location.hash = "#/";
-  renderChrome();
-  const nav = slots.nav;
-  const top = nav.children.map((node) => (node.tag === "a" ? node.textContent : node.tag === "details" ? "More" : node.textContent));
-  assert.deepEqual(top, ["Floor", "Issues", "Schedules", "Resources", "Flows", "Help", "More"]);
-  const more = nav.children.find((node) => node.tag === "details" && node.className.split(/\s+/).includes("menu"));
-  assert.ok(more);
-  assert.equal(more.children[0].tag, "summary");
-  assert.equal(more.children[0].textContent, "More");
-  assert.deepEqual(more.children.slice(1).map((node) => node.textContent), ["Factories", "Runs", "Settings"]);
-  assert.equal(more.children.slice(1).find((node) => node.textContent === "Factories").attrs.href, "#/factories");
   location.hash = "#/factories";
   renderChrome();
-  const again = slots.nav.children.find((node) => node.tag === "details");
-  assert.equal(again.children[0].attrs["aria-current"], "true");
-  assert.equal(again.children.slice(1).find((node) => node.textContent === "Factories").attrs["aria-current"], "page");
+  const nav = slots.nav;
+  assert.deepEqual(nav.children.map((node) => node.textContent),
+    ["Floor", "Issues", "Schedules", "Resources", "Factories", "Flows", "Runs", "Settings", "Help"]);
+  assert.ok(!nav.children.some((node) => node.tag === "details"));
+  assert.equal(nav.children.find((node) => node.textContent === "Factories").attrs["aria-current"], "page");
   location.hash = "#/";
 });
 

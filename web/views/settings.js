@@ -55,7 +55,7 @@ export async function settingsView() {
       h("label", {}, label, key ? h("span", { class: "muted" }, ` (${machineSource(status, key)})`) : null),
       control, key ? rowTools(status, key, save) : null, note ? h("p", { class: "muted hint" }, note) : null);
     return [
-      h("div", { class: "head" }, h("div", {}, h("h1", {}, "Settings"),
+      h("div", { class: "head" }, h("div", {},
         h("p", {}, "Each value comes from this machine or the repository. Saving here applies at once. Saving to the repository changes the shared default.")),
         pauseControl(status.paused)),
       banners(),

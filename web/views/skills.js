@@ -76,7 +76,7 @@ export async function skillsView() {
 
     return [
       h("div", { class: "head" },
-        h("div", {}, h("h1", {}, "Skills"),
+        h("div", {},
           h("p", {}, "Instructions for the agents, assigned to the steps that may use them.")),
         h("span", { class: "row" }, h("button", { onclick: open("import") }, "Import from GitHub"), h("button", { class: state.form ? "" : "primary", onclick: open("new") }, "New skill"))),
       banners(),

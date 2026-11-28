@@ -57,8 +57,8 @@ export async function factoriesView() {
   const [status, { tree, instance }, needs] = await Promise.all([api("/status"), api("/factories"), api("/needs")]);
   ui.status = status;
   paint([tree, instance, status.paused, status.children, needs], () => [
-    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Factories ", chip("experimental", "you")),
-      h("p", {}, "Stop pauses a child; its issues and data stay."))),
+    h("div", { class: "head" }, h("div", {},
+      h("p", {}, chip("experimental", "you"), " Stop pauses a child; its issues and data stay."))),
     banners(),
     needsPanel(needs),
     h("section", { class: "panel" },

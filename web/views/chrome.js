@@ -6,7 +6,7 @@ import { applyBackground, savedBackground } from "../lib/background.js";
 import { fieldError, h, pageError } from "../lib/dom.js";
 import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
 import { forgetSignature, hooks, painted, route, ui, view } from "../lib/state.js";
-import { GO_KEYS, LINKS, MORE_NAV, underlineKey } from "../lib/shortcuts.js";
+import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
 import { commandButton, keyAttrs } from "./parts.js";
 import { healthBanner } from "./health.js";
 
@@ -49,14 +49,7 @@ export function renderChrome() {
   const navLink = ([name, label]) =>
     h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) },
       h("span", {}, ...navLabel(label, GO_KEYS[name])), badge(name));
-  const primary = LINKS.filter(([name]) => !MORE_NAV.has(name));
-  const more = LINKS.filter(([name]) => MORE_NAV.has(name));
-  const moreCurrent = more.some(([name]) => name === current);
-  document.getElementById("nav").replaceChildren(
-    ...primary.map(navLink),
-    h("details", { class: "menu" },
-      h("summary", { "aria-label": "More pages", "aria-current": moreCurrent ? "true" : null }, "More"),
-      ...more.map(navLink)));
+  document.getElementById("nav").replaceChildren(...LINKS.map(navLink));
 
   document.getElementById("top-side").replaceChildren(...[
     status.demo ? chip("demo agent", "agent") : null,

@@ -127,7 +127,7 @@ function decision(issue) {
     case "plan_review": {
       // The plan reads as rendered markdown. Select a phrase and type to
       // comment on it, or press Delete or Backspace to strike it out; the
-      // note sits in the right margin. Edit plan swaps in the textarea. The
+      // note floats to the right of the text. Edit plan swaps in the textarea. The
       // textarea stays mounted (hidden) so a redraw keeps the edits. The
       // previous card is still mounted here, so copy its plan text before
       // data-keep does and draw immediately. A deferred draw left a blank

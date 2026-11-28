@@ -43,10 +43,6 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --radius: 8px;
 
-  /* Reading width: prose and form fields stop here in a wide container.
-     Tables, diagrams and diffs ignore it. Same measure as `.head p`. */
-  --read-width: 72ch;
-
   /* The spacing scale. Padding, margin and gap take only these steps (0 and 1-2px hairlines aside). */
   --space-4: 4px;
   --space-8: 8px;
@@ -258,31 +254,11 @@ code {
   text-decoration: none;
 }
 
-#nav a[aria-current="page"],
-#nav summary[aria-current] {
+#nav a[aria-current="page"] {
   color: var(--navy);
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--brand);
   border-radius: 6px 6px 0 0;
-}
-
-#nav .menu > summary {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-8) var(--space-12);
-  border-radius: 6px;
-  color: var(--muted);
-  white-space: nowrap;
-  list-style: none;
-}
-
-#nav .menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-#nav .menu > summary:hover {
-  color: var(--text);
-  background: var(--sunken);
 }
 
 .nav-key {
@@ -368,7 +344,6 @@ body[data-chord="f"] .line .nav-key {
 .head p {
   margin: var(--space-8) 0 0;
   color: var(--muted);
-  max-width: var(--read-width);
 }
 
 .crumbs {
@@ -705,18 +680,6 @@ textarea {
   resize: vertical;
 }
 
-/* Text fields stop at the reading width; the hint under a field follows. */
-:where(input:not([type]), input[type="text"], input[type="password"], input[type="search"], select, textarea, .field > .hint) {
-  max-width: var(--read-width);
-}
-
-/* Toolbar fields flex to fill their row, and the code editor's textarea
-   must match the full-width highlighted layer under it. */
-.grow,
-.editor textarea {
-  max-width: none;
-}
-
 label {
   display: block;
   margin-bottom: var(--space-4);
@@ -798,10 +761,6 @@ legend .muted {
   display: flex;
   flex-direction: column;
   width: 12rem;
-}
-
-.row.actions.form-actions {
-  margin-top: var(--space-24);
 }
 
 /* ---- tables and lists ------------------------------------------------------------ */
@@ -1347,60 +1306,40 @@ table.calibrate .num {
   margin-top: var(--space-4);
 }
 
-/* The plan on its approval card. Desktop always keeps a 240px right
-   column so the first note does not reflow the text. A comment highlight
-   is pale yellow with a gold underscore; the note card is cream with a
-   gold bar. Those tokens stay in dark theme, with dark text on the
-   highlight. Notes do not stretch the
-   text: a tall note continues beside later blocks, later notes stack
-   under it, and a solid gold elbow runs from the phrase's underline to the note. Gold
-   here is the review highlight, not a status hue. */
+/* The plan on its approval card. A comment highlight is pale yellow with a
+   gold underscore; the note card is cream with a gold bar. Those tokens stay
+   in dark theme, with dark text on the highlight. A note floats right of its
+   block and the text flows around it; under 900px it sits full width above. */
 .annotated {
-  position: relative;
-  display: grid;
-  gap: 0;
+  display: flow-root;
   margin: var(--space-8) 0;
 }
 
-.anno-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: var(--space-12);
-  align-items: start;
+.anno-block {
   border-radius: 4px;
 }
 
-.anno-row[data-kind="heading"] {
+.anno-block[data-kind="heading"] {
   margin-top: var(--space-12);
   margin-bottom: var(--space-4);
 }
 
-.anno-row[data-kind="paragraph"],
-.anno-row[data-kind="code"] {
+.anno-block[data-kind="paragraph"],
+.anno-block[data-kind="code"] {
   margin-bottom: var(--space-8);
 }
 
-.anno-row[data-kind="item"]:not(:has(+ .anno-row[data-kind="item"])) {
+.anno-block[data-kind="item"]:not(:has(+ .anno-block[data-kind="item"])) {
   margin-bottom: var(--space-8);
 }
 
-.anno-row:first-child {
+.anno-block:first-child {
   margin-top: 0;
 }
 
 .decision .anno-body .prose,
 .anno-body .prose > * {
   margin: 0;
-}
-
-.anno-links {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-  color: #d69e2e;
 }
 
 .anno-mark {
@@ -1426,16 +1365,6 @@ table.calibrate .num {
   cursor: pointer;
 }
 
-.anno-margin {
-  display: grid;
-  gap: var(--space-4);
-  font-size: 13px;
-  position: relative;
-  height: 0;
-  min-height: 0;
-  overflow: visible;
-}
-
 .anno-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1443,6 +1372,12 @@ table.calibrate .num {
 }
 
 .anno-note {
+  float: right;
+  clear: right;
+  box-sizing: border-box;
+  max-width: 33%;
+  min-width: 200px;
+  margin: 0 0 var(--space-8) var(--space-12);
   display: grid;
   gap: var(--space-4);
   padding: var(--space-8);
@@ -1451,10 +1386,7 @@ table.calibrate .num {
   border-radius: 4px;
   background: #fffbeb;
   color: #713f12;
-  position: absolute;
-  left: 0;
-  right: 0;
-  z-index: 1;
+  font-size: 13px;
 }
 
 .anno-note p {
@@ -1464,26 +1396,10 @@ table.calibrate .num {
 }
 
 @media (max-width: 900px) {
-  .anno-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-
-  .anno-margin {
-    height: auto;
-    min-height: 0;
-  }
-
-  .anno-margin:empty {
-    display: none;
-  }
-
   .anno-note {
-    position: static;
-  }
-
-  .anno-links {
-    display: none;
+    float: none;
+    max-width: none;
+    margin-left: 0;
   }
 }
 
@@ -1690,16 +1606,6 @@ textarea.short {
 
 .prose > :last-child {
   margin-bottom: 0;
-}
-
-/* Prose text keeps a right margin; code blocks, tables and diagrams stay
-   full width. The plan approval card sets its own columns. */
-.prose > :is(p, h3, h4, ul:not(:has(pre, table, .diagram)), ol:not(:has(pre, table, .diagram))) {
-  max-width: var(--read-width);
-}
-
-.anno-row .prose > :is(p, ul, ol, h3, h4) {
-  max-width: none;
 }
 
 /* Images attached to an issue. */

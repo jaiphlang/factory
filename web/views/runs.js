@@ -24,7 +24,7 @@ export async function runsView() {
   const [status, list] = await Promise.all([api("/status"), api("/runs?limit=100")]);
   ui.status = status;
   paint(list, () => [
-    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Runs"),
+    h("div", { class: "head" }, h("div", {},
       h("p", {}, `${list.total} on disk, newest first, including runs started from the command line.`))),
     h("section", { class: "panel" },
       list.runs.length ? h("table", {},

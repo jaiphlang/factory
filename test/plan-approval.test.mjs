@@ -308,7 +308,7 @@ const namedButtons = (label) => view.all().filter((node) => node.tag === "button
 
 test("selecting a phrase opens a focused comment field, with no Save, Remove or Restore", async () => {
   await load();
-  const rows = view.all().filter((node) => node.className.split(" ").includes("anno-row"));
+  const rows = view.all().filter((node) => node.className.split(" ").includes("anno-block"));
   assert.equal(rows.length, 4);
   assert.deepEqual(rows.map((row) => row.attrs["data-kind"]), ["heading", "item", "item", "code"]);
   assert.equal(anno("-input"), undefined);

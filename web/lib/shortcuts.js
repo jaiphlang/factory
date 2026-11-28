@@ -100,20 +100,18 @@ export function filterItems(items, query) {
     .map((entry) => entry.item);
 }
 
-// The top navigation: [route, label]. Primary tabs first; MORE_NAV sits under More.
+// The top navigation: [route, label].
 export const LINKS = [
   ["floor", "Floor"],
   ["issues", "Issues"],
   ["schedules", "Schedules"],
   ["resources", "Resources"],
-  ["flows", "Flows"],
-  ["help", "Help"],
   ["factories", "Factories"],
+  ["flows", "Flows"],
   ["runs", "Runs"],
   ["settings", "Settings"],
+  ["help", "Help"],
 ];
-// Routes that live under the top bar's More menu (not a primary tab).
-export const MORE_NAV = new Set(["factories", "runs", "settings"]);
 // The go-to letter of each page (`g` then the letter); each sits inside its label.
 export const GO_KEYS = { floor: "f", issues: "i", schedules: "s", resources: "r", flows: "l", runs: "u", factories: "a", settings: "e", help: "h" };
 

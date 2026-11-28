@@ -1,12 +1,10 @@
 // The plan as rendered text a reviewer marks up. Select a phrase and its note
 // opens at once, focused; clicking away or Escape keeps what was typed. The
-// note sits in that block's right margin, beside later blocks if it is taller
-// than its paragraph. Notes stay in memory across redraws and go back to
+// note floats to the right of that block's text, which flows around it. Notes stay in memory across redraws and go back to
 // triage as text with the free feedback, including a comment still open.
 
 import { h } from "../lib/dom.js";
 import { prose } from "../lib/format.js";
-import { watchLayout } from "./anno-layout.js";
 import { annotations, flat, planBlocks, toText } from "./anno-text.js";
 
 export { annotations, planBlocks, toText };
@@ -142,7 +140,6 @@ function wrap(body, start, end, create) {
 export function annotatedPlan(id, onChange = () => {}) {
   const draft = draftOf(id);
   const root = h("div", { class: "annotated" });
-  const layout = watchLayout(root);
   let blocks = [];
   // A poll builds a new plan while the old composer is still focused. Copy its
   // text and caret first; data-anno ids are per plan, so ignore another issue.
@@ -204,7 +201,6 @@ export function annotatedPlan(id, onChange = () => {}) {
         oninput: () => {
           note.comment = input.value;
           onChange();
-          layout.refresh();
         },
         onkeydown: (event) => {
           if (event.key === "Escape") close(note);
@@ -266,9 +262,8 @@ export function annotatedPlan(id, onChange = () => {}) {
         return [{ note, at, end: note.end }];
       }).sort((a, b) => b.at - a.at);
       for (const range of ranges) wrap(body, range.at, range.end, markFor(range.note));
-      return h("div", { class: "anno-row", "data-kind": block.kind }, body, h("div", { class: "anno-margin" }, ...notesFor(index, block).map(marginNote)));
+      return h("div", { class: "anno-block", "data-kind": block.kind }, ...notesFor(index, block).map(marginNote), body);
     }));
-    layout.refresh();
   };
 
   // The phrase under the caret, when the selection sits inside one block.
@@ -375,7 +370,6 @@ export function annotatedPlan(id, onChange = () => {}) {
     annotations: () => annotations(blocks, draft.notes),
     toText: (free) => toText(annotations(blocks, draft.notes), free),
     forget: () => {
-      layout.stop();
       drafts.delete(id);
       if (active?.onKey === onKey) active = null;
     },

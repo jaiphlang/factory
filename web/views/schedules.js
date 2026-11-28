@@ -21,7 +21,7 @@ export async function schedulesView() {
   const open = (id, preset) => { ui.scheduleForm = { id, preset }; hooks.refresh(true); };
   const suggestions = choices.suggestions ?? [];
   paint([schedules, choices, status.paused, form?.id, form?.preset?.id], () => [
-    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Schedules"),
+    h("div", { class: "head" }, h("div", {},
       h("p", {}, "Flows of your workflows on a cron clock (server local time). Findings they return, and issues they file, go to triage.")),
       form ? null : h("button", { onclick: () => open("") }, "New schedule")),
     banners(),

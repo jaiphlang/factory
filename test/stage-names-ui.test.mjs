@@ -139,7 +139,7 @@ test("the Floor shows the eight stations in order, New to Closed, with no Approv
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.line \{[^}]*repeat\(8, /);
   assert.match(css, /\.line::before \{[^}]*left: calc\(100% \/ 16\);[^}]*right: calc\(100% \* 3 \/ 16\)/);
-  assert.equal(view.querySelector("h1").textContent, "Floor");
+  assert.equal(view.querySelector("h1"), null);
 });
 
 test("Needs attention sits on the line at the station it failed from, not as a muted count", async () => {
