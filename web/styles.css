@@ -11,8 +11,8 @@
   /* A grey workspace with slightly lighter panels: low contrast on purpose. */
   --bg: #e9ebee;
   /* The page gradient, as on jaiph.org; Settings can override all three. */
-  --bg-from: #6b7280;
-  --bg-to: #fefefe;
+  --bg-from: #fefefe;
+  --bg-to: #6b7280;
   --bg-angle: 135deg;
   --surface: #f5f6f7;
   /* Risk and priority chips: scale-1 is the plain chip, text and border

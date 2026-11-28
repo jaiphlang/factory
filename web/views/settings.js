@@ -260,7 +260,7 @@ function restartFactory() {
 
 // Colour theme and page background: client-side only, kept in this browser.
 const DEFAULT_BACKGROUND = {
-  light: { from: "#6b7280", to: "#fefefe", angle: 135 },
+  light: { from: "#fefefe", to: "#6b7280", angle: 135 },
   dark: { from: "#0d1117", to: "#1c2733", angle: 135 },
 };
 
