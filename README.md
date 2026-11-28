@@ -76,7 +76,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Workflows and skills](docs/workflows.md) | `init`, adapting the workflows to a repository, the convention a workflow set must keep, editing, skills. |
 | [The tree of factories](docs/factories.md) | Experimental. The Factories tab: parent and child factories, their stages, start, stop and open. |
 | [Ways in](docs/intake.md) | The UI, the API, the drop folder, audits, submitted patches. |
-| [Schedules](docs/schedules.md) | Defs of your workflows on a cron clock, the worker each runs on, the API that edits them, how a flow reaches the API, and the shipped examples: the GitHub import and the audits. |
+| [Schedules](docs/schedules.md) | Defs of your workflows on a cron clock, the worker each runs on, the API that edits them, how a flow reaches the API, and the shipped examples: the GitHub and GitLab imports and the audits. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. A remote agent worker over ssh (`worker_host`) is experimental. |
 | [Decision: authentication between factories](docs/factory-auth.md) | Experimental. Signed requests with pinned keys in place of shared tokens between a parent and its children. |
 | [Decision: Firecracker](docs/firecracker.md) | Experimental. Whether to move the agent worker to a microVM. |

@@ -120,6 +120,7 @@ Environment:
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |
 | `FACTORY_CHAOS_CMD` | Command the `chaos_check` schedule runs in place of `node chaos/run.mjs` ([chaos](chaos.md#as-a-schedule)). |
 | `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | The GitHub import example: token (else a logged-in `gh` is used) and API address. Only a host schedule that lists them in its `env` receives them ([per-schedule environment](schedules.md#per-schedule-environment)). |
+| `GITLAB_TOKEN`, `FACTORY_GITLAB_API` | The [GitLab import](schedules.md#the-gitlab-import-and-write-back) example: token and API address (default `https://gitlab.com/api/v4`). Granted the same way. |
 
 **What the workflows are granted.** A workflow script or prompt sees an environment value only for a key it declares (`use KEY`) and the workers grant. See [Workflows](workflows.md#the-convention-a-workflow-set-must-keep).
 

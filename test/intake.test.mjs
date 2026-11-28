@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { start } from "../server/main.mjs";
 import { detectCheck, initRepository } from "../server/workspace/index.mjs";
 import {
-  act, api, app, base, cloneGit, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
+  act, api, app, base, cloneGit, git, github, gitlab, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
 } from "./harness.mjs";
 
 useFactory();
@@ -95,6 +95,69 @@ test("the GitHub import, an example flow on the host worker, files issues throug
   const dispatches = app.store.dispatches().filter((entry) => entry.def === "import_github_issues");
   assert.ok(dispatches.length >= 4 && dispatches.every((entry) => entry.kind === "system"), "the import calls no agent and does not use the agent budget");
   await saved("/api/schedules/github-issues/delete", {});
+});
+
+test("the GitLab import, an example flow on the host worker, files issues once, comments each outcome, retries a failed note, and never prints the token", async () => {
+  const schedule = (write_back) => ({
+    id: "gitlab-issues", title: "Check GitLab issues", cron: "*/15 * * * *", def: "import_gitlab_issues", worker: "host", env: ["GITLAB_TOKEN", "FACTORY_GITLAB_API"],
+    args: { project: "acme/widgets", label: "factory", trusted_authors: "maintainer", write_back }, enabled: false,
+  });
+  await saved("/api/schedules", schedule("yes"));
+  const issue = (iid, extra = {}) => ({ iid, title: `Issue ${iid}`, description: "Steps.", web_url: `https://gitlab.test/acme/widgets/-/issues/${iid}`, author: { username: "maintainer" }, labels: ["factory"], ...extra });
+  gitlab.issues = [issue(7, { author: { username: "stranger" } }), issue(8), issue(9, { source_branch: "fix" })];
+  const runImport = async () => {
+    const before = (await api("/api/schedules")).json.schedules.find((entry) => entry.id === "gitlab-issues").last?.run_id;
+    assert.equal((await api("/api/schedules/gitlab-issues/run", {})).status, 202);
+    return waitFor("the import", async () => {
+      const entry = (await api("/api/schedules")).json.schedules.find((item) => item.id === "gitlab-issues");
+      return !entry.running && entry.last && entry.last.run_id !== before ? entry.last : null;
+    });
+  };
+  const outputs = [];
+  const first = await runImport();
+  outputs.push(first);
+  assert.deepEqual([first.status, first.summary], ["succeeded", "2 issue(s), 2 new"], "the merge request is skipped");
+  const list = gitlab.requests.find((request) => request.method === "GET");
+  assert.match(list.url, /^\/projects\/acme%2Fwidgets\/issues\?state=opened&order_by=created_at&sort=asc&per_page=50&labels=factory$/);
+  assert.equal(list.token, "glpat-test-secret-token");
+  const issues = (await api("/api/issues?external=gitlab")).json.issues;
+  assert.equal(issues.length, 2);
+  const stranger = issues.find((entry) => entry.title === "Issue 7");
+  const trusted = issues.find((entry) => entry.title === "Issue 8");
+  assert.deepEqual([stranger.external.trusted, trusted.external.trusted, stranger.external.project, trusted.external.id], [false, true, "acme/widgets", "8"]);
+
+  const landed = await waitForState(trusted.id, ["done"]);
+  gitlab.failNotes = true;
+  const failed = await runImport();
+  outputs.push(failed);
+  assert.equal(failed.status, "failed");
+  assert.equal(gitlab.notes.length, 0);
+  assert.equal((await api(`/api/issues/${trusted.id}`)).json.external.reported, "", "a failed note is not marked, so the next run retries");
+  gitlab.failNotes = false;
+  const told = await runImport();
+  outputs.push(told);
+  assert.equal(told.summary, "2 issue(s), 0 new, 1 reported");
+  assert.deepEqual(gitlab.notes.map((entry) => entry.iid), ["8"]);
+  assert.match(gitlab.notes[0].body, new RegExp(`landed a change for this issue as commit \`${landed.commit.slice(0, 12)}\``));
+  assert.equal((await api(`/api/issues/${trusted.id}`)).json.external.reported, "done");
+  assert.equal((await runImport()).summary, "2 issue(s), 0 new", "each outcome is reported once");
+  assert.equal(gitlab.notes.length, 1);
+
+  // With write_back "no" an outcome is only marked: no note is posted.
+  await saved("/api/schedules/gitlab-issues/delete", {});
+  await saved("/api/schedules", schedule("no"));
+  const held = await waitForState(stranger.id, ["review"]);
+  await act(held.id, "reject", { text: "Cannot reproduce." });
+  const quiet = await runImport();
+  outputs.push(quiet);
+  assert.equal(quiet.status, "succeeded");
+  assert.equal(gitlab.notes.length, 1, "no note was posted");
+  assert.equal((await api(`/api/issues/${stranger.id}`)).json.external.reported !== "", true, "it is marked reported");
+
+  const everything = JSON.stringify([outputs, gitlab.notes, (await api("/api/issues")).json]);
+  assert.ok(!everything.includes("glpat-test-secret-token"), "the token appears in no output");
+  assert.ok(gitlab.requests.every((request) => request.url.startsWith("/projects/acme%2Fwidgets/issues")), "every request used the encoded project path");
+  await saved("/api/schedules/gitlab-issues/delete", {});
 });
 
 test("an import's project must be a GitHub owner/repo: the flow refuses it before any request", async () => {

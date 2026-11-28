@@ -35,6 +35,7 @@ Ship runs the repository's ship flow, which by default pulls the shipped commit 
 | `validate_landed` | **no** | Internal: after Integrate, a sync or an undo moved the clone to commits that change the workflows, validates them on the host and rolls the clone back when they would not load. |
 | `ship`, `save_files` | **no** | Run Ship (required; it returns `shipped`, `refused` or `failed`); commit a file edited in the UI. |
 | `import_github_issues` | **no**, on the host worker | Customization, not contract: [the GitHub import](schedules.md#the-github-import-and-write-back) files a tracker's issues through the API and writes their outcomes back. |
+| `import_gitlab_issues` | **no**, on the host worker | Customization, not contract: [the GitLab import](schedules.md#the-gitlab-import-and-write-back) does the same for GitLab. |
 | `security_audit` | yes, read-only | Customization: runs the vendored [security-audit skill](../skills/security-audit/SKILL.md) (Cloudflare, MIT) and converts its findings. |
 | `docs_parity`, `dependency_audit`, `code_health`, `improvement_audit`, `chaos_check` | yes, read-only | Customization: the other example audits; `improvement_audit` mines run journals ([schedules](schedules.md#the-improvement-audit)); `chaos_check` runs the [chaos harness](chaos.md#as-a-schedule) on the host and files one issue when an invariant fails. |
 | `ask` | yes, no tools | Answers a question from the Help page's assistant with the quick tier, from a snapshot the control plane passes; see [The assistant](assistant.md). Optional in the contract. |

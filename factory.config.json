@@ -69,6 +69,21 @@
         "write_back": "no"
       },
       "enabled": false
+    },
+    {
+      "id": "gitlab-issues",
+      "title": "GitLab issues",
+      "def": "import_gitlab_issues",
+      "cron": "*/15 * * * *",
+      "worker": "host",
+      "env": ["GITLAB_TOKEN", "FACTORY_GITLAB_API"],
+      "args": {
+        "project": "group/name",
+        "label": "factory",
+        "trusted_authors": "",
+        "write_back": "no"
+      },
+      "enabled": false
     }
   ],
   "children": []

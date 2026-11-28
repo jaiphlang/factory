@@ -43,6 +43,7 @@ export const settings = {
   FACTORY_CURSOR_CMD: `test -f ${cursorFile}`,
   FACTORY_JAIPH: process.env.FACTORY_JAIPH ?? "jaiph",
   GITHUB_TOKEN: "test-token",
+  GITLAB_TOKEN: "glpat-test-secret-token",
   // A suite run by a factory's builder inherits that factory's launcher
   // variables: this factory must not think a launcher restarts it, and its
   // worker image comes from factory.json or the default alone.
@@ -58,6 +59,32 @@ export const settings = {
   CURSOR_API_KEY: "",
   OPENAI_API_KEY: "",
 };
+
+// A stand-in for the GitLab API: the open issues of acme/widgets, the notes
+// posted back, and every request with the token it carried. `failNotes`
+// makes the notes API answer 500.
+export const gitlab = { issues: [], notes: [], requests: [], failNotes: false };
+const gitlabServer = createServer((request, response) => {
+  let body = "";
+  request.on("data", (chunk) => (body += chunk));
+  request.on("end", () => {
+    gitlab.requests.push({ method: request.method, url: request.url, token: request.headers["private-token"] });
+    const note = /^\/projects\/acme%2Fwidgets\/issues\/(\d+)\/notes$/.exec(request.url);
+    response.setHeader("content-type", "application/json");
+    if (request.method === "POST" && note && gitlab.failNotes) {
+      response.statusCode = 500;
+      response.end(JSON.stringify({ message: "boom" }));
+    } else if (request.method === "POST" && note) {
+      gitlab.notes.push({ iid: note[1], body: JSON.parse(body).body });
+      response.end(JSON.stringify({ id: 1 }));
+    } else if (request.method === "GET" && request.url.startsWith("/projects/acme%2Fwidgets/issues?")) {
+      response.end(JSON.stringify(gitlab.issues));
+    } else {
+      response.statusCode = 404;
+      response.end("{}");
+    }
+  });
+});
 
 // A stand-in for the GitHub API: two labelled issues and a pull request,
 // and a record of the comments posted back.
@@ -184,6 +211,7 @@ export function reap(dirs) {
 export function useFactory() {
   before(async () => {
     await new Promise((done) => githubServer.listen(0, "127.0.0.1", done));
+    await new Promise((done) => gitlabServer.listen(0, "127.0.0.1", done));
     relatedGit("init", "--quiet", "--initial-branch", "main");
     writeFileSync(join(related, "API.md"), "The shared API, version 1.\n");
     relatedGit("add", "-A");
@@ -216,6 +244,7 @@ export function useFactory() {
       ...settings,
       FACTORY_WORKSPACE: repo,
       FACTORY_GITHUB_API: `http://127.0.0.1:${githubServer.address().port}`,
+      FACTORY_GITLAB_API: `http://127.0.0.1:${gitlabServer.address().port}`,
     });
     base = `http://127.0.0.1:${app.config.port}`;
   });
@@ -223,6 +252,7 @@ export function useFactory() {
   after(async () => {
     await app?.stop();
     githubServer.close();
+    gitlabServer.close();
     rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     rmSync(related, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });

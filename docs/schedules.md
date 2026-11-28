@@ -1,6 +1,6 @@
 # Schedules
 
-**Summary.** A schedule runs one def of the served workflows on a cron clock, with its arguments, on the worker it names. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. The factory knows no schedule def by name: the GitHub import and the audits are example flows in your workflows ([customization, not contract](contract.md#customization-not-contract)), and a flow that files issues does it through the [HTTP API](api.md#issues) like any client. This page is the owner of the schedule keys, their API, the two workers a schedule can run on, how a scheduled flow reaches the API, the shipped examples (the GitHub import and write-back, the audits), and the weekly improvement audit.
+**Summary.** A schedule runs one def of the served workflows on a cron clock, with its arguments, on the worker it names. Schedules live in `factory.json`; the control API adds, changes and removes them as commits to that file. The factory knows no schedule def by name: the GitHub import and the audits are example flows in your workflows ([customization, not contract](contract.md#customization-not-contract)), and a flow that files issues does it through the [HTTP API](api.md#issues) like any client. This page is the owner of the schedule keys, their API, the two workers a schedule can run on, how a scheduled flow reaches the API, the shipped examples (the GitHub and GitLab imports with write-back, the audits), and the weekly improvement audit.
 
 ## In factory.json
 
@@ -59,6 +59,15 @@ The Schedules page shows each schedule's last run: its status and a summary. The
 - **Last run:** `<n> issue(s), <m> new`, plus `, <k> reported` when it wrote back, or why it failed.
 
 To import from another tracker, write a flow like this one, export it from `factory.jh`, and schedule it. Nothing in the factory changes.
+
+## The GitLab import and write-back
+
+`flows/schedules/gitlab_issues.jh` does the same for GitLab, on gitlab.com or a self-managed instance. `factory.jh` exports it as `import_gitlab_issues(project, label, trusted_authors, write_back)`; schedule it with `"worker": "host"` and `"env": ["GITLAB_TOKEN", "FACTORY_GITLAB_API"]`. It follows [the GitHub import](#the-github-import-and-write-back) (trust, once-only filing, the last-run summary); the differences:
+
+- **Project:** a path such as `group/subgroup/name` (at least two segments of letters, digits, `_`, `.` or `-`, not starting with `.` or `-`) or a numeric id. Anything else fails the run with `project must be a GitLab group/name path or a numeric id, such as acme/widgets.` before any request. Each request path is `/projects/<project, URL-encoded>` (`%2F` for `/`), and a write-back's issue number must be digits only, so the token only reaches that project's API paths.
+- **Import:** open issues carrying `label` (`""` imports all), oldest first, 50 per run; merge requests are skipped. `external` is `{type: "gitlab", project, id, url, author, trusted}`, with the issue's `iid` as `id`.
+- **Write-back:** `GET /api/issues?external=gitlab&unreported=1`; with `write_back` `"yes"` each outcome is posted as a note (`POST .../issues/<iid>/notes`), then marked reported. Any other value only marks. A note that fails is not marked, and the next run tries again.
+- **Environment:** `GITLAB_TOKEN` is sent as `PRIVATE-TOKEN` and never printed; a write-back needs it. `FACTORY_GITLAB_API` defaults to `https://gitlab.com/api/v4`.
 
 ## The audits
 

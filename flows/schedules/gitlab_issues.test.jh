@@ -1,0 +1,148 @@
+#
+# Tests for the GitLab import flow, on a saved GitLab answer: no network.
+#
+import "./gitlab_issues.jh" as gitlab
+
+# Writes a GitLab issues answer to a temporary file and prints its path: an
+# issue by a stranger, one by a trusted user, and a merge request.
+script saved_gitlab_answer = python3'''
+  import json
+  import tempfile
+
+  issues = [
+      {"iid": 7, "title": "Crash  on\nempty input", "description": "Steps.", "web_url": "https://gitlab.test/g/p/-/issues/7",
+       "author": {"username": "stranger"}, "labels": ["factory"]},
+      {"iid": 8, "title": "Tidy", "description": None, "web_url": "https://gitlab.test/g/p/-/issues/8",
+       "author": {"username": "maintainer"}, "labels": []},
+      {"iid": 9, "title": "A merge request", "source_branch": "fix", "author": {"username": "maintainer"}},
+  ]
+  with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+      json.dump(issues, handle)
+  print(handle.name, end="")
+'''
+
+# The item with id $2 in the items file $1 (from gitlab_items), as sorted
+# JSON, or "none".
+script gitlab_item = python3'''
+  import json
+  import sys
+
+  with open(sys.argv[1], encoding="utf-8") as handle:
+      answer = json.load(handle)
+  match = [entry for entry in answer["items"] if entry["id"] == sys.argv[2]]
+  print(json.dumps(match[0], sort_keys=True) if match else "none", end="")
+'''
+
+def refused(project, trusted, write_back) {
+  const label = "factory"
+  gitlab.import_issues(project, label, trusted, write_back) catch (problem) {
+    return "refused: ${problem}"
+  }
+  return "imported"
+}
+
+def numbered(project, number) {
+  gitlab.gitlab_path(project, number) catch (problem) {
+    return "refused: ${problem}"
+  }
+  const path = gitlab.gitlab_path(project, number)
+  return path
+}
+
+# The API path of `project`, or the refusal. An empty const passed from a
+# test arrives as its name, so the empty number is made here.
+def path_of(project) {
+  const none = ""
+  gitlab.gitlab_path(project, none) catch (problem) {
+    return "refused: ${problem}"
+  }
+  const path = gitlab.gitlab_path(project, none)
+  return path
+}
+
+# The list URL for `project` and `label` on API address `base`.
+def list_url(project, label, base) {
+  const path = path_of(project)
+  const url = gitlab.gitlab_list_url(path, label, base)
+  return url
+}
+
+# The imported item with id `id`, as sorted JSON, or "none".
+def imported(trusted, id) {
+  const saved = saved_gitlab_answer()
+  const items = gitlab.gitlab_items(saved, "g/p", trusted)
+  return gitlab_item(items, id)
+}
+
+test "an issue by a user outside trusted_authors is marked untrusted, and merge requests are skipped" {
+  const stranger = imported("maintainer, someone-else", "7")
+  expect_contain stranger "\"author\": \"stranger\""
+  expect_contain stranger "\"trusted\": false"
+  expect_contain stranger "\"title\": \"Crash on empty input\""
+  expect_contain stranger "\"url\": \"https://gitlab.test/g/p/-/issues/7\""
+  const trusted = imported("maintainer, someone-else", "8")
+  expect_contain trusted "\"trusted\": true"
+  expect_contain trusted "\"body\": \"\""
+  const merge = imported("maintainer", "9")
+  expect_contain merge "none"
+}
+
+test "with no trusted_authors every issue is untrusted" {
+  const trusted = imported("nobody", "8")
+  expect_contain trusted "\"trusted\": false"
+}
+
+test "bad arguments fail before anything is fetched" {
+  const project = refused("not-a-project", "none", "none")
+  expect_equal project "refused: project must be a GitLab group/name path or a numeric id, such as acme/widgets."
+  const users = refused("g/p", "a;b", "none")
+  expect_contain users "trusted_authors must be GitLab usernames"
+  const write_back = refused("g/p", "none", "true")
+  expect_contain write_back "write_back must be"
+}
+
+test "a project that is not a group path or a numeric id is refused before any request" {
+  const sentence = "refused: project must be a GitLab group/name path or a numeric id, such as acme/widgets."
+  const up = refused("../x", "none", "none")
+  expect_equal up sentence
+  const dots = refused("g/..", "none", "none")
+  expect_equal dots sentence
+  const space = refused("g/my project", "none", "none")
+  expect_equal space sentence
+  const query = refused("g/p?x=1", "none", "none")
+  expect_equal query sentence
+  const hash = refused("g/p#frag", "none", "none")
+  expect_equal hash sentence
+  const slash = refused("/g/p", "none", "none")
+  expect_equal slash sentence
+  const trailing = refused("g/p/", "none", "none")
+  expect_equal trailing sentence
+  const encoded = refused("g%2Fp", "none", "none")
+  expect_equal encoded sentence
+  const comment = numbered("g/..", "7")
+  expect_equal comment sentence
+  const number = numbered("g/p", "7a")
+  expect_equal number "refused: number must be a GitLab issue number, digits only."
+  const climb = numbered("g/p", "7/../../x")
+  expect_equal climb "refused: number must be a GitLab issue number, digits only."
+}
+
+test "the request path is the URL-encoded, checked project" {
+  const plain = path_of("acme/widgets")
+  expect_equal plain "/projects/acme%2Fwidgets"
+  const nested = path_of("acme/team.x/wid-g_ets")
+  expect_equal nested "/projects/acme%2Fteam.x%2Fwid-g_ets"
+  const numeric = path_of("1234")
+  expect_equal numeric "/projects/1234"
+  const issue = numbered("acme/widgets", "42")
+  expect_equal issue "/projects/acme%2Fwidgets/issues/42"
+}
+
+test "the list asks for open issues, oldest first, 50, with the label when given" {
+  const labelled = list_url("acme/widgets", "factory", "https://gitlab.example/api/v4/")
+  expect_equal labelled "https://gitlab.example/api/v4/projects/acme%2Fwidgets/issues?state=opened&order_by=created_at&sort=asc&per_page=50&labels=factory"
+  const plain = list_url("acme/widgets", "a b&c", "https://gitlab.example/api/v4")
+  expect_contain plain "labels=a+b%26c"
+  const all = list_url("acme/widgets", "x", "https://gitlab.example/api/v4")
+  expect_contain all "state=opened&order_by=created_at&sort=asc&per_page=50"
+}

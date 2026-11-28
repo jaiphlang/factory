@@ -16,7 +16,7 @@ const read = (path) => readFileSync(join(root, path), "utf8");
 
 const STAGES = ["triage.jh", "build.jh", "rewire.jh", "review.jh", "integrate.jh", "ship.jh", "sync.jh", "undo.jh"];
 const STEPS = ["land.jh"];
-const SCHEDULES = ["security_audit.jh", "docs_parity.jh", "improvement_audit.jh", "chaos.jh", "github_issues.jh"];
+const SCHEDULES = ["security_audit.jh", "docs_parity.jh", "improvement_audit.jh", "chaos.jh", "github_issues.jh", "gitlab_issues.jh"];
 const HOST = ["save_files.jh", "capacity.jh"];
 const SUPPORT = ["doctor.jh", "assistant.jh", "runtime.jh"];
 const LIB = ["tests.jh", "agents.jh", "usage.jh", "git.jh", "history.jh", "common.jh", "prompts.jh"];

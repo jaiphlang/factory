@@ -44,6 +44,7 @@ import "./schedules/docs_parity.jh" as docs_flow
 import "./schedules/improvement_audit.jh" as improvement
 import "./schedules/chaos.jh" as chaos
 import "./schedules/github_issues.jh" as github
+import "./schedules/gitlab_issues.jh" as gitlab
 import "./host/save_files.jh" as save_flow
 import "./host/capacity.jh" as capacity_flow
 import "./support/assistant.jh" as assistant
@@ -191,6 +192,13 @@ export def import_github_issues(project, label, trusted_authors, write_back) {
   return github.import_issues(project, label, trusted_authors, write_back)
 }
 
+# Customization: the GitLab import, the same for gitlab.com or a self-managed
+# instance. Schedule it with "worker": "host". `project` is a group/name path
+# or a numeric id. Returns {summary}.
+export def import_gitlab_issues(project, label, trusted_authors, write_back) {
+  return gitlab.import_issues(project, label, trusted_authors, write_back)
+}
+
 # Customization: the audits. Each returns {source, summary, findings[]};
 # the factory files every finding for triage as an "audit:<source>" issue,
 # which never merges without a person.
@@ -232,5 +240,5 @@ export def chaos_check(readings) {
 # Print the factory's def surface. The factory is driven through
 # `jaiph serve`; this entry exists so `jaiph run` on this file is helpful.
 export def main() {
-  log "Jaiph Factory work plane. Serve this file with jaiph serve; stages: triage, build, rewire, review, integrate, ship, sync, undo; factory: save_files, capacity, selfcheck, agent_ping, ask, doctor; customization: security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, import_github_issues."
+  log "Jaiph Factory work plane. Serve this file with jaiph serve; stages: triage, build, rewire, review, integrate, ship, sync, undo; factory: save_files, capacity, selfcheck, agent_ping, ask, doctor; customization: security_audit, docs_parity, dependency_audit, code_health, chaos_check, improvement_audit, import_github_issues, import_gitlab_issues."
 }

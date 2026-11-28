@@ -39,13 +39,14 @@ Not contract defs: the control plane still calls them through `factory.jh` until
 
 ## Schedules
 
-Customization, not contract: examples to use, change or delete. The factory knows none of them by name; a schedule in `factory.json` names the def `factory.jh` exports and the worker it runs on (docs/schedules.md). The audits are read-only agent jobs that return `{source, summary, findings}`, and the factory files each finding for triage. The GitHub import runs on the host worker, which holds the tracker token and `FACTORY_API`, the file with the factory's API address and the workflows' token.
+Customization, not contract: examples to use, change or delete. The factory knows none of them by name; a schedule in `factory.json` names the def `factory.jh` exports and the worker it runs on (docs/schedules.md). The audits are read-only agent jobs that return `{source, summary, findings}`, and the factory files each finding for triage. The GitHub and GitLab imports run on the host worker, which holds the tracker token and `FACTORY_API`, the file with the factory's API address and the workflows' token.
 
 - [`schedules/security_audit.jh`](schedules/security_audit.jh) — agent. Inputs: profile, budget, scope. Output: findings.
 - [`schedules/docs_parity.jh`](schedules/docs_parity.jh) — agent. Input: docs paths. Output: findings.
 - [`schedules/improvement_audit.jh`](schedules/improvement_audit.jh) — agent. `dependency_audit` and `code_health`. Output: findings.
 - [`schedules/chaos.jh`](schedules/chaos.jh) — agent, and only outside a container. Output: one finding, or none.
 - [`schedules/github_issues.jh`](schedules/github_issues.jh) — **[host]**. `import_github_issues`: lists open issues, files each through `POST /api/issues` with `external`, then reads `GET /api/issues?external=github&unreported=1` and, with write_back "yes", comments each outcome back and marks it reported. Output: `{summary}`.
+- [`schedules/gitlab_issues.jh`](schedules/gitlab_issues.jh) — **[host]**. `import_gitlab_issues`: the same flow for GitLab (gitlab.com or self-managed): files open issues with `external` type `gitlab`, then comments each outcome back through the notes API (write_back "yes") and marks it reported. Output: `{summary}`.
 
 ## Host
 

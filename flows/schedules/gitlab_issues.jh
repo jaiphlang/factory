@@ -1,0 +1,288 @@
+#
+# GitLab issues: bring open issues in for triage, and tell them how they
+# ended. An example integration like github_issues.jh: the factory knows
+# nothing about GitLab, and this flow talks to it through its HTTP API.
+#
+# A schedule runs import_issues on a cron clock on the host worker
+# ("worker": "host"), which holds the token and the factory's API
+# (FACTORY_API names a file with {url, token}). factory.jh exports it as
+# import_gitlab_issues. Each run:
+#
+#   1. lists the open issues of `project` carrying `label`, oldest first,
+#      50 at most;
+#   2. files each one with POST /api/issues, with external {type: "gitlab",
+#      project, id (the issue's iid), url, author, trusted}; trusted is true
+#      only for an author in trusted_authors. The same one again answers 200;
+#   3. writes back: GET /api/issues?external=gitlab&unreported=1 lists the
+#      issues that ended with their outcome in plain words; with write_back
+#      "yes" each is posted as a note on the GitLab issue, and every one is
+#      then marked with POST /api/issues/<id>/reported. With "no" they are
+#      only marked. A note that fails is not marked: the next run retries.
+#
+# It returns {summary}. GITLAB_TOKEN is the token (sent as PRIVATE-TOKEN, only
+# to the checked project's paths, never printed); FACTORY_GITLAB_API is the
+# API address, https://gitlab.com/api/v4 unless a self-managed instance or a
+# test sets it.
+#
+import "../lib/common.jh" as common
+
+# The API path of GitLab project $1 (group/subgroup/name or a numeric id), or
+# of its issue $2 when $2 is not "" (digits): "/projects/<encoded>[/issues/<iid>]".
+# The path is URL-encoded as one piece ("%2F"), and a request that carries the
+# token is built only from it. Each path segment is a letter, digit or "_",
+# then letters, digits, ".", "_" or "-".
+export script gitlab_path = python3'''
+  import re
+  import sys
+  import urllib.parse
+
+  project, number = sys.argv[1], (sys.argv[2:] or [""])[0]
+  parts = project.split("/")
+  numeric = re.fullmatch(r"[0-9]+", project) is not None
+  if not numeric and (len(parts) < 2 or len(project) > 255
+          or not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", part) for part in parts)):
+      sys.exit("project must be a GitLab group/name path or a numeric id, such as acme/widgets.")
+  if number and not re.fullmatch(r"[0-9]+", number):
+      sys.exit("number must be a GitLab issue number, digits only.")
+  path = "/projects/" + urllib.parse.quote(project, safe="")
+  print(path + (f"/issues/{number}" if number else ""), end="")
+'''
+
+# Checks trusted_authors (usernames separated by commas or spaces) and
+# write_back ("yes", "no" or "") before anything is fetched.
+script gitlab_args = python3'''
+  import re
+  import sys
+
+  trusted, write_back = sys.argv[1], sys.argv[2]
+  for login in re.split(r"[\s,]+", trusted.strip()):
+      if login and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", login):
+          sys.exit(f"trusted_authors must be GitLab usernames separated by commas, got: {login!r}")
+  if write_back not in ("yes", "no", ""):
+      sys.exit(f'write_back must be "yes" or "no", got: {write_back!r}')
+'''
+
+# The URL that lists the open issues of the project at API path $1 (from
+# gitlab_path) carrying label $2 ("" for all): oldest first, 50. $3 is the API
+# address; "" means FACTORY_GITLAB_API, else gitlab.com. Prints it.
+export script gitlab_list_url use FACTORY_GITLAB_API = python3'''
+  import os
+  import re
+  import sys
+  import urllib.parse
+
+  api_path, label, base = sys.argv[1], sys.argv[2], sys.argv[3] or os.environ.get("FACTORY_GITLAB_API") or ""
+  if not re.fullmatch(r"/projects/[A-Za-z0-9._%-]+", api_path):
+      sys.exit(f"not a GitLab project path: {api_path!r}")
+  query = {"state": "opened", "order_by": "created_at", "sort": "asc", "per_page": "50"}
+  if label:
+      query["labels"] = label
+  print((base or "https://gitlab.com/api/v4").rstrip("/") + api_path + "/issues?" + urllib.parse.urlencode(query), end="")
+'''
+
+# Fetches the issue list at URL $1 (from gitlab_list_url) into a temporary
+# file and prints its path. The token goes only to that URL.
+script gitlab_fetch use GITLAB_TOKEN = python3'''
+  import json
+  import os
+  import sys
+  import tempfile
+  import urllib.error
+  import urllib.request
+
+  url = sys.argv[1]
+  token = os.environ.get("GITLAB_TOKEN") or ""
+  request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "jaiph-factory",
+                                                 **({"PRIVATE-TOKEN": token} if token else {})})
+  try:
+      with urllib.request.urlopen(request, timeout=30) as response:
+          issues = json.load(response)
+  except urllib.error.HTTPError as error:
+      hint = "" if token else " (no GITLAB_TOKEN)"
+      sys.exit(f"GitLab answered {error.code}{hint}: {error.read().decode(errors='replace')[:300]}")
+  except (urllib.error.URLError, ValueError) as error:
+      sys.exit(f"could not reach GitLab: {error}")
+  handle, path = tempfile.mkstemp(prefix="gitlab-issues-", suffix=".json")
+  with os.fdopen(handle, "w", encoding="utf-8") as out:
+      json.dump(issues, out)
+  print(path, end="")
+'''
+
+# Turns the GitLab answer in file $1 (removed after reading) into the issues
+# to file for project $2, written to a temporary file whose path it prints.
+# Merge requests are skipped. An author outside trusted_authors ($3) is
+# marked untrusted.
+export script gitlab_items = python3'''
+  import json
+  import os
+  import re
+  import sys
+  import tempfile
+
+  path, project, trusted = sys.argv[1], sys.argv[2], sys.argv[3]
+  with open(path, encoding="utf-8") as handle:
+      issues = json.load(handle)
+  os.remove(path)
+  logins = {login for login in re.split(r"[\s,]+", trusted.strip()) if login}
+  items = []
+  for issue in issues if isinstance(issues, list) else []:
+      # Merge requests have their own endpoint; skip one that shows up anyway.
+      if not isinstance(issue, dict) or issue.get("issue_type") == "merge_request" or "source_branch" in issue:
+          continue
+      author = str((issue.get("author") or {}).get("username", ""))
+      items.append({
+          "id": str(issue.get("iid")),
+          "url": issue.get("web_url", ""),
+          "title": " ".join(str(issue.get("title", "")).split())[:200],
+          "body": str(issue.get("description") or "")[:20000],
+          "labels": [str(name) for name in issue.get("labels", []) if isinstance(name, str)],
+          "author": author,
+          "trusted": bool(author) and author in logins,
+      })
+  handle, out = tempfile.mkstemp(prefix="gitlab-items-", suffix=".json")
+  with os.fdopen(handle, "w", encoding="utf-8") as stream:
+      json.dump({"source": "gitlab", "project": project, "items": items}, stream)
+  print(out, end="")
+'''
+
+# Files the items in file $1 (from gitlab_items; removed after reading)
+# through the factory's API. Prints "<n> issue(s), <m> new".
+script gitlab_file_issues use FACTORY_API = python3'''
+  import json
+  import os
+  import sys
+  import urllib.error
+  import urllib.request
+
+  def factory_api(method, path, body=None):
+      where = os.environ.get("FACTORY_API") or ""
+      if not where:
+          sys.exit("the import files issues through the factory's API, which this worker does not have: run the schedule on the host worker (worker: host)")
+      with open(where, encoding="utf-8") as handle:
+          api = json.load(handle)
+      request = urllib.request.Request(api["url"].rstrip("/") + path, method=method,
+          data=None if body is None else json.dumps(body).encode(),
+          headers={"Authorization": f"Bearer {api['token']}", "Content-Type": "application/json"})
+      try:
+          with urllib.request.urlopen(request, timeout=30) as response:
+              return response.status, json.load(response)
+      except urllib.error.HTTPError as error:
+          sys.exit(f"the factory answered {error.code} for {method} {path}: {error.read().decode(errors='replace')[:300]}")
+      except (urllib.error.URLError, ValueError) as error:
+          sys.exit(f"could not reach the factory: {error}")
+
+  path = sys.argv[1]
+  with open(path, encoding="utf-8") as handle:
+      answer = json.load(handle)
+  os.remove(path)
+  project, items = answer["project"], answer["items"]
+  new = 0
+  for item in items:
+      author = item["author"] or "unknown"
+      where = item["url"] or "gitlab:" + project + "#" + item["id"]
+      text = item["body"] or "(The issue has no description.)"
+      body = f"{text}\n\n_Imported from {where}, opened by {author}._"
+      status, _ = factory_api("POST", "/api/issues", {
+          "title": item["title"] or f"gitlab issue {item['id']}",
+          "body": body,
+          "source": "gitlab",
+          "external": {"type": "gitlab", "project": project, "id": item["id"], "url": item["url"],
+                       "author": item["author"], "trusted": item["trusted"] is True},
+      })
+      if status == 201:
+          new += 1
+  print(f"{len(items)} issue(s), {new} new", end="")
+'''
+
+# Tells GitLab project $1 how its imported issues ended: with write_back $2
+# "yes" each outcome the factory lists is posted as a note, then marked
+# reported; with "no" it is only marked, so turning write_back on later does
+# not post old outcomes. Prints ", <n> reported" or "".
+script gitlab_report_outcomes use GITLAB_TOKEN FACTORY_GITLAB_API FACTORY_API = python3'''
+  import json
+  import os
+  import re
+  import sys
+  import urllib.error
+  import urllib.parse
+  import urllib.request
+
+  def factory_api(method, path, body=None):
+      where = os.environ.get("FACTORY_API") or ""
+      if not where:
+          sys.exit("the write-back reads outcomes through the factory's API, which this worker does not have: run the schedule on the host worker (worker: host)")
+      with open(where, encoding="utf-8") as handle:
+          api = json.load(handle)
+      request = urllib.request.Request(api["url"].rstrip("/") + path, method=method,
+          data=None if body is None else json.dumps(body).encode(),
+          headers={"Authorization": f"Bearer {api['token']}", "Content-Type": "application/json"})
+      try:
+          with urllib.request.urlopen(request, timeout=30) as response:
+              return json.load(response)
+      except urllib.error.HTTPError as error:
+          sys.exit(f"the factory answered {error.code} for {method} {path}: {error.read().decode(errors='replace')[:300]}")
+      except (urllib.error.URLError, ValueError) as error:
+          sys.exit(f"could not reach the factory: {error}")
+
+  # The same rules as gitlab_path.
+  def issue_path(project, number):
+      parts = project.split("/")
+      numeric = re.fullmatch(r"[0-9]+", project) is not None
+      if not numeric and (len(parts) < 2 or len(project) > 255
+              or not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", part) for part in parts)):
+          return None
+      if not re.fullmatch(r"[0-9]+", number):
+          return None
+      return "/projects/" + urllib.parse.quote(project, safe="") + f"/issues/{number}"
+
+  def note(path, message, token):
+      base = (os.environ.get("FACTORY_GITLAB_API") or "https://gitlab.com/api/v4").rstrip("/")
+      request = urllib.request.Request(f"{base}{path}/notes", data=json.dumps({"body": message}).encode(), method="POST",
+          headers={"Accept": "application/json", "User-Agent": "jaiph-factory",
+                   "PRIVATE-TOKEN": token, "Content-Type": "application/json"})
+      try:
+          with urllib.request.urlopen(request, timeout=30):
+              return ""
+      except urllib.error.HTTPError as error:
+          return f"GitLab answered {error.code}"
+      except (urllib.error.URLError, ValueError) as error:
+          return f"could not reach GitLab: {error}"
+
+  project, write_back = sys.argv[1], sys.argv[2]
+  listed = factory_api("GET", "/api/issues?external=gitlab&unreported=1")["issues"]
+  ended = [issue for issue in listed if (issue.get("external") or {}).get("project") == project]
+  token = os.environ.get("GITLAB_TOKEN") or ""
+  if write_back == "yes" and ended and not token:
+      sys.exit("writing back to GitLab needs GITLAB_TOKEN")
+  told, problems = 0, []
+  for issue in ended:
+      if write_back == "yes":
+          path = issue_path(project, str(issue["external"]["id"]))
+          problem = note(path, issue["outcome"], token) if path else "not a GitLab issue number"
+          if problem:
+              # Not marked: the next run tries again.
+              problems.append(f"{issue['id']}: {problem}")
+              continue
+          told += 1
+      factory_api("POST", f"/api/issues/{urllib.parse.quote(issue['id'])}/reported", {"state": issue["state"]})
+  if problems:
+      sys.exit("could not write back " + "; ".join(problems))
+  print(f", {told} reported" if told else "", end="")
+'''
+
+# Lists the open issues of `project` (group/name path or numeric id) carrying
+# `label`, or every open issue when it is "", files the new ones through the
+# factory's API, and tells GitLab how the imported ones ended when write_back
+# is "yes". Returns {summary}.
+export def import_issues(project, label, trusted_authors, write_back) {
+  const none = ""
+  const path = gitlab_path(project, none)
+  gitlab_args(trusted_authors, write_back)
+  const base = ""
+  const url = gitlab_list_url(path, label, base)
+  const fetched = gitlab_fetch(url)
+  const items = gitlab_items(fetched, project, trusted_authors)
+  const filed = gitlab_file_issues(items)
+  const reported = gitlab_report_outcomes(project, write_back)
+  return common.to_json("summary", "${filed}${reported}")
+}
