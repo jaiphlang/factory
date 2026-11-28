@@ -61,11 +61,15 @@ export def head(dir) {
 
 # Replays an earlier patch ($2) in scratch clone $1 so a "changes requested"
 # round continues from the previous attempt. Prints "applied", "dropped"
-# (it no longer applies; the build starts from the base), or "none".
+# (it no longer applies; the build starts from the base), or "none". The
+# replayed work is left staged on the base, not committed, like the rest of
+# the attempt: the affected-test selection diffs against HEAD.
 script apply_prior_script = '''
   if [ -z "$2" ] || [ ! -s "$2" ]; then printf none; exit 0; fi
   cd "$1"
+  base="$(git rev-parse HEAD)"
   if git am --quiet -3 "$2" >/dev/null 2>&1; then
+    git reset --quiet --soft "$base"
     printf applied
   else
     git am --abort >/dev/null 2>&1 || true
@@ -192,7 +196,6 @@ export def write_patch(dir, base, subject, id, out_dir, force_path) {
 # ---- host side: the only scripts that write to the factory's clone ---------
 # Sync and undo rewrite history in a scratch clone (lib/history.jh); the
 # factory moves the clone to their result.
-
 # Puts the clone back at commit $1 after a landing that failed validation,
 # removing files left behind under .jaiph and the workflows directory $2.
 script rollback_script = '''

@@ -1,0 +1,52 @@
+#
+# Tests for the scratch-clone git helpers, in temporary repositories.
+#
+import "./git.jh" as git
+
+# A temporary repository with one commit, and a patch (written beside it)
+# that adds prior.txt on that commit. Prints "<repo>|<patch>".
+script prior_repo = '''
+  repo=$(mktemp -d "${TMPDIR:-/tmp}/factory-prior-XXXXXX")
+  cd "$repo"
+  git init -q
+  git config user.name t
+  git config user.email t@example.invalid
+  git commit -q --allow-empty -m base
+  echo earlier > prior.txt
+  git add prior.txt
+  git commit -q -m earlier
+  git format-patch -1 --stdout > "$repo.patch"
+  git reset -q --hard HEAD~1
+  printf "%s|%s" "$repo" "$repo.patch"
+'''
+
+# HEAD's subject and the paths that differ from HEAD in repository $1.
+script prior_state = '''
+  cd "$1"
+  printf "head=%s changed=%s" "$(git log -1 --format=%s)" "$(git diff --name-only HEAD | tr '\n' ' ')"
+'''
+
+script drop_prior_repo = '''
+  rm -rf "$1" "$1.patch"
+'''
+
+script field = '''
+  printf "%s" "$1" | cut -d'|' -f"$2"
+'''
+
+def replay_prior() {
+  const made = prior_repo()
+  const repo = field(made, "1")
+  const patch = field(made, "2")
+  const applied = git.apply_prior(repo, patch)
+  const state = prior_state(repo)
+  drop_prior_repo(repo)
+  return "${applied} ${state}"
+}
+
+test "a replayed earlier attempt stays staged on the base, so a diff against HEAD sees it" {
+  const out = replay_prior()
+  expect_contain out "applied"
+  expect_contain out "head=base"
+  expect_contain out "changed=prior.txt"
+}
