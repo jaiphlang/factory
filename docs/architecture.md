@@ -33,7 +33,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
 | 1 | `server/migrations/` | Numbered migrations. Each names what it touches and has an idempotent `up`. factory.json keys are committed; workflow files are not edited. | `core` |
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
-| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`) and the affected-test selection (`affected-tests.mjs`), both also run by the workflows as programs so they import only Node, release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), what a release publishes (the npm publish gate is `publishDecision` in `release.mjs`), and the npm registry update check (`npm-update.mjs`). | `core` |
+| 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the check slots in scratch (`check-slots.mjs`) and the affected-test selection (`affected-tests.mjs`), both also run by the workflows as programs so they import only Node, release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), what a release publishes (the npm publish gate is `publishDecision` in `release.mjs`), the npm registry update check (`npm-update.mjs`), and the GitHub release check with the install kind and the reason Update is off, kept in memory (`release-check.mjs`). | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
 | 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema. | `core` only |
 
@@ -65,6 +65,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `spend.mjs` | Each provider's prompt minutes per stage, today and this week, from the run journals; not a topic. |
 | `agent-policy.mjs` | The constants the factory reads from the workflows' `lib/agents.jh`: `deep_from_risk` and the stage budgets; not a topic. |
 | `budget.mjs` | Stopping a run past its time budget, keeping its partial work, and leaving its issue for a person. |
+| `release-update.mjs` | Update to a newer release from the UI: the wait for no run in flight, giving up after 30 minutes, Cancel update, the worker image pin, `pending-update.json` and the restart ([the release check](updating.md#the-release-check)). |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
 | `doctor.mjs` | Dr. Watson: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
 | `run-dir.mjs` | Which directory is the run the factory dispatched: the one its worker reported, kept on the active entry, else the lookup by id ([Finding a run by its id](ledger.md#finding-a-run-by-its-id)); not a topic. |

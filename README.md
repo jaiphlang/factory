@@ -25,6 +25,8 @@ cd factory
 npm link
 ```
 
+That runs a git checkout of `main`, which you update with `git pull`. To run a release instead, check out its tag (`git checkout v0.1.0`) and start with `jaiph-factory start`: the factory then tells you about a newer release and can update itself on your click ([Updating](docs/updating.md#the-release-check)).
+
 ## Try it in one minute, with no key
 
 ```bash

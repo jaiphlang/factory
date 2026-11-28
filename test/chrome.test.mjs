@@ -725,3 +725,47 @@ test("a Settings slider saves once after the last move, or at once on blur", asy
   t.mock.timers.tick(600);
   assert.deepEqual(calls, [8, 3, 9], "and the timer does not save again");
 });
+
+test("the release banner shows on every page after the errors and is never folded", async () => {
+  const update = { version: "0.2.0", current: "0.1.0", url: "https://github.com/jaiphlang/factory/releases/tag/v0.2.0", notes: "- Faster.", can_update: true, blocker: null, note: "", summary: "", manual_steps: [], waiting: null };
+  const withUpdate = { ...status, paused: true, setup: [{ text: "No check command is set." }], last_error: "tick failed", update };
+  ui.status = withUpdate;
+  const wrap = h("div", {}, banners());
+  const kids = wrap.children;
+  assert.match(kids[0].textContent, /tick failed/, "the error comes first");
+  assert.match(kids[1].textContent, /A new version of the factory is available\./, "then the release");
+  assert.equal(kids[1].classList.contains("release"), true);
+  assert.match(kids[2].textContent, /2 more notice\(s\)/, "the other notices fold; the release does not");
+  assert.equal(kids[2].textContent.includes("A new version"), false);
+  assert.equal(buttonsNamed(kids[1], "Update").length, 1);
+  assert.match(kids[1].textContent, /What's new.*Version 0\.2\.0, this factory runs 0\.1\.0\..*- Faster\./);
+
+  ui.status = { ...status, update };
+  assert.equal(h("div", {}, banners()).children.length, 1, "alone, it is the only banner");
+
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    sent.push(url);
+    return url.startsWith("/api/update") ? { ok: true, status: 200, text: async () => "{}" } : realFetch(url, opts);
+  };
+  try {
+    buttonsNamed(h("div", {}, banners()), "Update")[0].click();
+    await flush();
+    ui.status = { ...status, update: { ...update, waiting: { since: "2026-01-01T00:00:00Z" } } };
+    const waiting = h("div", {}, banners());
+    assert.match(waiting.textContent, /waits for running work to finish; nothing new starts until then/);
+    assert.equal(buttonsNamed(waiting, "Update").length, 0);
+    buttonsNamed(waiting, "Cancel update")[0].click();
+    await flush();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(sent.filter((url) => url.startsWith("/api/update")), ["/api/update", "/api/update/cancel"]);
+
+  ui.status = { ...status, update: { ...update, can_update: false, blocker: "This install follows a branch, not a release, so update it with git." } };
+  const notice = h("div", {}, banners());
+  assert.equal(buttonsNamed(notice, "Update").length, 0, "no Update when it is off; the reason is said instead");
+  assert.match(notice.textContent, /follows a branch/);
+  ui.status = status;
+});

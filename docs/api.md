@@ -28,12 +28,14 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 
 | Route | Request | Answer |
 |---|---|---|
-| `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `auth_mode`, and more. Never the token. Does not include run or end-to-end stats. |
+| `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `auth_mode`, `update` (a newer release, or null), and more. Never the token. Does not include run or end-to-end stats. |
 | `GET /api/stats` | query `hours` (the Floor sends 24) | `200` run and end-to-end times from the ledger CSVs, never git, cached for a minute. Minutes and counts; the page formats them. [Capacity](capacity.md) |
 | `GET /api/activity` | | `200 {events}`: the newest 80, newest first. A triage settle is one event ([pipeline](pipeline.md#how-triage-cuts-the-work)). |
 | `GET /api/progress` | | `200` this factory's own progress, as [factories](factories.md#reading-the-factories-below) describes. |
 | `POST /api/pause` | `{paused: bool}` | `200 {paused}`. |
 | `POST /api/restart` | | `202 {restarting: true}`; the launcher starts the factory again when it supervises it (`restartable` in status). |
+| `POST /api/update` | | `200 {update}`: Update. It waits until no run is in flight, then restarts onto the release. `409 {error}` with the plain reason when Update is off. [Updating](updating.md#the-release-check) |
+| `POST /api/update/cancel` | | `200 {update}`: Cancel update. Stops the wait; work resumes. |
 | `POST /api/settings` | any of `policy`, `check`, `worker_image`, `add_context`, `edit_context`, `remove_context`, `add_child`, `remove_child` | `202 {run_id}` when `factory.json` changes (a commit; follow it at `/api/files/saves/<run_id>`), else `200 {policy, check, children}`. Children stay in the ledger, not the file. [Configuration](configuration.md) |
 | `POST /api/token` | | `200` stores a token for a factory with none; `409` when it has one or runs with `FACTORY_TOKEN=off`. |
 | `POST /api/selfcheck` | | `202 {run_id}`. |

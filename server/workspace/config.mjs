@@ -379,6 +379,7 @@ export function applyBehaviour(config, raw) {
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migrated });
   config.policySet = config.ownFile === false ? [] : ["risk_threshold", "auto_land", "auto_land_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
   config.retention = validateRetention(raw);
+  config.updateCheck = raw.update_check !== false;
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
   config.legacyBuildFloor = raw.policy?.build_floor_percent !== undefined;
@@ -392,8 +393,7 @@ export function applyBehaviour(config, raw) {
   config.context = (raw.context ?? []).map((entry) => validateContext(entry, config.workspace));
   if (new Set(config.context.map((entry) => entry.name)).size !== config.context.length) throw new Error("context names must be unique");
   if (raw.project && !config.env.FACTORY_PROJECT) config.project = raw.project;
-  const ids = config.schedules.map((schedule) => schedule.id);
-  if (new Set(ids).size !== ids.length) throw new Error("schedule ids must be unique");
+  if (new Set(config.schedules.map((schedule) => schedule.id)).size !== config.schedules.length) throw new Error("schedule ids must be unique");
   installShipEnv(config, raw);
   return config;
 }

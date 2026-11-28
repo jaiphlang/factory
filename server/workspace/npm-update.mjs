@@ -122,7 +122,7 @@ export function registryVersion(packument, current) {
 
 const none = (extra = {}) => ({ instruction: null, moved: false, ...extra });
 
-function offeredVersion(current, available) {
+export function offeredVersion(current, available) {
   const installed = parseVersion(current);
   const next = parseVersion(available);
   if (!installed || !next || compareVersions(next, installed) <= 0) return null;

@@ -102,11 +102,30 @@ The same refusal applies to a person's Update and to an automatic one. This rele
 
 The release pipeline (I-0202) writes `upgrade.json`. It does not call these functions, and this module does not change that pipeline.
 
-Two issues depend on this module and come after it. Their workflows are not edited here. The npm update check below also comes after it, and calls it.
+The automatic update comes after this module, and so do the banner and the npm update check below; they call it. Their workflows are not edited here.
 
 - The automatic patch update (I-0200) must call `readUpgradeManifest(text, { attested: true })` only after its provenance check has passed. It refuses when `refuseUpgradeFrom` returns a sentence. It must call `allowsAutoUpdate` and not apply the release when that is false.
-- The update banner (I-0199) must show `upgradeSummary` before Update, and refuse a factory older than `upgrades_from` with the sentence from `refuseUpgradeFrom`. A release that needs a person still offers Update to that person; only the automatic path waits. Update writes the request in [Rollback](#rollback) and restarts; it does not check out the tag itself.
+- The update banner shows the release, its changelog and the reason Update is off, and refuses a factory older than `upgrades_from` with the sentence from `refuseUpgradeFrom` ([The release check](#the-release-check)). A release that needs a person still offers Update to that person; only the automatic path waits. Update writes the request in [Rollback](#rollback) and restarts; it does not check out the tag itself.
 - The npm update check calls `refuseUpgradeFrom` when it was given a manifest this reader returned, and only for a release version, which is what that function reads. It never moves a git checkout. `allowsAutoUpdate` false does not hide the npm command, because this path runs nothing.
+
+## The release check
+
+Once a day, and at start, the factory GETs `https://api.github.com/repos/jaiphlang/factory/releases/latest` with two headers: `Accept: application/vnd.github+json` and `User-Agent: jaiph-factory/<version>`. Nothing else is sent: no id, path, repository name or token. `update_check: false` sends no request, and the demo makes none. A failure is one log line and no banner.
+
+A newer release shows a banner on every page, after any error and never folded under "more notices", with its changelog behind **What's new**. The check, the install kind and the reason Update is off are read once, when the check runs, at start, and when the checkout moves (one `git rev-parse` every 30 s; the install is read again only when it changed). `/api/status` serves them from memory and runs no git. The code is in [server/workspace/release-check.mjs](../server/workspace/release-check.mjs).
+
+**Trust.** `upgrade.json` is not trusted because it came over HTTPS. It is verified by the release's attestation, with the same verifier the worker image uses (`verifyAttestation` in [server/workspace/release.mjs](../server/workspace/release.mjs): `gh attestation verify`, signed by the release workflow for that tag). Without `gh`, offline, a bad attestation, a missing or unreadable file, or a version that is not the release's, the banner and changelog stay and Update is off, with the reason. A factory older than `upgrades_from` is refused with `refuseUpgradeFrom`.
+
+**When Update is offered.** Only on a supervised (`jaiph-factory start`), clean release install: detached at exactly one `vX.Y.Z`, no changes to tracked files. A development checkout, a dirty one, an npm install or an unsupervised factory gets the notice and the reason only.
+
+**What Update does.**
+
+1. It waits until no run is in flight. New work does not start meanwhile, and no run is stopped. **Cancel update** ends the wait and work resumes.
+2. After 30 minutes it gives up: new work resumes, the banner stays and says the update waits until no run is in flight, and Update is offered again.
+3. Under Docker isolation it pulls the release's `worker-image.json` pin (the asset URL answers 302; a 404 means no pin and nothing is pulled). The pin's attestation is verified first. A pin that does not verify is not pulled; the launcher then builds the image itself.
+4. It writes `pending-update.json` and exits with status 75 so the launcher checks out the tag and rolls back if the new version is not healthy ([Rollback](#rollback)).
+
+Shipped workflows are never overwritten: they keep the notice on the Flows page.
 
 ## An npm install
 

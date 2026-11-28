@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fetchReleasedWorkerImage, parseWorkerImage, publishDecision, pullReleasedImage, releaseAssetUrl, releaseNotes } from "./release.mjs";
+import { fetchReleasedWorkerImage, parseWorkerImage, prefetchReleasedImage, publishDecision, pullReleasedImage, releaseAssetUrl, releaseNotes } from "./release.mjs";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const asset = (fields = {}) => JSON.stringify({ version: "0.1.0", image: "ghcr.io/jaiphlang/factory-worker", digest: DIGEST, inputs: "0123456789abcdef", ...fields });
@@ -129,4 +129,20 @@ test("a missing pin, another Dockerfile or a relabelled image leaves the build t
   const relabelled = await pull({ label: "fedcba9876543210" });
   assert.equal(relabelled.used, false);
   assert.ok(relabelled.calls.every((call) => !call.startsWith("docker tag")));
+});
+
+test("the pin is read through GitHub's 302 to the file, and a 404 is no pin", async () => {
+  const hops = [];
+  const fetch = async (url, options) => {
+    hops.push([url, options.redirect]);
+    if (url.startsWith("https://github.com/")) return { status: 302, ok: false, headers: { get: (name) => (name === "location" ? "https://objects.example.invalid/pin" : null) } };
+    return { status: 200, ok: true, headers: { get: () => null }, text: async () => asset() };
+  };
+  const pin = await fetchReleasedWorkerImage("0.1.0", { fetch });
+  assert.equal(pin.digest, DIGEST);
+  assert.deepEqual(hops.map(([url]) => url), [releaseAssetUrl("0.1.0", "worker-image.json"), "https://objects.example.invalid/pin"]);
+  const none = await prefetchReleasedImage({ version: "0.1.0", fetch: async () => ({ status: 404, ok: false, headers: { get: () => null } }), run: async () => assert.fail("nothing is run") });
+  assert.deepEqual(none, { pin: false, pulled: false });
+  const loop = await fetchReleasedWorkerImage("0.1.0", { fetch: async () => ({ status: 302, ok: false, headers: { get: () => "http://insecure.example.invalid/x" } }) });
+  assert.match(loop.error, /a redirect left https/);
 });

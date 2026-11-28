@@ -12,13 +12,17 @@
 // attested by the release workflow for that tag, and built from the same
 // Dockerfile; it builds the image itself otherwise. See docs/releases.md.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { UPGRADE_LIMITS, UpgradeError, readUpgradeManifest } from "../core/upgrade.mjs";
 
 export const RELEASE_REPOSITORY = "jaiphlang/factory";
 export const WORKER_IMAGE_ASSET = "worker-image.json";
+export const UPGRADE_ASSET = "upgrade.json";
 // The only registry path a released image may come from.
 export const RELEASE_REGISTRY = "ghcr.io/jaiphlang/";
 
@@ -70,13 +74,29 @@ export function parseWorkerImage(text, version) {
   return { version: data.version, image: data.image, digest: data.digest, inputs: data.inputs, reference: `${data.image}@${data.digest}` };
 }
 
+// A public GET that follows GitHub's redirect (the asset URL answers 302 and
+// the file is on another host) by hand, at most five hops, https only. Only
+// a user agent goes along; the answer of the last hop is returned.
+export async function getFollowing(url, { fetch = globalThis.fetch, timeoutMs = 10000, headers = {} } = {}) {
+  let target = url;
+  for (let hop = 0; hop < 6; hop++) {
+    const answer = await fetch(target, { method: "GET", redirect: "manual", headers, signal: AbortSignal.timeout(timeoutMs) });
+    const to = [301, 302, 303, 307, 308].includes(answer.status) ? answer.headers?.get?.("location") : null;
+    if (!to) return answer;
+    target = new URL(to, target).href;
+    if (!target.startsWith("https://")) throw new Error("a redirect left https");
+  }
+  throw new Error("too many redirects");
+}
+
 // The worker image release v<version> published, or { error } with one
-// plain reason. The request is a plain GET of a public file: no user data.
+// plain reason (and { status } for an HTTP answer: 404 is a release with no
+// pin). The request is a plain GET of a public file: no user data.
 export async function fetchReleasedWorkerImage(version, { fetch = globalThis.fetch, timeoutMs = 10000 } = {}) {
   const url = releaseAssetUrl(version, WORKER_IMAGE_ASSET);
   try {
-    const answer = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
-    if (!answer.ok) return { error: `release v${version} has no ${WORKER_IMAGE_ASSET} (HTTP ${answer.status})` };
+    const answer = await getFollowing(url, { fetch, timeoutMs });
+    if (!answer.ok) return { error: `release v${version} has no ${WORKER_IMAGE_ASSET} (HTTP ${answer.status})`, status: answer.status };
     return parseWorkerImage(await answer.text(), version);
   } catch (error) {
     return { error: `could not read ${WORKER_IMAGE_ASSET} of release v${version}: ${error.message}` };
@@ -103,16 +123,87 @@ export async function pullReleasedImage({ image, want, version, fetch = globalTh
   };
   if (released.error) return refuse(released.error);
   if (released.inputs !== want) return refuse("it was built from another docker/Dockerfile");
-  const verify = run("gh", ["attestation", "verify", `oci://${released.reference}`, "--repo", RELEASE_REPOSITORY, "--cert-identity", releaseSigner(version)], { timeout: 120000 });
-  if (verify.error?.code === "ENOENT") return refuse("gh is not installed, so its attestation cannot be verified");
-  if (verify.status !== 0) return refuse(`its attestation did not verify (${lastLine(verify.stderr || verify.error?.message) || `gh exited ${verify.status}`})`);
+  const unverified = await verifyAttestation({ subject: `oci://${released.reference}`, version, run });
+  if (unverified) return refuse(unverified);
   log(`jaiph-factory: pulling the attested worker image of release v${version}: ${released.reference}`);
   if (run("docker", ["pull", released.reference], { inherit: true }).status !== 0) return refuse("docker pull failed");
   if (localImageInputs(released.reference, run) !== want) return refuse("the pulled image has another jaiph-factory.inputs label");
   return run("docker", ["tag", released.reference, image], { inherit: true }).status === 0 || refuse("docker tag failed");
 }
 
-function runCommand(command, args, { inherit = false, timeout } = {}) {
+// The one verifier of a release's attestation, for the image and for
+// upgrade.json (and for the automatic update after it): `gh attestation
+// verify` proves the release workflow of RELEASE_REPOSITORY built `subject`
+// (an oci:// reference or a file) for tag v<version>. null when it holds,
+// else one plain reason. Missing gh, offline and a bad attestation all fail.
+export async function verifyAttestation({ subject, version, run = runCommand }) {
+  const verify = await run("gh", ["attestation", "verify", subject, "--repo", RELEASE_REPOSITORY, "--cert-identity", releaseSigner(version)], { timeout: 120000 });
+  if (verify.error?.code === "ENOENT") return "gh is not installed, so its attestation cannot be verified";
+  if (verify.status !== 0) return `its attestation did not verify (${lastLine(verify.stderr || verify.error?.message) || `gh exited ${verify.status}`})`;
+  return null;
+}
+
+// The pin of release v<version> on this machine, before the launcher asks
+// for it: { pin: false } when the release has none (404), { pulled: true }
+// when the attested image was pulled, else { note } with one reason. A
+// miss is not fatal: the launcher then builds the image itself.
+export async function prefetchReleasedImage({ version, fetch = globalThis.fetch, run = runAsync }) {
+  const released = await fetchReleasedWorkerImage(version, { fetch });
+  if (released.status === 404) return { pin: false, pulled: false };
+  if (released.error) return { pin: true, pulled: false, note: released.error };
+  const unverified = await verifyAttestation({ subject: `oci://${released.reference}`, version, run });
+  if (unverified) return { pin: true, pulled: false, note: `the worker image of release v${version} was not pulled: ${unverified}` };
+  if ((await run("docker", ["pull", released.reference], { timeout: 15 * 60 * 1000 })).status !== 0) return { pin: true, pulled: false, note: `the worker image of release v${version} was not pulled: docker pull failed` };
+  return { pin: true, pulled: true, reference: released.reference };
+}
+
+// upgrade.json of release v<version>, trusted only when its attestation
+// verifies: HTTPS alone proves nothing. { manifest } or { error } with one
+// plain reason. The file is written to a private temp directory for gh and
+// removed again.
+export async function fetchAttestedUpgrade(version, { fetch = globalThis.fetch, run = runAsync, timeoutMs = 10000 } = {}) {
+  const fail = (reason) => ({ error: `The update cannot be verified: ${reason}.` });
+  let text;
+  try {
+    const answer = await getFollowing(releaseAssetUrl(version, UPGRADE_ASSET), { fetch, timeoutMs });
+    if (!answer.ok) return fail(`release v${version} has no readable ${UPGRADE_ASSET} (HTTP ${answer.status})`);
+    text = await answer.text();
+  } catch (error) {
+    return fail(`could not read ${UPGRADE_ASSET} of release v${version} (${error.message})`);
+  }
+  if (text.length > UPGRADE_LIMITS.bytes) return fail(`${UPGRADE_ASSET} is too large`);
+  const dir = mkdtempSync(join(tmpdir(), "factory-upgrade-"));
+  try {
+    const file = join(dir, UPGRADE_ASSET);
+    writeFileSync(file, text);
+    const unverified = await verifyAttestation({ subject: file, version, run });
+    if (unverified) return fail(unverified);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  try {
+    const manifest = readUpgradeManifest(text, { attested: true });
+    if (manifest.version !== version) return fail(`${UPGRADE_ASSET} is for ${manifest.version}, not ${version}`);
+    return { manifest };
+  } catch (error) {
+    if (error instanceof UpgradeError) return { error: error.message };
+    throw error;
+  }
+}
+
+// The same as runCommand without blocking the server while it runs.
+export function runAsync(command, args, { timeout } = {}) {
+  return new Promise((done) => {
+    let stderr = "";
+    const child = spawn(command, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const timer = timeout ? setTimeout(() => child.kill("SIGKILL"), timeout) : null;
+    child.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-2000); });
+    child.on("error", (error) => { clearTimeout(timer); done({ status: null, stderr, error }); });
+    child.on("close", (status) => { clearTimeout(timer); done({ status, stderr }); });
+  });
+}
+
+export function runCommand(command, args, { inherit = false, timeout } = {}) {
   return spawnSync(command, args, { encoding: "utf8", stdio: inherit ? "inherit" : "pipe", timeout });
 }
 

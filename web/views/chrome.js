@@ -8,7 +8,7 @@ import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
 import { forgetSignature, hooks, painted, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
 import { commandButton, keyAttrs } from "./parts.js";
-import { healthBanner } from "./health.js";
+import { healthBanner, releaseBanner } from "./health.js";
 
 // Pages that belong under another entry in the navigation.
 const PARENT = { run: "runs", issue: "issues", skills: "resources", ship: "floor" };
@@ -57,13 +57,15 @@ export function renderChrome() {
   ].filter(Boolean));
 }
 
-// At most one banner is open; the rest wait behind it.
+// At most one banner is open; the rest wait behind it. The release banner is
+// never folded: it follows the open one (errors first) on every page.
 export function oneBanner(items) {
-  if (items.length < 2) return items;
-  const list = [...items];
+  const release = items.filter((node) => node.classList.contains("release"));
+  const list = items.filter((node) => !release.includes(node));
+  if (list.length < 2) return [...list, ...release];
   const first = list.findIndex((node) => node.classList.contains("bad"));
   const [head] = list.splice(Math.max(first, 0), 1);
-  return [head, h("details", { class: "more-notices" }, h("summary", {}, `${list.length} more notice(s)`), list)];
+  return [head, ...release, h("details", { class: "more-notices" }, h("summary", {}, `${list.length} more notice(s)`), list)];
 }
 
 // Everything that stops the factory from starting work, said once, on top.
@@ -83,7 +85,7 @@ export function banners(...extra) {
   }
   if (status.budget.exhausted) out.push(h("div", { class: "banner" }, `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));
   if (status.clone.sync_error) {
-    out.push(h("div", { class: "banner bad" }, `The factory's clone could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
+    out.push(h("div", { class: "banner bad" }, `The factory's copy of your repository could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
       h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
   for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
@@ -96,6 +98,8 @@ export function banners(...extra) {
   }
   const unguarded = tokenBanner(status.auth_mode);
   if (unguarded) out.push(unguarded);
+  const release = releaseBanner(status, (path, done) => attempt(() => api(path, {}), done));
+  if (release) out.push(release);
   return oneBanner([...out, ...extra].filter(Boolean));
 }
 

@@ -3,6 +3,9 @@
 import { emptyState, h } from "../lib/dom.js";
 import { ago, byName } from "../lib/format.js";
 
+// The release banner is drawn with the health banner in the shared banner area.
+export { releaseBanner } from "./release.js";
+
 // A banner for the newest intervention, for an hour; null before and after.
 const BANNER_MS = 60 * 60000;
 

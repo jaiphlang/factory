@@ -87,6 +87,9 @@ export function status({ config, store, factory, workers, runs, repo, context })
     // The commit each half runs and the clone's newer factory code, or null
     // when the factory does not run from the checkout it works on.
     code: factory.codeStatus(),
+    // A newer release: its changelog, whether Update is on and the reason when it is off,
+    // and the wait in progress. Served from memory; null when there is none.
+    update: factory.updateStatus(),
     // Defs this code called that the workflows lack, each in one sentence.
     missing_defs: [...factory.missingDefs].map((def) => factory.missingDefNote(def)),
     context: context ? context.list() : [],
@@ -218,6 +221,13 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     send(202, { restarting: true });
     ctx.restart();
     return true;
+  }
+  // Update to the newer release: waits until no run is in flight (a second
+  // POST to cancel stops the wait). A refusal carries the plain reason.
+  if (head === "update" && method === "POST") {
+    if (id === "cancel") factory.cancelUpdate();
+    else factory.requestUpdate();
+    return send(200, { update: factory.updateStatus() });
   }
   if (head === "settings" && method === "POST") {
     if (body.add_child !== undefined) factory.addChild(body.add_child ?? {});

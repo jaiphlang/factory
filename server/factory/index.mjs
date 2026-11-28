@@ -263,7 +263,9 @@ export class Factory {
       await this.watchWorkflows();
       // Only a human or a Ship schedule queues it: nothing ships after a landing.
       if (host) await this.driveShip();
-      if (this.paused) return;
+      // An update waiting for no run in flight holds new work back, even when paused.
+      const updating = await this.driveUpdate(now.getTime());
+      if (this.paused || updating) return;
 
       const minute = now.toISOString().slice(0, 16);
       const newMinute = minute !== this.lastMinute;

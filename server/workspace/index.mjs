@@ -24,9 +24,11 @@ export {
   childEnv, classifyLauncher, clearRestartMarker, detectCheck, envStamp, forgetLauncher, initRepository, noteChildEnv, openLauncher, openUpdate, processCommand, recordPath, releaseTag, requestLauncher, rollbackBackupName, settleUpdate, socketPathFor, takeRestartMarker, writeRestartMarker,
 } from "./init.mjs";
 export {
-  RELEASE_REGISTRY, RELEASE_REPOSITORY, WORKER_IMAGE_ASSET, fetchReleasedWorkerImage, localImageInputs, parseWorkerImage, pullReleasedImage, releaseAssetUrl,
-  publishDecision, releaseNotes, releaseSigner, workerImageInputs,
+  RELEASE_REGISTRY, RELEASE_REPOSITORY, UPGRADE_ASSET, WORKER_IMAGE_ASSET, fetchAttestedUpgrade, fetchReleasedWorkerImage, localImageInputs, parseWorkerImage, prefetchReleasedImage, pullReleasedImage, releaseAssetUrl,
+  publishDecision, releaseNotes, releaseSigner, verifyAttestation, workerImageInputs,
 } from "./release.mjs";
+// The cached release, the install kind and the reason Update is off (kept in memory for the status).
+export { ReleaseWatch, installKind } from "./release-check.mjs";
 export { checkNpmRelease, detectInstall, npmUpdate, updateCheckEnabled } from "./npm-update.mjs";
 export { Repo, commitFactoryFile, sha256 } from "./repo.mjs";
 export { RemoteRuns } from "./remote-runs.mjs";
