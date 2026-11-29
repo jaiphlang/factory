@@ -571,36 +571,52 @@ body[data-chord="f"] .line .nav-key {
   padding: var(--space-16) var(--space-32) 0;
 }
 
-.page-error .banner {
+.page-error .notice {
   margin-bottom: 0;
 }
 
-.banner {
+/* One notice: a line of text coloured only by severity. No box. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-4);
   margin-bottom: var(--space-12);
-  padding: var(--space-12) var(--space-16);
-  border-radius: var(--radius);
-  border: 1px solid var(--uchu-yellow-7);
-  background: var(--uchu-yellow-4);
+  padding: 0 var(--space-4);
+  color: var(--muted);
 }
 
-.banner:not(.bad) {
-  color: var(--uchu-yin-9);
+.notice::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-4);
+  border-radius: 50%;
+  background: currentColor;
 }
 
-.banner a,
-.banner button.link {
+.notice-error {
+  color: var(--red);
+}
+
+.notice-warning {
+  color: var(--yellow);
+}
+
+.notice > details {
+  flex-basis: 100%;
+}
+
+.notice a,
+.notice button.link {
   color: inherit;
 }
 
-.banner > button.link {
-  float: right;
-  margin-left: var(--space-12);
-}
-
-.banner.bad {
-  border-color: color-mix(in oklch, var(--red) 45%, var(--line));
-  background: color-mix(in oklch, var(--red) var(--tint), var(--surface));
-  color: var(--text);
+.notice-fold {
+  margin-bottom: var(--space-12);
+  padding: 0 var(--space-4);
+  color: var(--muted);
 }
 
 /* ---- chips ------------------------------------------------------------------- */
@@ -2745,12 +2761,12 @@ details.help-entry > summary {
   margin: 0;
 }
 
-details.banner summary,
-.banner-details summary {
+.notice-fold summary,
+.notice-details summary {
   cursor: pointer;
 }
 
-.banner-details pre {
+.notice-details pre {
   margin: var(--space-8) 0 0;
   white-space: pre-wrap;
 }

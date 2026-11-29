@@ -1,6 +1,6 @@
 // What the watchdog sees, what it and the doctor did, and why nothing runs.
 
-import { emptyState, h } from "../lib/dom.js";
+import { emptyState, h, notice } from "../lib/dom.js";
 import { ago, byName } from "../lib/format.js";
 import { forgetSignature, hooks } from "../lib/state.js";
 
@@ -32,7 +32,7 @@ export function healthBanner(status) {
   const last = status.health?.interventions?.[0];
   if (!last || Date.now() - Date.parse(last.at) > BANNER_MS) return null;
   if (dismissedNotice() === noticeKey(last)) return null;
-  return h("div", { class: "banner", role: "status" },
+  return notice("info",
     last.issue ? [h("a", { href: `#/issue/${last.issue}` }, last.issue), " "] : null,
     `${last.text} (${byName(last.by)}, ${ago(last.at)}) `,
     h("button", { class: "link", onclick: () => dismiss(last) }, "Dismiss"));

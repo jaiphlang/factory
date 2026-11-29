@@ -1,7 +1,7 @@
 // Settings: the check command, landing without you, and where the factory runs.
 
 import { api, attempt } from "../lib/api.js";
-import { fieldError, h } from "../lib/dom.js";
+import { fieldError, h, notice } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners, pauseControl } from "./chrome.js";
@@ -247,9 +247,9 @@ function workerImageRow(status, save) {
     h("p", { class: "muted hint" }, "This setting, else FACTORY_WORKER_IMAGE, else jaiph-factory/worker:latest; applies on restart"),
     // One banner at a time: the update banner (above) restarts the factory too.
     status.worker_image_next !== status.worker_image && !status.update
-      ? h("div", { class: "banner", role: "status" }, `Agents use ${status.worker_image} until the factory restarts. `,
+      ? notice("info", `Agents use ${status.worker_image} until the factory restarts. `,
           status.restartable
-            ? h("button", { class: "small", onclick: restartFactory }, "Restart")
+            ? h("button", { class: "link", onclick: restartFactory }, "Restart")
             : "Restart it yourself: it was not started by bin/factory or a supervisor that restarts it.")
       : null);
 }

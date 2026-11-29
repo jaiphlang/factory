@@ -3,7 +3,7 @@
 
 import { api, attempt, Unauthorized } from "../lib/api.js";
 import { applyBackground, savedBackground } from "../lib/background.js";
-import { fieldError, h, pageError } from "../lib/dom.js";
+import { fieldError, h, notice, pageError } from "../lib/dom.js";
 import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
 import { forgetSignature, hooks, painted, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
@@ -63,7 +63,7 @@ export function oneBanner(items) {
   const release = items.filter((node) => node.classList.contains("release"));
   const list = items.filter((node) => !release.includes(node));
   if (list.length < 2) return [...list, ...release];
-  const first = list.findIndex((node) => node.classList.contains("bad"));
+  const first = list.findIndex((node) => node.classList.contains("notice-error"));
   const [head] = list.splice(Math.max(first, 0), 1);
   return [head, ...release, h("details", { class: "more-notices" }, h("summary", {}, `${list.length} more notice(s)`), list)];
 }
@@ -72,28 +72,28 @@ export function oneBanner(items) {
 export function banners(...extra) {
   const status = ui.status;
   const out = [];
-  if (status.paused) out.push(h("div", { class: "banner" }, "The factory is paused. Runs in flight finish; nothing new starts until you resume. ", pauseControl(true)));
-  for (const item of status.setup) out.push(h("div", { class: "banner" }, item.text, " ", h("a", { href: "#/settings" }, "Open settings")));
+  if (status.paused) out.push(notice("warning", "The factory is paused. Runs in flight finish; nothing new starts until you resume. ", pauseControl(true)));
+  for (const item of status.setup) out.push(notice("warning", item.text, " ", h("a", { href: "#/settings" }, "Open settings")));
   if (status.usage.state === "holding") {
     const resets = status.usage.last.readings?.claude?.session_resets;
-    out.push(h("div", { class: "banner" }, `Waiting for agent capacity: ${status.usage.last.why || "no agent can take work"}. Runs in flight finish; no new agent work starts.`,
+    out.push(notice("warning", `Waiting for agent capacity: ${status.usage.last.why || "no agent can take work"}. Runs in flight finish; no new agent work starts.`,
       status.usage.next_check_at ? ` Next check ${until(status.usage.next_check_at)}.` : "",
       resets ? ` Claude's session resets ${resets}.` : "",
       noFallback(status.usage.last) ? ` ${NO_FALLBACK}` : "", " ",
       h("button", { class: "link", disabled: status.usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
         status.usage.probing ? "Checking…" : "Check now")));
   }
-  if (status.budget.exhausted) out.push(h("div", { class: "banner" }, `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));
+  if (status.budget.exhausted) out.push(notice("warning", `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));
   if (status.clone.sync_error) {
-    out.push(h("div", { class: "banner bad" }, `The factory's copy of your repository could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
+    out.push(notice("error", `The factory's copy of your repository could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
       h("button", { class: "link", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
   for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
   const done = healthBanner(status);
   if (done) out.push(done);
-  for (const text of status.missing_defs ?? []) out.push(h("div", { class: "banner", role: "status" }, text));
+  for (const text of status.missing_defs ?? []) out.push(notice("error", text));
   if (status.last_error) {
-    out.push(h("div", { class: "banner bad" }, status.last_error,
+    out.push(notice("error", status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));
   }
   const unguarded = tokenBanner(status.accounts?.enabled ? "" : status.auth_mode);
@@ -106,9 +106,9 @@ export function banners(...extra) {
 // No token guards the UI and API: by FACTORY_TOKEN=off, or an install from
 // before init stored one, which gets Set a token.
 function tokenBanner(mode) {
-  if (mode === "off") return h("div", { class: "banner", role: "status" }, "No token guards this factory (FACTORY_TOKEN=off): any program on this machine can use it.");
+  if (mode === "off") return notice("warning", "No token guards this factory (FACTORY_TOKEN=off): any program on this machine can use it.");
   if (mode !== "none") return null;
-  return h("div", { class: "banner", role: "status" }, "No token guards this factory: any program on this machine can use it. ",
+  return notice("warning", "No token guards this factory: any program on this machine can use it. ",
     h("button", { class: "link", onclick: setToken }, "Set a token"));
 }
 
@@ -146,10 +146,10 @@ function workerBanner(problem, worker) {
     : problem.kind === "fallback" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)}, so it runs the last ones that loaded (${short(problem.commit)}).`
     : problem.kind === "shipped" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)} and none loaded before, so it runs the shipped ones, for syncing and landing only.`
     : `The ${problem.label} could not load the changed workflows, so it keeps the ones it had.`;
-  return h("div", { class: `banner${down ? " bad" : ""}`, role: "status" }, text,
+  return notice(down || problem.kind === "shipped" ? "error" : "info", text,
     !down && worker.issue ? [" ", h("a", { href: `#/issue/${worker.issue}` }, worker.issue), " fixes them."] : null,
     down ? remoteAction(problem) : null,
-    h("details", { class: "banner-details" }, h("summary", {}, "Details"), h("pre", {}, down ? worker.log.slice(-15).join("\n") : problem.error)));
+    h("details", { class: "notice-details" }, h("summary", {}, "Details"), h("pre", {}, down ? worker.log.slice(-15).join("\n") : problem.error)));
 }
 
 // The login form. It is drawn once: the refresh loop calling again keeps
@@ -203,7 +203,7 @@ export function showRefreshError(error) {
     return;
   }
   if (!painted()) {
-    view.replaceChildren(h("div", { class: "banner bad" }, error.message));
+    view.replaceChildren(notice("error", error.message));
     return;
   }
   const what = String(error.message || "The page could not refresh").replace(/\.+$/, "");

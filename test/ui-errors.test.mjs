@@ -133,8 +133,8 @@ test("a failed upload keeps the typed text and shows an inline error, not a toas
 
 test("the floor opens one banner and keeps the rest behind it", async () => {
   const { oneBanner } = await import("../web/views/chrome.js");
-  const warn = h("div", { class: "banner" }, "paused");
-  const bad = h("div", { class: "banner bad" }, "sync failed");
+  const warn = h("div", { class: "notice notice-warning" }, "paused");
+  const bad = h("div", { class: "notice notice-error" }, "sync failed");
   const out = oneBanner([warn, bad]);
   assert.equal(out.length, 2);
   assert.equal(out[0], bad);

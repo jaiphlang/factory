@@ -220,7 +220,7 @@ export async function flowsView(arg) {
           h("p", {}, "The factory's workflows, in .jaiph. Agents working on issues cannot edit them.")),
         h("button", { onclick: () => { flow.prompting = true; hooks.refresh(true); } }, "Edit with a prompt")),
       banners(),
-      listing.drift.length ? h("details", { class: "banner" },
+      listing.drift.length ? h("details", { class: "notice-fold" },
         h("summary", {}, `${listing.drift.length} shipped workflow file(s) differ from yours`),
         h("p", { class: "muted hint" }, "The factory runs your copies. Keep yours, or open a shipped version as a draft to compare and save it."),
         h("div", { class: "row actions" },

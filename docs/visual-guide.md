@@ -1,6 +1,6 @@
 # Visual guide
 
-**Summary.** The colour policy of the factory UI: uchu is the only colour source, each phase has its own hue, risk and priority run to uchu red, neutral tags are grey, and any other colour needs an explicit request.
+**Summary.** The colour policy of the factory UI: uchu is the only colour source, each phase has its own hue, risk and priority run to uchu red, neutral tags are grey, notices are coloured by severity only, and any other colour needs an explicit request.
 
 ## Source
 
@@ -29,6 +29,18 @@ Each phase has one hue, used for its tag and for its circle on the Floor.
 ## Red scale
 
 Risk and priority are a scale from 1 to 10. Step 1 is the plain grey chip, steps 2 to 5 darken the text and border, steps 6 to 9 move toward red, and step 10 is the uchu red. The Needs attention tag is the same red.
+
+## Notices
+
+Every notice is one plain line of text, built by `notice(severity, …)` in `web/lib/dom.js`: no background, border or box, a small dot before the text, and actions as link buttons at the end of the line. Its colour is its severity and never a phase colour:
+
+| Severity | Colour | Use |
+| --- | --- | --- |
+| `error` | uchu red | Something stops work: worker down or on shipped workflows, a sync that stopped, the last error, missing workflows, a failed refresh |
+| `warning` | uchu yellow | Work waits or needs a look: paused, setup, capacity, budget, no token, agent worker refresh |
+| `info` | muted text | Everything else: the release, the watchdog, loose overrides, the worker image |
+
+On the Floor the notices sit directly above Needs you, in the same column. Other pages show them at the top. The Floor's idle line is a notice too; it is hidden when a worker, pause or budget notice already says the same.
 
 ## Grey
 

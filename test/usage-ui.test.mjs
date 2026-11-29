@@ -303,13 +303,13 @@ test("a sync that stopped shows one banner with Try again, and it clears once th
   };
   status.clone = { ...original, sync_error: "abc (Landed I-0001) conflicts in a.txt, and it could not be resolved." };
   let page = await show();
-  const banner = page.all().find((node) => node.className === "banner bad");
+  const banner = page.all().find((node) => node.className === "notice notice-error");
   assert.match(banner.textContent, /could not take the new commits from your .*conflicts in a\.txt/);
   assert.equal(banner.querySelector("button").textContent, "Try again");
   assert.equal(page.textContent.includes("unblock merging"), false, "no approval banner: no conflict issue");
   status.clone = { ...original, sync_error: "" };
   page = await show();
-  assert.equal(page.all().some((node) => node.className === "banner bad" && /could not take/.test(node.textContent)), false);
+  assert.equal(page.all().some((node) => node.className === "notice notice-error" && /could not take/.test(node.textContent)), false);
   status.clone = original;
 });
 
@@ -335,8 +335,8 @@ test("capacity messages are calm: one reason, a hold chip, one fallback line", a
   const { banners } = await import("../web/views/chrome.js");
   const { ui } = await import("../web/lib/state.js");
   ui.status = held(cursorOff);
-  const text = h("div", {}, banners()).all().find((n) => /Waiting for agent capacity/.test(n.textContent) && n.className === "banner").children[0].textContent
-    + h("div", {}, banners()).all().find((n) => n.className === "banner").children.slice(1).map((c) => c.textContent).join("");
+  const text = h("div", {}, banners()).all().find((n) => /Waiting for agent capacity/.test(n.textContent) && n.className === "notice notice-warning").children[0].textContent
+    + h("div", {}, banners()).all().find((n) => n.className === "notice notice-warning").children.slice(1).map((c) => c.textContent).join("");
   assert.match(text, /^Waiting for agent capacity: Claude is at 91% \(limit 90%\)\. Runs in flight finish; no new agent work starts\. Next check in 3m\. Claude's session resets Nov 24 at 5:29pm \(Europe\/Warsaw\)\. No fallback provider configured\./);
   assert.doesNotMatch(text, /cursor-agent|not logged in/);
   globalThis.fetch = original;
@@ -381,4 +381,35 @@ test("Floor Activity Load more counts a grouped settle as one row", async () => 
   assert.equal(activityFeed().querySelectorAll("li").length, 10);
   assert.equal(loadMore(), undefined);
   assert.match(activityFeed().textContent, /planned; plan needs approval · risk 7 · quick tier · medium effort · agent/);
+});
+
+test("the worker-down idle line and a warning banner are one plain notice, above Needs you", async () => {
+  const saved = { idle: status.idle, paused: status.paused, worker: status.worker };
+  status.idle = { code: "worker_down", text: "The agent worker could not start. Agent work waits until it starts." };
+  status.paused = true;
+  forgetSignature();
+  await floorView();
+  const notices = view.all().filter((node) => node.className.startsWith("notice "));
+  const down = notices.find((node) => /agent worker could not start/.test(node.textContent));
+  const warn = notices.find((node) => /The factory is paused/.test(node.textContent));
+  assert.equal(down.className, "notice notice-error", "worker down is an error, not violet");
+  assert.equal(warn.className, "notice notice-warning");
+  const column = down.parent;
+  const within = (node) => { for (let up = node.parent; up; up = up.parent) if (up === column) return true; return false; };
+  assert.ok(within(warn), "same column (the warning waits behind the error's fold)");
+  const needs = column.children.find((node) => node.tag === "section" && /Needs you/.test(node.textContent));
+  assert.ok(column.children.indexOf(down) < column.children.indexOf(needs));
+  assert.doesNotMatch(view.textContent.match(/Running now[^]*/)?.[0] ?? "", /could not start/, "Running now does not repeat it");
+  Object.assign(status, saved);
+});
+
+test("the stylesheet gives notices no box and colours them only by severity", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const rule = (selector) => css.match(new RegExp(`\\n${selector.replace(/[.]/g, "\\.")} \\{([^}]*)\\}`))[1];
+  assert.doesNotMatch(rule(".notice"), /background:|border:|border-radius/);
+  assert.match(rule(".notice-error"), /color: var\(--red\)/);
+  assert.match(rule(".notice-warning"), /color: var\(--yellow\)/);
+  assert.doesNotMatch(css, /\.banner\b/);
+  assert.doesNotMatch(css, /\.notice[^{]*\.phase-|\.notice[^{]*violet|\.notice[^{]*purple/);
 });

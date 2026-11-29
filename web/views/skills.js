@@ -2,7 +2,7 @@
 // steps that get them.
 
 import { api, attempt, commitChange } from "../lib/api.js";
-import { emptyState, h } from "../lib/dom.js";
+import { emptyState, h, notice } from "../lib/dom.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { commandButton } from "./parts.js";
@@ -80,7 +80,7 @@ export async function skillsView() {
           h("p", {}, "Instructions for the agents, assigned to the steps that may use them.")),
         h("span", { class: "row" }, h("button", { onclick: open("import") }, "Import from GitHub"), h("button", { class: state.form ? "" : "primary", onclick: open("new") }, "New skill"))),
       banners(),
-      state.saving ? h("div", { class: "banner" }, "Validating and committing…") : null,
+      state.saving ? notice("info", "Validating and committing…") : null,
       newForm,
       importForm,
       h("section", { class: "panel" },

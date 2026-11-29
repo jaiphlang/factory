@@ -2,7 +2,7 @@
 // running, and what has landed.
 
 import { api, attempt } from "../lib/api.js";
-import { emptyState, h } from "../lib/dom.js";
+import { emptyState, h, notice } from "../lib/dom.js";
 import { ago, byName, live, phaseChip, phaseOf, runTag } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
@@ -86,8 +86,22 @@ const ACTIVITY_PAGE = 10;
 function looseBanner(status) {
   const items = status.loose ?? [];
   if (!items.length) return null;
-  return h("div", { class: "banner", role: "status" },
+  return notice("info",
     `Overridden on this machine: ${items.join(", ")}. Landing is looser than the repository. Reset in Settings.`);
+}
+
+// Why nothing runs, as a notice. A worker, pause or budget notice that already
+// says it hides this one. A worker that cannot start is an error.
+const IDLE_SEVERITY = { worker_down: "error", worker_shipped: "error", agent_refresh: "warning", paused: "warning", budget: "warning", capacity: "warning" };
+
+function idleNotice(status) {
+  const idle = status.idle;
+  if (!idle) return null;
+  const problems = (status.worker?.problems ?? []).map((problem) => problem.kind);
+  if ((idle.code === "worker_down" || idle.code === "worker_shipped") && problems.includes(idle.code === "worker_down" ? "down" : "shipped")) return null;
+  if (idle.code === "paused" && status.paused) return null;
+  if (idle.code === "budget" && status.budget?.exhausted) return null;
+  return notice(IDLE_SEVERITY[idle.code] ?? "info", idle.text);
 }
 
 // Newest first. Load more sits under the list, lined up with titles, and is
@@ -120,9 +134,9 @@ export async function floorView(arg = "") {
   paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.failed_from, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats], () => {
     return [
       h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues)),
-      banners(looseBanner(status)),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
+          banners(looseBanner(status), idleNotice(status)),
           h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
             status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
           h("section", { class: "panel" }, h("h2", {}, "Activity"), activityFeed(activity.events))),
@@ -130,7 +144,7 @@ export async function floorView(arg = "") {
           h("section", { class: "panel" }, h("h2", {}, `Running now (${status.in_flight.length})`),
             status.in_flight.length
               ? h("div", { class: "list" }, status.in_flight.map(runningItem))
-              : emptyState(status.idle ? status.idle.text : "Nothing is running.")),
+              : emptyState("Nothing is running.")),
           readyToShip(status),
           floorStatsPanel(status, stats)))];
   });

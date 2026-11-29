@@ -70,7 +70,14 @@ export function clearFieldError(target) {
 }
 
 // A page-level message that persists until the cause is gone.
-export const banner = (message, bad = false) => h("div", { class: `banner${bad ? " bad" : ""}`, role: "status" }, message);
+export const banner = (message, bad = false) => notice(bad ? "error" : "info", message);
+
+// The one notice: a plain line of text, coloured only by severity (error stops
+// work, warning needs a look, info is muted). No box and no phase colour.
+export function notice(severity, ...children) {
+  const level = ["error", "warning", "info"].includes(severity) ? severity : "info";
+  return h("div", { class: `notice notice-${level}`, role: "status" }, ...children);
+}
 
 // What is missing, in one line, and the next action if there is one.
 export const emptyState = (message, action = null) =>
@@ -91,8 +98,9 @@ export function failureText(text) {
 // successful poll can remove it without dismissing an action error.
 export function pageError(message, refresh = false) {
   const slot = document.getElementById("page-error");
-  slot.replaceChildren(h("div", { class: "banner bad", "data-refresh-error": refresh || undefined }, message, " ",
-    h("button", { class: "small", onclick: clearPageError }, "Dismiss")));
+  const line = notice("error", message, " ", h("button", { class: "link", onclick: clearPageError }, "Dismiss"));
+  if (refresh) line.setAttribute("data-refresh-error", "true");
+  slot.replaceChildren(line);
 }
 
 export function clearPageError() {
