@@ -159,7 +159,8 @@ export function floorStatsPanel(status, stats) {
 
 function capacityTiers(last) {
   const tiers = Object.entries(last.tiers ?? {});
-  return tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "on hold"}`, agent ? "ok" : "hold"), " "]) : chip("held", "bad");
+  // Capacity tags are plain grey: the text says which tier has room (docs/visual-guide.md).
+  return tiers.length ? tiers.map(([tier, agent]) => [chip(`${tier}: ${agent ? agent.replace(":", " ") : "on hold"}`), " "]) : chip("held");
 }
 
 function usageReadings(usage) {

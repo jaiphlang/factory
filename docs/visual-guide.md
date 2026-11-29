@@ -89,6 +89,7 @@ Needs your answer and Needs your review lead with **?** in a ring, Needs attenti
 | --- | --- |
 | Run statuses | Running light blue (blue-1) with the live dot, Succeeded green, Failed and Interrupted red, Cancelled grey |
 | Shipped | the Ship button's slate blue (`--ship-*`) |
+| Capacity (Usage panel) | plain grey, for every tier, on hold and held |
 | Status tones elsewhere | `you` amber, `run` blue, `ok` green, `bad` red, `hold` orange, `agent` violet, `yellow` (Gap), plain grey for anything without meaning |
 
 ## Line legend

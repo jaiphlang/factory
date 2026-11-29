@@ -313,7 +313,7 @@ test("a sync that stopped shows one banner with Try again, and it clears once th
   status.clone = original;
 });
 
-test("capacity messages are calm: one reason, a hold chip, one fallback line", async () => {
+test("capacity messages are calm: one reason, a grey on-hold tag, one fallback line", async () => {
   const held = (cursor, why = "Claude is at 91% (limit 90%)") => ({
     ...status,
     usage: { enabled: true, state: "holding", next_check_at: new Date(Date.now() + 200000).toISOString(), last: { at: new Date().toISOString(), tiers: { deep: "" }, why, readings: { claude: { logged_in: true, quota: { session: 91, week: 5 }, session_resets: "Nov 24 at 5:29pm (Europe/Warsaw)" }, cursor } } },
@@ -321,7 +321,7 @@ test("capacity messages are calm: one reason, a hold chip, one fallback line", a
   const cursorOff = { logged_in: false, quota: {}, error: "Run cursor-agent login: not logged in" };
   const panel = usagePanel(held(cursorOff));
   assert.match(panel.textContent, /Deep: on hold/);
-  assert.ok(panel.all().some((n) => n.className === "chip hold"));
+  assert.ok(panel.all().some((n) => n.className.trim() === "chip" && /On hold|on hold/.test(n.textContent)));
   assert.equal(panel.textContent.match(/Claude is at 91%/g).length, 1);
   assert.equal(panel.textContent.match(/No fallback provider configured\./g).length, 1);
   assert.doesNotMatch(panel.textContent, /cursor-agent|not logged in/);
