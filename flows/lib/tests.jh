@@ -1,22 +1,14 @@
 #
-# The test recipe Build, Integrate and a sync resolution run.
+# The test recipe Integrate runs.
 #
-# It runs the project's check command (factory.json "check"): Build and a
-# sync resolution receive it as a parameter, and Integrate reads it with
-# check_command. It does not copy that command: a hard-coded copy would
-# leave a changed setting off.
+# It runs the project's check command (factory.json "check"), which
+# Integrate reads with check_command. It does not copy that command: a
+# hard-coded copy would leave a changed setting off.
 #
-# Runs the project's check command ($2) inside scratch clone $1 for issue
-# $3. With the installation's check-slots.mjs (beside its contract.json),
-# the check first takes one of the factory's check slots, so at most
-# policy.max_parallel_checks full checks run at once; while none is free it
-# waits and says so. Without it, the check runs at once.
-export script run_check use FACTORY_SCRATCH FACTORY_CONTRACT = '''
+# Runs the project's check command ($2) inside scratch clone $1. Only
+# Integrate calls it, one run at a time in the lane, so it takes no slot.
+export script run_check = '''
   cd "$1"
-  slots="$(dirname "${FACTORY_CONTRACT:-/nonexistent/contract.json}")/server/workspace/check-slots.mjs"
-  if [ -n "${FACTORY_SCRATCH:-}" ] && [ -f "$slots" ] && command -v node >/dev/null 2>&1; then
-    exec node "$slots" "$FACTORY_SCRATCH/.check-slots" "${3:-}" "${JAIPH_ARTIFACTS_DIR:-}" "$2" 2>&1
-  fi
   bash -c "$2" 2>&1
 '''
 

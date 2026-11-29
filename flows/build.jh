@@ -1,6 +1,7 @@
 #
 # Build: implement one approved plan in a scratch clone, prove it with the
-# tests the change can affect (or the full check), and leave one git patch.
+# tests the change can affect, and leave one git patch. Build never runs the
+# full check: Integrate runs it once, on the tree that lands.
 #
 # The builder never touches the factory's clone. It works in a throwaway
 # clone, and the only thing that survives the run is changes.patch in the
@@ -10,7 +11,6 @@ import "./lib/common.jh" as common
 import "./lib/git.jh" as git
 import "./lib/contract.jh" as contract
 import "./lib/excerpts.jh" as excerpts
-import "./lib/tests.jh" as tests
 import "./lib/agents.jh" as agents
 
 const builder_role = """
@@ -76,52 +76,43 @@ export script patch_result = python3'''
   print(json.dumps(result))
 '''
 
-# The full check. The script lives in lib/tests.jh so Check, a batch and a
-# sync resolution run the same command. Build's verify calls it for a full
-# scope and run_affected for an affected one.
-export def run_check(dir, check_cmd, id) {
-  return tests.run_check(dir, check_cmd, id)
-}
-
-# What Build's verify should run in scratch clone $1. Prints affected,
-# full, or invalid. full when factory.json says so, the selection is not
-# trusted, or the selector is not installed beside the contract. Affected
-# tests do not take a full-check slot; full runs the command through
-# run_check, which does.
+# What Build's verify should run in scratch clone $1. Prints affected or
+# skip. skip when the selection is not trusted or the selector is not
+# installed beside the contract: Build then runs nothing and says so.
 script build_check_kind use FACTORY_CONTRACT = '''
   # The selector's name is split so it is not the tests module's compiled file.
   sel="affected-tests"
   selector="$(dirname "${FACTORY_CONTRACT:-/nonexistent/contract.json}")/server/workspace/${sel}.mjs"
   if [ ! -f "$selector" ] || ! command -v node >/dev/null 2>&1; then
-    printf '%s' full
+    printf '%s' skip
     exit 0
   fi
   if ! kind=$(node "$selector" kind "$1"); then
-    printf '%s' full
+    printf '%s' skip
     exit 0
   fi
   printf '%s' "$kind"
 '''
 
-# One line for the run log: the chosen tests and why, or why the full
-# check is running instead.
+# One line for the run log: the chosen tests and why, or why no test runs
+# and the full check waits for Integrate.
 script build_check_reason use FACTORY_CONTRACT = '''
   # The selector's name is split so it is not the tests module's compiled file.
   sel="affected-tests"
   selector="$(dirname "${FACTORY_CONTRACT:-/nonexistent/contract.json}")/server/workspace/${sel}.mjs"
   if [ ! -f "$selector" ] || ! command -v node >/dev/null 2>&1; then
-    printf '%s\n' "full check: ${sel}.mjs is not installed beside the contract, so Build runs the full check"
+    printf '%s\n' "the full check runs in Integrate (${sel}.mjs is not installed beside the contract)"
     exit 0
   fi
   if ! reason=$(node "$selector" reason "$1"); then
-    printf '%s\n' "full check: ${sel}.mjs failed, so Build runs the full check"
+    printf '%s\n' "the full check runs in Integrate (${sel}.mjs failed)"
     exit 0
   fi
   printf '%s\n' "$reason"
 '''
 
-# Runs the trusted selection in $1. The choice was affected; a selector
-# that now says otherwise fails rather than skipping the check.
+# Runs the trusted selection in $1. A selector that now says otherwise
+# prints why and runs nothing.
 script run_affected use FACTORY_CONTRACT FACTORY_JAIPH = '''
   # The selector's name is split so it is not the tests module's compiled file.
   sel="affected-tests"
@@ -130,23 +121,18 @@ script run_affected use FACTORY_CONTRACT FACTORY_JAIPH = '''
   exec node "$selector" run "$1"
 '''
 
-# Build's verify and every repair. Check, a batch and a conflict
-# resolution call run_check instead, so they always run the full command.
+# Build's verify and every repair: the affected tests when the selection is
+# trusted, else nothing and one log line. Integrate runs the full check.
 export def build_verify(dir, check_cmd, id) {
   const kind = build_check_kind(dir)
   const reason = build_check_reason(dir)
   log "${reason}"
-  if kind == "invalid" {
-    fail "${reason}"
-  }
-  if kind != "affected" {
-    run_check(dir, check_cmd, id)
-  } else {
+  if kind == "affected" {
     run_affected(dir)
   }
 }
 
-# Runs the check command and lets the builder repair failures, up to
+# Runs the affected tests and lets the builder repair failures, up to
 # run.recover_limit attempts. A repair answers with its scores and
 # excerpts again (a typed answer, as the build's), and they replace the
 # ones kept in the file `answer`.
@@ -163,7 +149,7 @@ def verify(id, dir, check_cmd, title, model, effort, answer) {
   }
   build_verify(dir, check_cmd, id) recover (failure) {
     const tail = stdin failure -> common.tail_lines("150")
-    logerr "Check failed; asking the builder to repair."
+    logerr "Affected tests failed; asking the builder to repair."
     const repaired = prompt """
       <role>
       ${builder_role}
@@ -177,15 +163,15 @@ def verify(id, dir, check_cmd, title, model, effort, answer) {
       You are working on: ${title}
       Task directory: ${dir}
 
-      The project's check command failed:
-        ${check_cmd}
+      The tests that cover your change failed. The factory runs the full
+      check later, in Integrate.
 
-      Last lines of its output:
+      Last lines of their output:
       ${tail}
 
       Find the root cause and fix it in the task directory. Fix the code,
       not the test, unless the test itself encodes a wrong expectation.
-      Rerun the tests that failed to confirm; the factory runs this check
+      Rerun the tests that failed to confirm; the factory runs them
       again when you finish.
 
       Then answer with JSON. It replaces the scores and excerpts of your

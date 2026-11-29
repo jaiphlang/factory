@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -231,9 +231,26 @@ export function useFactory() {
     const result = initRepository(repo, { check });
     assert.equal(result.check, check);
     assert.ok(result.written.includes("flows/factory.jh"));
+    // The same rule as the check, as a test Build can run: FACTORY_DEMO.md is
+    // named in docs_paths below, so a build that changes only it runs this
+    // file, fails on NEEDS_REPAIR, and is repaired before Integrate.
+    mkdirSync(join(repo, "test"), { recursive: true });
+    writeFileSync(join(repo, "test", "demo-note.test.mjs"), [
+      'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
+      'import { test } from "node:test";',
+      'const note = "FACTORY_DEMO.md";',
+      'test("a NEEDS_REPAIR note carries the repair line", () => {',
+      '  let text = "";',
+      '  try { text = readFileSync(note, "utf8"); } catch { return; }',
+      '  assert.ok(!text.includes("NEEDS_REPAIR") || text.includes("check repaired"), "repair line missing");',
+      '});',
+      "",
+    ].join("\n"));
     const configFile = join(repo, ".jaiph", "factory", "factory.json");
     writeFileSync(configFile, JSON.stringify({
       ...JSON.parse(readFileSync(configFile, "utf8")),
+      docs_paths: "README.md docs/ FACTORY_DEMO.md",
       policy: { max_runs_per_day: 1000 },
       schedules: [
         { id: "security", def: "security_audit", cron: "0 0 1 1 *", args: { profile: "quick", budget: "4", scope: "whole repository" } },

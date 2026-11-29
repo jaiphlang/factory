@@ -18,7 +18,6 @@ The run's journal and output are read from the directory of the run the factory 
 
 - **While an agent is at work** (between the journal's `PROMPT_START` and `PROMPT_END`), the journal is quiet however busy the agent is, so the time since its last event is not measured. The run is `stalled` only when it has printed nothing for `stall_minutes`, or when a heartbeat newer than its last output reports `stall_minutes` or more of silence: "The agent of build run 3f2a9c1e has printed nothing for 60 minutes." An agent that keeps printing is never flagged, however long it works (up to its stage's limit).
 - **Outside a prompt**, the run is `stalled` when its journal has had no new event for `stall_minutes`, counting from its last event other than a heartbeat; a heartbeat whose seconds grow counts as the stall too.
-- **While its check waits for a [check slot](capacity.md#what-runs-at-once)**, the run counts as printing, so it is never `stalled` and Dr. Watson leaves it alone; its silence counts from the last look that saw it waiting.
 
 ## When the machine sleeps
 

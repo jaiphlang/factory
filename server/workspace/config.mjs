@@ -8,10 +8,9 @@ import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
 import { RETENTION_DEFAULTS, adoptPolicyKeys, heldEnvNames, installShipEnv, migratePolicy, policyKeyNote, validateEnvNames, validateRetention, writeShipEnvNames } from "./retention.mjs";
 import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
-import { CheckSlots, assertKnown, checkCpus, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile } from "./local.mjs";
+import { assertKnown, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile } from "./local.mjs";
 
-export { CheckSlots, assertKnown, checkCpus, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile };
-// Check slots live in scratch (scratchDir below); re-exported so the package index stays within the import cap.
+export { assertKnown, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile };
 
 export { announceToken, createToken, readToken, tokenFile, validateRetention };
 export { adoptPolicyKeys, migratePolicy };
@@ -45,7 +44,6 @@ const DEFAULTS = {
     // Agent runs at once, shared by every stage (FACTORY_MAX_CONCURRENT over it).
     max_agents: 4,
     max_parallel_builds: 1,
-    max_parallel_checks: 2, // full checks at once; affected tests take none
     check_batch: 5, // Approved patches Integrate takes together; 1 integrates each alone (integrate.mjs).
     max_runs_per_day: 80,
     max_review_fixes: 2,
@@ -80,7 +78,7 @@ export function validatePolicy(policy) {
     throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
   }
   oneOf(policy.auto_land, AUTO_LAND, "policy.auto_land");
-  for (const key of ["max_agents", "max_parallel_builds", "max_parallel_checks", "check_batch", "max_runs_per_day", "auto_land_max_lines", "stall_minutes"]) {
+  for (const key of ["max_agents", "max_parallel_builds", "check_batch", "max_runs_per_day", "auto_land_max_lines", "stall_minutes"]) {
     if (!Number.isInteger(policy[key]) || policy[key] < 1) {
       throw new Error(`policy.${key} must be a positive integer`);
     }
@@ -333,6 +331,7 @@ export function legacyNotes(config) {
   return [
     config.legacyPolicyNote || "",
     config.legacyBuildFloor ? "factory.json sets policy.build_floor_percent, which is ignored now: every agent slot is shared (max_agents, docs/capacity.md)" : "",
+    config.legacyChecks?.length ? `factory.json sets ${config.legacyChecks.join(" and ")}, which ${config.legacyChecks.length > 1 ? "are" : "is"} ignored now: Build runs the affected tests and Integrate runs the full check (docs/configuration.md)` : "",
     config.legacyConnectors ? "factory.json lists connectors, which this factory no longer reads: add an import schedule instead (docs/schedules.md)" : "",
   ].filter(Boolean);
 }
@@ -370,7 +369,7 @@ export function applyBehaviour(config, raw) {
   applyFlowsSetting(config, raw.flows);
   config.base_branch = raw.base_branch ?? config.base_branch;
   config.check = String(raw.check ?? "");
-  config.build_check = oneOf(String(raw.build_check ?? "affected").trim(), ["affected", "full"], "build_check");
+  config.legacyChecks = [raw.build_check !== undefined ? "build_check" : "", raw.policy?.max_parallel_checks !== undefined ? "policy.max_parallel_checks" : ""].filter(Boolean);
   config.docs_paths = raw.docs_paths ?? DEFAULTS.docs_paths;
   // The author of landed commits, "Name <email>"; "" is Jaiph Factory.
   config.commitAuthor = raw.commit_author === undefined || raw.commit_author === "" ? "" : validateAuthor(raw.commit_author);

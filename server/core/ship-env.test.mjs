@@ -94,7 +94,7 @@ test("an issue, the dispatch log and status do not keep the value", () => {
       setup: () => [], usage: () => ({}), shipInfo: () => ({ def: "ship", description: "" }), landedWaiting: () => [], lastShip: () => null, laneBusy: () => false, laneHoldStatus: () => null,
       codeStatus: () => null, missingDefs: [], missingDefNote: () => "", waitCounts: () => ({}), waitReason: () => null,
       idleReason: () => null, symptoms: () => [], lastError: `failed ${SECRET}`, lastErrorDetails: SECRET,
-      budget: () => ({ used: 0, limit: 1, exhausted: false }), checkWait: () => "", syncProblem: () => "", lastPause: () => null,
+      budget: () => ({ used: 0, limit: 1, exhausted: false }), syncProblem: () => "", lastPause: () => null,
       nextWorkerImage: () => "", loadIssue: () => null, conflictIssue: () => null, updateStatus: () => null,
       localStatus: () => ({ overrides: ["policy.max_agents"], loose: ["highest risk accepted without you"] }),
     },

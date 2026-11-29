@@ -1,6 +1,6 @@
-// What Build runs instead of the full check: the tests a change can affect,
-// and the cases that are not trusted and fall back. Check keeps run_check,
-// which always runs the command it is given and takes a full-check slot.
+// What Build runs: the tests a change can affect, and for the cases that are
+// not trusted, nothing and one log line. Build never runs the full check;
+// Integrate does, through run_check.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -11,7 +11,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { changedFiles, decide, reportLines, select, summary } from "./affected-tests.mjs";
-import { CheckSlots } from "./check-slots.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PROGRAM = fileURLToPath(new URL("./affected-tests.mjs", import.meta.url));
@@ -45,6 +44,7 @@ function tree() {
   write(root, "test/docs.test.mjs", "const path = \"docs/guide.md\";\n");
   write(root, "test/harness.mjs", "export const harness = true;\n");
   write(root, "test/fixtures/setup.mjs", "export const setup = true;\n");
+  write(root, "test/uses-setup.test.mjs", "import test from \"node:test\";\nimport \"./fixtures/setup.mjs\";\ntest(\"uses setup\", () => {});\n");
   write(root, "flows/x.jh", "# flow\n");
   write(root, "contract.json", "{}\n");
   write(root, "package.json", "{}\n");
@@ -117,13 +117,14 @@ test("a change under .jaiph selects nothing, whatever else changed", () => {
   }
 });
 
-test("a package.json or lockfile change falls back to the full check", () => {
+test("a package.json or lockfile change runs nothing and the full check waits for Integrate", () => {
   const root = tree();
   try {
     assert.match(select(root, ["package.json"]).reason, /^package\.json changed$/);
-    assert.equal(select(root, ["package.json"]).mode, "full");
+    assert.equal(select(root, ["package.json"]).mode, "skip");
     assert.match(select(root, ["npm-shrinkwrap.json"]).reason, /npm-shrinkwrap\.json changed/);
-    assert.match(summary(select(root, ["package-lock.json"])), /^full check: package-lock\.json changed$/);
+    assert.equal(summary(select(root, ["package-lock.json"])), "the full check runs in Integrate (package-lock.json changed)");
+    assert.equal(select(root, ["package.json", "server/leaf.mjs"]).mode, "skip", "a lockfile outweighs a selection");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -143,26 +144,30 @@ test("a docs-only change selects only the docs tests", () => {
   }
 });
 
-test("a harness or test-helper change falls back to the full check", () => {
+test("a helper change runs the tests that import it, and nothing when none does", () => {
   const root = tree();
   try {
-    assert.equal(select(root, ["test/harness.mjs"]).mode, "full");
-    assert.match(select(root, ["test/harness.mjs"]).reason, /test\/harness\.mjs changed/);
-    assert.match(select(root, ["test/fixtures/setup.mjs"]).reason, /test\/fixtures\/setup\.mjs changed/);
-    assert.match(select(root, ["server/harness.mjs"]).reason, /server\/harness\.mjs changed/);
+    const used = select(root, ["test/fixtures/setup.mjs"]);
+    assert.equal(used.mode, "affected");
+    assert.deepEqual(used.tests, [{ file: "test/uses-setup.test.mjs", reason: "imports test/fixtures/setup.mjs" }]);
+    const alone = select(root, ["test/harness.mjs"]);
+    assert.equal(alone.mode, "skip");
+    assert.equal(summary(alone), "the full check runs in Integrate (test/harness.mjs changed and no test imports it)");
+    assert.match(select(root, ["server/harness.mjs"]).reason, /server\/harness\.mjs changed and no test imports it/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("an empty selection for a code change falls back to the full check", () => {
+test("an empty selection for a code change runs nothing and says so", () => {
   const root = tree();
   try {
     const decision = select(root, ["server/lonely.mjs"]);
-    assert.equal(decision.mode, "full");
+    assert.equal(decision.mode, "skip");
     assert.match(decision.reason, /code changed and no test was selected/);
-    assert.match(summary(decision), /^full check: code changed and no test was selected$/);
+    assert.equal(summary(decision), "the full check runs in Integrate (code changed and no test was selected)");
     assert.equal(select(root, []).reason, "no changed files");
+    assert.equal(summary(select(root, [])), "the full check runs in Integrate (no changed files)");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -188,43 +193,41 @@ function committed(config = {}) {
   return root;
 }
 
-test("kind and reason follow build_check and the working tree", () => {
-  const root = committed();
+test("kind and reason follow the working tree, whatever factory.json says about build_check", () => {
+  const root = committed({ build_check: "full" });
   try {
     write(root, "FACTORY_DEMO.md", "- built: NEEDS_REPAIR\n");
     const demo = decide(root);
-    assert.equal(demo.mode, "full", "a file no test imports is not a trusted selection");
+    assert.equal(demo.mode, "skip", "a file no test imports is not a trusted selection");
     assert.match(demo.reason, /no test was selected/);
     assert.ok(changedFiles(root).includes("FACTORY_DEMO.md"));
     rmSync(join(root, "FACTORY_DEMO.md"));
 
     write(root, "server/leaf.mjs", "// touched\nexport const value = 1;\n");
     const selected = decide(root);
-    assert.equal(selected.mode, "affected");
+    assert.equal(selected.mode, "affected", "the old build_check full is ignored");
     assert.deepEqual(filesOf(selected), ["server/mid.test.mjs", "test/mid.test.mjs"]);
 
-    write(root, ".jaiph/factory/factory.json", "{\"build_check\":\"full\"}\n");
-    assert.equal(decide(root).reason, "build_check is full");
-    write(root, ".jaiph/factory/factory.json", "{\"build_check\":\"sometimes\"}\n");
-    assert.equal(decide(root).mode, "invalid");
-
+    write(root, "package.json", "{\"name\":\"touched\"}\n");
     const reason = spawnSync(process.execPath, [PROGRAM, "reason", root], { encoding: "utf8" });
     assert.equal(reason.status, 0, reason.stderr);
-    assert.match(reason.stdout, /build_check must be affected or full, not sometimes/);
+    assert.equal(reason.stdout, "the full check runs in Integrate (package.json changed)\n");
     const kind = spawnSync(process.execPath, [PROGRAM, "kind", root], { encoding: "utf8" });
-    assert.equal(kind.stdout, "invalid\n");
+    assert.equal(kind.stdout, "skip\n");
+    const run = spawnSync(process.execPath, [PROGRAM, "run", root], { encoding: "utf8" });
+    assert.equal(run.status, 0, "a skip runs nothing and does not fail the build");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-function runFlow(root, { scratch, contract, command, call }) {
+function runFlow(root, { scratch, contract, command, call, module = "build.jh" }) {
   const work = root;
   // Jaiph refuses imports from outside the workspace: the entry file and a
   // copy of the flows get their own one, so the project under test stays clean.
   const entry = mkdtempSync(join(tmpdir(), "affected-flow-"));
   cpSync(FLOWS, join(entry, "flows"), { recursive: true });
-  write(entry, "call.jh", `import "./flows/build.jh" as build_flow
+  write(entry, "call.jh", `import "./flows/${module}" as build_flow
 export def main() {
   const out = build_flow.${call}("${work}", "${command}", "I-0007")
   log "\${out}"
@@ -243,54 +246,31 @@ export def main() {
   return new Promise((done) => child.on("exit", (code) => { clearTimeout(timer); done({ code, output }); }));
 }
 
-async function until(what, probe, ms = 15000) {
-  const end = Date.now() + ms;
-  while (!probe()) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((done) => setTimeout(done, 50));
-  }
-}
-
-test("Build runs the affected tests and does not take a full-check slot", async () => {
-  const root = committed({ build_check: "affected" });
+test("Build runs the affected tests and not the full check", async () => {
+  const root = committed();
   const scratch = join(root, "scratch");
   try {
     write(root, "server/leaf.mjs", "// touched\nexport const value = 1;\n");
-    const slots = new CheckSlots(join(scratch, ".check-slots"));
-    slots.setLimit(1);
-    const holder = slots.entry("I-0001", "another-run");
-    assert.equal(slots.tryTake(holder).taken, true);
     const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
     assert.equal(code, 0, output);
     assert.equal(readFileSync(join(root, "affected-ran.txt"), "utf8"), "yes\n");
     assert.equal(exists(root, "full-ran.txt"), false);
     assert.match(output, /affected: server\/mid\.test\.mjs \(imports server\/leaf\.mjs through server\/mid\.mjs\); test\/mid\.test\.mjs \(imports server\/leaf\.mjs through server\/mid\.mjs\)/);
-    assert.doesNotMatch(output, /full check:/);
-    assert.doesNotMatch(output, /waiting for a check slot/);
-    assert.equal(slots.read().holders.length, 1, "the other holder still has the only slot");
-    slots.release(holder);
+    assert.doesNotMatch(output, /the full check runs in Integrate/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("a package.json change in Build falls back to the full check and takes a slot", async () => {
-  const root = committed({ build_check: "affected" });
+test("a package.json change in Build runs nothing and logs one line", async () => {
+  const root = committed();
   const scratch = join(root, "scratch");
   try {
     write(root, "package.json", "{\"name\":\"touched\"}\n");
-    const slots = new CheckSlots(join(scratch, ".check-slots"));
-    slots.setLimit(1);
-    const holder = slots.entry("I-0001", "another-run");
-    assert.equal(slots.tryTake(holder).taken, true);
-    const finished = runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
-    await until("the fallback to wait for a slot", () => slots.read().waiters.length === 1);
-    assert.match(slots.waitNote(slots.read().waiters[0].run), /waiting for a check slot: 1 of 1 in use by I-0001/);
-    slots.release(holder);
-    const { code, output } = await finished;
+    const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
     assert.equal(code, 0, output);
-    assert.match(output, /full check: package\.json changed/);
-    assert.match(readFileSync(join(root, "full-ran.txt"), "utf8"), /full-check-ran/);
+    assert.match(output, /the full check runs in Integrate \(package\.json changed\)/);
+    assert.equal(exists(root, "full-ran.txt"), false);
     assert.equal(exists(root, "affected-ran.txt"), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -298,7 +278,7 @@ test("a package.json change in Build falls back to the full check and takes a sl
 });
 
 test("a Build that touches .jaiph runs no tests, so the refusal comes at once", async () => {
-  const root = committed({ build_check: "affected" });
+  const root = committed();
   const scratch = join(root, "scratch");
   try {
     write(root, ".jaiph/factory/flows/note.md", "agents were here\n");
@@ -313,35 +293,21 @@ test("a Build that touches .jaiph runs no tests, so the refusal comes at once", 
   }
 });
 
-test("build_check full makes Build run the full check", async () => {
+test("an old build_check full in factory.json does not make Build run the full check", async () => {
   const root = committed({ build_check: "full" });
   const scratch = join(root, "scratch");
   try {
     write(root, "server/leaf.mjs", "// touched\nexport const value = 1;\n");
     const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
     assert.equal(code, 0, output);
-    assert.match(output, /full check: build_check is full/);
-    assert.match(readFileSync(join(root, "full-ran.txt"), "utf8"), /full-check-ran/);
-    assert.equal(exists(root, "affected-ran.txt"), false);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("an invalid build_check is refused", async () => {
-  const root = committed({ build_check: "sometimes" });
-  const scratch = join(root, "scratch");
-  try {
-    const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
-    assert.notEqual(code, 0, output);
-    assert.match(output, /build_check must be affected or full, not sometimes/);
     assert.equal(exists(root, "full-ran.txt"), false);
+    assert.equal(readFileSync(join(root, "affected-ran.txt"), "utf8"), "yes\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("a missing selector falls back to the full check", async () => {
+test("a missing selector runs nothing and says so", async () => {
   const root = committed();
   const scratch = join(root, "scratch");
   const contract = join(root, "elsewhere", "contract.json");
@@ -351,26 +317,42 @@ test("a missing selector falls back to the full check", async () => {
     writeFileSync(contract, "{}\n");
     const { code, output } = await runFlow(root, { scratch, contract, command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
     assert.equal(code, 0, output);
-    assert.match(output, /affected-tests\.mjs is not installed beside the contract/);
-    assert.match(readFileSync(join(root, "full-ran.txt"), "utf8"), /full-check-ran/);
+    assert.match(output, /the full check runs in Integrate \(affected-tests\.mjs is not installed beside the contract\)/);
+    assert.equal(exists(root, "full-ran.txt"), false);
     assert.equal(exists(root, "affected-ran.txt"), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("Integrate runs the full command whatever build_check is", async () => {
-  for (const name of ["integrate.jh"]) {
-    const text = readFileSync(join(FLOWS, name), "utf8");
-    assert.match(text, /run_check\(/, name);
-    assert.equal(text.includes("build_verify"), false, name);
-    assert.equal(text.includes("affected-tests"), false, name);
+// The workflows Build runs: build.jh and every file it imports, however deep.
+function reachable(entry, seen = new Set()) {
+  if (seen.has(entry)) return seen;
+  seen.add(entry);
+  for (const match of readFileSync(entry, "utf8").matchAll(/^import\s+"([^"]+)"/gm)) reachable(join(dirname(entry), match[1]), seen);
+  return seen;
+}
+
+test("nothing Build or a repair round runs reaches run_check", () => {
+  const files = [...reachable(join(FLOWS, "build.jh"))];
+  assert.ok(files.length > 1, "the scan follows build.jh's imports");
+  for (const file of files) {
+    const code = readFileSync(file, "utf8").split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
+    assert.equal(/run_check|check_command/.test(code), false, `${file} must not run the full check`);
   }
-  const root = committed({ build_check: "affected" });
+  assert.equal(files.some((file) => file.endsWith("lib/tests.jh")), false, "Build does not import the test recipe");
+});
+
+test("Integrate runs the full command", async () => {
+  const text = readFileSync(join(FLOWS, "integrate.jh"), "utf8");
+  assert.match(text, /run_check\(/);
+  assert.equal(text.includes("build_verify"), false);
+  assert.equal(text.includes("affected-tests"), false);
+  const root = committed();
   const scratch = join(root, "scratch");
   try {
     write(root, "server/leaf.mjs", "// touched\nexport const value = 1;\n");
-    const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo CHECK_FULL > full-ran.txt", call: "run_check" });
+    const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo CHECK_FULL > full-ran.txt", call: "run_check", module: "lib/tests.jh" });
     assert.equal(code, 0, output);
     assert.match(readFileSync(join(root, "full-ran.txt"), "utf8"), /CHECK_FULL/);
     assert.equal(exists(root, "affected-ran.txt"), false);

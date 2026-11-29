@@ -293,7 +293,8 @@ test("an image can be attached, and triage can split a request into ordered issu
   const [first, second] = split.children;
   assert.equal(existsSync(join(app.config.handoffDir, "attachments", name)), true, "triage got the image as a file");
 
-  const later = await waitForState(second, ["done"]);
+  // The second part waits for the first, so this covers two pipelines in a row.
+  const later = await waitForState(second, ["done"], 180000);
   const earlier = await waitForState(first, ["done"]);
   assert.equal(later.after, first);
   assert.equal(later.parent, request.id);

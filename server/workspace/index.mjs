@@ -1,6 +1,6 @@
 // The repository side of the factory: where things live on disk, the
 // factory's own clone, the files under .jaiph, skills, the run journal,
-// graphs, the check slots in scratch, the affected-test selection, and rollback of a release update.
+// graphs, the affected-test selection, and rollback of a release update.
 // This file is the package's only public entry; import from here, not from
 // the files next to it.
 
@@ -11,8 +11,6 @@ export {
   assertKnown, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile,
   // The UI token, re-exported by config.mjs, which resolves it.
   announceToken, createToken, readToken, tokenFile,
-  // The check slots in scratch, re-exported by config.mjs.
-  CheckSlots, checkCpus,
 } from "./config.mjs";
 // The workflows' way to the API, written by main.mjs once the server listens.
 export { makeFlowsToken, writeApiFile } from "../core/api-file.mjs";

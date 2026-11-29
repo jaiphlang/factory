@@ -8,9 +8,6 @@ import { dirname } from "node:path";
 
 import { foldPath } from "../core/patch.mjs";
 
-// Passed through so config.mjs can re-export the check slots without another import.
-export { CheckSlots, checkCpus } from "./check-slots.mjs";
-
 const TOP = new Set([
   "project", "base_branch", "check", "build_check", "docs_paths", "policy", "schedules", "flows",
   "context", "children", "worker_image", "worker_host", "worker_ssh", "parent", "ship_env", "update_check",
@@ -19,7 +16,7 @@ const TOP = new Set([
 
 // Accepted and ignored, the same as factory.json (migratePolicy).
 const LEGACY_POLICY = new Set([
-  "plan_approval", "usage_threshold", "proposals", "build_floor_percent", "auto_update", "max_drift_minutes",
+  "plan_approval", "usage_threshold", "proposals", "build_floor_percent", "auto_update", "max_drift_minutes", "max_parallel_checks",
 ]);
 
 // Still read this release, then kept under the new name (policy-keys.mjs). Listed when set.

@@ -203,21 +203,19 @@ test("a schedule's cron is checked field by field and its id is unique", () => {
   assert.throws(() => applyBehaviour(config(), { schedules: {} }), /schedules must be a list/);
 });
 
-test("build_check is affected by default, and only affected or full is accepted", () => {
-  assert.equal(applyBehaviour(config(), {}).build_check, "affected");
-  assert.equal(applyBehaviour(config(), { build_check: "full" }).build_check, "full");
-  assert.equal(applyBehaviour(config(), { build_check: " affected " }).build_check, "affected");
-  for (const bad of ["", "both", "Full", 1, false]) {
-    assert.throws(() => applyBehaviour(config(), { build_check: bad }), /build_check must be one of affected, full/);
-  }
-});
-
-test("max_parallel_checks is two by default, and factory.json may only set a positive integer", () => {
-  assert.equal(applyBehaviour(config(), {}).policy.max_parallel_checks, 2);
-  assert.equal(applyBehaviour(config(), { policy: { max_parallel_checks: 1 } }).policy.max_parallel_checks, 1);
-  for (const bad of [0, -2, 1.5, "3", null]) {
-    assert.throws(() => applyBehaviour(config(), { policy: { max_parallel_checks: bad } }), /policy\.max_parallel_checks must be a positive integer/);
-  }
+test("build_check and policy.max_parallel_checks load with a note, never an error", () => {
+  const old = applyBehaviour(config(), { build_check: "full", policy: { max_parallel_checks: 3 } });
+  assert.equal("max_parallel_checks" in old.policy, false);
+  assert.equal("build_check" in old, false);
+  assert.deepEqual(legacyNotes(old), [
+    "factory.json sets build_check and policy.max_parallel_checks, which are ignored now: Build runs the affected tests and Integrate runs the full check (docs/configuration.md)",
+  ]);
+  const odd = applyBehaviour(config(), { build_check: "sometimes", policy: { max_parallel_checks: 0 } });
+  assert.equal(legacyNotes(odd).length, 1, "whatever the old value was");
+  assert.deepEqual(legacyNotes(applyBehaviour(config(), { policy: { max_parallel_checks: 1 } })), [
+    "factory.json sets policy.max_parallel_checks, which is ignored now: Build runs the affected tests and Integrate runs the full check (docs/configuration.md)",
+  ]);
+  assert.deepEqual(legacyNotes(applyBehaviour(config(), {})), []);
 });
 
 test("an old policy name is read as the new one, once, and the new name wins when both are set", () => {

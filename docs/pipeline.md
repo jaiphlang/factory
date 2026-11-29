@@ -26,7 +26,7 @@ Ship runs the repository's ship flow, which by default pulls the shipped commit 
 | Def | Agent? | What it does |
 |---|---|---|
 | `triage` | yes, read-only | Reads the request against the backlog. Answers `planned`, `split`, `needs_info` or `declined`, cuts the work into tasks, rates risk, writes each plan. |
-| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the tests that change can affect (or the full check when [`build_check`](configuration.md) is `full` or that selection is not trusted) with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). Answers `built`; `needs_info` when only the requester can answer what it needs (the question goes to you); `failed` when it cannot build the plan (Needs attention, with its reason). |
+| `build` | yes | Implements the plan in a scratch clone, moves the work onto the clone's newest commit, runs the tests that change can affect (none when that selection is not trusted; the full check runs in Integrate) with up to three repair attempts, and leaves `changes.patch` with the builder's [confidence](scores.md). Answers `built`; `needs_info` when only the requester can answer what it needs (the question goes to you); `failed` when it cannot build the plan (Needs attention, with its reason). |
 | `review` | yes, read-only | A reviewing agent reads the builder's patch on the commit it was built on, right after the build and several at a time, with the builder's test outcome (`tests`). It scores the patch's [quality](scores.md) and answers `approve`, `reject` or `unsure`. Its status, reason, notes and scores are what the gates and a human review see. |
 | `integrate` | only on conflicts | The merge queue. Replays a batch of approved patches onto the newest commit, resolves a conflict with an agent, runs the full tests and the contract check once on the combined tree, bisects a failing batch, and lands each passing patch as one commit ([Checking and landing](checking-and-landing.md#checking-and-landing)). |
 | `rewire` | yes | Changes the factory's own workflows from a written instruction. May read everything, may change only `.jaiph/`. Answers as build; the answer to its question goes to its next attempt, not to triage. |
@@ -42,7 +42,7 @@ Ship runs the repository's ship flow, which by default pulls the shipped commit 
 | `doctor` (Dr. Watson) | yes, no tools | Diagnoses a hung run from the facts a script gathers and names one fix; see [Dr. Watson](watchdog.md#the-doctor). Optional in the contract. |
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `lib/agents.jh` whether an agent can take work. Runs on the host. |
 
-**Where the check command runs.** Build's verify and each repair use [`build_check`](configuration.md) (default `affected`): the tests the change can affect, or the full check when that selection is not trusted. `full` makes Build run the full check. Integrate always runs the full check on the tree that lands, and nothing lands without it. Affected tests do not take a check slot. The selection rules are in [Capacity](capacity.md#what-runs-at-once).
+**Where the check command runs.** Build never runs the full check. Its verify and each repair run the tests the change can affect, or nothing, with one log line saying why, when that selection is not trusted. Integrate runs the full check once, on the tree that lands, and nothing lands without it. The selection rules are in [Capacity](capacity.md#what-runs-at-once).
 
 ```
 new issue ───────▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built
@@ -169,4 +169,4 @@ When a run is settled (`server/factory/settle.mjs`) and the worker times out or 
 
 When the same error repeats for more than five minutes, the factory opens one issue (fingerprint `tick-error:<error>`) and keeps its body current; it never opens a second while that one is open. When the error stops, the issue is rejected if nobody has started on it, otherwise it gets a note and stays open.
 
-**Where the rest lives.** [Gates](gates.md) says when a human decides and when a patch lands without you. [Checking and landing](checking-and-landing.md) covers Integrate, the lane and landing. [Capacity](capacity.md) covers what runs at once, agent and check slots, and the capacity gate.
+**Where the rest lives.** [Gates](gates.md) says when a human decides and when a patch lands without you. [Checking and landing](checking-and-landing.md) covers Integrate, the lane and landing. [Capacity](capacity.md) covers what runs at once, agent slots, and the capacity gate.

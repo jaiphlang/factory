@@ -15,8 +15,7 @@
 //
 // Symptoms: a run with no sign of life for policy.stall_minutes (while its
 // agent is at work, no output and no heartbeat reporting that much silence;
-// otherwise no new event in its journal; never while it waits for a check
-// slot, and from the end of that wait), a run past its stage's time
+// otherwise no new event in its journal), a run past its stage's time
 // limit, a worker that cannot be started, work waiting with nothing running
 // and no reason, and the same tick error repeating (which tick-error.mjs
 // turns into one issue). A stalled or overtime run of an
@@ -29,14 +28,12 @@
 
 import { explainError } from "../core/explain.mjs";
 import { clip } from "../core/text.mjs";
-import { forgetOutput, lastOutput, lastWait } from "./liveness.mjs";
+import { forgetOutput, lastOutput } from "./liveness.mjs";
 import { describePause, inGrace, notePause, pausedWithin, resumedAt } from "./pause.mjs";
 import { runKey } from "./run-dir.mjs";
 import { STAGES, stageKey, stageLabel } from "./stages.mjs";
 import { REPEAT_MS } from "./tick-error.mjs";
 
-// The note of a run waiting for a check slot, for /api/status (liveness.mjs).
-export { checkWait } from "./liveness.mjs";
 
 export const SYMPTOMS = ["stalled", "overtime", "worker_down", "queue_idle", "lane_idle", "tick_error"];
 // How long a run may take, per stage, before it is flagged.
@@ -58,8 +55,7 @@ const minutes = (ms) => Math.max(1, Math.round(ms / 60000));
 const short = (runId) => String(runId).slice(0, 8);
 
 function stateOf(factory) {
-  factory.watchdogState ??= { symptoms: [], since: new Map(), told: new Map(), journals: new Map(), revived: new Map(), waits: new Map(), tick: null, pauses: [] };
-  factory.watchdogState.waits ??= new Map();
+  factory.watchdogState ??= { symptoms: [], since: new Map(), told: new Map(), journals: new Map(), revived: new Map(), tick: null, pauses: [] };
   return factory.watchdogState;
 }
 
@@ -211,22 +207,11 @@ function runs(factory, state, symptoms, now) {
     const activity = state.journals.get(entry.run_id)?.activity ?? null;
     // Looked at every pass, so the doctor's window has a last look.
     const printed = lastOutput(factory, entry.run_id, now);
-    // Waiting for a check slot is not silence; it ends at the last look
-    // that saw the wait.
-    const waited = lastWait(factory, entry.run_id);
-    const span = state.waits.get(entry.run_id) ?? { ms: 0, last: null };
-    if (waited === now) {
-      if (span.last !== null) span.ms += now - span.last;
-      span.last = now;
-    } else {
-      span.last = null;
-    }
-    state.waits.set(entry.run_id, span);
     // A remote run whose worker does not answer is not silent: remote-lost.mjs ends it.
     if (!checking || factory.remoteMisses?.has(entry.run_id)) continue;
     const started = Date.parse(entry.started_at) || now;
     const beats = activity?.silent_s && (activity.beat_at ?? now) - activity.silent_s * 1000 >= resumed;
-    let from = Math.max(activity?.last_at ?? started, resumed, waited ?? -Infinity);
+    let from = Math.max(activity?.last_at ?? started, resumed);
     let quiet = Math.max(now - from, beats && activity.growing ? activity.silent_s * 1000 : 0);
     const prompting = Boolean(activity?.prompting);
     if (prompting) {
@@ -237,7 +222,6 @@ function runs(factory, state, symptoms, now) {
       from = Math.max(from, printed ?? -Infinity);
       quiet = Math.max(now - from, current ? activity.silent_s * 1000 : 0);
     }
-    if (waited === now) quiet = 0;
     const ran = now - started - pausedWithin(pauses, started, now);
     // quiet_since: where the silence it reports begins, for the doctor.
     const run = { run_id: entry.run_id, def: entry.def, issue: entry.issue ?? "", stage: entry.stage ?? "", tail: activity?.tail ?? [], quiet_since: new Date(now - quiet).toISOString() };
@@ -248,7 +232,7 @@ function runs(factory, state, symptoms, now) {
       const agent = beats ? `, and its agent has printed nothing for ${minutes(activity.silent_s * 1000)} minutes` : "";
       symptoms.push({ type: "stalled", ...run, text: `No new event from ${name} for ${minutes(quiet)} minutes${agent}.` });
     }
-    const budget = factory.overBudget?.(entry, ran - span.ms);
+    const budget = factory.overBudget?.(entry, ran);
     if (budget) over.push(budget);
     const stageLimit = STAGE_LIMIT_MINUTES[stageKey(entry.stage)];
     if (stageLimit && ran >= stageLimit * 60000) {
@@ -257,7 +241,6 @@ function runs(factory, state, symptoms, now) {
   }
   const active = new Set(factory.store.state.active.map((entry) => entry.run_id));
   for (const runId of state.journals.keys()) if (!active.has(runId)) state.journals.delete(runId);
-  for (const runId of state.waits.keys()) if (!active.has(runId)) state.waits.delete(runId);
   forgetOutput(factory, active);
   return over;
 }

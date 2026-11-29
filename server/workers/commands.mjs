@@ -208,10 +208,9 @@ export async function dockerCommand(worker, root) {
     // only the toolchain, so a new grant or contract needs no rebuild.
     "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
     "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
-    // Beside the contract, where Build's check finds them (flows/lib/tests.jh).
+    // Beside the contract, where Build's verify finds it (flows/build.jh).
     // The selector has to be mounted or a Docker build cannot see it and
-    // runs the full check again. Affected tests take no check slot.
-    "-v", `${join(config.home, "server", "workspace", "check-slots.mjs")}:/opt/factory/server/workspace/check-slots.mjs:ro`,
+    // runs no tests.
     "-v", `${join(config.home, "server", "workspace", "affected-tests.mjs")}:/opt/factory/server/workspace/affected-tests.mjs:ro`,
     "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
     ...pass.flatMap((key) => ["-e", key]),

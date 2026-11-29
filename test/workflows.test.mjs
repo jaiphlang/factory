@@ -99,7 +99,7 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.match(held.merge.reasons.join(";"), /always need a human/);
   assert.deepEqual(held.patch.paths, [".jaiph/factory/flows/triage.jh"]);
   await act(edit.id, "approve");
-  // Integrate runs the flow tests on the edit; under a full suite that can take minutes.
+  // Integrate runs the flow tests on a workflow edit: minutes under a full suite.
   await waitForState(edit.id, ["done"], 180000);
   assert.match(readFileSync(inClone(".jaiph/factory/flows/triage.jh"), "utf8"), /Edited by the demo agent/);
 
@@ -122,7 +122,7 @@ test("a workflow edit that breaks the def contract fails in Integrate and goes b
   const sent = await waitFor("the send-back", async () => {
     const issue = (await api(`/api/issues/${edit.id}`)).json;
     return issue.history.some((entry) => /in Integrate; sent back to build/.test(entry.note ?? "")) ? issue : null;
-  }, 90000);
+  }, 180000);
   assert.match(sent.thread.findLast((item) => item.kind === "check failed").text, /agent_ping: removed or no longer exported; the running factory still calls it|fails there/);
   assert.equal(cloneGit("rev-parse", "HEAD"), head, "nothing landed");
   assert.equal(cloneGit("status", "--porcelain", "--untracked-files=no"), "");

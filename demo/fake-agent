@@ -331,7 +331,7 @@ elif "<flow_edit" in prompt:  # edit the factory's workflows
         with open(usage, "w", encoding="utf-8") as handle:
             handle.write(re.sub(r"^(script read_usage use [^=]*?)\s*=", r"\1 FACTORY_NOT_GRANTED =", text, count=1, flags=re.M))
     print("Edited the workflows.\n" + built("Demo: one comment line in triage.jh."))
-elif "check command failed" in prompt:
+elif "The tests that cover your change failed" in prompt:
     append_work("check repaired")
     print("Repaired.\n" + repaired("Demo: repaired what the check command reported."))
 elif "did not have the shape the factory asks for" in prompt:  # a build's answer, restated

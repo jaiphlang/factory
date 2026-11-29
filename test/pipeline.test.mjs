@@ -302,11 +302,12 @@ test("a failing check is repaired by the agent before the Check step", async () 
   assert.match((await api(`/api/issues/${id}/patch`)).json, /check repaired/);
   const build = done.runs.find((run) => run.def === "build");
   const run = (await api(`/api/runs/${encodeURIComponent(build.key)}`)).json;
-  const checks = run.steps.filter((step) => step.name.endsWith("run_check"));
-  // The run_check def and the script inside it both end in run_check, so
-  // each check shows up twice: the first fails, the last (the retry) passes.
-  const passed = checks.map((step) => step.status === 0);
-  assert.deepEqual([passed[0], passed.at(-1)], [false, true], "first check fails, the retry passes");
+  assert.equal(run.steps.some((step) => step.name.endsWith("run_check")), false, "Build never runs the full check");
+  const tests = run.steps.filter((step) => step.name.endsWith("run_affected"));
+  // The def and the script inside it both end in run_affected, so each run
+  // shows up twice: the first fails, the last (the retry) passes.
+  const passed = tests.map((step) => step.status === 0);
+  assert.deepEqual([passed[0], passed.at(-1)], [false, true], "the affected test fails first, the retry passes");
 });
 
 test("an approval survives Integrate's replay when it changed nothing, or only the lines around it", async () => {

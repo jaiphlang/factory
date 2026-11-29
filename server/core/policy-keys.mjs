@@ -15,8 +15,9 @@ const LEGACY_APPROVAL = { always: 0, risky: 3, never: 10 };
 // proposals chose which audit findings skipped acceptance; every new issue
 // now goes to triage, so it is ignored too, as is build_floor_percent (max_agents).
 // Nothing ships by itself any more: auto_update and max_drift_minutes are ignored.
+// max_parallel_checks is ignored too: Build runs no full check, so nothing waits for one.
 export function migratePolicy(policy = {}) {
-  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, build_floor_percent: _floor, auto_update: _auto, max_drift_minutes: _drift, ...rest } = policy;
+  const { plan_approval: legacy, usage_threshold: _threshold, proposals: _proposals, build_floor_percent: _floor, auto_update: _auto, max_drift_minutes: _drift, max_parallel_checks: _checks, ...rest } = policy;
   if (rest.risk_threshold === undefined && legacy in LEGACY_APPROVAL) rest.risk_threshold = LEGACY_APPROVAL[legacy];
   return adoptPolicyKeys(rest).policy;
 }

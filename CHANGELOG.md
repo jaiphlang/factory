@@ -21,6 +21,7 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Changed
 
+- Build never runs the full check; Integrate runs it once per patch, on the tree that lands. When the affected-test selection is not trusted, Build runs no tests and logs one line ("the full check runs in Integrate (package.json changed)"); a changed test helper runs the tests that import it. `build_check` and `policy.max_parallel_checks` are removed along with the check slots: an old `factory.json` that sets them loads with one note ([configuration](docs/configuration.md)).
 - `GITHUB_TOKEN` and `FACTORY_GITHUB_API` are no longer granted to every host run: the GitHub schedule lists them in `env`. To keep the GitHub import, add `"env": ["GITHUB_TOKEN", "FACTORY_GITHUB_API"]` to its schedule in `factory.json`; with none, keep a disabled schedule that lists them so the workflows still load.
 - `ship_env` and a schedule's `env` refuse system names (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `JAIPH_*`) and every key the factory grants itself.
 - A triage settle is one row on the Floor and in History, with the values it set.

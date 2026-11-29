@@ -18,7 +18,7 @@ const T0 = Date.parse("2026-11-27T10:00:00Z");
 const MINUTE = 60000;
 const at = (minutes) => new Date(T0 + minutes * MINUTE).toISOString().replace(/\.\d+Z$/, "Z");
 
-function setup({ def = "build", stage = "build", issueId = "I-0001", state = "building", slotWaits = null } = {}) {
+function setup({ def = "build", stage = "build", issueId = "I-0001", state = "building" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "budget-"));
   const cloneDir = join(root, "clone");
   mkdirSync(join(cloneDir, "flows", "lib"), { recursive: true });
@@ -61,7 +61,6 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
     policy: { stall_minutes: 600 },
     paused: false, lastError: "", flowsChanged: false, errorRun: null,
     workers: { current: () => [], byRun: () => ({ cancel: async (runId) => cancelled.push(runId) }), restarting: false },
-    slots: slotWaits ? { waitNote: (_key, now) => (slotWaits(now) ? "waiting for a check slot: 2 of 2 in use" : "") } : null,
     log() {}, setup: () => [], idleReason: () => null, laneBusy: () => false, repo: { needsSync: () => false }, syncProblem: () => "",
   };
   factory.repo = Object.assign(new Repo(factory.config), { needsSync: () => false });
@@ -116,16 +115,6 @@ test("with nothing in a scratch clone the reason says no partial work was kept",
   const { factory, issue } = setup();
   await watch(factory, T0 + 61 * MINUTE);
   assert.match(issue.error, /It left no partial work to keep\./);
-});
-
-test("a wait for a check slot does not count against the budget", async () => {
-  // Waiting for a slot from minute 30 to 50.
-  const { factory, issue, cancelled } = setup({ slotWaits: (now) => now >= T0 + 30 * MINUTE && now <= T0 + 50 * MINUTE });
-  for (let minute = 0; minute <= 75; minute += 1) await watch(factory, T0 + minute * MINUTE);
-  assert.deepEqual(cancelled, [], "75 minutes less 20 waiting is under 60");
-  await watch(factory, T0 + 81 * MINUTE);
-  assert.deepEqual(cancelled, ["run-1"]);
-  assert.equal(issue.state, "attention");
 });
 
 test("a stage with no budget in agents.jh is never stopped for time", async () => {

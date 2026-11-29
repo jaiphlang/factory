@@ -16,7 +16,7 @@ import {
 } from "../workspace/index.mjs";
 
 const FILE = ".jaiph/factory/factory.json";
-const NUMBERS = ["max_agents", "max_parallel_builds", "max_parallel_checks", "check_batch", "max_runs_per_day", "auto_land_max_lines", "max_review_fixes", "risk_threshold", "min_confidence", "min_quality", "rebuild_below_quality", "stall_minutes", "pause_grace_minutes"];
+const NUMBERS = ["max_agents", "max_parallel_builds", "check_batch", "max_runs_per_day", "auto_land_max_lines", "max_review_fixes", "risk_threshold", "min_confidence", "min_quality", "rebuild_below_quality", "stall_minutes", "pause_grace_minutes"];
 const CHOICES = ["auto_land"];
 
 // Ledger values from older factories that the file does not have yet.

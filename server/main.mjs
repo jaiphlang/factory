@@ -11,7 +11,7 @@ import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, openLedger } from "./boot.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  CheckSlots, ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
+  ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -61,9 +61,7 @@ export async function start(env = process.env) {
     : new RunsReader(config.runsDir, archive);
   const files = new Files(config);
   const skills = new Skills(config);
-  // Shared with every check the workflows run, through the scratch mount.
-  const slots = new CheckSlots(join(config.scratchDir, ".check-slots"));
-  const factory = new Factory({ config, store, workers, runs, repo, slots, log });
+  const factory = new Factory({ config, store, workers, runs, repo, log });
   factory.bindSecrets();
   const context = new ContextRepos(config, log);
   const landed = new LandedTree(config, log);

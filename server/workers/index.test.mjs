@@ -47,7 +47,7 @@ test("the agent container runs the resolved image and never pulls it", async () 
   assert.deepEqual(mounts.filter((mount) => mount.includes("/state/archive")), ["/state/archive:/archive:ro"]);
   // Beside the contract, so a Docker build can select affected tests.
   assert.ok(mounts.includes("/factory/contract.json:/opt/factory/contract.json:ro"));
-  assert.ok(mounts.includes("/factory/server/workspace/check-slots.mjs:/opt/factory/server/workspace/check-slots.mjs:ro"));
+  assert.ok(!mounts.some((mount) => mount.includes("check-slots")), "check slots are gone");
   assert.ok(mounts.includes("/factory/server/workspace/affected-tests.mjs:/opt/factory/server/workspace/affected-tests.mjs:ro"));
   assert.ok(!mounts.some((mount) => mount.includes("/ledger") || mount.includes("state.json") || mount.endsWith(":/ledger:ro")), "no ledger, and state.json never");
   for (const file of [

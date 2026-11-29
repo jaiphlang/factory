@@ -10,7 +10,7 @@ import { calibrationPanel, healthPanel, usagePanel } from "./stats.js";
 import { imageControl, saveSetting, select, slider } from "./parts.js";
 
 // These preselect Save to this machine. Every other edited value preselects the repository.
-const MACHINE = new Set(["max_agents", "max_parallel_builds", "stall_minutes", "max_runs_per_day", "usage_gate", "max_parallel_checks", "worker_image"]);
+const MACHINE = new Set(["max_agents", "max_parallel_builds", "stall_minutes", "max_runs_per_day", "usage_gate", "worker_image"]);
 
 const machineSource = (status, key) => ((status.overrides ?? []).includes(key) ? "This machine" : "Repository");
 

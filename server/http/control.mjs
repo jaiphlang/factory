@@ -103,7 +103,7 @@ export function status({ config, store, factory, workers, runs, repo, context })
     // How many issues wait, by kind; a blocked issue is never a slot wait.
     waiting: factory.waitCounts(issues),
     needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map((issue) => issueCard(issue, factory.waitReason(issue))),
-    in_flight: inFlight(store.state.active, issues, runs, (entry) => factory.checkWait(entry.run_id)),
+    in_flight: inFlight(store.state.active, issues, runs),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),
     // The freeze sentence for the merge and land station keys, or null.
@@ -122,13 +122,11 @@ export function status({ config, store, factory, workers, runs, repo, context })
   return redactTree(body, config.shipSecrets ?? store.secretValues ?? []);
 }
 
-// Running entries with their run key and, for issue runs, the issue title;
-// `note` says why one waits ("waiting for a check slot: …"), if it does.
-export function inFlight(active, issues, runs, noteOf = () => "") {
+// Running entries with their run key and, for issue runs, the issue title.
+export function inFlight(active, issues, runs) {
   return active.map((entry) => {
     const title = entry.issue ? issues.find((issue) => issue.id === entry.issue)?.title : undefined;
-    const note = noteOf(entry);
-    return { ...entry, ...(title ? { title } : {}), ...(note ? { note } : {}), key: runs.keyForRunId(entry.run_id, { key: entry.key, def: entry.def }) };
+    return { ...entry, ...(title ? { title } : {}), key: runs.keyForRunId(entry.run_id, { key: entry.key, def: entry.def }) };
   });
 }
 
