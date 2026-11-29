@@ -27,6 +27,7 @@
 
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
+import { markCancelled } from "./cancel.mjs";
 import { OUTPUT_WINDOW_MS, printedSince } from "./liveness.mjs";
 import { inGrace, pausedWithin } from "./pause.mjs";
 import { STAGES, stageKey, stageLabel } from "./stages.mjs";
@@ -55,9 +56,13 @@ function say(factory, issue, text) {
   factory.log(`doctor: ${issue.id}: ${text}`);
 }
 
-async function stopRun(factory, entry, by) {
-  entry.cancelled_by = by;
-  factory.store.saveState();
+const reasonFor = {
+  watchdog: "the run is past a limit the watchdog sets or its fixes are used up",
+  doctor: "Dr. Watson's finding",
+};
+
+export async function stopRun(factory, entry, by) {
+  markCancelled(factory, entry, { caller: by, reason: reasonFor[by] ?? "Dr. Watson's finding" });
   await factory.workers.byRun(entry).cancel(entry.run_id).catch((error) => factory.log(`doctor: could not cancel ${runName(entry)}: ${error.message}`));
 }
 

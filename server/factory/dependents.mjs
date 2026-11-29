@@ -45,9 +45,13 @@ export function dependentChoices(factory, issue, map = {}) {
 // such as "rejected: <reason>" or "reverted"; `reason` is the human's note.
 export async function settleDependents(factory, closed, choices, { how, reason = "", by }) {
   for (const { issue, choice } of choices) {
-    // A run in flight is cancelled first, as a note does, so the tick does
-    // not start a second one.
-    await factory.cancelActiveRun(issue);
+    // A person's choice cancels a run in flight first, as a note does, so the
+    // tick does not start a second one. The factory's own release leaves a
+    // dependent that already has a run: `after` stays set once the
+    // dependency lands, so such a run was started on purpose.
+    const running = factory.store.state.active.some((item) => item.issue === issue.id || item.batch?.includes(issue.id));
+    if (running && by === "factory") continue;
+    await factory.cancelActiveRun(issue, { caller: "human", reason: `${by} chose ${choice} for ${issue.id} when ${closed.id} was ${how}` });
     if (choice === "reject") {
       factory.store.say(issue, by, "rejected", `Rejected with ${closed.id}${reason ? `: ${reason}` : ""}`);
       factory.store.transition(issue, "rejected", by, `rejected with ${closed.id}`);

@@ -9,6 +9,7 @@ import * as assistant from "./assistant.mjs";
 import * as audits from "./audits.mjs";
 import * as autoUpdate from "./auto-update.mjs";
 import * as budget from "./budget.mjs";
+import * as cancel from "./cancel.mjs";
 import * as chain from "./chain.mjs";
 import * as clone from "./clone.mjs";
 import * as conflicts from "./conflicts.mjs";
@@ -50,4 +51,4 @@ import * as workflows from "./workflows.mjs";
 export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { INTEGRATE_DEF } from "./integrate.mjs";
 
-export const TOPICS = [actions, archive, assistant, audits, autoUpdate, budget, chain, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, integrate, integrateSettle, intake, needs, outcomes, overlap, parentPolicy, releaseUpdate, remoteLost, requests, schedules, settle, settings, shutdown, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+export const TOPICS = [actions, archive, assistant, audits, autoUpdate, budget, cancel, chain, clone, conflicts, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, integrate, integrateSettle, intake, needs, outcomes, overlap, parentPolicy, releaseUpdate, remoteLost, requests, schedules, settle, settings, shutdown, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { settleIntegrateRun } from "../server/factory/integrate-settle.mjs";
+import { cutOffByFactory } from "../server/factory/cancel.mjs";
 import { clearShutdownMarker, cutOffByShutdown, writeShutdownMarker } from "../server/factory/shutdown.mjs";
 import { failIssue, needsAttention, requeueInterrupted, settle } from "../server/factory/settle.mjs";
 
@@ -23,6 +24,7 @@ function fakeFactory() {
     },
   };
   factory.cutOffByShutdown = (status, text) => cutOffByShutdown(factory, status, text);
+  factory.cutOffByFactory = (entry) => cutOffByFactory(factory, entry);
   factory.failIssue = (issue, stage, message) => failIssue(factory, issue, stage, message);
   factory.needsAttention = (issue, from, message, note) => needsAttention(factory, issue, from, message, note);
   return factory;
@@ -74,7 +76,7 @@ test("an interrupted landing waits for a human", () => {
 
 // Settles one run of `stage` through the real settle(), with a worker that
 // reports the given run.
-async function settleRun(stage, state, run, interruptions = 0, setup = () => {}) {
+async function settleRun(stage, state, run, interruptions = 0, setup = () => {}, extra = {}) {
   const factory = fakeFactory();
   factory.config = { stateDir: mkdtempSync(join(tmpdir(), "interrupted-")) };
   setup(factory);
@@ -86,7 +88,7 @@ async function settleRun(stage, state, run, interruptions = 0, setup = () => {})
   factory.workers = { byRun: () => ({ getRun: async () => run }) };
   factory.store.removeActive = () => {};
   factory.store.getIssue = () => target;
-  await settle(factory, { role: "agent", run_id: "r1", issue: target.id, stage, def: stage });
+  await settle(factory, { role: "agent", run_id: "r1", issue: target.id, stage, def: stage, ...extra });
   return target;
 }
 
@@ -169,4 +171,30 @@ test("a SIGINT kill with no shutdown and no marker still fails; a land stage wai
     factory.shuttingDown = true;
   });
   assert.equal(landing.state, "attention");
+});
+
+const CANCELLED = { status: "cancelled", result_text: "cancelled" };
+
+test("a cancel by the factory for another reason goes back in line; budget and human cancels settle as before", async () => {
+  const by = (caller) => ({ cancelled_by: { caller, reason: "because" } });
+  const released = await settleRun("build", "building", CANCELLED, 0, () => {}, by("factory"));
+  assert.equal(released.state, "ready");
+  assert.equal(released.interruptions, 1);
+  const old = await settleRun("build", "building", CANCELLED, 0, () => {}, { cancelled_by: "factory" });
+  assert.equal(old.state, "ready", "an old string entry is the caller");
+  const budget = await settleRun("build", "building", CANCELLED, 0, () => {}, by("budget"));
+  assert.equal(budget.state, "attention");
+  assert.equal(budget.interruptions, 0);
+  const human = await settleRun("build", "building", CANCELLED, 0, () => {}, by("human"));
+  assert.equal(human.state, "attention");
+  assert.match(human.history.at(-1).note, /cancelled by you/);
+});
+
+test("a cancel with no cancelled_by goes back in line with a logged warning, never a plain failure", async () => {
+  const lines = [];
+  const target = await settleRun("build", "building", CANCELLED, 0, (factory) => { factory.log = (line) => lines.push(line); });
+  assert.equal(target.state, "ready");
+  assert.equal(target.interruptions, 1);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /cancelled with no caller recorded/);
 });

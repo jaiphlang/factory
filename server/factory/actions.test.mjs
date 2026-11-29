@@ -32,7 +32,7 @@ function factory(current, { active = [], failCancel, issues = [current] } = {}) 
     logs,
     saved,
     log: (message) => logs.push(message),
-    cancelActiveRun(target) { return cancelActiveRun(this, target); },
+    cancelActiveRun(target, who) { return cancelActiveRun(this, target, who); },
     dependentsOf(id) { return dependentsOf(this, id); },
     dependentChoices(target, map) { return dependentChoices(this, target, map); },
     settleDependents(closed, choices, options) { return settleDependents(this, closed, choices, options); },
@@ -50,6 +50,7 @@ function factory(current, { active = [], failCancel, issues = [current] } = {}) 
       removeActive(runId) {
         this.state.active = this.state.active.filter((entry) => entry.run_id !== runId);
       },
+      saveState() {},
       state: { active },
     },
     workers: {
@@ -253,7 +254,7 @@ test("a run that settles during cancel still records the comment and requeues", 
   assert.equal(current.runs[0].status, "succeeded", "a finished run is not marked cancelled");
   assert.equal(current.thread.at(-1).text, "also cover retries");
   assert.equal(current.history.at(-1).note, "sent back to triage");
-  assert.equal(app.logs.length, 0);
+  assert.deepEqual(app.logs.filter((line) => !line.startsWith("cancel:")), []);
 });
 
 test("a comment that finds the issue now closed keeps the note and does not requeue", async () => {
@@ -273,7 +274,7 @@ test("a comment that finds the issue now closed keeps the note and does not requ
     assert.equal(current.state, state);
     assert.equal(current.history.length, 0);
     assert.equal(current.thread.at(-1).text, "also cover retries");
-    assert.equal(app.logs.length, 0);
+    assert.deepEqual(app.logs.filter((line) => !line.startsWith("cancel:")), []);
   }
 });
 
@@ -366,9 +367,9 @@ test("an unexpected cancel error is logged with its stack", async () => {
     failCancel: () => { throw Object.assign(new Error("agent worker is down"), { status: 503 }); },
   });
   await assert.rejects(() => act(app, current.id, "comment", { text: "stop" }), /agent worker is down/);
-  assert.match(app.logs[0], /comment I-1:/);
-  assert.match(app.logs[0], /agent worker is down/);
-  assert.match(app.logs[0], /\n +at /);
+  const line = app.logs.find((text) => text.startsWith("comment I-1:"));
+  assert.match(line, /agent worker is down/);
+  assert.match(line, /\n +at /);
   assert.equal(current.thread.length, 0, "the note is not recorded when cancel fails");
   assert.equal(current.state, "building");
 });

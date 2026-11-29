@@ -324,7 +324,8 @@ export async function settle(factory, entry) {
     if (!issue || !STAGES[stage] || stage === "check" || issue.state !== STAGES[stage].during) return;
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = status;
-    if (entry.cancelled_by === "human" && status !== "succeeded") {
+    const caller = entry.cancelled_by?.caller ?? entry.cancelled_by; // an older entry holds the caller alone
+    if (caller === "human" && status !== "succeeded") {
       // Your cancel is not a failure: say so, and how to go on.
       const label = stageLabel(stage);
       factory.needsAttention(issue, STAGES[stage].from,
@@ -332,7 +333,11 @@ export async function settle(factory, entry) {
         `${label} cancelled by you`);
       return;
     }
-    if (entry.cancelled_by === "doctor" && status !== "succeeded") return factory.afterDoctor(issue, entry);
+    if (caller === "doctor" && status !== "succeeded") return factory.afterDoctor(issue, entry);
+    if (status === "cancelled" && factory.cutOffByFactory(entry)) {
+      factory.requeueInterrupted(issue, stage, text);
+      return;
+    }
     // The text is only trusted on a failed run: a finished one may mention it.
     // A run lost on a remote worker is failed, never run again here.
     if (worker.remote && (!run || status === "interrupted")) return factory.remoteLost(entry);

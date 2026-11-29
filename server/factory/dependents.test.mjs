@@ -14,6 +14,7 @@ function setup(t, result = null) {
   const dir = mkdtempSync(join(tmpdir(), "factory-dependents-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const store = new Store(dir);
+  store.state.active = []; // the ledger's default state array is shared between stores
   const cancelled = [];
   const worker = {
     cancel: async (runId) => cancelled.push(runId),
@@ -76,23 +77,44 @@ test("each dependent down a chain gets its own choice, applied once", async (t) 
   assert.equal(c.history.filter((entry) => entry.to === "queued").length, 1);
 });
 
-test("a dependent with a run in flight has it cancelled first", async (t) => {
-  const { store, factory, cancelled, issue } = setup(t);
-  const a = issue("A", { state: "done" });
+function building(store, issue, a) {
   const b = issue("B", { after: a.id, state: "building" });
   b.runs.push({ run_id: "run-1", def: "build", status: "running" });
-  store.addActive({ issue: b.id, run_id: "run-1", stage: "build" });
+  const entry = { issue: b.id, run_id: "run-1", stage: "build", def: "build" };
+  store.addActive(entry);
+  return { b, entry };
+}
+
+test("the factory's own release leaves a dependent that already has a run going", async (t) => {
+  const { store, factory, cancelled, issue } = setup(t);
+  const a = issue("A", { state: "done" });
+  const { b, entry } = building(store, issue, a);
   // The Undo issue that takes it out landed.
   const undo = issue("Undo A", { state: "done", undoes: a.id });
   undo.commit = "abc123";
   await factory.afterLanding(undo);
   assert.equal(a.state, "reverted");
+  assert.deepEqual(cancelled, []);
+  assert.equal(b.runs[0].status, "running");
+  assert.deepEqual(store.state.active, [entry]);
+  assert.equal(b.state, "building");
+  assert.equal(entry.cancelled_by, undefined);
+});
+
+test("a person's reject still cancels a dependent with a run in flight, naming the caller", async (t) => {
+  const { store, factory, cancelled, issue } = setup(t);
+  const a = issue("A");
+  const { b } = building(store, issue, a);
+  const lines = [];
+  factory.log = (line) => lines.push(line);
+  await factory.act(a.id, "reject", { text: "no" });
   assert.deepEqual(cancelled, ["run-1"]);
   assert.equal(b.runs[0].status, "cancelled");
   assert.equal(store.state.active.length, 0);
   assert.equal(b.state, "queued");
   assert.equal(b.after, "");
-  assert.deepEqual([b.thread.at(-1).by, b.thread.at(-1).text], ["factory", `${a.id}, which this issue waited for, was reverted`]);
+  assert.equal(lines.filter((line) => line.startsWith("cancel:")).length, 1);
+  assert.match(lines.find((line) => line.startsWith("cancel:")), /^cancel: human cancelled build run run-1 of I-\d+: .*chose triage/);
 });
 
 test("the dependents map: a missing entry goes to triage, a stranger or a bad choice is refused before anything changes", async (t) => {

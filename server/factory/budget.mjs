@@ -144,8 +144,7 @@ function tell(factory, issue, text) {
 export async function stopOverBudget(factory, found) {
   for (const { entry, minutes } of found) {
     if (!factory.store.state.active.some((item) => item.run_id === entry.run_id) || entry.cancelled_by) continue;
-    entry.cancelled_by = "budget";
-    factory.store.saveState();
+    factory.markCancelled(entry, { caller: "budget", reason: `over its ${minutes}-minute budget` });
     const name = `${entry.def} run ${short(entry.run_id)}`;
     try {
       await factory.workers.byRun(entry).cancel(entry.run_id);

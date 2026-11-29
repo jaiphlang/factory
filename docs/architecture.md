@@ -67,6 +67,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `budget.mjs` | Stopping a run past its time budget, keeping its partial work, and leaving its issue for a person. |
 | `release-update.mjs` | Update to a newer release from the UI: the wait for no run in flight, giving up after 30 minutes, Cancel update, the worker image pin, `pending-update.json` and the restart ([the release check](updating.md#the-release-check)). |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
+| `cancel.mjs` | The one way to cancel a run: records `cancelled_by` as `{caller, reason}`, logs one line, and tells settling when the factory itself cut a run off (`core/cancel.mjs` has the pure part). |
 | `doctor.mjs` | Dr. Watson: handing it a hung run, and carrying out its finding (cancel, restart, file an issue, start the stage again). |
 | `run-dir.mjs` | Which directory is the run the factory dispatched: the one its worker reported, kept on the active entry, else the lookup by id ([Finding a run by its id](ledger.md#finding-a-run-by-its-id)); not a topic. |
 | `liveness.mjs` | Whether a run is printing: when its step captures last grew, for the watchdog and before Dr. Watson acts. |

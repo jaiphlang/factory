@@ -2,6 +2,7 @@
 
 import { ActionError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
+import { cancelRun, markCancelled } from "./cancel.mjs";
 import { recordFieldChange } from "./fields.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 import { startRequests } from "./requests.mjs";
@@ -15,16 +16,12 @@ function alreadyFinished(error) {
 }
 
 // Stops the run in flight on an issue, if any, and forgets it.
-export async function cancelActiveRun(factory, issue) {
+export async function cancelActiveRun(factory, issue, who) {
   // An Integrate run holds every issue of its batch; cancelling it puts the
   // others back in approved when it settles.
   const entry = factory.store.state.active.find((item) => item.issue === issue.id || item.batch?.includes(issue.id));
   if (!entry) return false;
-  try {
-    await factory.workers.byRun(entry).cancel(entry.run_id);
-  } catch (error) {
-    if (!alreadyFinished(error)) throw error;
-  }
+  await cancelRun(factory, entry, who, alreadyFinished);
   // Settle may have already taken the entry; do not overwrite a finished run.
   if (!factory.store.state.active.some((item) => item.run_id === entry.run_id)) return false;
   const record = issue.runs.find((item) => item.run_id === entry.run_id);
@@ -82,7 +79,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       }
       // Any other open issue goes back to triage. Cancel an in-flight run
       // first so the tick does not start a second one, then record the note.
-      await cancelActiveRun(factory, issue);
+      await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} added a note to ${issue.id}` });
       refresh();
       const requeue = !CLOSED_STATES.includes(issue.state);
       // Sending it back ends a finished delegation, so a later question is ours.
@@ -157,7 +154,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       if (delegatedResult(issue)) throw new ActionError(`${issue.id} was built on ${issue.delegated.child}; ask for changes there, or approve or reject it here`);
       if (refusedSubmission(issue)) throw new ActionError(`${issue.id} was refused before triage, so no agent may build it; submit a corrected patch, or reject it`);
       requireNote("the requested changes");
-      await cancelActiveRun(factory, issue);
+      await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} requested changes on ${issue.id}` });
       refresh();
       if (!["review", "attention"].includes(issue.state)) {
         factory.store.say(issue, actor, "requested changes", note);
@@ -198,7 +195,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // Each issue that waits for this one goes back to triage unless the
       // map says reject. The map is checked before anything changes.
       const choices = factory.dependentChoices(issue, dependents ?? {});
-      await cancelActiveRun(factory, issue);
+      await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} rejected ${issue.id}` });
       refresh();
       if (!REJECTABLE.includes(issue.state)) {
         if (note) factory.store.say(issue, actor, "rejected", note);
@@ -243,7 +240,6 @@ export async function cancelIssue(factory, id) {
   const entry = factory.store.state.active.find((item) => item.issue === id || item.batch?.includes(id));
   if (!entry) throw new ActionError(`${id} has no run in flight`);
   // Marked first, so settling reads it as your cancel, not as a failure.
-  entry.cancelled_by = "human";
-  factory.store.saveState();
+  markCancelled(factory, entry, { caller: "human", reason: `${id} cancelled from the issue page` });
   await factory.workers.byRun(entry).cancel(entry.run_id);
 }

@@ -12,6 +12,7 @@ import { afterEach, test } from "node:test";
 
 import { remoteLost, remoteUnreached } from "../server/factory/remote-lost.mjs";
 import { settle, takePatch } from "../server/factory/settle.mjs";
+import { cutOffByFactory } from "../server/factory/cancel.mjs";
 import { cutOffByShutdown } from "../server/factory/shutdown.mjs";
 import { COPY_SCRIPT, PRUNE_SCRIPT, rewriteDockerArgs, rewriteProcess } from "../server/workers/remote-home.mjs";
 import { Workers } from "../server/workers/index.mjs";
@@ -266,6 +267,7 @@ function stub(context, runs) {
     needsAttention: (_issue, from, message, note) => failed.push({ from, message, note }),
     requeueInterrupted: () => failed.push({ requeued: true }),
     cutOffByShutdown: (status, text) => cutOffByShutdown(factory, status, text),
+    cutOffByFactory: (entry) => cutOffByFactory(factory, entry),
     remoteLost: (item) => remoteLost(factory, item),
     remoteUnreached: (item) => remoteUnreached(factory, item),
   };

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Repo, RunsReader } from "../workspace/index.mjs";
+import { markCancelled } from "./cancel.mjs";
 import { keepPartialWork, overBudget, stopOverBudget } from "./budget.mjs";
 import { needsAttention } from "./settle.mjs";
 import { authoredPatch } from "./submit.mjs";
@@ -67,6 +68,7 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
   factory.authoredPatch = (target, text, stage, base) => authoredPatch(factory, target, text, stage, base);
   factory.needsAttention = (target, from, message, note) => needsAttention(factory, target, from, message, note);
   factory.overBudget = (entry, worked) => overBudget(factory, entry, worked);
+  factory.markCancelled = (entry, who) => markCancelled(factory, entry, who);
   factory.stopOverBudget = (found) => stopOverBudget(factory, found);
   return { factory, issue, cancelled, root, run };
 }
@@ -133,7 +135,7 @@ test("a scheduled run that calls an agent has the audit budget: past it, it is c
   const { factory, cancelled } = setup({ def: "docs_parity", issueId: null });
   await watch(factory, T0 + 31 * MINUTE);
   assert.deepEqual(cancelled, ["run-1"]);
-  assert.equal(factory.store.state.active[0].cancelled_by, "budget", "left for settling, which records the schedule's failure");
+  assert.deepEqual(factory.store.state.active[0].cancelled_by, { caller: "budget", reason: "over its 30-minute budget" }, "left for settling, which records the schedule's failure");
   assert.match(factory.store.activity.at(-1).note, /docs_parity run run-1 ran over its 30-minute budget/);
   assert.ok(!existsSync(join(factory.config.scratchDir)));
 });

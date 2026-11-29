@@ -27,6 +27,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { cancelCaller } from "../core/cancel.mjs";
 import { takeKeyChanges } from "../core/key-changes.mjs";
 import { compareReplay, inspectPatch } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
@@ -187,12 +188,16 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
   }
   const waiting = () => members.filter((issue) => issue?.state === "merging");
   const what = entry.batch.length > 1 ? `a batch of ${entry.batch.length} (${entry.batch.join(", ")})` : entry.batch[0];
-  if (entry.cancelled_by === "human" && status !== "succeeded") {
+  if (cancelCaller(entry) === "human" && status !== "succeeded") {
     for (const issue of waiting()) factory.needsAttention(issue, "approved", "You cancelled this integrate. Retry to integrate it again, or reject it.", "integrate cancelled by you");
     return;
   }
-  if (entry.cancelled_by === "doctor" && status !== "succeeded") {
+  if (cancelCaller(entry) === "doctor" && status !== "succeeded") {
     for (const issue of waiting()) factory.afterDoctor(issue, entry);
+    return;
+  }
+  if (status === "cancelled" && factory.cutOffByFactory(entry)) {
+    for (const issue of waiting()) factory.requeueInterrupted(issue, "check", text);
     return;
   }
   if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text)) || factory.cutOffByShutdown(status, text)) {
