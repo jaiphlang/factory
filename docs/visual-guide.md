@@ -42,6 +42,10 @@ Every notice is one plain line of text, built by `notice(severity, …)` in `web
 
 On the Floor the notices sit directly above Needs you, in the same column. Other pages show them at the top. The Floor's idle line is a notice too; it is hidden when a worker, pause or budget notice already says the same.
 
+## Diffs
+
+Diffs keep standard diff colours: the `--diff-*` tokens (green, red, blue, amber, purple, faint and surface) in `web/styles.css` hold fixed values for the light and dark themes and are used only under `.diff-body`. This is the single exception to uchu-only; every other colour stays uchu.
+
 ## Grey
 
 Tags that carry no meaning of their own (kind, agent, source, other runs) are grey.

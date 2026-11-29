@@ -17,12 +17,12 @@ const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
 const without = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("the stylesheet has no hex or rgb colour literal, and oklch only in the uchu definitions", () => {
-  const values = [...without.matchAll(/[\w-]+\s*:\s*([^;{}]*)[;}]/g)].map((m) => m[1]).join("\n");
+  const values = [...without.matchAll(/([\w-]+)\s*:\s*([^;{}]*)[;}]/g)].filter((m) => !m[1].startsWith("--diff-")).map((m) => m[2]).join("\n");
   assert.doesNotMatch(values, /#[0-9a-fA-F]{3,8}\b/, "hex literal");
   assert.match([..."a { color: #fff; }\n.b { color: red; }".matchAll(/[\w-]+\s*:\s*([^;{}]*)[;}]/g)].map((m) => m[1]).join(" "), /#fff/, "scanner sees a hex in an earlier rule");
   assert.doesNotMatch(without, /\brgba?\(|\bhsla?\(/, "rgb or hsl literal");
   for (const line of without.split("\n")) {
-    if (/oklch\(\s*[\d.]/.test(line)) assert.match(line, /^\s*--uchu-[a-z]+-[1-9]: oklch\([\d. ]+\);$/, `non-uchu colour: ${line.trim()}`);
+    if (/oklch\(\s*[\d.]/.test(line) && !/^\s*--diff-[a-z]+: /.test(line)) assert.match(line, /^\s*--uchu-[a-z]+-[1-9]: oklch\([\d. ]+\);$/, `non-uchu colour: ${line.trim()}`);
   }
 });
 
@@ -66,4 +66,25 @@ test("tinted chips fill with the light uchu step of their hue", () => {
     assert.match(css, new RegExp(`\\.phase-${phase} \\{[^}]*--hue-soft: var\\(--${hue}-soft\\);`), phase);
   }
   assert.match(css, /background: var\(--hue-soft, /);
+});
+
+const DIFF_LIGHT = { green: "oklch(52% 0.15 150)", red: "oklch(53% 0.2 27)", blue: "oklch(55% 0.17 258)", amber: "oklch(58% 0.15 65)", purple: "oklch(52% 0.19 300)", faint: "#979ea8", surface: "#f5f6f7" };
+const DIFF_DARK = { green: "oklch(72% 0.16 150)", red: "oklch(70% 0.17 27)", blue: "oklch(72% 0.14 258)", amber: "oklch(78% 0.14 75)", purple: "oklch(74% 0.14 300)", faint: "#697482", surface: "#242a32" };
+
+test("the --diff-* tokens hold the standard diff colours in both themes", () => {
+  const light = css.match(/:root \{([\s\S]*?)\n\}/)[1];
+  const dark = css.match(/\[data-theme="dark"\] \{([\s\S]*?)\n\}/)[1];
+  for (const [block, values] of [[light, DIFF_LIGHT], [dark, DIFF_DARK]]) {
+    for (const [name, value] of Object.entries(values)) assert.ok(block.includes(`  --diff-${name}: ${value};\n`), `--diff-${name}`);
+  }
+});
+
+test(".diff-body add, del, hunk and tok-* use only --diff-* colour tokens", () => {
+  const rules = [...without.matchAll(/\.diff-body \.(add|del|hunk|tok-[a-z]+)\s*\{([^}]*)\}/g)];
+  assert.deepEqual(rules.map((m) => m[1]), ["add", "del", "hunk", "tok-kw", "tok-str", "tok-num", "tok-com"]);
+  for (const [, name, body] of rules) {
+    const refs = [...body.matchAll(/var\(--([a-z-]+)\)/g)].map((m) => m[1]).filter((v) => v !== "tint");
+    assert.ok(refs.length > 0, name);
+    for (const ref of refs) assert.match(ref, /^diff-/, `${name} uses --${ref}`);
+  }
 });

@@ -4,6 +4,13 @@
    default; [data-theme="dark"] switches every token. */
 
 :root {
+  --diff-green: oklch(52% 0.15 150);
+  --diff-red: oklch(53% 0.2 27);
+  --diff-blue: oklch(55% 0.17 258);
+  --diff-amber: oklch(58% 0.15 65);
+  --diff-purple: oklch(52% 0.19 300);
+  --diff-faint: #979ea8;
+  --diff-surface: #f5f6f7;
   /* Tells the browser which scheme its own parts use: scrollbars, form
      controls. It follows the theme toggle, not only the system setting. */
   color-scheme: light;
@@ -154,6 +161,13 @@
 }
 
 [data-theme="dark"] {
+  --diff-green: oklch(72% 0.16 150);
+  --diff-red: oklch(70% 0.17 27);
+  --diff-blue: oklch(72% 0.14 258);
+  --diff-amber: oklch(78% 0.14 75);
+  --diff-purple: oklch(74% 0.14 300);
+  --diff-faint: #697482;
+  --diff-surface: #242a32;
   color-scheme: dark;
   --bg: var(--uchu-yin-9);
   --bg-from: var(--uchu-yin-9);
@@ -2008,22 +2022,22 @@ pre,
 }
 
 .diff-body .add {
-  background: color-mix(in oklch, var(--green) var(--tint), var(--surface));
+  background: color-mix(in oklch, var(--diff-green) var(--tint), var(--diff-surface));
 }
 
 .diff-body .del {
-  background: color-mix(in oklch, var(--red) var(--tint), var(--surface));
+  background: color-mix(in oklch, var(--diff-red) var(--tint), var(--diff-surface));
 }
 
 .diff-body .hunk {
-  color: var(--blue);
-  background: color-mix(in oklch, var(--blue) calc(var(--tint) / 2), var(--surface));
+  color: var(--diff-blue);
+  background: color-mix(in oklch, var(--diff-blue) calc(var(--tint) / 2), var(--diff-surface));
 }
 
-.diff-body .tok-kw { color: var(--purple); }
-.diff-body .tok-str { color: var(--green); }
-.diff-body .tok-num { color: var(--amber); }
-.diff-body .tok-com { color: var(--faint); font-style: italic; }
+.diff-body .tok-kw { color: var(--diff-purple); }
+.diff-body .tok-str { color: var(--diff-green); }
+.diff-body .tok-num { color: var(--diff-amber); }
+.diff-body .tok-com { color: var(--diff-faint); font-style: italic; }
 
 /* Before and after of a changed image, audio or video file. */
 .media-pair {
