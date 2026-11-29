@@ -3,7 +3,7 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { filterItems, isMac as MAC, keyLabel } from "../lib/shortcuts.js";
+import { commandText, filterItems, isMac as MAC, keyLabel } from "../lib/shortcuts.js";
 import { ui } from "../lib/state.js";
 
 const MAX_SHOWN = 8;
@@ -52,7 +52,7 @@ export function openPalette(commands) {
   const input = h("input", { type: "text", role: "combobox", "aria-controls": "palette-list", "aria-expanded": "true", "aria-label": "Search commands and issues", placeholder: "Search commands and issues" });
 
   const commandRows = () => commands.filter((command) => command.id !== "palette" && command.id !== "close" && (!command.when || command.when()))
-    .map((command) => ({ text: command.label, label: command.label, hint: keyLabel(command, MAC), run: () => command.run() }));
+    .map((command) => ({ text: commandText(command), label: command.label, hint: keyLabel(command, MAC), run: () => command.run() }));
   const issueRows = () => issues.map((issue) => ({ text: `${issue.id} ${issue.title}`, label: `${issue.id} ${issue.title}`, snippet: issue.snippet, hint: "issue",
     run: () => { location.hash = `#/issue/${encodeURIComponent(issue.id)}`; } }));
   const shown = () => {
@@ -68,7 +68,7 @@ export function openPalette(commands) {
     index = Math.min(index, Math.max(rows.length - 1, 0));
     list.replaceChildren(...rows.map((row, at) => h("li", { role: "option", "aria-selected": at === index ? "true" : "false", class: at === index ? "selected" : "",
       onmousedown: (event) => { event.preventDefault(); choose(row); } },
-    h("span", { class: "palette-row" }, row.label, row.snippet ? h("small", {}, row.snippet) : null), h("kbd", {}, row.hint))));
+    h("span", { class: "palette-row" }, row.label, row.snippet ? h("small", {}, row.snippet) : null), row.hint ? h("kbd", {}, row.hint) : null)));
     if (failed) list.append(h("li", { class: "muted" }, failed));
     else if (!rows.length) list.append(h("li", { class: "muted" }, waiting ? "Searching…" : "No match"));
     input.setAttribute("aria-activedescendant", "");
@@ -129,7 +129,7 @@ export function openPalette(commands) {
 
 // Shortcuts that are available now, as the palette already filters.
 export function openCheatSheet(commands) {
-  const live = commands.filter((command) => !command.when || command.when());
+  const live = commands.filter((command) => command.keys && (!command.when || command.when()));
   const box = show("Keyboard shortcuts", h("h2", {}, "Shortcuts"),
     h("ul", { class: "plain-list keys" }, live.map((command) => h("li", {}, h("span", {}, command.label), h("kbd", {}, keyLabel(command, MAC))))));
   box.focus();

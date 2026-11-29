@@ -122,7 +122,7 @@ function faqEntries(status) {
 export function helpSections(status, commands, isMac, keyLabel) {
   return [
     { id: "shortcuts", title: "Keyboard shortcuts", kind: "keys",
-      entries: commands.map((command) => ({ title: command.label, key: keyLabel(command, isMac) })) },
+      entries: commands.filter((command) => command.keys).map((command) => ({ title: command.label, key: keyLabel(command, isMac) })) },
     { id: "stages", title: "Pipeline stages", kind: "steps", entries: STAGES.map(([title, text]) => ({ title, lines: [text] })) },
     { id: "config", title: "Version and config", kind: "facts", entries: configFacts(status) },
     { id: "faq", title: "FAQ and troubleshooting", kind: "faq", entries: faqEntries(status) },

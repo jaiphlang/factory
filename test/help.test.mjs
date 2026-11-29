@@ -94,6 +94,12 @@ test("all four sections render, with Esc among the shortcuts and the assistant b
   assert.match(side.textContent, /Each question is one agent run: 12 of 80 used in the last 24 hours/);
 });
 
+test("the shortcuts list leaves out commands with no keys", () => {
+  const commands = [{ id: "new", label: "New issue", keys: "n" }, { id: "theme", label: "Switch to dark mode" }];
+  const shortcuts = helpSections(status, commands, false, () => "N").find((section) => section.id === "shortcuts");
+  assert.deepEqual(shortcuts.entries.map((entry) => entry.title), ["New issue"]);
+});
+
 test("the config summary shows version, project, tiers and limits and no secrets", async () => {
   await render();
   const text = view.textContent;

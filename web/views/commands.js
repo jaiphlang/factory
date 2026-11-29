@@ -6,6 +6,8 @@
 import { closeDialog, openCheatSheet, openPalette, paletteOpen } from "./palette.js";
 import { ariaKeys, GO_KEYS, LINKS, neighbourIssue, STATION_KEYS } from "../lib/shortcuts.js";
 import { hooks, route, ui, view } from "../lib/state.js";
+import { currentTheme } from "../lib/background.js";
+import { toggleTheme } from "./chrome.js";
 import { STATIONS } from "./parts.js";
 
 // [button, label, second key of "a <key>"]
@@ -114,6 +116,9 @@ export function buildCommands() {
   for (const station of STATIONS.filter((entry) => entry.href)) {
     commands.push({ id: `flow-${station.key}`, label: `Open ${station.label}`, keys: ["f", STATION_KEYS[station.key]], run: () => { location.hash = station.href; } });
   }
+  // The label is read each time the palette opens, so it names the theme the switch would go to now.
+  commands.push({ id: "theme", get label() { return currentTheme() === "dark" ? "Switch to light mode" : "Switch to dark mode"; }, aliases: "theme dark light colour",
+    run: () => toggleTheme(currentTheme() === "dark" ? "light" : "dark") });
   for (const [name, label, key] of ACTIONS) {
     commands.push({ id: `issue-${name}`, label, keys: ["a", key], when: () => Boolean(button(name)), run: () => button(name)?.click() });
   }

@@ -1,7 +1,8 @@
 // The keyboard layer, as pure functions. A command is
 // { id, label, keys, when, run }: `keys` is one key ("?"), a chord of two
 // (["g", "i"]), or "mod+k" for Ctrl or Cmd. `when` (optional) says whether
-// the command is available right now.
+// the command is available right now. `keys` may be left out for a command
+// with no shortcut; `aliases` (optional) is extra words the palette matches.
 
 import { fuzzyScore } from "./fuzzy.js";
 
@@ -13,7 +14,7 @@ export function isTyping(target) {
   return Boolean(target) && (TYPING.has(target.tagName) || target.isContentEditable === true);
 }
 
-const sequence = (command) => [command.keys].flat();
+const sequence = (command) => [command.keys ?? []].flat();
 const available = (command) => !command.when || command.when();
 
 // Matches one keydown against the commands.
@@ -91,6 +92,9 @@ export function ariaKeys(commands, id) {
 }
 
 // Items ({ text, ... }) that match the query, best first; ties keep their order.
+// What the palette matches a command against: its label and any aliases.
+export const commandText = (command) => (command.aliases ? `${command.label} ${command.aliases}` : command.label);
+
 export function filterItems(items, query) {
   if (!query.trim()) return [...items];
   return items
