@@ -403,13 +403,31 @@ test("the worker-down idle line and a warning banner are one plain notice, above
   Object.assign(status, saved);
 });
 
-test("the stylesheet gives notices no box and colours them only by severity", async () => {
+test("a notice is a box coloured by severity, its text on one line until opened", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
-  const rule = (selector) => css.match(new RegExp(`\\n${selector.replace(/[.]/g, "\\.")} \\{([^}]*)\\}`))[1];
-  assert.doesNotMatch(rule(".notice"), /background:|border:|border-radius/);
-  assert.match(rule(".notice-error"), /color: var\(--red\)/);
-  assert.match(rule(".notice-warning"), /color: var\(--yellow\)/);
+  const rule = (selector) => {
+    const at = css.indexOf(`\n${selector} {`);
+    assert.ok(at >= 0, selector);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  assert.match(rule(".notice"), /border: 1px solid/);
+  assert.match(rule(".notice"), /background:/);
+  assert.match(rule(".notice > .notice-text"), /white-space: nowrap/);
+  assert.match(rule(".notice > .notice-text"), /text-overflow: ellipsis/);
+  assert.match(rule(".notice.open > .notice-text"), /white-space: normal/);
+  assert.match(rule(".notice-error"), /var\(--red\)/);
+  assert.match(rule(".notice-warning"), /--uchu-yellow-/);
   assert.doesNotMatch(css, /\.banner\b/);
   assert.doesNotMatch(css, /\.notice[^{]*\.phase-|\.notice[^{]*violet|\.notice[^{]*purple/);
+});
+
+test("a notice keeps its text in .notice-text and its buttons after it", async () => {
+  const { notice, h: make } = await import("../web/lib/dom.js");
+  const button = make("button", { class: "link" }, "Dismiss");
+  const box = notice("error", "A long message that does not fit on one line", button);
+  const [text, tail] = box.children;
+  assert.match(String(text.className), /notice-text/);
+  assert.equal(text.textContent, "A long message that does not fit on one line");
+  assert.equal(tail, button);
 });

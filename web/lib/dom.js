@@ -72,11 +72,20 @@ export function clearFieldError(target) {
 // A page-level message that persists until the cause is gone.
 export const banner = (message, bad = false) => notice(bad ? "error" : "info", message);
 
-// The one notice: a plain line of text, coloured only by severity (error stops
-// work, warning needs a look, info is muted). No box and no phase colour.
+// The one notice: a box coloured by severity (error stops work, warning needs
+// a look, info is neutral), never a phase colour. Its text stays on one line,
+// cut with an ellipsis; clicking the text shows it in full. Buttons and
+// details sit after the text and keep working.
+const NOTICE_TAIL = new Set(["button", "details"]);
 export function notice(severity, ...children) {
   const level = ["error", "warning", "info"].includes(severity) ? severity : "info";
-  return h("div", { class: `notice notice-${level}`, role: "status" }, ...children);
+  const flat = children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false);
+  const tail = flat.filter((child) => NOTICE_TAIL.has(String(child?.tagName ?? child?.tag ?? "").toLowerCase()));
+  const text = flat.filter((child) => !tail.includes(child));
+  const box = h("div", { class: `notice notice-${level}`, role: "status" });
+  const line = h("span", { class: "notice-text", title: "Show the whole message", onclick: () => box.classList.toggle("open") }, ...text);
+  box.append(line, ...tail);
+  return box;
 }
 
 // What is missing, in one line, and the next action if there is one.

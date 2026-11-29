@@ -904,33 +904,52 @@ body[data-chord="f"] .line .nav-key {
   margin-bottom: 0;
 }
 
-/* One notice: a line of text coloured only by severity. No box. */
+/* One notice: a box coloured by severity, never a phase colour. */
 .notice {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--space-4);
+  gap: var(--space-12);
   margin-bottom: var(--space-12);
-  padding: 0 var(--space-4);
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
   color: var(--muted);
 }
 
-.notice::before {
-  content: "";
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-right: var(--space-4);
-  border-radius: 50%;
-  background: currentColor;
+/* One line, cut with an ellipsis; .open shows the whole message. */
+.notice > .notice-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.notice.open {
+  flex-wrap: wrap;
+}
+
+.notice.open > .notice-text {
+  white-space: normal;
 }
 
 .notice-error {
-  color: var(--red);
+  border-color: color-mix(in oklch, var(--red) 45%, var(--line));
+  background: color-mix(in oklch, var(--red) var(--tint), var(--surface));
+  color: var(--text);
 }
 
 .notice-warning {
-  color: var(--yellow);
+  border-color: var(--uchu-yellow-7);
+  background: var(--uchu-yellow-4);
+  color: var(--uchu-yin-9);
+}
+
+.notice > button,
+.notice > button.link {
+  flex: none;
 }
 
 .notice > details {

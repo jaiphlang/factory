@@ -128,7 +128,13 @@ Reject buttons are white with red text; their shortcut sits on red-1 in light an
 
 ## Notices
 
-Every notice is one plain line of text, built by `notice(severity, …)` in `web/lib/dom.js`: no background, border or box, a small dot before the text, actions as link buttons at the end. Its colour is its severity, never a phase colour: `error` uchu red (work stops), `warning` uchu yellow (work waits), `info` muted text. On the Floor the notices sit directly above Needs you; other pages show them at the top.
+Every notice is built by `notice(severity, …)` in `web/lib/dom.js`: a box coloured by severity, never a phase colour. Its text stays on one line, cut with an ellipsis; clicking the text shows the whole message. Buttons (Dismiss and the like) and Details sit after the text.
+
+| Severity | Box | Use |
+| --- | --- | --- |
+| `error` | light red tint, red border, body text | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
+| `warning` | uchu yellow-4, yellow-7 border, yin-9 text | Work waits or needs a look: paused, setup, capacity, budget, no token |
+| `info` | the surface, the line border, muted text | Everything else |
 
 ## Diffs
 
