@@ -195,7 +195,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
     for (const issue of waiting()) factory.afterDoctor(issue, entry);
     return;
   }
-  if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text))) {
+  if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text)) || factory.cutOffByShutdown(status, text)) {
     for (const issue of waiting()) factory.requeueInterrupted(issue, "check", text);
     return;
   }

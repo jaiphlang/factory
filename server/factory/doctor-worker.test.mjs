@@ -10,6 +10,7 @@ import { Worker, Workers } from "../workers/index.mjs";
 import * as doctor from "./doctor.mjs";
 import { Factory } from "./index.mjs";
 import * as settle from "./settle.mjs";
+import * as shutdown from "./shutdown.mjs";
 import * as watchdog from "./watchdog.mjs";
 import * as workflows from "./workflows.mjs";
 
@@ -94,7 +95,7 @@ async function fakeFactory(t) {
     runs: { keyForRunId: () => null }, // no journal: silent since the start
   };
   factory.dispatch = (...args) => Factory.prototype.dispatch.apply(factory, args);
-  for (const topic of [doctor, settle, watchdog, workflows]) {
+  for (const topic of [doctor, settle, shutdown, watchdog, workflows]) {
     for (const [name, fn] of Object.entries(topic)) if (typeof fn === "function" && !(name in factory)) factory[name] = (...args) => fn(factory, ...args);
   }
   return factory;

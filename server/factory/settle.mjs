@@ -336,7 +336,7 @@ export async function settle(factory, entry) {
     // The text is only trusted on a failed run: a finished one may mention it.
     // A run lost on a remote worker is failed, never run again here.
     if (worker.remote && (!run || status === "interrupted")) return factory.remoteLost(entry);
-    if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text))) {
+    if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text)) || factory.cutOffByShutdown(status, text)) {
       factory.requeueInterrupted(issue, stage, text);
       return;
     }

@@ -2,9 +2,13 @@
 // human, a few times at most; an interrupted landing still waits for one.
 
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { settleIntegrateRun } from "../server/factory/integrate-settle.mjs";
+import { clearShutdownMarker, cutOffByShutdown, writeShutdownMarker } from "../server/factory/shutdown.mjs";
 import { failIssue, needsAttention, requeueInterrupted, settle } from "../server/factory/settle.mjs";
 
 function fakeFactory() {
@@ -18,6 +22,7 @@ function fakeFactory() {
       },
     },
   };
+  factory.cutOffByShutdown = (status, text) => cutOffByShutdown(factory, status, text);
   factory.failIssue = (issue, stage, message) => failIssue(factory, issue, stage, message);
   factory.needsAttention = (issue, from, message, note) => needsAttention(factory, issue, from, message, note);
   return factory;
@@ -69,8 +74,10 @@ test("an interrupted landing waits for a human", () => {
 
 // Settles one run of `stage` through the real settle(), with a worker that
 // reports the given run.
-async function settleRun(stage, state, run, interruptions = 0) {
+async function settleRun(stage, state, run, interruptions = 0, setup = () => {}) {
   const factory = fakeFactory();
+  factory.config = { stateDir: mkdtempSync(join(tmpdir(), "interrupted-")) };
+  setup(factory);
   const target = { ...issue(state), interruptions, runs: [] };
   factory.requeueInterrupted = (item, name, message) => requeueInterrupted(factory, item, name, message);
   factory.parseResult = () => {
@@ -125,4 +132,41 @@ test("a succeeded run that mentions the service exiting is not requeued", async 
   const target = await settleRun("build", "building", { status: "succeeded", result_text: EXITED });
   assert.notEqual(target.state, "ready");
   assert.equal(target.interruptions, 0);
+});
+
+const SIGINT = "run build terminated by signal SIGINT";
+
+test("a run killed by SIGINT while the factory shuts down goes back in line", async () => {
+  const target = await settleRun("build", "building", { status: "failed", result_text: SIGINT }, 0, (factory) => {
+    factory.shuttingDown = true;
+  });
+  assert.equal(target.state, "ready");
+  assert.equal(target.interruptions, 1);
+  assert.equal(target.attention, undefined);
+  assert.match(target.history[0].note, /interrupted by a restart; back in line/);
+});
+
+test("a signal-killed run on a fresh process with a restart marker goes back in line", async () => {
+  let dir = "";
+  const target = await settleRun("build", "building", { status: "failed", result_text: "run build terminated by signal SIGTERM" }, 0, (factory) => {
+    dir = factory.config.stateDir;
+    writeShutdownMarker(factory);
+  });
+  assert.equal(target.state, "ready");
+  assert.equal(target.interruptions, 1);
+  assert.ok(existsSync(join(dir, "restarting.json")), "settling leaves it; the tick clears it (shutdown-marker.test.mjs)");
+  clearShutdownMarker({ config: { stateDir: dir } });
+  assert.ok(!existsSync(join(dir, "restarting.json")));
+  const cancelled = await settleRun("build", "building", { status: "cancelled", result_text: "" }, 0, (factory) => writeShutdownMarker(factory));
+  assert.equal(cancelled.state, "ready");
+});
+
+test("a SIGINT kill with no shutdown and no marker still fails; a land stage waits", async () => {
+  const target = await settleRun("build", "building", { status: "failed", result_text: SIGINT });
+  assert.equal(target.state, "attention");
+  assert.equal(target.interruptions, 0);
+  const landing = await settleRun("land", "landing", { status: "failed", result_text: SIGINT }, 0, (factory) => {
+    factory.shuttingDown = true;
+  });
+  assert.equal(landing.state, "attention");
 });

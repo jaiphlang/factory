@@ -158,6 +158,7 @@ export async function start(env = process.env) {
   const restart = () => {
     if (restarting) return;
     restarting = true;
+    factory.shuttingDown = true;
     log("restarting: stopping, then exiting for the launcher to start again");
     setTimeout(() => stop().finally(() => process.exit(RESTART_EXIT)), 200);
   };
@@ -209,6 +210,9 @@ export async function start(env = process.env) {
   }
 
   const stop = async () => {
+    factory.shuttingDown = true;
+    // Written before the workers stop: the runs they kill are settled by the next process.
+    factory.writeShutdownMarker();
     clearInterval(timer);
     clearInterval(contextTimer);
     clearInterval(archiveTimer);
