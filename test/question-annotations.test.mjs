@@ -2,7 +2,10 @@
 // with the API stubbed: they go out with the answer, with and without a form.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, mock } from "node:test";
+
+// Removing a comment counts down on an interval; the test lets it finish at once.
+mock.timers.enable({ apis: ["setInterval"] });
 
 class FakeNode {}
 class Text extends FakeNode {
@@ -94,6 +97,7 @@ globalThis.document = {
   dispatchEvent: (event) => { for (const fn of [...(listeners[event.type] ?? [])]) fn(event); },
 };
 globalThis.window = { scrollY: 0, scrollTo() {} };
+globalThis.location = { hash: "#/issue/I-1" };
 
 const FORM = [{ id: "module", label: "Module", type: "radio", options: ["server", "web"], required: true, default: "" }];
 const issue = {
@@ -201,4 +205,69 @@ test("without comments the card sends the typed answer as before", async () => {
   view.querySelector("#note-answer").value = "The parser.";
   await send();
   assert.deepEqual(posts, [{ action: "answer", text: "The parser." }]);
+});
+
+const { matchKey } = await import("../web/lib/shortcuts.js");
+const { buildCommands } = await import("../web/views/commands.js");
+const shown = (name) => {
+  const node = view.querySelector(`[data-cmd="${name}"]`);
+  return node && !node.hidden;
+};
+// Press the two keys of a chord through the shortcut layer, as the page does.
+const chord = (...keys) => {
+  let state = { pending: null };
+  for (const key of keys) {
+    const event = { type: "keydown", key, target: view, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, isComposing: false, preventDefault() {} };
+    const result = matchKey(buildCommands(), event, state);
+    state = result.state;
+    result.command?.run();
+  }
+};
+
+test("an empty answer shows Approve, and a:a sends the confirmation", async () => {
+  for (const form of [null, FORM]) {
+    await load(form);
+    assert.equal(shown("approve"), true);
+    assert.equal(shown("answer"), false);
+    assert.match(view.querySelector('[data-cmd="approve"]').className, /btn-approve/);
+    chord("a", "a");
+    await tick();
+    assert.deepEqual(posts, [{ action: "answer", text: "Approved: your guesses are right" }]);
+  }
+});
+
+test("typing or commenting swaps Approve for Send answer, clearing swaps back", async () => {
+  await load(null);
+  const field = view.querySelector("#note-answer");
+  type(field, "No.");
+  assert.deepEqual([shown("approve"), shown("answer")], [false, true]);
+  chord("a", "a");
+  await tick();
+  assert.equal(posts.length, 0);
+  chord("a", "s");
+  await tick();
+  assert.deepEqual(posts.map((post) => post.text), ["No."]);
+  await load(null);
+  type(view.querySelector("#note-answer"), "");
+  comment("in the server", "wrong");
+  assert.deepEqual([shown("approve"), shown("answer")], [false, true]);
+  anno("-delete").click();
+  mock.timers.tick(5000);
+  assert.deepEqual([shown("approve"), shown("answer")], [true, false]);
+});
+
+test("picking a form option swaps Approve for Send answer, and a default counts", async () => {
+  await load(FORM);
+  const server = view.querySelectorAll("input").find((input) => input.attrs.type === "radio");
+  server.checked = true;
+  server.dispatchEvent({ type: "change" });
+  assert.deepEqual([shown("approve"), shown("answer")], [false, true]);
+  chord("a", "a");
+  await tick();
+  assert.equal(posts.length, 0);
+  chord("a", "s");
+  await tick();
+  assert.deepEqual(posts.map((post) => post.text), ["- Module: server"]);
+  await load([{ ...FORM[0], default: "web" }]);
+  assert.deepEqual([shown("approve"), shown("answer")], [false, true]);
 });

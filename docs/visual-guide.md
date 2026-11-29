@@ -109,7 +109,7 @@ Each card is shown on the issue page in one state, with its heading in uppercase
 
 | Card | State | Border and left edge | Buttons |
 | --- | --- | --- | --- |
-| The agent has a question | Needs your answer | Triage | Send answer (Triage), Reject issue |
+| The agent has a question | Needs your answer | Triage | Approve (green) until text or a comment is added, then Send answer (Triage); Reject issue |
 | Approve this plan? | Plan to approve | violet | Approve plan (approve green), Edit plan, Send feedback (violet), Reject |
 | Merge this patch? | Needs your review | Review | Approve and merge (approve green), Request changes (Review), Reject |
 | Accept the child's result? | Needs your review, delegated | Review | Approve (approve green), Reject |

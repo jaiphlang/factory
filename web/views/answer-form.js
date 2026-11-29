@@ -59,8 +59,9 @@ export function answerText(form, answers, comment = "") {
 
 // The form for an issue, or null when it has none. `answer(comment)` returns
 // the text to send, or null after marking what is missing; `forget()` drops
-// the draft once it is sent.
-export function answerForm(issue) {
+// the draft once it is sent; `filled()` says whether any field has an answer,
+// and `onchange` runs after each pick or keystroke.
+export function answerForm(issue, onchange = () => {}) {
   const fields = usable(issue.form);
   if (fields.length === 0) return null;
   // A new question from triage starts a new draft.
@@ -69,6 +70,7 @@ export function answerForm(issue) {
   const { answers } = drafts.get(issue.id);
   const set = (field, value) => {
     answers[field.id] = value;
+    onchange();
   };
   const name = (field) => `form-${issue.id}-${field.id}`;
   const optional = (field) => (field.required ? null : h("span", { class: "muted" }, " (optional)"));
@@ -129,6 +131,8 @@ export function answerForm(issue) {
       }
       return answerText(fields, answers, typed);
     },
+    // Whether any field holds an answer, a default included.
+    filled: () => fields.some((field) => answered(field, answers)),
     forget: () => drafts.delete(issue.id),
   };
 }

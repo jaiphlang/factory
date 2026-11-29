@@ -19,21 +19,14 @@ const ignoredReject = new Set();
 const DELEGABLE = ["queued", "needs_info"];
 
 function wantsNext() {
-  try {
-    return localStorage.getItem(NEXT_KEY) === "1";
-  } catch {
-    return false;
-  }
+  try { return localStorage.getItem(NEXT_KEY) === "1"; } catch { return false; }
 }
 
 function nextToggle() {
   return h("label", { class: "check" },
     h("input", { type: "checkbox", checked: wantsNext(), onchange: (event) => {
-      try {
-        localStorage.setItem(NEXT_KEY, event.target.checked ? "1" : "0");
-      } catch {
-        // Storage is blocked; the box works for this page only.
-      }
+      // If storage is blocked, the box works for this page only.
+      try { localStorage.setItem(NEXT_KEY, event.target.checked ? "1" : "0"); } catch { /* blocked */ }
     } }),
     "Open next issue that needs me");
 }
@@ -108,21 +101,27 @@ function decision(issue) {
 
   switch (issue.state) {
     case "needs_info": {
-      const form = answerForm(issue);
+      const form = answerForm(issue, () => sync());
       // Like the plan, the question takes comments; its own draft key keeps them apart.
-      const question = annotatedPlan(`${issue.id}-question`);
-      const send = async () => {
-        const typed = question.toText(read("answer")), text = form ? form.answer(typed) : typed;
-        if (text !== null && await act("answer", { text }, "Answer sent")) {
+      const question = annotatedPlan(`${issue.id}-question`, () => sync());
+      const submit = async (text, done) => {
+        if (text !== null && await act("answer", { text }, done)) {
           question.forget();
           form?.forget();
         }
       };
+      // With nothing typed or commented, the main button confirms the agent's guesses.
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve"), class: "btn-approve",
+        onclick: () => submit("Approved: your guesses are right", "Approved") }, "Approve", "issue-approve");
+      const answer = note("answer", form ? undefined : "Your answer", "edge-triage");
+      const sendButton = commandButton({ "data-cmd": "answer", "data-primary": "", class: "btn-triage",
+        onclick: () => { const typed = question.toText(read("answer")); return submit(form ? form.answer(typed) : typed, "Answer sent"); } }, "Send answer", "primary");
+      const sync = swapOnFeedback(answer, "answer", approve, sendButton, () => question.annotations().length > 0 || !!form?.filled());
       // The question is agent text, so it may carry Markdown and a diagram.
       return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", question.render(issue.question),
         form?.node,
-        form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), note("answer", undefined, "edge-triage")) : note("answer", "Your answer", "edge-triage"),
-        buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "btn-triage", onclick: send }, "Send answer", "primary"),
+        form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), answer) : answer,
+        buttons(approve, sendButton,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject issue", "issue-reject")));
     }
     case "plan_review": {
