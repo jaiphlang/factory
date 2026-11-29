@@ -3,14 +3,15 @@
 // formats the minutes this returns.
 
 const FIELD_NOTE = /^(priority|after|tier|effort|risk) .* → /;
-// reviewed: stored by older factories.
-const WAIT = ["queued", "ready", "plan_review", "review", "reviewed", "approved"];
-const STAGE_ORDER = ["triage", "plan", "build", "review", "rebase", "check", "land"];
+const WAIT = ["queued", "ready", "plan_review", "review", "approved"];
+const STAGE_ORDER = ["triage", "plan", "build", "review", "check"];
 const DEF_STAGE = {
   triage: "triage", plan: "plan", build: "build", review: "review",
-  integrate: "check", land: "land", validate_landed: "land", check_batch: "check",
-  land_merge: "land", review_patch: "review", check_patch: "check", review_merge: "check", // stored def name
+  integrate: "check", check_batch: "check",
+  review_patch: "review", check_patch: "check", review_merge: "check", // stored def name
 };
+// Stages retired from the pipeline: old ledger rows for them are ignored.
+const RETIRED = ["rebase", "land", "validate_landed", "land_merge"];
 const OUTCOMES = ["failed", "interrupted", "cancelled"];
 
 // The stage a run counts under: dispatch first, a stored merge is check, else the def.
@@ -78,7 +79,7 @@ export function runStats(dispatchRows, runRows, now, hours) {
     const first = rows.find((row) => row.status === "running") ?? rows[0];
     const disp = dispatchById.get(last.run_id);
     const stage = stageOf(disp?.stage, last.def || first.def);
-    if (!stage) continue;
+    if (!stage || RETIRED.includes(stage)) continue;
     const bucket = byStage.get(stage) ?? { durations: [], failed: 0, interrupted: 0, cancelled: 0 };
     if (last.status === "succeeded") bucket.durations.push(minutesBetween(first.at, last.at));
     else if (OUTCOMES.includes(last.status)) bucket[last.status] += 1;

@@ -26,7 +26,7 @@ test("the page formats 4.3m, 12m and 13.3h", () => {
   assert.equal(formatMinutes(null), "—");
 });
 
-test("rebase and check stay on separate rows and a stored merge stage is check", () => {
+test("retired rebase runs are dropped, check stays, and a stored merge stage is check", () => {
   assert.equal(stageOf("merge", "review_merge"), "check");
   assert.equal(stageOf("rebase", "check_patch"), "rebase");
   assert.equal(stageOf("check", "check_patch"), "check");
@@ -53,12 +53,10 @@ test("rebase and check stay on separate rows and a stored merge stage is check",
     { at: at(5), issue: "I-3", run_id: "build-1", def: "build", status: "failed" },
   ];
   const rows = runStats(dispatch, runs, now, 24);
-  assert.deepEqual(rows.map((row) => row.stage), ["build", "rebase", "check"]);
-  const rebase = rows.find((row) => row.stage === "rebase");
+  assert.deepEqual(rows.map((row) => row.stage), ["build", "check"]);
+  assert.equal(rows.find((row) => row.stage === "rebase"), undefined); // retired stage
   const check = rows.find((row) => row.stage === "check");
   const build = rows.find((row) => row.stage === "build");
-  assert.equal(rebase.n, 1);
-  assert.equal(rebase.median, 10);
   assert.equal(check.n, 2);
   assert.deepEqual([check.min, check.max], [20, 30]);
   assert.equal(build.n, 0);
@@ -112,7 +110,7 @@ test("end-to-end waits survive a field edit, omit unused states, and bucket land
   const e2e = e2eStats(history, now, 24);
   assert.equal(e2e.landed, 4);
   assert.deepEqual(e2e.buckets, [2, 1, 0, 0, 0, 1]);
-  assert.deepEqual(e2e.rows.map((row) => row.key), ["filed", "queued", "ready", "plan_review", "reviewed", "approved"]);
+  assert.deepEqual(e2e.rows.map((row) => row.key), ["filed", "queued", "ready", "plan_review", "approved"]);
   assert.equal(e2e.rows.find((row) => row.key === "review"), undefined);
   const queued = e2e.rows.find((row) => row.key === "queued");
   assert.equal(queued.n, 4);
@@ -120,8 +118,7 @@ test("end-to-end waits survive a field edit, omit unused states, and bucket land
   assert.equal(queued.max, 120);
   const plan = e2e.rows.find((row) => row.key === "plan_review");
   assert.equal(plan.n, 3);
-  const reviewed = e2e.rows.find((row) => row.key === "reviewed");
-  assert.equal(reviewed.n, 3);
+  assert.equal(e2e.rows.find((row) => row.key === "reviewed"), undefined);
   const filed = e2e.rows.find((row) => row.key === "filed");
   assert.equal(filed.n, 4);
   const stats = buildStats({ history, runs: [], dispatch: [] }, { now, hours: 24 });

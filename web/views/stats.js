@@ -18,8 +18,8 @@ const TABS = [
 ];
 const STAGE_LABEL = {
   triage: "Triage", plan: "Plan", build: "Build", review: "Review",
-  // Stored stage ids: check is Integrate; rebase and land are older runs.
-  rebase: "Rebase (older)", check: "Integrate", land: "Landing (older)",
+  // Stored stage id: check is Integrate.
+  check: "Integrate",
 };
 const WAIT_LABEL = {
   filed: "Filed to landed",
@@ -27,7 +27,6 @@ const WAIT_LABEL = {
   ready: "Waiting to build",
   plan_review: "Waiting for plan approval",
   review: "Waiting for human review",
-  reviewed: "Waiting for agent review (older)",
   approved: "Approved to landed",
 };
 
