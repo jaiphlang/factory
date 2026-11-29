@@ -271,6 +271,14 @@ test("Settings can pause, and the paused banner has Resume", async () => {
   assert.equal(posted.paused, false);
 });
 
+test("on a page without the flow widget the notices are the first content", async () => {
+  status.paused = true;
+  forgetSignature();
+  try { await settingsView(); } finally { status.paused = false; }
+  const first = view.children.find((node) => node instanceof Element);
+  assert.match(first.textContent, /The factory is paused/);
+});
+
 test("Settings switches theme into jaiph-theme", async () => {
   status.paused = false;
   forgetSignature();
@@ -743,19 +751,20 @@ test("a Settings slider saves once after the last move, or at once on blur", asy
   assert.deepEqual(calls, [8, 3, 9], "and the timer does not save again");
 });
 
-test("the release banner shows on every page after the errors and is never folded", async () => {
+test("the release notice comes first as info, then the errors, then the warnings, none folded", async () => {
   const update = { version: "0.2.0", current: "0.1.0", url: "https://github.com/jaiphlang/factory/releases/tag/v0.2.0", notes: "- Faster.", can_update: true, blocker: null, note: "", summary: "", manual_steps: [], waiting: null };
   const withUpdate = { ...status, paused: true, setup: [{ text: "No check command is set." }], last_error: "tick failed", update };
   ui.status = withUpdate;
   const wrap = h("div", {}, banners());
   const kids = wrap.children;
-  assert.match(kids[0].textContent, /tick failed/, "the error comes first");
-  assert.match(kids[1].textContent, /A new version of the factory is available\./, "then the release");
-  assert.equal(kids[1].classList.contains("release"), true);
-  assert.match(kids[2].textContent, /2 more notice\(s\)/, "the other notices fold; the release does not");
-  assert.equal(kids[2].textContent.includes("A new version"), false);
-  assert.equal(buttonsNamed(kids[1], "Update").length, 1);
-  assert.match(kids[1].textContent, /What's new.*Version 0\.2\.0, this factory runs 0\.1\.0\..*- Faster\./);
+  assert.match(kids[0].textContent, /A new version of the factory is available\./, "info comes first");
+  assert.equal(kids[0].classList.contains("release"), true);
+  assert.match(kids[1].textContent, /tick failed/, "then the error");
+  assert.equal(kids.length, 4, "no notice is folded");
+  assert.match(kids[2].textContent, /The factory is paused/);
+  assert.match(kids[3].textContent, /No check command is set\./);
+  assert.equal(buttonsNamed(kids[0], "Update").length, 1);
+  assert.match(kids[0].textContent, /What's new.*Version 0\.2\.0, this factory runs 0\.1\.0\..*- Faster\./);
 
   ui.status = { ...status, update };
   assert.equal(h("div", {}, banners()).children.length, 1, "alone, it is the only banner");
@@ -792,17 +801,35 @@ test("the watchdog notice can be dismissed, stays gone, and a newer one shows ag
   const now = Date.now();
   const older = entry("Ran over budget.", new Date(now - 60000).toISOString());
   ui.status = { ...status, paused: true, health: { findings: [], idle: null, pause: null, interventions: [older] } };
-  assert.equal(h("div", {}, banners()).children.length, 2, "the notice folds with the paused banner");
+  assert.equal(h("div", {}, banners()).children.length, 2, "the notice shows with the paused banner");
   const before = h("div", {}, banners());
-  assert.match(before.textContent, /1 more notice\(s\)/);
   buttonsNamed(before, "Dismiss")[0].click();
   const after = h("div", {}, banners());
-  assert.equal(after.children.length, 1, "the fold count drops with the dismissed notice");
-  assert.doesNotMatch(after.textContent, /Ran over budget|more notice/);
+  assert.equal(after.children.length, 1, "the dismissed notice is gone");
+  assert.doesNotMatch(after.textContent, /Ran over budget/);
   assert.ok(stored["jaiph-dismissed-notice"], "remembered in this browser");
   const newer = entry("Stopped another run.", new Date(now - 1000).toISOString());
   ui.status = { ...ui.status, health: { findings: [], idle: null, pause: null, interventions: [newer, older] } };
   assert.match(h("div", {}, banners()).textContent, /Stopped another run\./);
   delete stored["jaiph-dismissed-notice"];
+  ui.status = status;
+});
+
+test("on a page without the flow widget the notices are the first content of the page", async () => {
+  status.paused = true;
+  forgetSignature();
+  try { await settingsView(); } finally { status.paused = false; }
+  const kids = view.children.filter((node) => node.tag);
+  assert.match(kids[0].textContent, /The factory is paused/, "the notice comes first, before the page head");
+  assert.equal(kids[1].className, "head");
+});
+
+test("the sync-error notice shows since when the error began, not the latest attempt", () => {
+  ui.status = { ...status, clone: { ...status.clone, sync_error: "conflict in a.txt", sync: { at: "2026-05-01T09:30:00.000Z", since: "2026-05-01T06:49:00.000Z", ok: false } } };
+  const shown = h("div", {}, banners());
+  const text = shown.textContent;
+  const start = new Date("2026-05-01T06:49:00.000Z");
+  const hhmm = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`;
+  assert.match(text, new RegExp(`since ${hhmm}`));
   ui.status = status;
 });

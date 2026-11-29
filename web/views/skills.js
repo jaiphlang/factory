@@ -75,11 +75,11 @@ export async function skillsView() {
         h("div", { class: "row actions" }, h("button", { class: "primary", type: "submit", disabled: busy }, "I have read it: add this skill"))) : null) : null;
 
     return [
+      banners(),
       h("div", { class: "head" },
         h("div", {},
           h("p", {}, "Instructions for the agents, assigned to the steps that may use them.")),
         h("span", { class: "row" }, h("button", { onclick: open("import") }, "Import from GitHub"), h("button", { class: state.form ? "" : "primary", onclick: open("new") }, "New skill"))),
-      banners(),
       state.saving ? notice("info", "Validating and committing…") : null,
       newForm,
       importForm,

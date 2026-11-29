@@ -84,3 +84,13 @@ export function loadError(lines) {
   const errors = unique.filter((line) => /\bE_[A-Z_]+\b|error/i.test(line));
   return (errors.length ? errors : unique).slice(-5).join("\n");
 }
+
+// Adds `since` (ISO) to each problem: when it was first seen. `seen` is kept
+// by the caller; a problem that is gone is forgotten, and one that returns starts again.
+export function stampProblems(problems, seen) {
+  const keyOf = (problem) => `${problem.label}|${problem.kind}|${problem.error ?? ""}`;
+  const stamped = problems.map((problem) => ({ ...problem, since: seen.get(keyOf(problem)) ?? new Date().toISOString() }));
+  seen.clear();
+  for (const problem of stamped) seen.set(keyOf(problem), problem.since);
+  return stamped;
+}

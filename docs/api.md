@@ -30,7 +30,7 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 
 | Route | Request | Answer |
 |---|---|---|
-| `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `auth_mode`, `update` (a newer release, or null), and more. Never the token. Does not include run or end-to-end stats. |
+| `GET /api/status` | | `200` everything the Floor and Settings show: `project`, `paused`, `counts`, `needs_you`, `in_flight`, `idle`, `health`, `symptoms`, `policy`, `check`, `worker`, `clone`, `usage`, `budget`, `last_error_at`, `auth_mode`, `update` (a newer release, or null), and more. Never the token. Does not include run or end-to-end stats. |
 | `GET /api/stats` | query `hours` (the Floor sends 24) | `200` run and end-to-end times from the ledger CSVs, never git, cached for a minute. Minutes and counts; the page formats them. [Capacity](capacity.md) |
 | `GET /api/activity` | | `200 {events}`: the newest 80, newest first. A triage settle is one event ([pipeline](pipeline.md#how-triage-cuts-the-work)). |
 | `GET /api/progress` | | `200` this factory's own progress, as [factories](factories.md#reading-the-factories-below) describes. |
@@ -46,7 +46,7 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 | `POST /api/context/sync` | | `202 {syncing: [names]}`: refreshes the related repositories. |
 | `GET /api/clone` | | `200 {commits, branch}`: the last 12 commits. |
 | `POST /api/clone/ship` | | `202 {queued: true}`. `/api/clone/pull` is the old name. [Where the work lands](checking-and-landing.md#where-the-work-lands) |
-| `POST /api/clone/sync` | `{feedback?}` | `202 {run_id}`: retries the sync. `feedback` is a note for the agent that resolves a conflict. `clone.sync` in `/api/status` is the last sync (`status`: `in-sync`, `fast-forwarded`, `rebased`, `unresolved`, `failed` or `invalid`, with `error` and `summary`), and `clone.sync_error` is set while it holds Integrate. [Taking your commits](checking-and-landing.md#taking-your-commits) |
+| `POST /api/clone/sync` | `{feedback?}` | `202 {run_id}`: retries the sync. `feedback` is a note for the agent that resolves a conflict. `clone.sync` in `/api/status` is the last sync (`status`: `in-sync`, `fast-forwarded`, `rebased`, `unresolved`, `failed` or `invalid`, with `error` and `summary`; `at` is the latest attempt and `since` is when a failing error first appeared), and `clone.sync_error` is set while it holds Integrate. [Taking your commits](checking-and-landing.md#taking-your-commits) |
 
 ## Issues
 

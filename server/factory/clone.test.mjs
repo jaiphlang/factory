@@ -16,6 +16,7 @@ import { ActionError } from "../core/errors.mjs";
 import { Store } from "../ledger/index.mjs";
 import { Repo } from "../workspace/repo.mjs";
 import { settleSave } from "./clone.mjs";
+import { recordSync } from "./sync-record.mjs";
 import { Factory } from "./index.mjs";
 
 const roots = [];
@@ -311,4 +312,20 @@ test("a save restarts the worker only when it writes the workflows", () => {
   const flows = fake();
   settleSave(flows, { run_id: "b", files: ["flows/build.jh"] }, { result_text: '{"commit":"c2"}' }, "succeeded", "");
   assert.equal(flows.flowsChanged, true);
+});
+
+test("sync: the error's since time is kept while the same error persists and cleared when the sync succeeds", () => {
+  const factory = { store: { state: {}, saveState() {} }, baseBranch: "main", log() {} };
+  recordSync(factory, { status: "failed", error: "conflict in a.txt", upstream: "u" });
+  const first = factory.store.state.sync.since;
+  assert.ok(first, "a failing sync records when its error began");
+  factory.store.state.sync.since = "2026-01-01T00:00:00.000Z";
+  factory.store.state.sync.at = "2026-01-01T00:00:00.000Z";
+  recordSync(factory, { status: "failed", error: "conflict in a.txt", upstream: "u" });
+  assert.equal(factory.store.state.sync.since, "2026-01-01T00:00:00.000Z", "the same error keeps its start");
+  assert.notEqual(factory.store.state.sync.at, "2026-01-01T00:00:00.000Z", "while at is the latest attempt");
+  recordSync(factory, { status: "failed", error: "another problem", upstream: "u" });
+  assert.notEqual(factory.store.state.sync.since, "2026-01-01T00:00:00.000Z", "a different error starts again");
+  recordSync(factory, { ok: true, status: "in-sync", upstream: "u" });
+  assert.equal(factory.store.state.sync.since, undefined, "success clears it");
 });

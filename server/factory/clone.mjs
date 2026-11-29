@@ -19,6 +19,7 @@ import { PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, inspectPatch, patchFileSizes, workfl
 import { clip } from "../core/text.mjs";
 import { CLOSED_STATES } from "./intake.mjs";
 import { runKey } from "./run-dir.mjs";
+import { recordSync } from "./sync-record.mjs";
 
 const SHA = /^[0-9a-f]{40,64}$/;
 const ARTIFACT = /^[A-Za-z0-9._-]+$/;
@@ -110,13 +111,6 @@ export async function startSync(factory, { by = "factory", feedback = "" } = {})
   const onHost = factory.workers.up?.("agent") === false;
   const link = { by, lane: true, base_sha: base, upstream, ...(onHost ? { role: "host" } : {}) };
   return factory.dispatch("sync", { upstream, branch: factory.baseBranch, feedback }, link, onHost ? factory.workers.host : null);
-}
-
-function recordSync(factory, record) {
-  factory.store.state.sync = { at: new Date().toISOString(), ok: false, status: "", error: "", summary: "", ...record };
-  factory.store.saveState();
-  const { ok, status, error } = factory.store.state.sync;
-  factory.log(ok ? `synced with your ${factory.baseBranch}: ${status}` : `sync ${status === "unresolved" ? "stopped on a conflict" : "failed"}: ${error}`);
 }
 
 // The sync took your commits and the clone is at its result: landed issues

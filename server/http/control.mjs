@@ -77,7 +77,7 @@ export function status({ config, store, factory, workers, runs, repo, context, a
       last_ship: factory.lastShip(),
       needs_sync: repo.needsSync(),
       sync_error: factory.syncProblem(),
-      // The last sync: { at, ok, status (in-sync, fast-forwarded, rebased,
+      // The last sync: { at, since (when a failing sync's error first appeared), ok, status (in-sync, fast-forwarded, rebased,
       // unresolved, failed or invalid), error, summary, upstream }, or null.
       sync: store.state.sync ?? null,
       // The last Ship and its outcome, or the one queued; ship: what the
@@ -117,6 +117,8 @@ export function status({ config, store, factory, workers, runs, repo, context, a
     // What the watchdog flags now, for diagnosis (server/factory/watchdog.mjs).
     symptoms: factory.symptoms(),
     last_error: factory.lastError,
+    // When that error first appeared, or "".
+    last_error_at: factory.lastError && factory.errorRun?.since ? new Date(factory.errorRun.since).toISOString() : "",
     last_error_details: factory.lastErrorDetails ?? "",
     ledger: store.dir,
     drop_folder: join(store.dir, "inbox"),

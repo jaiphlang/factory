@@ -57,15 +57,13 @@ export function renderChrome() {
   ].filter(Boolean));
 }
 
-// At most one banner is open; the rest wait behind it. The release banner is
-// never folded: it follows the open one (errors first) on every page.
-export function oneBanner(items) {
-  const release = items.filter((node) => node.classList.contains("release"));
-  const list = items.filter((node) => !release.includes(node));
-  if (list.length < 2) return [...list, ...release];
-  const first = list.findIndex((node) => node.classList.contains("notice-error"));
-  const [head] = list.splice(Math.max(first, 0), 1);
-  return [head, ...release, h("details", { class: "more-notices" }, h("summary", {}, `${list.length} more notice(s)`), list)];
+// Where notices go: the one rule for every notice of every severity. All are
+// shown, info first, then errors, then warnings. A page puts the result at the
+// top, or directly below its flow widget when it has one.
+const ORDER = ["notice-info", "notice-error", "notice-warning"];
+const rank = (node) => Math.max(0, ORDER.findIndex((name) => node.classList.contains(name)));
+export function placeNotices(items) {
+  return items.filter(Boolean).map((node, at) => [node, at]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([node]) => node);
 }
 
 // Everything that stops the factory from starting work, said once, on top.
@@ -85,7 +83,7 @@ export function banners(...extra) {
   }
   if (status.budget.exhausted) out.push(notice("warning", `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));
   if (status.clone.sync_error) {
-    out.push(notice("error", `The factory's copy of your repository could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
+    out.push(notice({ severity: "error", at: status.clone.sync?.since ?? status.clone.sync?.at, kind: "condition" }, `The factory's copy of your repository could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed.`,
       h("button", { class: "link", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
   for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
@@ -93,14 +91,14 @@ export function banners(...extra) {
   if (done) out.push(done);
   for (const text of status.missing_defs ?? []) out.push(notice("error", text));
   if (status.last_error) {
-    out.push(notice("error", status.last_error,
+    out.push(notice({ severity: "error", at: status.last_error_at, kind: "condition" }, status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));
   }
   const unguarded = tokenBanner(status.accounts?.enabled ? "" : status.auth_mode);
   if (unguarded) out.push(unguarded);
   const release = releaseBanner(status, (path, done) => attempt(() => api(path, {}), done));
   if (release) out.push(release);
-  return oneBanner([...out, ...extra].filter(Boolean));
+  return placeNotices([...out, ...extra]);
 }
 
 // No token guards the UI and API: by FACTORY_TOKEN=off, or an install from
@@ -146,7 +144,7 @@ function workerBanner(problem, worker) {
     : problem.kind === "fallback" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)}, so it runs the last ones that loaded (${short(problem.commit)}).`
     : problem.kind === "shipped" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)} and none loaded before, so it runs the shipped ones, for syncing and landing only.`
     : `The ${problem.label} could not load the changed workflows, so it keeps the ones it had.`;
-  return notice(down || problem.kind === "shipped" ? "error" : "info", text,
+  return notice({ severity: down || problem.kind === "shipped" ? "error" : "info", at: problem.since, kind: "condition" }, text,
     !down && worker.issue ? [" ", h("a", { href: `#/issue/${worker.issue}` }, worker.issue), " fixes them."] : null,
     down ? remoteAction(problem) : null,
     h("details", { class: "notice-details" }, h("summary", {}, "Details"), h("pre", {}, down ? worker.log.slice(-15).join("\n") : problem.error)));

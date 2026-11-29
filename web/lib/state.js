@@ -1,5 +1,6 @@
 // State shared by the views, and the one function that puts a view on screen.
 
+import { noticeClock } from "./dom.js";
 import { syncLive } from "./time.js";
 
 export const view = document.getElementById("view");
@@ -83,9 +84,10 @@ function keepInputs(render) {
 // Draws a view, but only when what it shows has changed: the page polls,
 // and redrawing identical content would drop selections and scroll.
 export function paint(signatureSource, build) {
-  const signature = JSON.stringify(signatureSource);
-  if (signature === lastSignature) return;
-  lastSignature = signature;
+  // An event notice that has expired changes the page, so it counts too.
+  if (JSON.stringify([signatureSource, noticeClock.due()]) === lastSignature) return;
+  lastSignature = JSON.stringify([signatureSource, 0]);
+  noticeClock.reset();
   keepInputs(() => view.replaceChildren(...[build()].flat(Infinity).filter((node) => node !== null && node !== undefined && node !== false)));
   hooks.afterPaint();
   syncLive();

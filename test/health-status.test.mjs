@@ -24,3 +24,13 @@ test("the status payload has health findings and recent interventions", async ()
   assert.equal(health.interventions[0].by, "doctor");
   assert.match(health.interventions[0].text, /killed a hung process/);
 });
+
+test("interventions carry a level: a budget stop is a warning, the machine's sleep is info", async () => {
+  const at = new Date().toISOString();
+  app.factory.store.logDispatch({ at, kind: "watchdog", issue: "", by: "watchdog", note: "The machine was asleep or paused for 52 minutes, so the watchdog resumes later." });
+  app.factory.store.logDispatch({ at, kind: "watchdog", issue: "", by: "watchdog", note: "The build run 3f2a9c1e ran over its 30-minute budget, so the factory stopped it." });
+  const { interventions } = (await api("/api/status")).json.health;
+  assert.equal(interventions[0].level, "warning");
+  assert.equal(interventions.find((entry) => /asleep/.test(entry.text)).level, "info");
+  assert.equal((await api("/api/status")).json.last_error_at, "");
+});

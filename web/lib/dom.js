@@ -76,14 +76,55 @@ export const banner = (message, bad = false) => notice(bad ? "error" : "info", m
 // a look, info is neutral), never a phase colour. Its text stays on one line,
 // cut with an ellipsis; clicking the text shows it in full. Buttons and
 // details sit after the text and keep working.
+//
+// `severity` is a name, or { severity, at, kind, holds }. With `at` (an ISO
+// time) the text ends in when it happened: an `event` shows "12 min ago", with
+// the exact time as its title, and is gone after NOTICE_EXPIRY_MS unless
+// `holds` says its condition is still true; a `condition` shows "(since HH:MM)"
+// and stays while the caller draws it. Returns null for an expired event.
+export const NOTICE_EXPIRY_MS = 60 * 60000;
 const NOTICE_TAIL = new Set(["button", "details"]);
+const pad = (n) => String(n).padStart(2, "0");
+
+// "2026-11-29 06:49", in local time.
+export const exactTime = (iso) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+export function relative(iso) {
+  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60000);
+  if (minutes < 1) return "just now";
+  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+}
+
+// When the shown event notices expire; paint() redraws once one has.
+const expiries = [];
+export const noticeClock = {
+  due: () => expiries.filter((time) => time <= Date.now()).length,
+  reset: () => { expiries.length = 0; },
+};
+
+function timeMark(at, kind) {
+  if (!at || !Number.isFinite(Date.parse(at))) return null;
+  if (kind === "condition") return h("span", { class: "notice-time muted" }, ` (since ${exactTime(at).slice(11)})`);
+  return h("span", { class: "notice-time muted", title: exactTime(at) }, " ",
+    h("time", { datetime: at, "data-live": "relative" }, relative(at)));
+}
+
 export function notice(severity, ...children) {
-  const level = ["error", "warning", "info"].includes(severity) ? severity : "info";
+  const { severity: name, at, kind = "event", holds = false } = typeof severity === "object" ? severity : { severity };
+  const level = ["error", "warning", "info"].includes(name) ? name : "info";
+  const stamped = at && Number.isFinite(Date.parse(at));
+  if (stamped && kind === "event" && !holds) {
+    if (Date.now() - Date.parse(at) > NOTICE_EXPIRY_MS) return null;
+    expiries.push(Date.parse(at) + NOTICE_EXPIRY_MS + 1);
+  }
   const flat = children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false);
   const tail = flat.filter((child) => NOTICE_TAIL.has(String(child?.tagName ?? child?.tag ?? "").toLowerCase()));
   const text = flat.filter((child) => !tail.includes(child));
   const box = h("div", { class: `notice notice-${level}`, role: "status" });
-  const line = h("span", { class: "notice-text", title: "Show the whole message", onclick: () => box.classList.toggle("open") }, ...text);
+  const line = h("span", { class: "notice-text", title: "Show the whole message", onclick: () => box.classList.toggle("open") }, ...text, timeMark(at, kind));
   box.append(line, ...tail);
   return box;
 }

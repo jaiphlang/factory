@@ -25,7 +25,7 @@ test("the Health panel and banner name Dr. Watson, not doctor", () => {
   assert.match(panel, /Dr\. Watson, an agent that diagnoses hung runs/);
   assert.match(panel, /build run 3f2a9c1e\. · Dr\. Watson · /);
   const banner = healthBanner({ health }).textContent;
-  assert.match(banner, /\(Dr\. Watson, /);
+  assert.match(banner, /\(Dr\. Watson\)/);
   assert.doesNotMatch(panel + banner, /\bdoctor\b/);
 });
 

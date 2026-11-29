@@ -2,7 +2,7 @@
 // 1s timer that updates every <time data-live> in the view without redrawing.
 // The timer pauses while the tab is hidden and stops when none remain.
 
-import { h } from "./dom.js";
+import { h, relative } from "./dom.js";
 
 export function ago(iso) {
   if (!iso) return "";
@@ -62,6 +62,7 @@ function nodes() {
 
 function label(iso, kind) {
   if (kind === "ago") return ago(iso);
+  if (kind === "relative") return relative(iso);
   const start = Date.parse(iso);
   if (!Number.isFinite(start)) return "";
   return took(Math.max(0, Date.now() - start));

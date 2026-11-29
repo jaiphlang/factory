@@ -356,6 +356,7 @@ export async function issueView(id) {
     const comment = () => attempt(() => api(`/issues/${issue.id}/action`, { action: "comment", text: view.querySelector("#note-comment").value })
       .then(() => { view.querySelector("#note-comment").value = ""; }), "Note added");
     return [
+      banners(),
       h("div", { class: "head" },
         h("div", {},
           h("div", { class: "crumbs" }, h("a", { href: "#/issues" }, "Issues"), "/", h("span", { class: "mono" }, issue.id)),
@@ -363,7 +364,6 @@ export async function issueView(id) {
           issueMeta(issue),
           related(issue), issue.waiting ? h("p", { class: "muted tight" }, issue.waiting) : null),
         delegateTo(issue) ?? pager(issue)),
-      banners(),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
           decision(issue),

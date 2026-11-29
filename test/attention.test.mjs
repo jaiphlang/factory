@@ -57,9 +57,10 @@ const issue = {
   risk: 5, type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
+let pausedNow = false;
 globalThis.fetch = async (url) => {
   const body = url === "/api/issues/I-1" ? issue
-    : url === "/api/status" ? { needs_you: [], setup: [], usage: { state: "ok" }, budget: {}, clone: {}, paused: false, policy: {} }
+    : url === "/api/status" ? { needs_you: [], setup: [], usage: { state: "ok" }, budget: {}, clone: {}, paused: pausedNow, policy: {} }
     : {};
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
@@ -100,4 +101,13 @@ test("button shortcut chips cannot outgrow the button label", () => {
   const off = css.match(/button \.key-hint\.off,\n\.button \.key-hint\.off \{[^}]+\}/)?.[0];
   assert.ok(off, "button .key-hint.off has a rule");
   assert.match(off, /text-decoration:\s*line-through;/);
+});
+
+test("on the issue page the notices come before the issue header", async () => {
+  pausedNow = true;
+  try { await load(); } finally { pausedNow = false; }
+  const kids = view.children.filter((node) => node instanceof Element);
+  assert.match(kids[0].textContent, /The factory is paused/, "the notice is first on the page");
+  const head = kids.findIndex((node) => node.className === "head");
+  assert.ok(head > 0, "the issue header follows the notices");
 });

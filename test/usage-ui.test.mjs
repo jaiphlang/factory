@@ -434,3 +434,71 @@ test("a notice keeps its text in .notice-text and its buttons after it", async (
   assert.equal(text.textContent, "A long message that does not fit on one line");
   assert.equal(tail, button);
 });
+
+test("an event notice shows how long ago, with the exact time as its title, and is gone after the expiry", async () => {
+  const { notice, NOTICE_EXPIRY_MS, exactTime, h: make } = await import("../web/lib/dom.js");
+  const real = Date.now;
+  const at = new Date(real() - 12 * 60000).toISOString();
+  try {
+    const shown = notice({ severity: "info", at, kind: "event" }, "Stopped a run.", make("button", { class: "link" }, "Dismiss"));
+    const stamp = shown.children[0].all().find((node) => node.tag === "span" && /notice-time/.test(node.className));
+    assert.equal(stamp.textContent.trim(), "12 min ago");
+    assert.equal(stamp.attrs.title, exactTime(at));
+    assert.match(stamp.attrs.title, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+    assert.equal(shown.children[0].children.at(-1), stamp, "the time follows the text, before the buttons");
+    assert.equal(shown.children[1].tag, "button");
+    assert.equal(NOTICE_EXPIRY_MS, 60 * 60000);
+    Date.now = () => real() + NOTICE_EXPIRY_MS;
+    assert.equal(notice({ severity: "info", at, kind: "event" }, "Stopped a run."), null, "gone after the expiry");
+    assert.ok(notice({ severity: "info", at, kind: "event", holds: true }, "Still true."), "kept while its condition holds");
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a condition notice says since when and stays beyond an hour", async () => {
+  const { notice, exactTime } = await import("../web/lib/dom.js");
+  const real = Date.now;
+  const at = new Date(real() - 5 * 3600000).toISOString();
+  const shown = notice({ severity: "error", at, kind: "condition" }, "Docker is not responding");
+  assert.equal(shown.textContent, `Docker is not responding (since ${exactTime(at).slice(11)})`);
+});
+
+test("asleep is info, a budget stop a warning, worker down an error, all shown in that order", async () => {
+  const { banners } = await import("../web/views/chrome.js");
+  const saved = { health: status.health, worker: status.worker, paused: status.paused };
+  const now = Date.now();
+  const at = (minutes) => new Date(now - minutes * 60000).toISOString();
+  status.paused = false;
+  status.worker = { issue: "", log: [], problems: [{ role: "agent", label: "agent worker", kind: "down", error: "The worker image x is not on this machine.", since: at(3) }] };
+  const stop = { at: at(2), by: "watchdog", text: "The build run ran over its 30-minute budget, so the factory stopped it.", level: "warning" };
+  const slept = { at: at(1), by: "watchdog", text: "The machine was asleep or paused for 52 minutes, so the watchdog resumes later.", level: "info" };
+  status.health = { findings: [], idle: null, pause: null, interventions: [slept, stop] };
+  ui.status = status;
+  assert.deepEqual(banners().map((node) => node.className), ["notice notice-info", "notice notice-error"], "asleep is info, worker down an error");
+  status.health.interventions = [stop];
+  const all = banners();
+  assert.deepEqual(all.map((node) => node.className), ["notice notice-error", "notice notice-warning"]);
+  assert.match(all[0].textContent, /since \d\d:\d\d/);
+  assert.match(all[1].textContent, /2 min ago/);
+  Object.assign(status, saved);
+});
+
+test("with an info, an error and a warning notice, none is folded and they follow the flow on the Floor", async () => {
+  const saved = { health: status.health, paused: status.paused, idle: status.idle, worker: status.worker };
+  status.paused = true;
+  status.idle = null;
+  status.worker = { issue: "", log: [], problems: [{ role: "agent", label: "agent worker", kind: "down", error: "The worker image x is not on this machine.", since: new Date().toISOString() }] };
+  status.health = { findings: [], idle: null, pause: null, interventions: [{ at: new Date().toISOString(), by: "watchdog", text: "The machine was asleep or paused.", level: "info" }] };
+  forgetSignature();
+  await floorView();
+  const left = view.all().find((node) => node.className === "stack");
+  const kids = left.children;
+  assert.deepEqual(kids.slice(0, 3).map((node) => node.className), ["notice notice-info", "notice notice-error", "notice notice-warning"]);
+  assert.match(kids[3].textContent, /Needs you/);
+  const flow = view.children[0];
+  assert.equal(flow.tag, "section", "the flow stays first");
+  assert.match(view.textContent.match(/Running now[^]*/)[0], /Nothing is running\./);
+  assert.doesNotMatch(view.textContent.match(/Running now[^]*/)[0], /could not start|worker image/);
+  Object.assign(status, saved);
+});

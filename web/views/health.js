@@ -7,9 +7,6 @@ import { forgetSignature, hooks } from "../lib/state.js";
 // The release banner is drawn with the health banner in the shared banner area.
 export { releaseBanner } from "./release.js";
 
-// A banner for the newest intervention, for an hour; null before and after.
-const BANNER_MS = 60 * 60000;
-
 // A dismissal is kept in this browser, keyed by the notice; when storage is
 // blocked it lasts until reload.
 const DISMISSED_KEY = "jaiph-dismissed-notice";
@@ -30,11 +27,12 @@ function dismiss(entry) {
 
 export function healthBanner(status) {
   const last = status.health?.interventions?.[0];
-  if (!last || Date.now() - Date.parse(last.at) > BANNER_MS) return null;
+  if (!last) return null;
   if (dismissedNotice() === noticeKey(last)) return null;
-  return notice("info",
+  // An event: the notice itself ends it after NOTICE_EXPIRY_MS.
+  return notice({ severity: last.level ?? "info", at: last.at, kind: "event" },
     last.issue ? [h("a", { href: `#/issue/${last.issue}` }, last.issue), " "] : null,
-    `${last.text} (${byName(last.by)}, ${ago(last.at)}) `,
+    `${last.text} (${byName(last.by)})`,
     h("button", { class: "link", onclick: () => dismiss(last) }, "Dismiss"));
 }
 

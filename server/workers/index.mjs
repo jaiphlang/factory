@@ -23,7 +23,7 @@
 import { shipGrantMap } from "../core/ship-env.mjs";
 import { AGENT_SECRETS } from "./commands.mjs";
 import { adoptOrphans, letGo, stopRetired } from "./drain.mjs";
-import { cloneFlows, flowsTree } from "./fallback.mjs";
+import { cloneFlows, flowsTree, stampProblems } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { RemoteWorker } from "./remote.mjs";
@@ -350,10 +350,10 @@ export class Workers {
     return restarted;
   }
 
-  // Why a worker does not serve the clone's workflows: on the last good
-  // ones, on the shipped ones, keeping its old defs, or down. One entry per
-  // such worker.
-  problems() {
+  // Why a worker does not serve the clone's workflows (last good ones, shipped
+  // ones, old defs, or down), each with `since`.
+  problems() { return stampProblems(this.problemList(), (this.problemsSeen ??= new Map())); }
+  problemList() {
     return this.serving.flatMap((worker) => {
       const about = { role: worker.role, label: worker.label };
       if (worker.fallback) return [{ ...about, kind: worker.fallback.shipped ? "shipped" : "fallback", ...worker.fallback }];
