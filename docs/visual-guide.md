@@ -14,7 +14,7 @@ The design was settled with the owner on 2026-11-29 and is locked:
 
 ## Source
 
-Colours come from the [uchu](https://uchu.style/) palette, defined once as `--uchu-<hue>-<1..9>` in OKLCH. Tokens use a flat uchu step wherever the design says so; the few blends are named below. Two named exceptions are not uchu: the `--diff-*` tokens (standard diff colours) and the `--ship-*` tokens (the pre-uchu slate blue of Ship). A test scans the stylesheet for any other literal.
+Colours come from the [uchu](https://uchu.style/) palette, defined once as `--uchu-<hue>-<1..9>` in OKLCH. Tokens use a flat uchu step wherever the design says so; the few blends are named below. Three named exceptions are not uchu: the `--diff-*` tokens (standard diff colours), the `--ship-*` tokens (the pre-uchu slate blue of Ship), and `--surface` in the light theme, which is white so panels stand out from the page. A test scans the stylesheet for any other literal.
 
 ## Tags
 

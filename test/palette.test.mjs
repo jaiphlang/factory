@@ -17,7 +17,7 @@ const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
 const without = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("the stylesheet has no hex or rgb colour literal, and oklch only in the uchu definitions", () => {
-  const values = [...without.matchAll(/([\w-]+)\s*:\s*([^;{}]*)[;}]/g)].filter((m) => !m[1].startsWith("--diff-") && !m[1].startsWith("--ship-")).map((m) => m[2]).join("\n");
+  const values = [...without.matchAll(/([\w-]+)\s*:\s*([^;{}]*)[;}]/g)].filter((m) => !m[1].startsWith("--diff-") && !m[1].startsWith("--ship-") && m[1] !== "--surface").map((m) => m[2]).join("\n");
   assert.doesNotMatch(values, /#[0-9a-fA-F]{3,8}\b/, "hex literal");
   assert.match([..."a { color: #fff; }\n.b { color: red; }".matchAll(/[\w-]+\s*:\s*([^;{}]*)[;}]/g)].map((m) => m[1]).join(" "), /#fff/, "scanner sees a hex in an earlier rule");
   assert.doesNotMatch(without, /\brgba?\(|\bhsla?\(/, "rgb or hsl literal");

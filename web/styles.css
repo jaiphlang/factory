@@ -105,7 +105,7 @@
   --bg-from: var(--uchu-gray-1);
   --bg-to: var(--uchu-gray-9);
   --bg-angle: 135deg;
-  --surface: var(--uchu-gray-1);
+  --surface: #ffffff;
   --sunken: var(--uchu-gray-2);
   --line: var(--uchu-gray-3);
   --text: var(--uchu-yin-8);
