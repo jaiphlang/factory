@@ -29,3 +29,8 @@ test("the reference page uses the stylesheet and the app's classes", () => {
     assert.ok(page.includes(cls), cls);
   }
 });
+
+test("notices directly inside a stack have no bottom margin of their own", () => {
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.stack > \.notice,\s*\.stack > \.notice-fold,\s*\.stack > \.more-notices\s*\{\s*margin-bottom: 0;/);
+});

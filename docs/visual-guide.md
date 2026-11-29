@@ -135,6 +135,8 @@ In light mode the page background is a 135° gradient from uchu gray-1 (`#f0f0f2
 
 Every notice is built by `notice(severity, …)` in `web/lib/dom.js` (severity may be `{ severity, at, kind }`): a box coloured by severity, never a phase colour, from flat uchu steps in its own `--notice-*` tokens per theme. Its text stays on one line, cut with an ellipsis; clicking the text shows the whole message. Buttons (Dismiss and the like) and Details sit after the text.
 
+Inside a `.stack` (the Floor), notices drop their bottom margin (`.stack > .notice, .stack > .notice-fold, .stack > .more-notices`) so the gap below them equals the stack gap.
+
 **Time and placement.** With `at`, an `event` notice ends in a muted relative time ("12 min ago", the exact `YYYY-MM-DD HH:MM` as its title) and is hidden once `NOTICE_EXPIRY_MS` (one hour, in `web/lib/dom.js`) has passed, unless its condition still holds; a `condition` notice ends in "(since HH:MM)" and stays while it holds. Dismiss hides at once. `placeNotices` in `web/views/chrome.js` places every notice of every severity, none folded: info, then errors, then warnings. They sit at the top of the page, directly below the flow widget on pages that show it; on the Floor they are the first children of the left column, below the flow and above Needs you; the issue page puts them above its header.
 
 | Severity | Light (fill / border / text) | Dark (subtle) | Use |

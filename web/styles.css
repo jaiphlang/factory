@@ -982,6 +982,13 @@ body[data-chord="f"] .line .nav-key {
   color: var(--muted);
 }
 
+/* Inside a stack the grid gap already spaces them. */
+.stack > .notice,
+.stack > .notice-fold,
+.stack > .more-notices {
+  margin-bottom: 0;
+}
+
 /* ---- chips ------------------------------------------------------------------- */
 
 .chip {

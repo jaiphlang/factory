@@ -340,6 +340,7 @@
 .notice > details { flex-basis: 100%; }
 .notice a, .notice button.link { color: inherit; }
 .notice-fold { margin-bottom: var(--space-12); padding: 0 var(--space-4); color: var(--muted); }
+.stack > .notice, .stack > .notice-fold, .stack > .more-notices { margin-bottom: 0; }
 .chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--chip-ink); background: var(--chip-bg); border: 1px solid var(--chip-line); }
 .chip.risk.scale-2 { background: var(--chip-bg-2); color: var(--chip-ink-2); border-color: var(--chip-line-2); }
 .chip.risk.scale-3 { background: var(--chip-bg-3); color: var(--chip-ink-3); border-color: var(--chip-line-3); }
