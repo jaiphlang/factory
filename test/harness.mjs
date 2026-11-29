@@ -137,7 +137,8 @@ export async function api(path, body, headers = {}) {
   return { status: response.status, json };
 }
 
-export async function waitFor(what, probe, timeoutMs = 60000) {
+// Under a full suite in Integrate, test factories can take minutes to answer.
+export async function waitFor(what, probe, timeoutMs = 180000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const value = await probe();

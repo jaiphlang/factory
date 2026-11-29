@@ -125,7 +125,7 @@ test("a workflow edit that breaks the def contract fails in Integrate and goes b
   assert.match(sent.thread.findLast((item) => item.kind === "check failed").text, /agent_ping: removed or no longer exported; the running factory still calls it|fails there/);
   assert.equal(cloneGit("rev-parse", "HEAD"), head, "nothing landed");
   assert.equal(cloneGit("status", "--porcelain", "--untracked-files=no"), "");
-  await waitForState(edit.id, ["review", "attention"], 90000);
+  await waitForState(edit.id, ["review", "attention"], 180000);
   await act(edit.id, "reject");
 });
 
