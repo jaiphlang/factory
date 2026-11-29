@@ -7,9 +7,22 @@
 #
 # Runs the project's check command ($2) inside scratch clone $1. Only
 # Integrate calls it, one run at a time in the lane, so it takes no slot.
+# A check that ends by a signal (exit 128+n) gets a last line saying so
+# (see integrate.jh, record).
 export script run_check = '''
   cd "$1"
-  bash -c "$2" 2>&1
+  status=0
+  bash -c "$2" 2>&1 || status=$?
+  # 128+n is a check ended by signal n. Say so, with where it ran, so
+  # Integrate does not blame the patch and the run log can be traced.
+  if [ "$status" -gt 128 ] && [ "$status" -le 160 ]; then
+    pgid="$(awk '{print $5}' "/proc/$$/stat" 2>/dev/null || ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')"
+    parent="$(tr '\0' ' ' < "/proc/$PPID/cmdline" 2>/dev/null | cut -c1-120)"
+    # A shell cannot learn who sent the signal; the kernel does not tell the
+    # receiver. The pid, group and parent are what a later look can match.
+    echo "factory: check killed by a signal (exit $status); pid $$, process group ${pgid:-unknown}, parent $PPID ${parent:-unknown}, sender unknown"
+  fi
+  exit "$status"
 '''
 
 # The project's check command: "check" in the factory's settings

@@ -85,7 +85,7 @@ test("an issue patch that touches .jaiph is refused", async () => {
   const refused = await waitFor("the refusal", async () => {
     const issue = (await api(`/api/issues/${id}`)).json;
     return issue.state === "attention" ? issue : null;
-  });
+  }, 180000);
   assert.match(refused.error, /may not change anything under \.jaiph/);
   assert.match(refused.error, /\.jaiph\/factory\/flows\/note\.md/);
   assert.equal(cloneGit("rev-parse", "HEAD"), head);

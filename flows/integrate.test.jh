@@ -6,6 +6,7 @@
 # first failing patch, and the landed commits are published as a bundle.
 #
 import "./integrate.jh" as flow
+import "./lib/tests.jh" as tests
 
 # A temporary directory with a repository (repo/), an artifacts directory
 # (out/) and three patches written on its first commit: I-1 appends "four"
@@ -189,6 +190,63 @@ test "a failing batch lands the prefix before the first failing patch" {
   const out = run_failed("2")
   expect_contain out "status=failed landed=I-1 bundle=ok failed=I-2"
   expect_contain out "c.txt: test failed"
+}
+
+# Runs the check command $1 in a scratch directory the way Integrate does,
+# records its failure for prefix 1 and finishes. Prints what record said and
+# the finished result.
+def run_check_killed(command) {
+  const root = scratch()
+  const base = base_of(root)
+  const patches = mails(root, "I-1 I-2")
+  const ids = lines("I-1 I-2")
+  flow.integrate_step("start", "${root}/out", "${root}/repo", base, ids, patches)
+  flow.integrate_step("replay", "${root}/out")
+  const how = record_of(root, command)
+  const tested = match how {
+    "failed" => "failed"
+    _ => "interrupted"
+  }
+  const result = flow.integrate_step("finish", "${root}/out", tested, "1")
+  drop(root)
+  return "how=${how} ${result}"
+}
+
+def record_of(root, command) {
+  tests.run_check("${root}/repo", command, "t") catch (failure) {
+    const how = stdin failure -> flow.integrate_step("record", "${root}/out", "1", "The tests fail.")
+    return how
+  }
+  return "passed"
+}
+
+test "a check that kills itself with SIGTERM is interrupted, not failed" {
+  const out = run_check_killed("kill -TERM $$")
+  expect_contain out "how=interrupted SIGTERM"
+  expect_contain out "\"status\": \"interrupted\""
+  expect_contain out "killed by SIGTERM"
+  expect_contain out "process group"
+}
+
+test "output ending in Terminated with no summary and exit 143 is interrupted" {
+  const out = run_check_killed("echo 'ok 1 - a'; echo Terminated; exit 143")
+  expect_contain out "how=interrupted SIGTERM"
+}
+
+test "output ending in Terminated with no exit status and no summary is interrupted" {
+  const out = run_check_killed("echo Terminated; exit 1")
+  expect_contain out "how=interrupted SIGTERM"
+}
+
+test "a real failing test is a failure even when the exit status is high" {
+  const out = run_check_killed("echo 'not ok 1 - a'; echo Terminated; exit 143")
+  expect_contain out "how=failed"
+  expect_contain out "\"status\": \"failed\""
+}
+
+test "an ordinary failing check stays a failure" {
+  const out = run_check_killed("echo 'not ok 1 - a'; exit 1")
+  expect_contain out "how=failed"
 }
 
 test "a batch whose first patch fails lands nothing and publishes no bundle" {

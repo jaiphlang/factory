@@ -155,6 +155,31 @@ test("a failed batch lands the passing prefix; the failing patch goes back to bu
   assert.match(issues[2].history.at(-1).note, /waits for the next Integrate/);
 });
 
+test("a check killed by a signal leaves the batch approved, uses no fix round and says so once; repeated kills stop", async () => {
+  const w = world();
+  const issues = [];
+  const { factory, patches, activity } = factoryFor(w, issues);
+  issues.push(approved("I-1", patchOf(w, "a.txt", "1\n"), patches), approved("I-2", patchOf(w, "b.txt", "2\n"), patches));
+  const output = "The check was killed by SIGTERM, not by a failing test. Its last lines:\n\nTerminated";
+  const killed = () => result(w, { status: "interrupted", output });
+  await factory.settleIntegrateRun(entryFor(w, issues), killed(), "succeeded", "");
+  assert.deepEqual(issues.map((issue) => issue.state), ["approved", "approved"]);
+  assert.deepEqual(issues.map((issue) => issue.review_fixes), [0, 0]);
+  assert.equal(factory.batchOff, w.base);
+  assert.deepEqual(factory.nextBatch(issues), [issues[0]], "each patch alone next time");
+  assert.equal(activity.filter((note) => /SIGTERM/.test(note)).length, 1);
+  for (const round of [2, 3]) {
+    issues[0].state = "merging";
+    await factory.settleIntegrateRun(entryFor(w, [issues[0]]), killed(), "succeeded", "");
+    assert.equal(issues[0].state, "approved", `kill ${round}`);
+  }
+  issues[0].state = "merging";
+  await factory.settleIntegrateRun(entryFor(w, [issues[0]]), killed(), "succeeded", "");
+  assert.equal(issues[0].state, "attention");
+  assert.match(issues[0].error, /killed by SIGTERM 3 times in a row/);
+  assert.equal(issues[0].review_fixes, 0);
+});
+
 test("an unresolved conflict lands the prefix and sends the patch back to build; a submitted patch waits for you", async () => {
   const w = world();
   const issues = [];

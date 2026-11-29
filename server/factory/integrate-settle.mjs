@@ -14,6 +14,8 @@
 // - failed (the tests or the contract) and unresolved (recover could not
 //   resolve its conflict): failed_id goes back to Build with the output; a
 //   submitted patch waits for you instead;
+// - interrupted: the check was killed by a signal; the batch goes back to
+//   approved, each patch alone, with no fix round (a few times at most);
 // - changed: resolving a conflict changed a patch's own lines, so it goes
 //   back to the agent review with the replayed patch as its new patch;
 // - the rest stay approved for the next round.
@@ -31,6 +33,8 @@ import { clip } from "../core/text.mjs";
 import { INTEGRATE_DEF } from "./integrate.mjs";
 import { runKey } from "./run-dir.mjs";
 
+// Kills of the check in a row, per patch, before Integrate gives up.
+const MAX_CHECK_KILLS = 3;
 const SERVICE_EXITED = /service process exited/i;
 // What git format-patch writes, as the flows write a patch.
 const FORM = ["-c", "format.signature=", "-c", "format.signatureFile=", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
@@ -207,6 +211,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
     for (const issue of waiting()) back(factory, issue, `integrating ${what} did not finish (${status}); each patch integrates alone until the next landing`);
     return activity(factory, `could not integrate ${what} (${status}): ${clip(text, 300) || "no details"}; each patch integrates alone until the next landing`);
   }
+  if (result.status === "interrupted") return checkInterrupted(factory, waiting(), what, result.output);
   let landing;
   try {
     landing = landCommits(factory, entry, run, result, live);
@@ -248,6 +253,27 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
     factory.refreshLanded?.();
     noteConflicts(factory);
   }
+}
+
+// The full check was killed by a signal: that says nothing about the
+// patches. They go back to approved, each alone next time, and no fix round
+// is used. A check that keeps being killed stops with a clear message.
+function checkInterrupted(factory, issues, what, output) {
+  const text = clip(String(output ?? "").trim(), 6000);
+  const signal = /killed by (\w+)/.exec(text)?.[1] ?? "a signal";
+  factory.batchOff = factory.repo.head();
+  const stopped = [];
+  for (const issue of issues) {
+    const count = issue.interruptions ?? 0;
+    if (count >= MAX_CHECK_KILLS) {
+      stopped.push(issue.id);
+      factory.needsAttention(issue, "approved", `The check was killed by ${signal} ${MAX_CHECK_KILLS} times in a row, so Integrate stopped retrying. The patch itself was not blamed. Find what stops the check, then Retry.\n\n${text}`, "the check keeps being killed");
+      continue;
+    }
+    issue.interruptions = count + 1;
+    back(factory, issue, `the check was killed by ${signal}, not by a failing test; integrating again, each patch alone`);
+  }
+  activity(factory, `the check of ${what} was killed by ${signal}; ${issues.length > stopped.length ? "it is integrated again, each patch alone" : "retries stopped"}${stopped.length ? `; stopped for ${stopped.join(", ")} after ${MAX_CHECK_KILLS} kills in a row` : ""}`);
 }
 
 // The server's own check found a landed commit that is not the approved

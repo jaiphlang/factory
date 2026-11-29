@@ -276,14 +276,40 @@ export script integrate_step = python3'''
       git(state, "checkout", "--quiet", "--force", "--detach", target)
       git(state, "clean", "-fdq", check=False)
   elif step == "record":
+      output = sys.stdin.read().strip()[-6000:]
+      lines = [line for line in output.splitlines() if line.strip()]
+      marker = re.search(r"^factory: check killed by a signal \(exit (\d+)\)", output, re.M)
+      number = int(marker.group(1)) - 128 if marker else 0
+      # The exit status says a signal ended the check. Without it, output that
+      # ends in Terminated or Killed, with no test summary, says the same. A
+      # test that failed (not ok) is a failure either way.
+      cut = bool(lines) and re.fullmatch(r"(?:\S+: )?(?:line \d+: )?(?:Terminated|Killed)(?: .*)?", lines[-1].strip()) is not None
+      failing = re.search(r"^\s*not ok", output, re.M)
+      summary = re.search(r"^# (?:tests|pass|fail) \d+|^Tests:|^\d+ (?:passed|failed)", output, re.M)
+      if cut and not number and not summary:
+          number = 15 if "Terminated" in lines[-1] else 9
+      if 1 <= number <= 64 and not failing:
+          import signal
+          try:
+              name = signal.Signals(number).name
+          except ValueError:
+              name = f"signal {number}"
+          with open(os.path.join(out, "interrupted.txt"), "w", encoding="utf-8") as handle:
+              handle.write(f"The check was killed by {name}, not by a failing test. Its last lines:\n\n" + "\n".join(lines[-12:]))
+          print(f"interrupted {name}", end="")
+          sys.exit(0)
       with open(os.path.join(out, f"failure-{args[1]}.txt"), "w", encoding="utf-8") as handle:
-          handle.write(args[2] + "\n\n" + sys.stdin.read().strip()[-6000:])
+          handle.write(args[2] + "\n\n" + output)
+      print("failed", end="")
   elif step == "finish":
       state = load()
       tested, culprit = args[1], (args[2] if len(args) > 2 else "")
       commits, stop = state["commits"], state["stop"] or {}
       status, failed, output, landed = "landed", "", "", len(commits)
-      if tested == "failed":
+      if tested == "interrupted":
+          status, landed = "interrupted", 0
+          output = read(os.path.join(out, "interrupted.txt"))
+      elif tested == "failed":
           k = int(culprit)
           status, failed, landed = "failed", commits[k - 1]["id"], k - 1
           output = read(os.path.join(out, f"failure-{k}.txt"))
@@ -385,12 +411,18 @@ def run_tests(dir, scope, flows) {
 }
 
 # Checks out the first `k` patches and runs the tests and the contract
-# check there. Returns "passed" or "failed"; a failure's output is kept.
+# check there. Returns "passed", "failed" or "interrupted" (the check was
+# killed by a signal: no verdict on the patch); a failure's output is kept.
 export def test_prefix(dir, out, base, k, scope, flows) {
   integrate_step("checkout", out, k)
   run_tests(dir, scope, flows) catch (failure) {
+    const how = stdin failure -> integrate_step("record", out, k, "The tests fail once this patch is replayed on the current commit. The last lines of their output:")
+    if how != "failed" {
+      const tail = stdin failure -> common.tail_lines("12")
+      logerr "The check with the first ${k} patch(es) was killed (${how}); this is not a test failure. Its last lines, with its pid and process group:\n${tail}"
+      return "interrupted"
+    }
     logerr "The tests fail with the first ${k} patch(es)."
-    stdin failure -> integrate_step("record", out, k, "The tests fail once this patch is replayed on the current commit. The last lines of their output:")
     return "failed"
   }
   const broken = contract.broken_in(dir, base, "")
@@ -410,6 +442,9 @@ export def bisect(dir, out, base, scope, flows, lo, hi) {
     return hi
   }
   const tested = test_prefix(dir, out, base, middle, scope, flows)
+  if tested == "interrupted" {
+    return "interrupted"
+  }
   if tested == "passed" {
     return bisect(dir, out, base, scope, flows, middle, hi)
   }
@@ -429,7 +464,7 @@ def require_command(scope) {
 # landing order) onto `base_sha`. `ids` names each one's issue and `plans`
 # each one's plan file, line by line in the same order. `model` and
 # `effort` are for recover; "" keeps the defaults. Returns {status:
-# landed | failed | unresolved, commits: [{id, commit}], base_sha,
+# landed | failed | unresolved | interrupted, commits: [{id, commit}], base_sha,
 # failed_id, output, changed: [{id, patch}], bundle}.
 export def main(ids, patches, plans, base_sha, model, effort) {
   const before = common.worktree_fingerprint()
@@ -452,7 +487,11 @@ export def main(ids, patches, plans, base_sha, model, effort) {
     "failed" => bisect(dir, out, base_sha, scope, flows, "0", applied)
     _ => "none"
   }
-  const result = integrate_step("finish", out, tested, culprit)
+  const outcome = match culprit {
+    "interrupted" => "interrupted"
+    _ => tested
+  }
+  const result = integrate_step("finish", out, outcome, culprit)
   common.assert_untouched(before, "Integrate")
   git.drop_scratch("integrate")
   return result
