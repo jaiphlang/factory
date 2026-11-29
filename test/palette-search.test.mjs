@@ -91,7 +91,7 @@ after(() => {
 test("an empty query is today's palette and asks the server nothing", async () => {
   openPalette(commands);
   await settle();
-  assert.deepEqual(rows(), ["Go to Issuesg i", "Go to Runsg r", "Check grammarg g", "I-0001 Fix the flaky retry testissue"]);
+  assert.deepEqual(rows(), ["> Go to Issuesg i", "> Go to Runsg r", "> Check grammarg g", "I-0001 Fix the flaky retry testissue"]);
   assert.deepEqual(searches, []);
   closeDialog();
 });
@@ -121,12 +121,12 @@ test("commands and title matches rank first, by the same fuzzy match; body-only 
   openPalette(commands);
   type("grammar");
   await settle();
-  assert.deepEqual(rows().map((row) => row.slice(0, 13)), ["Check grammar", "I-0003 Gramma", "I-0004 Go liv"]);
+  assert.deepEqual(rows().map((row, at) => row.slice(0, at ? 13 : 15)), ["> Check grammar", "I-0003 Gramma", "I-0004 Go liv"]);
   assert.match(rows()[2], /Ask about the grammar first/);
   assert.doesNotMatch(rows()[1], /Short sentences/, "a title match has no snippet");
   type("gti");
   await settle();
-  assert.equal(rows()[0], "Go to Issuesg i");
+  assert.equal(rows()[0], "> Go to Issuesg i");
   await press("Enter");
   assert.deepEqual(ran, ["go-issues"]);
 });
@@ -144,7 +144,7 @@ test("a failed search says so and keeps the commands", async () => {
   openPalette(commands);
   type("go");
   await settle();
-  assert.deepEqual(rows().sort(), ["Go to Issuesg i", "Go to Runsg r", "Issue search failed: the ledger is unreadable"]);
+  assert.deepEqual(rows().sort(), ["> Go to Issuesg i", "> Go to Runsg r", "Issue search failed: the ledger is unreadable"]);
   failSearch = false;
   closeDialog();
 });
@@ -156,8 +156,27 @@ test("weak title matches leave rows for an issue that matches in its text", asyn
   type("parser");
   await settle();
   assert.equal(rows().length, 8);
-  assert.equal(rows()[0], "Open parser docsg p");
+  assert.equal(rows()[0], "> Open parser docsg p");
   assert.match(rows().at(-1), /^I-0002 Speed up startup.*The tokenizer in the parser/);
+  closeDialog();
+});
+
+test("commands lead and leave at least three rows for issues", async () => {
+  const many = Array.from({ length: 10 }, (_, n) => ({ id: `cmd-${n}`, label: `Zed command ${n}`, run: () => {} }));
+  openPalette([...commands, ...many]);
+  type("zed");
+  await settle();
+  assert.equal(rows().length, 8);
+  assert.ok(rows().every((row) => row.startsWith("> ")), "no issue matches, so only commands");
+  closeDialog();
+  openPalette([...commands, ...many]);
+  type("er");
+  await settle();
+  const shownRows = rows();
+  const firstIssue = shownRows.findIndex((row) => row.startsWith("I-"));
+  assert.ok(firstIssue >= 0 && shownRows.length - firstIssue >= 3, "three issue rows kept");
+  assert.ok(shownRows.slice(0, firstIssue).every((row) => row.startsWith("> ")));
+  assert.ok(shownRows.slice(firstIssue).every((row) => !row.startsWith("> ")));
   closeDialog();
 });
 

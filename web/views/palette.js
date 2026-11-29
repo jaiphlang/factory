@@ -9,6 +9,8 @@ import { ui } from "../lib/state.js";
 const MAX_SHOWN = 8;
 // Rows kept for issues that match only in their text, as the server keeps them.
 const TEXT_ROWS = 3;
+// Rows commands always leave to issues when there are any.
+const MIN_ISSUE_ROWS = 3;
 // How long typing pauses before the issues are searched.
 const SEARCH_DELAY_MS = 150;
 
@@ -34,7 +36,8 @@ function show(label, ...children) {
   return dialog.firstChild;
 }
 
-// Search commands and issues; Enter runs the highlighted one. Commands are
+// Search commands and issues; Enter runs the highlighted one. Commands lead,
+// marked "> ", then issues. Commands are
 // filtered here. Issues come from the server's search as the user types
 // (GET /api/search): id and title matches rank with the commands, issues
 // that match only in their text follow, with a snippet. An empty query
@@ -52,15 +55,21 @@ export function openPalette(commands) {
   const input = h("input", { type: "text", role: "combobox", "aria-controls": "palette-list", "aria-expanded": "true", "aria-label": "Search commands and issues", placeholder: "Search commands and issues" });
 
   const commandRows = () => commands.filter((command) => command.id !== "palette" && command.id !== "close" && (!command.when || command.when()))
-    .map((command) => ({ text: commandText(command), label: command.label, hint: keyLabel(command, MAC), run: () => command.run() }));
+    .map((command) => ({ text: commandText(command), label: `> ${command.label}`, hint: keyLabel(command, MAC), run: () => command.run() }));
   const issueRows = () => issues.map((issue) => ({ text: `${issue.id} ${issue.title}`, label: `${issue.id} ${issue.title}`, snippet: issue.snippet, hint: "issue",
     run: () => { location.hash = `#/issue/${encodeURIComponent(issue.id)}`; } }));
   const shown = () => {
     const found = issueRows();
-    const ranked = filterItems([...commandRows(), ...found], query);
+    const commandHits = filterItems(commandRows(), query);
+    const titleHits = filterItems(found, query);
     // Matches outside the title do not fuzzy-match; they follow, once they answer this query.
-    const rest = query.trim() && answered === query ? found.filter((row) => !ranked.includes(row)) : [];
-    return [...ranked.slice(0, MAX_SHOWN - Math.min(rest.length, TEXT_ROWS)), ...rest].slice(0, MAX_SHOWN);
+    const rest = query.trim() && answered === query ? found.filter((row) => !titleHits.includes(row)) : [];
+    // Commands lead but leave room for a few issues; issues keep the server's order.
+    const issueCount = titleHits.length + rest.length;
+    const commandsShown = commandHits.slice(0, MAX_SHOWN - Math.min(issueCount, MIN_ISSUE_ROWS));
+    const room = MAX_SHOWN - commandsShown.length;
+    const titlesShown = titleHits.slice(0, room - Math.min(rest.length, TEXT_ROWS));
+    return [...commandsShown, ...titlesShown, ...rest].slice(0, MAX_SHOWN);
   };
   const draw = () => {
     const rows = shown();

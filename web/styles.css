@@ -3211,8 +3211,13 @@ details.help-entry > summary {
 }
 
 .dialog li.selected {
-  background: var(--sunken);
-  outline: 1px solid var(--link);
+  color: var(--primary-text);
+  background: var(--blue);
+}
+
+.dialog li.selected kbd,
+.dialog li.selected small {
+  color: inherit;
 }
 
 .dialog kbd {
