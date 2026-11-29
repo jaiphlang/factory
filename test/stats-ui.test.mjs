@@ -181,7 +181,7 @@ test("an inactive title is grey and smaller than the active heading", async () =
   assert.match(css, /button\.stats-tab \{[^}]*color: var\(--muted\)/s);
   assert.doesNotMatch(css, /\.stats-tabs button\[aria-selected/);
   assert.match(rule(".stats-tabs"), /border-bottom: 1px solid var\(--line\)/);
-  assert.match(rule(".stats-tabs h2"), /border-bottom: 2px solid var\(--brand\)/);
+  assert.match(rule(".stats-tabs h2"), /border-bottom: 2px solid var\(--tab-active-line\)/);
   assert.match(rule(".stats-tabs button.stats-tab:focus-visible"), /outline: 2px solid var\(--blue\)/);
 });
 

@@ -127,17 +127,21 @@ Non-primary buttons stay white. A coloured button reads only its own tokens, `--
 
 Reject buttons are white with red text; their shortcut sits on red-1 in light and on the usual grey inset in dark. A message box takes its send button's border colour: `edge-triage`, `edge-plan`, `edge-review`, `edge-approve` (new issue).
 
+## Top bar and background
+
+In light mode the page background is a 135° gradient from uchu gray-1 (`#f0f0f2`) to gray-5 (`#bfc0c1`); Appearance's Reset to default sets the same (`DEFAULT_BACKGROUND` in `web/views/appearance.js`). The top bar is the white surface at 92% (`--top-bg`), the dark one the page colour at 88%. The current tab is underlined in the Build fill (`--tab-active-line`), in the top bar and in every in-page tab row: the Floor's Usage, Run stats and End to end stats, and the Issues, run and Flows tabs. Next to the tabs, Floor shows the running count as a Build tag with the live dot, and Issues shows how many issues wait for you as a Needs your review tag with the ringed **?**.
+
 ## Notices
 
 Every notice is built by `notice(severity, …)` in `web/lib/dom.js` (severity may be `{ severity, at, kind }`): a box coloured by severity, never a phase colour, from flat uchu steps in its own `--notice-*` tokens per theme. Its text stays on one line, cut with an ellipsis; clicking the text shows the whole message. Buttons (Dismiss and the like) and Details sit after the text.
 
 **Time and placement.** With `at`, an `event` notice ends in a muted relative time ("12 min ago", the exact `YYYY-MM-DD HH:MM` as its title) and is hidden once `NOTICE_EXPIRY_MS` (one hour, in `web/lib/dom.js`) has passed, unless its condition still holds; a `condition` notice ends in "(since HH:MM)" and stays while it holds. Dismiss hides at once. `placeNotices` in `web/views/chrome.js` places every notice of every severity, none folded: info, then errors, then warnings. They sit at the top of the page, directly below the flow widget on pages that show it; on the Floor they are the first children of the left column, below the flow and above Needs you; the issue page puts them above its header.
 
-| Severity | Light (fill / border / text) | Dark | Use |
+| Severity | Light (fill / border / text) | Dark (subtle) | Use |
 | --- | --- | --- | --- |
-| `error` | red-1 / red-6 / red-8 | red-9 / red-6 / gray-1 | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
-| `warning` | yellow-1 / yellow-7 / yellow-9 | yellow-4 / yellow-7 / yin-9 | Work waits or needs a look: paused, setup, capacity, budget, no token |
-| `info` | blue-1 / blue-6 / blue-8 | blue-9 / blue-6 / blue-2 | Everything else |
+| `error` | red-1 / red-6 / red-8 | yin-8 / red-7 / red-2 | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
+| `warning` | yellow-1 / yellow-7 / yellow-9 | yin-8 / yellow-8 / yellow-4 | Work waits or needs a look: paused, setup, capacity, budget, no token |
+| `info` | blue-1 / blue-6 / blue-8 | yin-8 / blue-7 / blue-2 | Everything else |
 
 ## Diffs
 

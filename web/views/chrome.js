@@ -42,8 +42,10 @@ export function renderChrome() {
   document.title = `${status.needs_you.length ? `(${status.needs_you.length}) ` : ""}${page} · ${status.project} · Jaiph Factory`;
   const current = PARENT[route().name] ?? route().name;
   const badge = (name) => {
-    if (name === "issues" && status.needs_you.length) return h("span", { class: "count", title: "waiting for you" }, status.needs_you.length);
-    if (name === "floor" && status.in_flight.length) return chip(String(status.in_flight.length), "run", true);
+    // Waiting for you: the Needs your review tag (Review, a ringed ?) with the count.
+    if (name === "issues" && status.needs_you.length) return h("span", { class: "chip phase phase-review ask", title: "waiting for you" }, String(status.needs_you.length));
+    // Running: the Build tag with the live dot and the count.
+    if (name === "floor" && status.in_flight.length) return chip(String(status.in_flight.length), "phase phase-build", true);
     return null;
   };
   const navLink = ([name, label]) =>

@@ -103,8 +103,11 @@
 
   --bg: var(--uchu-gray-2);
   --bg-from: var(--uchu-gray-1);
-  --bg-to: var(--uchu-gray-9);
+  --bg-to: var(--uchu-gray-5);
   --bg-angle: 135deg;
+  /* The top bar and the active tab. */
+  --top-bg: color-mix(in srgb, var(--surface) 92%, transparent);
+  --tab-active-line: var(--phase-build-bg);
   --surface: #ffffff;
   --sunken: var(--uchu-gray-2);
   --line: var(--uchu-gray-3);
@@ -341,6 +344,8 @@
   --bg-from: var(--uchu-yin-9);
   --bg-to: var(--uchu-yin-8);
   --bg-angle: 135deg;
+  --top-bg: color-mix(in srgb, var(--bg) 88%, transparent);
+  --tab-active-line: var(--phase-build-bg);
   --surface: color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9));
   --sunken: color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9));
   --line: var(--uchu-yin-8);
@@ -487,14 +492,14 @@
   --phase-text-shadow: 0 1px 1px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
   --danger-hint-bg: color-mix(in oklch, var(--uchu-yin-9) 22%, transparent);
   /* Notices: a flat uchu box per severity. */
-  --notice-error-bg: var(--uchu-red-9);
-  --notice-error-line: var(--uchu-red-6);
-  --notice-error-ink: var(--uchu-gray-1);
-  --notice-warning-bg: var(--uchu-yellow-4);
-  --notice-warning-line: var(--uchu-yellow-7);
-  --notice-warning-ink: var(--uchu-yin-9);
-  --notice-info-bg: var(--uchu-blue-9);
-  --notice-info-line: var(--uchu-blue-6);
+  --notice-error-bg: var(--uchu-yin-8);
+  --notice-error-line: var(--uchu-red-7);
+  --notice-error-ink: var(--uchu-red-2);
+  --notice-warning-bg: var(--uchu-yin-8);
+  --notice-warning-line: var(--uchu-yellow-8);
+  --notice-warning-ink: var(--uchu-yellow-4);
+  --notice-info-bg: var(--uchu-yin-8);
+  --notice-info-line: var(--uchu-blue-7);
   --notice-info-ink: var(--uchu-blue-2);
   --chip-delegated-line: var(--uchu-blue-7);
   --chip-run-bg: var(--chip-blue-bg);
@@ -639,7 +644,7 @@ code {
   gap: var(--space-24);
   padding: 0 var(--space-32);
   min-height: 64px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: var(--top-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
@@ -721,7 +726,7 @@ code {
 #nav a[aria-current="page"] {
   color: var(--navy);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--brand);
+  box-shadow: inset 0 -2px 0 var(--tab-active-line);
   border-radius: 6px 6px 0 0;
 }
 
@@ -744,17 +749,6 @@ body[data-chord="f"] .line .nav-key {
   font-weight: 700;
 }
 
-.count {
-  min-width: 18px;
-  padding: 0 var(--space-4);
-  border-radius: 9px;
-  background: var(--brand);
-  color: var(--navy);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-}
 
 .top-side {
   display: flex;
@@ -1581,10 +1575,10 @@ table.calibrate .num {
 
 .tabs button[aria-selected="true"] {
   color: var(--navy);
-  border-bottom-color: var(--brand);
+  border-bottom-color: var(--tab-active-line);
 }
 
-/* Floor stats: the active title is the panel heading, with the same brand
+/* Floor stats: the active title is the panel heading, with the same Build-blue
    underline as .tabs; the others stay grey and smaller. */
 .stats-tabs {
   display: flex;
@@ -1597,7 +1591,7 @@ table.calibrate .num {
 .stats-tabs h2 {
   margin-bottom: 0;
   padding: var(--space-8) var(--space-12);
-  border-bottom: 2px solid var(--brand);
+  border-bottom: 2px solid var(--tab-active-line);
 }
 
 .stats-tabs button.stats-tab {

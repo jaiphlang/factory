@@ -7,9 +7,9 @@ import { imageControl, select } from "./parts.js";
 
 // Client-side only, kept in this browser.
 // The defaults are the stylesheet's uchu gradient (--bg-from, --bg-to) as hex, which a colour input needs:
-// light uchu gray 1 to gray 9, dark uchu yin 9 to yin 8.
+// light uchu gray 1 to gray 5, dark uchu yin 9 to yin 8.
 const DEFAULT_BACKGROUND = {
-  light: { from: "#f0f0f2", to: "#757779", angle: 135 },
+  light: { from: "#f0f0f2", to: "#bfc0c1", angle: 135 },
   dark: { from: "#202225", to: "#383b3d", angle: 135 },
 };
 
