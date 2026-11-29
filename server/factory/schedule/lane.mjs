@@ -2,8 +2,8 @@
 // sync that should take them stopped (unresolved: a conflict recover could
 // not resolve; or failed). Until a person retries it (with a note for the
 // agent, POST /api/clone/sync) or your branch moves, nothing integrates or
-// lands. laneHeld is that stop; driveLane, the idle reason and the waiting
-// notes all use it.
+// lands. laneHeld is that stop; the tick reads it into the scheduler's state
+// (state.mjs), which holds approved patches behind it.
 
 // Station keys the hold is shown on: Integrate, where landing happens.
 export const HOLD_STATIONS = ["integrate"];

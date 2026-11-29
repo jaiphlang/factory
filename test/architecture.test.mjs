@@ -100,6 +100,26 @@ test("imports point downward through the layers, through public entries", () => 
   }
 });
 
+// The rules that decide what starts and what waits live in the scheduler.
+const SCHEDULER_PARTS = (path) => path === "server/factory/scheduler.mjs" || path.startsWith("server/factory/schedule/");
+// What the tick and the topics may take from schedule/ besides the scheduler: the
+// state reader and the lane's status text, neither of which decides anything.
+const SCHEDULE_PUBLIC = ["server/factory/schedule/state.mjs", "server/factory/schedule/lane.mjs"];
+const RULE_NAMES = ["pickNext", "findOverlap", "planPaths", "laneHeld", "afterBlocker", "chainBlock", "closesCycle"];
+
+test("only the scheduler reads the slot, lane, overlap and after rules", () => {
+  assert.ok(existsSync(join(root, "server/factory/scheduler.mjs")));
+  assert.ok(readFileSync(join(root, "server/factory/scheduler.mjs"), "utf8").split("\n").length <= MAX_LINES, "scheduler.mjs is under the line cap");
+  for (const path of sources) {
+    if (SCHEDULER_PARTS(path)) continue;
+    for (const target of imports.get(path).local) {
+      if (target.startsWith("server/factory/schedule/")) assert.ok(SCHEDULE_PUBLIC.includes(target), `${path} imports ${target}: only scheduler.mjs reads the scheduling rules`);
+    }
+    const text = readFileSync(join(root, path), "utf8");
+    for (const name of RULE_NAMES) assert.equal(new RegExp(`\\b${name}\\b`).test(text), false, `${path} mentions ${name}, a scheduling rule that belongs to scheduler.mjs`);
+  }
+});
+
 test("there are no import cycles", () => {
   const state = new Map();
   const visit = (path, trail) => {

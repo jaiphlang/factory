@@ -72,6 +72,10 @@ export class Factory {
     // The stage the next free agent slot looks at first (slots.mjs). In
     // memory only: after a restart it starts again at triage.
     this.rotation = 0;
+    // An update in progress holds new work back (the scheduler reads it).
+    this.updateHeld = false;
+    // The wait cycle the guard saw, as a sentence for the Floor (waiting.mjs).
+    this.waitCycle = "";
     // Due schedules that call an agent, waiting for a slot (slots.mjs).
     this.dueSchedules = new Map();
   }
@@ -227,7 +231,7 @@ export class Factory {
     if (this.laneBusy()) return null;
     if (this.repo.needsSync()) {
       // A sync that stopped is not repeated until you retry it or your
-      // branch moves; until then nothing integrates (laneHeld, conflicts.mjs).
+      // branch moves; until then nothing integrates (schedule/lane.mjs).
       if (this.syncProblem()) return null;
       if (!this.needsDef("sync")) return null;
       await this.startSync({ by: "factory" });
@@ -271,8 +275,9 @@ export class Factory {
       // Only a human or a Ship schedule queues it: nothing ships after a landing.
       if (host) await this.driveShip();
       // An update waiting for no run in flight holds new work back, even when paused.
-      const updating = (await this.driveUpdate(now.getTime())) || (await this.driveAutoUpdate(now.getTime()));
-      if (this.paused || updating) return;
+      this.updateHeld = Boolean((await this.driveUpdate(now.getTime())) || (await this.driveAutoUpdate(now.getTime())));
+      // The scheduler holds everything while paused or updating (scheduler.mjs).
+      if (this.paused || this.updateHeld) return;
 
       const minute = now.toISOString().slice(0, 16);
       const newMinute = minute !== this.lastMinute;
@@ -298,6 +303,7 @@ export class Factory {
       await this.pollDelegated(issues);
       // A part for a child is filed only once the part it waits for has landed there.
       await this.advanceChains(issues);
+      this.releaseClosedAfter(issues);
       const ready = this.setup().length === 0;
       const wantsAgent = agent && (this.dueSchedules.size > 0 || issues.some((issue) => ["queued", "ready", "built", "approved"].includes(issue.state)));
       // The capacity check runs on the host worker; without it only an open gate lets work start.
@@ -310,7 +316,7 @@ export class Factory {
       // priority, then stage in turn, then age (slots.mjs). Integrate's
       // batch takes a slot like any stage.
       const toIntegrate = ready && host ? await this.driveLane(issues) : null;
-      if (agentsAllowed) await this.fillSlots(issues, { ready, toIntegrate });
+      await this.fillSlots(issues, { ready, toIntegrate, allowed: agentsAllowed });
       this.clearTickError();
     } catch (error) {
       if (!(error instanceof WorkerBusy)) {
@@ -321,7 +327,7 @@ export class Factory {
       // Also paused or after a failed tick: the watchdog is what notices a
       // factory that keeps failing (watchdog.mjs).
       // Then the doctor, for the hung runs it found (doctor.mjs).
-      this.noteWaitReasons(this.store.listIssues());
+      this.noteWaitReasons(this.store.listIssues().reverse());
       await this.watch(now.getTime(), this.clock.mono())
         .then(() => this.consultDoctor(now.getTime()))
         .catch((error) => this.log(`watchdog: ${error.message}`));

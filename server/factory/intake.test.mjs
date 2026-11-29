@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { settleTriage, splitIssue, triageTasks, waitingFor } from "./intake.mjs";
+import { waitingFor } from "./after-links.mjs";
+import { settleTriage, splitIssue, triageTasks } from "./intake.mjs";
 import { builderFeedback, withRequests } from "./requests.mjs";
 import { stageCall } from "./stages.mjs";
 

@@ -1,99 +1,58 @@
 // One waiting reason per issue: what it waits for, and which kind that is
-// (blocked, slot, lane, capacity). Reuses the I-0165 idle reasons and the
-// I-0170 slot occupancy note. The text is rewritten in place; waiting adds
-// no history line per tick.
+// (blocked, slot, lane, capacity). The scheduler decides it (scheduler.mjs):
+// this file reads its answer, writes it onto the issues and counts it. The
+// text is rewritten in place; waiting adds no history line per tick.
 
-import { stageKey } from "./stages.mjs";
-import { laneHeld, syncHoldText } from "./conflicts.mjs";
-import { buildOverlap, overlapText } from "./overlap.mjs";
-import { chainWait } from "./chain.mjs";
-import { CLOSED_STATES } from "./intake.mjs";
+import { schedule } from "./scheduler.mjs";
+import { gatherState } from "./schedule/state.mjs";
 
-const WAIT_STATES = ["queued", "ready", "built", "approved"];
-const WORKFLOWS_WAIT = "waiting for the workflows";
-
-// The issue this one still waits for (`after`), or null. Ready issues, and
-// approved submitted patches, which skip the build. Closed targets are not
-// a wait: the tick sends those to a human.
-function blocker(factory, issue) {
-  if (!issue.after) return null;
-  if (issue.state !== "ready" && !(issue.state === "approved" && issue.type === "patch")) return null;
-  const target = factory.store.getIssue?.(issue.after);
-  if (!target || target.state === "done" || CLOSED_STATES.includes(target.state)) return null;
-  return target;
+// The scheduler's waits for `issues` (oldest first), as { id: { kind, text } },
+// and a wait cycle if the issues hold one.
+export function waitsOf(factory, issues) {
+  const { state, policy } = gatherState(factory, issues);
+  const { waits, cycle } = schedule(state, policy, Date.now());
+  return { cycle, waits: Object.fromEntries(Object.entries(waits).map(([id, wait]) => [id, { kind: wait.kind, text: wait.reason, on: wait.on, rule: wait.rule }])) };
 }
 
-export function slotText(factory) {
-  const agents = (factory.store.state.active ?? []).filter((entry) => entry.role === "agent");
-  const holders = [...new Set(agents.map((entry) => entry.issue).filter(Boolean))];
-  const max = factory.config.maxConcurrent;
-  return `waiting for an agent slot: ${agents.length} of ${max} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
+// The invariant guard: a cycle cannot form (graph.mjs refuses every edge
+// that would close one), so this only watches. One loud log line and one
+// warning notice (status.wait_cycle) when one shows up; nothing more until
+// it is gone and another appears. It does not break the cycle.
+export function checkWaitGraph(factory, cycle) {
+  const key = cycle ? cycle.join(" > ") : "";
+  if (key === (factory.waitCycleKey ?? "")) return;
+  factory.waitCycleKey = key;
+  factory.waitCycle = "";
+  if (!cycle) return;
+  factory.log(`WAIT CYCLE: ${cycle.join(" waits for ")}; none of them can start`);
+  factory.waitCycle = `${[...new Set(cycle)].join(", ")} wait for each other, so none of them can start. Remove one of the dependencies or reject one of the issues.`;
 }
 
-function capacityText(factory) {
-  if (factory.paused) return "waiting for capacity: paused";
-  if (factory.budget?.()?.exhausted) return "waiting for capacity: budget";
-  const usage = factory.usage?.();
-  if (usage?.state !== "holding") return "";
-  const why = String(usage.last?.why ?? "").replace(/^Claude is at /, "Claude at ").replace(/ \(limit [^)]+\)$/, "");
-  return `waiting for capacity: ${why || "held"}`;
-}
-
-function laneText(factory) {
-  const holder = (factory.store.state.active ?? []).find((entry) => entry.lane);
-  if (holder?.batch?.length > 1) return `waiting for the lane: a batch of ${holder.batch.length} is being integrated`;
-  if (!holder?.issue) return "waiting for the lane";
-  const doing = holder.stage === "land" || holder.def === "land" ? "landing"
-    : stageKey(holder.stage) === "check" || holder.def === "integrate" ? "integrating"
-    : "using the lane";
-  return `waiting for the lane: ${holder.issue} is ${doing}`;
-}
-
-// Approved patches wait on the sync for the whole time the lane is held.
-function syncWait(factory, issue) {
-  if (issue.state !== "approved" || !laneHeld(factory)) return null;
-  return { kind: "blocked", text: syncHoldText(factory) };
-}
+const oldestFirst = (factory) => [...(factory.store.listIssues?.() ?? [])].reverse();
 
 // { kind, text } for a waiting issue, or null when it is not waiting.
 export function waitReason(factory, issue) {
-  if (String(issue.waiting ?? "").startsWith(WORKFLOWS_WAIT)) return { kind: "", text: issue.waiting };
-  const held = syncWait(factory, issue);
-  if (held) return held;
-  // A part for a child waits on the part before it, not on a slot. The
-  // sentence is the same blocked note as below.
-  if (issue?.child && (issue.state === "ready" || issue.state === "plan_review")) return chainWait(factory, issue);
-  if (!WAIT_STATES.includes(issue.state)) return null;
-  const target = blocker(factory, issue);
-  if (target) return { kind: "blocked", text: `waiting for ${target.id} (${target.state})` };
-  const overlap = issue.state === "ready" ? buildOverlap(factory, issue) : null;
-  if (overlap) return { kind: "blocked", text: overlapText(overlap) };
-  const capacity = capacityText(factory);
-  if (capacity) return { kind: "capacity", text: capacity };
-  const stage = issue.state === "queued" ? "triage" : issue.state === "ready" ? "build" : "";
-  const full = stage ? factory.tierFull?.(factory.workTier?.(stage, issue)) : "";
-  if (full) return { kind: "capacity", text: `waiting for capacity: ${full}` };
-  if (issue.state === "approved" && factory.laneBusy?.()) return { kind: "lane", text: laneText(factory) };
-  const agents = (factory.store.state.active ?? []).filter((entry) => entry.role === "agent");
-  const max = factory.config?.maxConcurrent;
-  if (Number.isFinite(max) && agents.length >= max) return { kind: "slot", text: slotText(factory) };
-  return null;
+  const issues = oldestFirst(factory);
+  const found = issues.some((other) => other.id === issue.id);
+  const reason = waitsOf(factory, found ? issues : [...issues, issue]).waits[issue.id];
+  return reason ? { kind: reason.kind, text: reason.text } : null;
 }
 
 export function waitCounts(factory, issues) {
   const counts = { blocked: 0, slot: 0, lane: 0, capacity: 0 };
-  for (const issue of issues ?? factory.store.listIssues()) {
-    const reason = waitReason(factory, issue);
-    if (reason?.kind) counts[reason.kind] += 1;
+  for (const reason of Object.values(waitsOf(factory, issues ? [...issues].reverse() : oldestFirst(factory)).waits)) {
+    if (reason.kind) counts[reason.kind] += 1;
   }
   return counts;
 }
 
 // Writes each issue's reason in place. A missing-def note is left alone.
 export function noteWaitReasons(factory, issues) {
+  const { waits, cycle } = waitsOf(factory, issues);
+  checkWaitGraph(factory, cycle);
   for (const issue of issues) {
-    if (String(issue.waiting ?? "").startsWith(WORKFLOWS_WAIT)) continue;
-    const reason = waitReason(factory, issue);
+    if (String(issue.waiting ?? "").startsWith("waiting for the workflows")) continue;
+    const reason = waits[issue.id];
     if (!reason) {
       if (issue.waiting || issue.wait_kind) {
         delete issue.waiting;

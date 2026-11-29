@@ -195,11 +195,15 @@ export function settleTriage(factory, issue, result) {
   // One new task is planned on this issue: a planned answer, or a split
   // whose fold was refused above.
   if (tasks.length === 1 && !tasks[0].existing) {
-    recordFieldChange(issue, "after", factory.dependency(tasks[0].after, issue.id), "triage");
+    const after = factory.dependency(tasks[0].after, issue.id);
+    const refusal = after ? factory.afterRefusal?.(issue.id, after) ?? "" : "";
+    if (refusal) tasks[0].note = tasks[0].note ? `${tasks[0].note}; ${refusal}` : refusal;
+    recordFieldChange(issue, "after", refusal ? "" : after, "triage");
     issue.child = assignChild(factory, tasks[0], untrustedOrigin(issue));
     applyPlan(factory, issue, tasks[0], "agent", tasks[0].note ? `${tasks[0].note}; planned` : "planned");
     return;
   }
+  factory.checkSplitOrder?.(tasks);
   // The split issue keeps how triage cut it, and the highest risk of its parts.
   if (reason) issue.summary = reason;
   issue.kind = tasks[0].kind;
@@ -288,37 +292,4 @@ export function splitIssue(factory, issue, tasks) {
   const lines = tasks.map((task, index) => `- ${placed[index].id}: ${task.title}${task.existing ? " (an existing issue, plan rewritten)" : ""}${placed[index].child ? ` for ${placed[index].child}` : ""}${placed[index].after ? `, after ${placed[index].after}` : ""}`);
   factory.store.say(issue, "agent", "split", `${issue.summary}\n\n${lines.join("\n")}`.trim());
   factory.store.transition(issue, "split", "agent", `split into ${issue.children.join(", ")}`);
-}
-
-// The issue a ready issue (or an approved submitted patch, which skips the
-// build) still waits for, or null. A dependency that will never be done
-// sends the issue to a human.
-export function waitingFor(factory, issue) {
-  // A part for a child is delegated by advanceChains, never built here. A
-  // failed predecessor holds it with a waiting note; it does not go to
-  // Needs attention. `landed` matches chain.mjs: done in the child clone.
-  if (issue.child && (issue.state === "ready" || issue.state === "plan_review")) {
-    const target = issue.after ? factory.store.getIssue(issue.after) : null;
-    // Matches landed() in chain.mjs. Reject after the child reported done
-    // leaves delegated.state "done" and must still count as waiting.
-    const refused = target && ["rejected", "needs_info", "attention", "reverted", "split"].includes(target.state);
-    const landed = Boolean(target && !refused && (target.delegated?.state === "done" || target.state === "done"));
-    if (issue.after && !landed) return target ?? issue;
-    if (issue.state === "ready") return issue;
-    return null;
-  }
-  if (!issue.after) return null;
-  const target = factory.store.getIssue(issue.after);
-  if (target?.state === "done") return null;
-  if (!target || CLOSED_STATES.includes(target.state)) {
-    const why = target ? `is ${target.state}` : "does not exist";
-    const verb = issue.state === "ready" ? "built" : "integrated";
-    recordFieldChange(issue, "after", "", "waitingFor");
-    factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${why}. Retry to ${verb === "built" ? "build" : "integrate"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${why}`);
-    // No run failed: the page offers Retry, not a build.
-    issue.after_closed = target?.id ?? issue.id;
-    factory.store.saveIssue(issue);
-    return null;
-  }
-  return target;
 }

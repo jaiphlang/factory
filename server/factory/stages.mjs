@@ -11,18 +11,14 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { referencedAttachments, rewriteAttachments } from "../core/attachments.mjs";
+import { stageKey, statusOf } from "../core/status.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, resumesPartial, riskTier } from "./intake.mjs";
 import { SUBMITTED_NOTE } from "./submit.mjs";
 
 // The statuses each stage returns first in its result, for settle.mjs.
-export { statusOf } from "../core/status.mjs";
-
-// A run stored before the rename names the check "merge" (stored stage id).
-export function stageKey(stage) {
-  return stage === "merge" ? "check" : stage; // stored stage id
-}
+export { stageKey, statusOf };
 
 // How Activity and notes name a stage: the one place a stage id becomes
 // words on the server.

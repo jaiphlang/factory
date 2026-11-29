@@ -90,8 +90,10 @@ const submitted_patch = """
     usual sections, so the reviewer and the human read the same text. Do
     not plan different work: the patch is the work.
   - Give exactly one task, never "existing": a patch is never split or
-    folded into another issue. Set "after" when it depends on another
-    issue.
+    folded into another issue. Leave "after" "" unless the request asks for
+    the patch to wait for an issue that has not landed: a patch that waits
+    for an issue that waits for a file the patch changes would stall both.
+    Overlap with another issue is not a reason: Integrate merges it.
   - Answer needs_info when the intent is unclear; decline a duplicate, a
     patch out of scope, or one that does harm. Rate risk from the diff
     itself.

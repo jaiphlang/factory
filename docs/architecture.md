@@ -54,7 +54,8 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `integrate.mjs` | Integrate, the merge queue: which approved patches go as one batch, in landing order, and starting the run. |
 | `integrate-settle.mjs` | Settling Integrate: landing its bundle on the clone, the guard on what lands, where each patch goes next, and the note on patches that no longer apply. |
 | `commit-message.mjs` | The commit a landed issue becomes: subject, trailers and author, written into the patch Integrate gets. |
-| `overlap.mjs` | A build that would touch a file an approved, unlanded patch changes waits for it to land. |
+| `scheduler.mjs` | The one pure scheduler: `schedule(state, policy, now)` returns what starts next and one wait reason per waiting issue. Its rules sit in `schedule/` (`after.mjs`, `overlap.mjs`, `lane.mjs`, `picker.mjs`, the cycle-free wait graph `graph.mjs`, and `state.mjs`, which reads the factory into the state). No other module reads the slot, lane, overlap or `after` rules ([capacity](capacity.md#how-the-scheduler-decides)). |
+| `after-links.mjs` | Acting on `after`: refusing one that would close a cycle, and sending an issue whose dependency closed to a person. |
 | `gates.mjs` | The auto-approve decision after the agent review: every reason a patch waits for a human. |
 | `verdicts.mjs` | What the [scores](scores.md) and the reviewer decide: ask after a build, build again, back to triage. |
 | `actions.mjs` | What a human can do to an issue, and in which states. |
@@ -73,11 +74,9 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `liveness.mjs` | Whether a run is printing: when its step captures last grew, for the watchdog and before Dr. Watson acts. |
 | `archive.mjs` | The run archive's clock: what stays in the runs directory, the move at start and daily, the cap, and their Activity entries. |
 | `pause.mjs` | Machine sleep for the watchdog: a pause between two ticks, its grace period, and how much of a span it covers. |
-| `slots.mjs` | The agent slots: what waits for one, filling the free ones each tick, due schedules waiting in line, and what Settings shows about them. |
-| `waiting.mjs` | Why each waiting issue waits (blocked, slot, lane, capacity). |
-| `picker.mjs` | The one rule a free slot follows (priority, then stage in turn, then age); pure, not a topic. |
+| `slots.mjs` | The agent slots: starting what the scheduler returns, one start at a time, due schedules waiting in line, and what Settings shows about them. |
+| `waiting.mjs` | The scheduler's wait reasons written onto the issues and counted (blocked, slot, lane, capacity), and the guard that reports a wait cycle. |
 | `settings.mjs` | Settings and schedules as commits to factory.json, and this machine's overlay in state/local.json; moving old ledger settings into factory.json. |
-| `conflicts.mjs` | The sync hold: a sync that stopped holds Integrate until you retry it. |
 | `schedules.mjs` | Adding, changing and removing schedules; what a schedule may call and on which worker; starting one; its last run, with any findings it returned. The factory names no schedule def. |
 | `audits.mjs` | Filing the findings a scheduled run returns as `audit:` issues. The improvement audit's pre-pass is `improvement-digest.mjs` (journals in `improvement-journals.mjs`). |
 | `outcomes.mjs` | How an issue filed from outside ended, in one sentence, and marking it reported: what `GET /api/issues?unreported=1` lists for an import's write-back; not a topic. |

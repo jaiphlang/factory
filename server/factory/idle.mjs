@@ -2,12 +2,10 @@
 // the status and the Floor say the same thing the scheduler does. Returns
 // null when work is running or there is nothing the factory could start.
 
-import { laneHeld, syncHoldText } from "./conflicts.mjs";
-import { CLOSED_STATES } from "./intake.mjs";
+import { waitsOf } from "./waiting.mjs";
 
 // Integrate (approved) may call an agent, so it waits like agent work.
 const AGENT_STATES = ["queued", "ready", "built", "approved"];
-const LANE_STATES = ["approved"];
 // Per-issue waiting (waiting.mjs) is also written onto blocked, lane and
 // capacity issues. Those must not count as the factory-level slots reason.
 const NOT_SLOT = new Set(["blocked", "capacity", "lane"]);
@@ -40,6 +38,8 @@ export function idleReason(factory) {
   const issues = factory.store.listIssues();
   const open = issues.filter((issue) => AGENT_STATES.includes(issue.state));
   if (open.length === 0) return null;
+  // The scheduler's own answer for each issue: the Floor and this agree.
+  const { waits } = waitsOf(factory, [...issues].reverse());
   const reason = (code, text) => ({ code, text });
   // What a worker holds comes first, runs in flight included.
   const held = workerHold(factory);
@@ -51,9 +51,8 @@ export function idleReason(factory) {
   // The defs every other step waits for.
   const missing = ["sync", "capacity"].find((def) => factory.missingDefs?.has(def));
   if (missing) return reason("missing_def", factory.missingDefNote(missing));
-  if (open.some((issue) => LANE_STATES.includes(issue.state)) && laneHeld(factory)) {
-    return reason("sync_conflict", syncHoldText(factory));
-  }
+  const sync = open.map((issue) => waits[issue.id]).find((wait) => wait?.rule === "sync");
+  if (sync) return reason("sync_conflict", sync.text);
   const agentWork = open.filter((issue) => AGENT_STATES.includes(issue.state));
   if (agentWork.length === 0) return null;
   if (factory.budget().exhausted) return reason("budget", "The daily agent run budget is used up. Work resumes as runs age out of the last 24 hours, or raise the limit in Settings.");
@@ -63,13 +62,10 @@ export function idleReason(factory) {
 
   // Only issues waiting on another remain: every startable one is blocked.
   // A submitted patch skips the build and waits for its `after` before Integrate.
-  const blocked = agentWork.filter((issue) => (issue.state === "ready" || (issue.state === "approved" && issue.type === "patch")) && issue.after && issue.after !== issue.id);
+  const blocked = agentWork.filter((issue) => waits[issue.id]?.rule === "after");
   if (blocked.length === agentWork.length) {
-    const targets = [...new Set(blocked.map((issue) => issue.after))].filter((id) => {
-      const target = factory.store.getIssue(id);
-      return target && target.state !== "done" && !CLOSED_STATES.includes(target.state);
-    });
-    if (targets.length > 0) return reason("after", `Waiting for ${list(targets)} to finish before the issues that depend on ${targets.length === 1 ? "it" : "them"} can go on.`);
+    const targets = [...new Set(blocked.map((issue) => waits[issue.id].on))];
+    return reason("after", `Waiting for ${list(targets)} to finish before the issues that depend on ${targets.length === 1 ? "it" : "them"} can go on.`);
   }
   return null;
 }

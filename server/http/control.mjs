@@ -116,6 +116,8 @@ export function status({ config, store, factory, workers, runs, repo, context, a
     calibration: calibrationOf(issues),
     // What the watchdog flags now, for diagnosis (server/factory/watchdog.mjs).
     symptoms: factory.symptoms(),
+    // Issues that wait for each other in a circle, as a sentence, or "".
+    wait_cycle: factory.waitCycle ?? "",
     last_error: factory.lastError,
     // When that error first appeared, or "".
     last_error_at: factory.lastError && factory.errorRun?.since ? new Date(factory.errorRun.since).toISOString() : "",

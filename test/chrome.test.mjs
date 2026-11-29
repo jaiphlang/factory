@@ -657,6 +657,17 @@ test("a worker banner says what waits, and the shipped workflows in plain words"
   assert.match(shipped.textContent, /^The host worker could not load the workflows at abcdef1 and none loaded before, so it runs the shipped ones, for syncing and landing only\. I-0007 fixes them\./);
 });
 
+test("a wait cycle is one warning notice, and none without a cycle", () => {
+  const text = "I-0001, I-0002 wait for each other, so none of them can start. Remove one of the dependencies or reject one of the issues.";
+  ui.status = { ...status, paused: false, setup: [], wait_cycle: text };
+  const shown = h("div", {}, banners()).all().filter((node) => node.attrs.role === "status");
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].textContent, text);
+  assert.ok(shown[0].classList.contains("notice-warning"));
+  ui.status = { ...status, paused: false, setup: [], wait_cycle: "" };
+  assert.equal(h("div", {}, banners()).all().filter((node) => node.attrs.role === "status").length, 0);
+});
+
 // Records the POSTs a test's clicks send, besides settings and pause.
 function recordPosts() {
   const sent = [];

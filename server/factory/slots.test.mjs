@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { agentSlots, fillSlots, queueSchedules, waitingWork } from "./slots.mjs";
-import { buildOverlap } from "./overlap.mjs";
 import { STAGES } from "./stages.mjs";
 import { tierFull, workTier } from "./usage.mjs";
 
@@ -123,7 +122,6 @@ test("a build whose plan names a file an approved patch touches waits; a running
     { id: "I-5", state: "ready", plan: "Touch README.md and web/x.js." },
   ];
   const { factory, started } = slotFactory(issues);
-  factory.buildOverlap = (issue, list) => buildOverlap(factory, issue, list);
   factory.store.listIssues = () => issues;
   await fill(factory, issues);
   assert.deepEqual(started, ["build I-2", "build I-5"], "a running build that names the same file does not hold I-2");

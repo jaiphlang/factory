@@ -1,11 +1,12 @@
 // The agent slots: max_agents runs at once on the agent worker, every one
 // usable by any stage. Each tick fills the free slots one start at a time,
-// and each start goes to what pickNext (picker.mjs) chooses: priority, then
-// stage in turn, then age. Nothing is kept back for one kind of work.
+// and each start goes to what the scheduler (scheduler.mjs) chooses: priority,
+// then stage in turn, then age. Nothing is kept back for one kind of work.
 
 import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { pickNext } from "./picker.mjs";
+import { schedule, waiting } from "./scheduler.mjs";
+import { gatherState } from "./schedule/state.mjs";
 import { STAGES, stageKey } from "./stages.mjs";
 import { noteWaitReasons } from "./waiting.mjs";
 
@@ -17,37 +18,34 @@ export function queueSchedules(factory, due) {
   for (const schedule of due) factory.dueSchedules.set(schedule.id, schedule);
 }
 
-// Everything that could take an agent slot now, oldest first. An issue
-// waiting for another (`after`), or for a build or an approved patch that
-// touches the same files (buildOverlap in overlap.mjs), is not waiting for a
-// slot and is left out. `built` is the agent-review queue: a patch right
-// after its build. `toIntegrate` is the batch Integrate would take next
-// (nextBatch in integrate.mjs), or null.
-export function waitingWork(factory, issues, { ready, toIntegrate }) {
-  const work = [];
-  for (const issue of issues) {
-    if (issue.state === "queued") {
-      if (!(issue.type === "patch" && factory.refusesSubmitted(issue))) work.push({ stage: "triage", priority: issue.priority, issue });
-    } else if (issue.state === "ready") {
-      if (ready && !factory.waitingFor(issue) && !factory.buildOverlap?.(issue, issues)) work.push({ stage: "build", priority: issue.priority, issue });
-    } else if (issue.state === "built") {
-      work.push({ stage: "review", priority: issue.priority, issue });
-    }
-  }
-  if (toIntegrate?.length) work.push({ stage: "check", priority: toIntegrate[0].priority, issue: toIntegrate[0], batch: toIntegrate });
-  for (const schedule of factory.dueSchedules?.values() ?? []) {
+// The due schedules that still wait for a slot: one that was turned off is
+// dropped, one that is running is left queued.
+function pruneSchedules(factory) {
+  for (const schedule of [...(factory.dueSchedules?.values() ?? [])]) {
     const current = factory.schedules().find((entry) => entry.id === schedule.id);
     if (!current?.enabled) factory.dueSchedules.delete(schedule.id);
-    else if (!current.running) work.push({ stage: "schedule", schedule: current });
   }
-  // Work on a tier with no agent in its limits waits in line, instead of
-  // starting and failing on "waiting for capacity" (usage.mjs tierFull).
-  return work.filter((item) => !factory.tierFull?.(factory.workTier?.(item.stage, item.issue)));
 }
 
-// The runs that hold an agent slot, whatever started them.
-function agentRuns(factory) {
-  return factory.store.state.active.filter((entry) => entry.role === "agent").map((entry) => ({ stage: entry.stage ?? "", issue: entry.issue }));
+// An item the scheduler returned, with the issues and schedule it names.
+function workItem(factory, issues, start) {
+  const byId = (id) => issues.find((issue) => issue.id === id);
+  return {
+    stage: start.stage,
+    priority: start.priority,
+    issue: start.issue ? byId(start.issue) : undefined,
+    batch: start.batch?.map(byId),
+    schedule: start.schedule ? factory.schedules().find((entry) => entry.id === start.schedule) : undefined,
+  };
+}
+
+// Everything that could take an agent slot now, oldest first, as the
+// scheduler sees it (waiting in scheduler.mjs). `toIntegrate` is the batch
+// Integrate would take next (nextBatch in integrate.mjs), or null.
+export function waitingWork(factory, issues, { ready, toIntegrate }) {
+  pruneSchedules(factory);
+  const { state } = gatherState(factory, issues, { ready, integrate: toIntegrate });
+  return waiting(state).map((start) => workItem(factory, issues, start));
 }
 
 // Starts one picked item; true when a run started. A due schedule leaves
@@ -86,22 +84,27 @@ async function start(factory, item) {
   return true;
 }
 
-// Fills the free agent slots. The pointer moves only when something
-// started. A worker at its limit throws WorkerBusy, which ends the tick.
-// When work still waits, each waiting issue keeps one note that says why.
-export async function fillSlots(factory, issues, { ready = true, toIntegrate = null } = {}) {
-  const work = waitingWork(factory, issues, { ready, toIntegrate });
-  const running = agentRuns(factory);
-  const limits = { slots: factory.config.maxConcurrent, builds: factory.policy.max_parallel_builds, lane: factory.laneBusy() };
-  const tried = new Set();
-  while (!factory.budget().exhausted) {
-    const next = pickNext(work.filter((item) => !tried.has(item)), running, factory.rotation ?? 0, limits);
+// Fills the free agent slots with what the scheduler says starts next, one
+// start at a time: each start changes the state the next is decided on. The
+// rotation pointer moves only when something started. A worker at its limit
+// throws WorkerBusy, which ends the tick. When work still waits, each
+// waiting issue keeps one note that says why.
+export async function fillSlots(factory, issues, { ready = true, toIntegrate = null, allowed = null } = {}) {
+  pruneSchedules(factory);
+  const skip = [];
+  let batch = toIntegrate;
+  for (let round = 0; round < 1000; round += 1) {
+    const now = Date.now();
+    const { state, policy } = gatherState(factory, issues, { ready, allowed, integrate: batch, skip, now });
+    const next = schedule(state, policy, now).starts[0];
     if (!next) break;
-    tried.add(next.item);
-    if (!(await start(factory, next.item))) continue;
+    const item = workItem(factory, issues, next);
+    if (!(await start(factory, item))) {
+      skip.push(next.batch ? `check:${next.batch.join(",")}` : `${next.stage}:${next.issue ?? next.schedule}`);
+      continue;
+    }
     factory.rotation = next.pointer;
-    running.push({ stage: next.item.stage, issue: next.item.issue?.id });
-    if (stageKey(next.item.stage) === "check") limits.lane = true;
+    if (next.batch) batch = null;
   }
   noteWaitReasons(factory, issues);
 }

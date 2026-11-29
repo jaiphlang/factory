@@ -19,3 +19,8 @@ export function statusOf(stage, result) {
   const got = status === undefined ? "no status" : `the status ${JSON.stringify(status).slice(0, 80)}`;
   throw new Error(`The ${NAMES[stage]} returned ${got}; it must be one of ${allowed.join(", ")}. Every stage result starts with its status (docs/contract.md): check the stage's file in the workflows.`);
 }
+
+// A run stored before the rename names the check "merge" (stored stage id).
+export function stageKey(stage) {
+  return stage === "merge" ? "check" : stage; // stored stage id
+}

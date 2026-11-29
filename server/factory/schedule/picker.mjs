@@ -11,8 +11,8 @@
 // the stage after it first. It lives in memory: after a restart it is back
 // at triage, which only changes whose turn is first.
 
-import { PRIORITIES, normalizePriority } from "../core/priority.mjs";
-import { stageKey } from "./stages.mjs";
+import { PRIORITIES, normalizePriority } from "../../core/priority.mjs";
+import { stageKey } from "../../core/status.mjs";
 
 // "schedule" is a due schedule that calls an agent.
 export const ROTATION = ["triage", "build", "review", "check", "schedule"];

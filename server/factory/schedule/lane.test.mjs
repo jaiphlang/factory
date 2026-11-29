@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { idleReason } from "./idle.mjs";
-import { noteWaitReasons } from "./waiting.mjs";
-import { laneHeld, laneHoldStatus, syncHoldText } from "./conflicts.mjs";
+import { idleReason } from "../idle.mjs";
+import { noteWaitReasons } from "../waiting.mjs";
+import { laneHeld, laneHoldStatus, syncHoldText } from "./lane.mjs";
 
 const TEXT = "Merging and landing wait: taking your main stopped on a conflict the agent could not resolve. Retry the sync, with a note for the agent if it helps.";
 

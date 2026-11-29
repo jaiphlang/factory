@@ -90,6 +90,7 @@ export function banners(...extra) {
   const done = healthBanner(status);
   if (done) out.push(done);
   for (const text of status.missing_defs ?? []) out.push(notice("error", text));
+  if (status.wait_cycle) out.push(notice("warning", status.wait_cycle));
   if (status.last_error) {
     out.push(notice({ severity: "error", at: status.last_error_at, kind: "condition" }, status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));

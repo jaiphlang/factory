@@ -4,6 +4,11 @@
 // conflict for Integrate to resolve. A running build holds nothing: builds
 // can run for an hour, a plan's paths are only a guess, and Integrate
 // replays and resolves conflicts itself.
+//
+// The hold is an edge of the wait graph (graph.mjs) and gives way to
+// `after`: a patch that waits for the build, directly or through other
+// `after` links, is not waited for. The dependency wins and Integrate merges
+// the overlap.
 
 // A path a plan names: a file in backticks, or a path with a directory
 // ("server/factory/slots.mjs"). A bare word with a dot ("README.md") outside
@@ -22,18 +27,16 @@ export function planPaths(text) {
 }
 
 // The work a ready issue's build would collide with: { issue, path } for
-// the first approved, unlanded patch that touches a file
-// its plan names, or null.
-export function buildOverlap(factory, issue, issues = null) {
+// the first approved, unlanded patch that touches a file its plan names and
+// that the graph lets it wait for, or null. The edge is added to `graph`.
+export function findOverlap(issue, issues, graph) {
   const mine = planPaths(issue.plan);
   if (mine.size === 0) return null;
-  for (const other of issues ?? factory.store.listIssues?.() ?? []) {
-    if (other.id === issue.id) continue;
-    let theirs = null;
-    if (["approved", "merging", "landing"].includes(other.state)) theirs = new Set(other.patch?.paths ?? []);
-    if (!theirs) continue;
+  for (const other of issues) {
+    if (other.id === issue.id || !["approved", "merging", "landing"].includes(other.state)) continue;
+    const theirs = new Set(other.patch?.paths ?? []);
     const path = [...mine].find((item) => theirs.has(item));
-    if (path) return { issue: other, path };
+    if (path && graph.addHold(issue.id, other.id)) return { issue: other, path };
   }
   return null;
 }
