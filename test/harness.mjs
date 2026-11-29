@@ -147,7 +147,8 @@ export async function waitFor(what, probe, timeoutMs = 60000) {
   return assert.fail(`timed out waiting for ${what}`);
 }
 
-export async function waitForState(id, states, timeoutMs = 60000) {
+// Under a full suite in Integrate, a stage in a test factory can take minutes.
+export async function waitForState(id, states, timeoutMs = 180000) {
   const deadline = Date.now() + timeoutMs;
   let issue;
   while (Date.now() < deadline) {

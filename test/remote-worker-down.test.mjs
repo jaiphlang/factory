@@ -75,9 +75,13 @@ test("with the host key not accepted, the factory serves and agent work waits wi
 });
 
 test("an unreachable host says so in place; once it answers the worker starts without a restart", async () => {
+  // The key on offer is read while the host answers; under load that can lag.
+  let remote = null;
+  await until(async () => {
+    remote = (await get("/status")).worker_remote;
+    return Boolean(remote?.key?.offered);
+  });
   fake.set({ host: "down" });
-  // The key on offer was read while the host answered.
-  const { worker_remote: remote } = await get("/status");
   assert.equal((await post("/worker/trust", { fingerprint: "SHA256:not-the-one" })).status, 409);
   assert.equal((await post("/worker/trust", { fingerprint: remote.key.offered })).status, 202);
   await until(async () => (await get("/status")).worker.problems[0]?.reason === "unreachable");
