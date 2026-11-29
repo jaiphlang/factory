@@ -11,7 +11,11 @@
 export script key_changes_rubric = '''
   cat <<'TEXT'
   Name the excerpts that explain this change in the key_changes field of
-  your JSON answer: 3 to 8 items, most important first. Each item has:
+  your JSON answer: 3 to 8 items, most important first. Each range is the
+  few lines that carry the change, 3 to 25 lines, never a whole file, even a
+  new one; together they stay under 100 lines. Prefer the code that changes
+  behaviour; cite a test or a doc only when it is the change. A range over
+  40 lines is dropped. Each item has:
   - path: the file as the patch names it
   - start and end: inclusive line numbers on the new side of the file, or
     on the old side when the file is deleted

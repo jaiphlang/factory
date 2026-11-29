@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { Store } from "../ledger/index.mjs";
 import { mergeDecision } from "../factory/gates.mjs";
+import { shownKeyChanges } from "../factory/integrate-settle.mjs";
 import { issueCard, issueRoutes } from "./issues.mjs";
 
 test("the issue payload carries a waiting reason and its kind", async () => {
@@ -41,7 +42,7 @@ test("list and detail payloads have no severity", async () => {
   };
   assert.equal("severity" in issueCard(issue), false);
   const { value } = await issueRoutes(
-    { store: { getIssue: () => issue, readPatch: () => null, listIssues: () => [issue] }, runs: { keyForRunId: () => null }, factory: { waitReason: () => null, dependentsOf: () => [], baseBranch: "main" } },
+    { store: { getIssue: () => issue, readPatch: () => null, listIssues: () => [issue] }, runs: { keyForRunId: () => null }, factory: { waitReason: () => null, dependentsOf: () => [], shownKeyChanges: (issue) => issue.key_changes ?? null, baseBranch: "main" } },
     { method: "GET", head: "issues", id: "I-1", send: (_code, body) => ({ value: body }) },
   );
   assert.equal("severity" in value, false);
@@ -125,7 +126,7 @@ test("a split issue lists its parts predecessor first", async () => {
     parent.children = [later.id, earlier.id];
     store.saveIssue(parent);
     const { value } = await issueRoutes(
-      { store, runs: { keyForRunId: () => null }, factory: { waitReason: () => null, dependentsOf: () => [], baseBranch: "main" } },
+      { store, runs: { keyForRunId: () => null }, factory: { waitReason: () => null, dependentsOf: () => [], shownKeyChanges: (issue) => issue.key_changes ?? null, baseBranch: "main" } },
       { method: "GET", head: "issues", id: parent.id, send: (_code, body) => ({ value: body }) },
     );
     assert.deepEqual(value.related.children.map((issue) => issue.id), [earlier.id, later.id]);
@@ -157,7 +158,7 @@ test("a shipped issue carries { commit, at } in the list and on its page; an uns
     { id: "I-2", title: "Landed", state: "done", commit: "c2", history: [], thread: [], runs: [] },
   ];
   const mark = { commit: "s1", at: "2026-11-26T11:42:00.000Z" };
-  const factory = { shippedMarks: (list) => new Map(list.some((issue) => issue.commit === "c1") ? [["c1", mark]] : []), dependentsOf: () => [], baseBranch: "main" };
+  const factory = { shippedMarks: (list) => new Map(list.some((issue) => issue.commit === "c1") ? [["c1", mark]] : []), dependentsOf: () => [], shownKeyChanges: (issue) => issue.key_changes ?? null, baseBranch: "main" };
   const store = { listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), readPatch: () => null };
   const runs = { keyForRunId: () => "" };
   const call = (id) => issueRoutes({ store, factory, runs }, { method: "GET", head: "issues", id, send: (_code, body) => body });
@@ -178,6 +179,7 @@ test("an issue lists the issues that wait for it, and reject passes the dependen
     const factory = {
       baseBranch: "main",
       dependentsOf: (id) => store.listIssues().filter((other) => other.after === id),
+      shownKeyChanges: (issue) => issue.key_changes ?? null,
       act: async (...args) => acted.push(args),
     };
     const call = (method, sub, body = {}) => issueRoutes({ store, factory, runs: {} }, { method, head: "issues", id: a.id, sub, body, send: (code, value) => ({ code, value }) });
@@ -190,4 +192,20 @@ test("an issue lists the issues that wait for it, and reject passes the dependen
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the issue payload shows key changes within the line limits, also a list stored before them", async () => {
+  const issue = {
+    id: "I-1", title: "Old", state: "done", history: [], thread: [], runs: [],
+    key_changes: { cited: [], kept: [{ path: "t.test.mjs", start: 1, end: 206, note: "whole test" }, { path: "a.mjs", start: 40, end: 65, note: "core" }], dropped: 1 },
+  };
+  const factory = { waitReason: () => null, dependentsOf: () => [], baseBranch: "main" };
+  factory.shownKeyChanges = (one) => shownKeyChanges(factory, one);
+  const { value } = await issueRoutes(
+    { store: { getIssue: () => issue, readPatch: () => null, listIssues: () => [issue] }, runs: { keyForRunId: () => null }, factory },
+    { method: "GET", head: "issues", id: "I-1", send: (_code, body) => ({ value: body }) },
+  );
+  assert.deepEqual(value.key_changes.kept.map((item) => item.note), ["core"]);
+  assert.equal(value.key_changes.dropped, 2);
+  assert.equal(issue.key_changes.kept.length, 2, "the stored list is left as it is");
 });

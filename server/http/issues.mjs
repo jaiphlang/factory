@@ -275,6 +275,8 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
           return { ...run, key, summary: key ? runs.summarize(key) : null };
         }),
         cancellable: ACTIVE_STATES.includes(issue.state),
+        // Excerpts within today's line limits, also for lists stored before them.
+        key_changes: factory.shownKeyChanges(issue),
         // Every open issue that waits for this one, down the whole chain.
         dependents: factory.dependentsOf(issue.id).map((other) => ({ id: other.id, title: other.title, state: other.state })),
         // The issues triage connected this one to.

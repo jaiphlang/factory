@@ -7,6 +7,11 @@
 // is deleted. They are never rewritten when the patch is replayed.
 
 const MAX_ITEMS = 8;
+// An excerpt is the few lines that carry a change, never a whole file: a
+// longer range is dropped (cutting it would misquote it), and the excerpts
+// stop once their lines reach the total.
+export const MAX_RANGE_LINES = 40;
+export const MAX_TOTAL_LINES = 120;
 const NOTE_LIMIT = 300;
 
 const oneLine = (text) => {
@@ -141,17 +146,39 @@ function inside(file, start, end) {
   });
 }
 
+const span = (item) => item.end - item.start + 1;
+
+// The ranges within the line limits, in order, and how many were left out.
+function withinLimits(items) {
+  const kept = [];
+  let total = 0;
+  for (const item of items) {
+    if (span(item) > MAX_RANGE_LINES || total + span(item) > MAX_TOTAL_LINES) continue;
+    total += span(item);
+    kept.push(item);
+  }
+  return { kept, over: items.length - kept.length };
+}
+
 // `{ cited, kept, dropped }` for a list readCited already accepted.
 export function checkCited(cited, patchText) {
   const files = filesOf(patchText);
-  const kept = [];
+  const inPatch = [];
   let dropped = 0;
   for (const item of cited) {
     const file = files.find((one) => one.path === item.path);
-    if (file && inside(file, item.start, item.end)) kept.push(item);
+    if (file && inside(file, item.start, item.end)) inPatch.push(item);
     else dropped += 1;
   }
-  return { cited, kept, dropped };
+  const { kept, over } = withinLimits(inPatch);
+  return { cited, kept, dropped: dropped + over };
+}
+
+// A stored list with the line limits applied, for lists kept before them.
+export function limitKeyChanges(current) {
+  if (!current || !Array.isArray(current.kept)) return current ?? null;
+  const { kept, over } = withinLimits(current.kept);
+  return over ? { ...current, kept, dropped: (current.dropped ?? 0) + over } : current;
 }
 
 // The checked list, or null when `raw` is not a usable list.

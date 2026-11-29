@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkCited, keyChangesFrom, readCited, recheckKeyChanges, takeKeyChanges } from "./key-changes.mjs";
+import { MAX_RANGE_LINES, MAX_TOTAL_LINES, checkCited, keyChangesFrom, limitKeyChanges, readCited, recheckKeyChanges, takeKeyChanges } from "./key-changes.mjs";
 
 const file = (path, lines) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,19 +1,19 @@\n${lines}\n`;
 const body = (name) => `${Array.from({ length: 9 }, (_, i) => ` ${name}-L${i + 1}`).join("\n")}\n-${name}-old\n+${name}-CORE\n${Array.from({ length: 9 }, (_, i) => ` ${name}-L${i + 11}`).join("\n")}`;
@@ -75,4 +75,34 @@ test("a build clears a missing list, a review keeps it or an empty one, and a ne
   const replayed = takeKeyChanges(current, { check: "passed" }, later, "patch");
   assert.equal(replayed.kept.length, 0);
   assert.equal(replayed.cited[0].start, 10);
+});
+
+// A new file: one hunk over every line, so any range inside it is "in the patch".
+const newFile = (path, count) => `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${count} @@\n${Array.from({ length: count }, (_, i) => `+${path}-${i + 1}`).join("\n")}\n`;
+
+test("a range longer than the limit is dropped, even a whole new file", () => {
+  const text = newFile("big.test.mjs", 206);
+  const out = keyChangesFrom([
+    { path: "big.test.mjs", start: 1, end: 206, note: "the whole file" },
+    { path: "big.test.mjs", start: 50, end: 50 + MAX_RANGE_LINES - 1, note: "at the limit" },
+  ], text);
+  assert.deepEqual(out.kept.map((item) => item.note), ["at the limit"]);
+  assert.equal(out.dropped, 1);
+});
+
+test("excerpts stop at the total line limit, most important first", () => {
+  const text = newFile("a.js", 400);
+  const items = Array.from({ length: 6 }, (_, i) => ({ path: "a.js", start: 1 + i * 50, end: 30 + i * 50, note: `item ${i + 1}` }));
+  const out = keyChangesFrom(items, text);
+  assert.equal(out.kept.reduce((sum, item) => sum + item.end - item.start + 1, 0) <= MAX_TOTAL_LINES, true);
+  assert.deepEqual(out.kept.map((item) => item.note), ["item 1", "item 2", "item 3", "item 4"]);
+  assert.equal(out.dropped, 2);
+});
+
+test("a list stored before the limits is cut to them when shown", () => {
+  const stored = { cited: [], kept: [{ path: "t.mjs", start: 1, end: 206, note: "whole" }, { path: "a.mjs", start: 40, end: 65, note: "core" }], dropped: 1 };
+  assert.deepEqual(limitKeyChanges(stored), { cited: [], kept: [{ path: "a.mjs", start: 40, end: 65, note: "core" }], dropped: 2 });
+  const fine = { cited: [], kept: [{ path: "a.mjs", start: 1, end: 10, note: "" }], dropped: 0 };
+  assert.equal(limitKeyChanges(fine), fine);
+  assert.equal(limitKeyChanges(null), null);
 });

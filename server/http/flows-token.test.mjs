@@ -17,7 +17,7 @@ import { createHandler } from "./index.mjs";
 const dir = mkdtempSync(join(tmpdir(), "flows-token-"));
 const store = new Store(join(dir, "ledger"));
 const config = { host: "127.0.0.1", port: 0, publicHosts: [], token: "admin-token", flowsToken: "flows-token", stateDir: dir };
-const factory = { baseBranch: "main", store, waitReason: () => null, shippedMarks: () => new Map(), dependentsOf: () => [] };
+const factory = { baseBranch: "main", store, waitReason: () => null, shippedMarks: () => new Map(), dependentsOf: () => [], shownKeyChanges: (issue) => issue.key_changes ?? null };
 factory.unreported = (issue) => unreported(factory, issue);
 factory.outcomeMessage = (issue) => outcomeMessage(factory, issue);
 factory.markReported = (issue, state) => markReported(factory, issue, state);

@@ -28,7 +28,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { cancelCaller } from "../core/cancel.mjs";
-import { takeKeyChanges } from "../core/key-changes.mjs";
+import { limitKeyChanges, takeKeyChanges } from "../core/key-changes.mjs";
 import { compareReplay, inspectPatch } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
 import { INTEGRATE_DEF } from "./integrate.mjs";
@@ -317,4 +317,10 @@ export function noteConflicts(factory) {
     issue.conflict_note = issue.patch.id;
     factory.store.say(issue, "factory", "comment", CONFLICT_NOTE);
   }
+}
+
+// The issue's key-change excerpts as the issue page shows them: within the
+// line limits, also for a list stored before them (key-changes.mjs).
+export function shownKeyChanges(factory, issue) {
+  return limitKeyChanges(issue.key_changes);
 }
