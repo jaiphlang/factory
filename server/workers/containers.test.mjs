@@ -43,6 +43,24 @@ test("agent containers are labelled with this factory's state directory and proc
   assert.deepEqual(labelArgs(config, "7@1"), ["--label", `${STATE_LABEL}=/state`, "--label", `${PROCESS_LABEL}=7@1`]);
 });
 
+test("a new container runs for new work while the old one drains, and the old one is not stopped under a live run", async (t) => {
+  const fake = fakeDocker();
+  const { workers } = setup(t, fake);
+  await workers.start();
+  const old = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  const fresh = workers.agent;
+  assert.notEqual(fresh, old);
+  assert.ok(fresh.container && fresh.container !== old.container, "a new container was started");
+  assert.equal(workers.for("triage"), fresh, "new work goes to the new container");
+  assert.equal(workers.byRun({ run_id: "run-a" }), old, "polls for the old run go to the old container");
+  await workers.retire([{ run_id: "run-a" }]);
+  assert.deepEqual(fake.stops(), [], "no stop while the old container serves a run");
+  assert.deepEqual(workers.retired, [old]);
+  await workers.retire([]);
+  assert.deepEqual(fake.stops(), [old.container], "stopped once the run settled");
+});
+
 test("a retired container is stopped after its last run settles, not before, and it is logged", async (t) => {
   const fake = fakeDocker();
   const { workers, lines } = setup(t, fake);

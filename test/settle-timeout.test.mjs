@@ -75,9 +75,12 @@ test("a getRun timeout leaves that run active and the tick goes on", async (t) =
   assert.match(notes[0], /GET \/runs\/run-slow/);
 });
 
-test("an unreachable worker during settle leaves that run active and the tick goes on", async (t) => {
+const REFUSED = () => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) });
+
+test("a refused connection from a worker that still answers its health check leaves that run active and the tick goes on", async (t) => {
+  t.mock.method(Worker.prototype, "health", async () => ({ ok: true }));
   t.mock.method(Worker.prototype, "getRun", async function (id) {
-    if (id === "run-slow") throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) });
+    if (id === "run-slow") throw REFUSED();
     return { run_id: id, ...OK };
   });
   const { factory, store, invoked, logs } = fixture(t);
@@ -87,6 +90,35 @@ test("an unreachable worker during settle leaves that run active and the tick go
   assert.equal(store.state.env.ok, true);
   assert.deepEqual(invoked, [["agent", "triage"]]);
   assert.equal(logs.filter((line) => line.includes("did not answer")).length, 1);
+});
+
+test("a container that refuses connections and fails its health check loses only its own runs; the tick completes", async (t) => {
+  t.mock.method(Worker.prototype, "health", async () => null);
+  t.mock.method(Worker.prototype, "getRun", async function (id) {
+    if (id === "run-slow") throw REFUSED();
+    return { run_id: id, ...OK };
+  });
+  const { factory, store, invoked, logs } = fixture(t);
+  await factory.tick();
+  assert.equal(factory.lastError, "");
+  assert.equal(answered(store).includes("run-slow"), false, "the lost run is settled, not left active");
+  assert.equal(store.state.env.ok, true, "the other run was processed");
+  assert.deepEqual(invoked, [["agent", "triage"]], "the tick went on to start work");
+  assert.equal(logs.filter((line) => line.includes("did not answer")).length, 1);
+});
+
+test("a refused connection from a worker that is starting again leaves that run active", async (t) => {
+  t.mock.method(Worker.prototype, "health", async () => null);
+  t.mock.method(Worker.prototype, "getRun", async function (id) {
+    if (id === "run-slow") throw REFUSED();
+    return { run_id: id, ...OK };
+  });
+  const { factory, store } = fixture(t);
+  factory.workers.agent.restarting = true;
+  await factory.tick();
+  assert.equal(factory.lastError, "");
+  assert.equal(answered(store).includes("run-slow"), true, "the run waits for the worker to come back");
+  assert.equal(store.state.env.ok, true, "the other run was processed");
 });
 
 test("a worker that is not running during settle leaves that run active", async (t) => {

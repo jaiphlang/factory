@@ -17,6 +17,8 @@
 //     runs (static import scan of test/*.test.mjs and server/**/*.test.mjs)
 //   a change under flows/ or contract.json runs `jaiph test flows`
 //   a docs-only change runs the docs tests
+//   a change under .jaiph/ runs nothing: Build serves ordinary issues only,
+//     and the factory refuses their patches that touch .jaiph/
 // Not trusted, so the full check runs, with the reason logged:
 //   package.json or a lockfile changed
 //   test/harness.mjs or another test helper changed
@@ -179,6 +181,15 @@ function docsTests(root, prefixes) {
   return tests;
 }
 
+// Build is never a workflow edit (that is rewire), and the control plane
+// refuses an ordinary issue's patch that touches .jaiph/ (forbiddenForChange
+// in server/core/patch.mjs, in any letter case), so testing it only delays
+// the refusal.
+function refusedPaths(changed) {
+  const fold = (file) => file.normalize("NFKC").toLowerCase();
+  return changed.filter((file) => fold(file) === ".jaiph" || fold(file).startsWith(".jaiph/"));
+}
+
 function full(reason) {
   return { mode: "full", reason, tests: [], flows: "" };
 }
@@ -190,6 +201,8 @@ export function select(root, files, options = {}) {
   const docsPaths = String(options.docsPaths ?? "README.md docs/").split(/\s+/).filter(Boolean);
   const flowsRel = options.flowsRel ?? "";
   if (changed.length === 0) return full("no changed files");
+  const refused = refusedPaths(changed);
+  if (refused.length) return { mode: "affected", reason: "", tests: [], flows: "", refused: `${refused.join(", ")} changed` };
   const locks = changed.filter((file) => LOCKS.has(file.split("/").pop()));
   if (locks.length) return full(`${locks.join(", ")} changed`);
   const helpers = changed.filter(isHelper);
@@ -223,12 +236,14 @@ function flowsDirOf(root, flowFiles, flowsRel) {
 export function summary(decision) {
   if (decision.mode === "invalid") return decision.reason;
   if (decision.mode === "full") return `full check: ${decision.reason}`;
+  if (decision.refused) return `affected: none (${decision.refused}; a Build's patch may not change .jaiph/, so the factory refuses it)`;
   const parts = decision.tests.map((item) => `${item.file} (${item.reason})`);
   if (decision.flows) parts.push(`jaiph test flows (${decision.flows})`);
   return `affected: ${parts.join("; ")}`;
 }
 
 export function reportLines(decision) {
+  if (decision.refused) return [summary(decision)];
   const lines = decision.tests.map((item) => `affected: ${item.file} (${item.reason})`);
   if (decision.flows) lines.push(`affected: jaiph test flows (${decision.flows})`);
   return lines;

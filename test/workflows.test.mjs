@@ -99,7 +99,8 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.match(held.merge.reasons.join(";"), /always need a human/);
   assert.deepEqual(held.patch.paths, [".jaiph/factory/flows/triage.jh"]);
   await act(edit.id, "approve");
-  await waitForState(edit.id, ["done"]);
+  // Integrate runs the flow tests on the edit; under a full suite that can take minutes.
+  await waitForState(edit.id, ["done"], 180000);
   assert.match(readFileSync(inClone(".jaiph/factory/flows/triage.jh"), "utf8"), /Edited by the demo agent/);
 
   const outside = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_OUTSIDE" })).json;

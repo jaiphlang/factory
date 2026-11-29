@@ -93,8 +93,25 @@ test("a flows or contract change selects jaiph test flows", () => {
     assert.match(summary(flows), /jaiph test flows \(flows\/x\.jh changed\)/);
     const contract = select(root, ["contract.json"]);
     assert.equal(contract.flows, "contract.json changed");
-    const nested = select(root, [".jaiph/factory/flows/triage.jh"]);
-    assert.match(nested.flows, /flows\/triage\.jh changed/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Build serves ordinary issues only, and the factory refuses their patches
+// that touch .jaiph/: testing one only delays the refusal.
+test("a change under .jaiph selects nothing, whatever else changed", () => {
+  const root = tree();
+  try {
+    for (const files of [[".jaiph/factory/flows/note.md"], [".jaiph/factory/flows/triage.jh", "server/leaf.mjs", "package.json"], [".JAIPH/x.jh"]]) {
+      const decision = select(root, files);
+      assert.equal(decision.mode, "affected", files.join(" "));
+      assert.deepEqual(decision.tests, []);
+      assert.equal(decision.flows, "");
+    }
+    const decision = select(root, [".jaiph/factory/flows/note.md"]);
+    assert.equal(summary(decision), "affected: none (.jaiph/factory/flows/note.md changed; a Build's patch may not change .jaiph/, so the factory refuses it)");
+    assert.deepEqual(reportLines(decision), [summary(decision)]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -275,6 +292,22 @@ test("a package.json change in Build falls back to the full check and takes a sl
     assert.match(output, /full check: package\.json changed/);
     assert.match(readFileSync(join(root, "full-ran.txt"), "utf8"), /full-check-ran/);
     assert.equal(exists(root, "affected-ran.txt"), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a Build that touches .jaiph runs no tests, so the refusal comes at once", async () => {
+  const root = committed({ build_check: "affected" });
+  const scratch = join(root, "scratch");
+  try {
+    write(root, ".jaiph/factory/flows/note.md", "agents were here\n");
+    write(root, "server/leaf.mjs", "// touched\nexport const value = 1;\n");
+    const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
+    assert.equal(code, 0, output);
+    assert.match(output, /affected: none \(\.jaiph\/factory\/flows\/note\.md changed; a Build's patch may not change \.jaiph\//);
+    assert.equal(exists(root, "affected-ran.txt"), false);
+    assert.equal(exists(root, "full-ran.txt"), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

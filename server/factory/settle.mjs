@@ -268,6 +268,11 @@ function workerSilent(error) {
   return NOT_RUNNING.test(message);
 }
 
+// The connection was refused, not just slow: nothing listens there.
+function refused(error) {
+  return error?.name === "TypeError" && error?.cause?.code === "ECONNREFUSED";
+}
+
 export async function settle(factory, entry) {
   const worker = factory.workers.byRun(entry);
   let run;
@@ -283,8 +288,16 @@ export async function settle(factory, entry) {
   } catch (error) {
     if (!workerSilent(error)) throw error;
     factory.log(`${worker.label} did not answer for ${entry.run_id}: ${error.message}`);
-    if (worker.remote) factory.remoteUnreached(entry);
-    return;
+    if (worker.remote) {
+      factory.remoteUnreached(entry);
+      return;
+    }
+    // A container that refuses connections and fails its health check is
+    // gone: its runs are settled as interrupted, so the existing retry
+    // rules apply to them, and the rest of the tick goes on. One that
+    // exited and is starting again is not gone yet.
+    if (!refused(error) || worker.restarting || (await worker.health?.())) return;
+    run = null;
   }
   if (worker.remote) factory.remoteMisses?.delete(entry.run_id);
   if (run && run.status === "running") return;
