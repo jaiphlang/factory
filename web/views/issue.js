@@ -72,7 +72,7 @@ function issueMeta(issue) {
 
 function decision(issue) {
   const act = (action, extra = {}, done) => attempt(() => api(`/issues/${issue.id}/action`, { action, ...extra }), done);
-  const note = (key, placeholder) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder });
+  const note = (key, placeholder, edge) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder, class: edge });
   const read = (key) => view.querySelector(`#note-${key}`)?.value ?? "";
   const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), lead instanceof Node ? lead : h("p", {}, lead), body);
   // A decision that comes before the build or before the merge says which.
@@ -121,8 +121,8 @@ function decision(issue) {
       // The question is agent text, so it may carry Markdown and a diagram.
       return card(issue.delegated ? "The child factory did not finish" : "The agent has a question", question.render(issue.question),
         form?.node,
-        form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), note("answer")) : note("answer", "Your answer"),
-        buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "go", onclick: send }, "Send answer", "primary"),
+        form ? h("div", { class: "field" }, h("label", { for: "note-answer" }, "Comment or your own answer ", h("span", { class: "muted" }, "(optional)")), note("answer", undefined, "edge-triage")) : note("answer", "Your answer", "edge-triage"),
+        buttons(commandButton({ "data-cmd": "answer", "data-primary": "", class: "btn-triage", onclick: send }, "Send answer", "primary"),
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject issue", "issue-reject")));
     }
     case "plan_review": {
@@ -153,8 +153,8 @@ function decision(issue) {
         }
       } }, "Edit plan");
       editor.hidden = true;
-      const feedback = note("revise", "What should the plan do differently?");
-      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "go purple", onclick: async () => {
+      const feedback = note("revise", "What should the plan do differently?", "edge-plan");
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "btn-plan", onclick: async () => {
         const target = nextNeedsYou(ui.status?.needs_you, issue.id);
         const ok = await act("approve_plan", { plan: editor.value }, "Plan approved");
         if (!ok) return;
@@ -166,7 +166,7 @@ function decision(issue) {
           location.hash = "#/floor";
         }
       } }, "Approve plan", "issue-approve");
-      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: async () => {
+      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "btn-plan", onclick: async () => {
         if (await act("revise_plan", { text: plan.toText(read("revise")) }, "Sent back")) plan.forget();
       } }, "Send feedback", "primary");
       const sync = swapOnFeedback(feedback, "revise", approve, send, () => plan.annotations().length > 0);
@@ -187,7 +187,7 @@ function decision(issue) {
       if (issue.delegated?.state === "done") {
         return kindCard("merge", null, "Accept the child's result?", `Done on ${issue.delegated.child} as ${issue.delegated.issue}. Check it there; nothing is merged here.`,
           issue.summary ? prose(issue.summary) : null,
-          buttons(commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve"), class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve", "issue-approve"),
+          buttons(commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve"), class: "btn-go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve", "issue-approve"),
             commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject", "issue-reject")),
           h("div", { class: "after" }, nextToggle()));
       }
@@ -196,9 +196,9 @@ function decision(issue) {
       const rec = review.status;
       // The builder's tests; Integrate runs the full tests before landing.
       const checkOk = issue.patch?.check !== "failed" || flows;
-      const feedback = note("changes");
-      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve and merge"), class: "go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
-      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "go", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes", "primary");
+      const feedback = note("changes", undefined, "edge-review");
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve and merge"), class: "btn-review", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
+      const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "btn-review", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes", "primary");
       const blocked = rec === "reject";
       if (blocked) approve.disabled = !ignoredReject.has(issue.id);
       const ignore = blocked
@@ -242,7 +242,7 @@ function decision(issue) {
       return h("section", { class: "panel decision" }, h("h2", {}, heading),
         ...failureText(issue.error),
         buildable ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
-        buttons(h("button", { "data-cmd": "retry", class: "go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
+        buttons(h("button", { "data-cmd": "retry", class: "btn-go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
           toBuild && buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("send_to_build", { text: read("changes") }, "Sent to build") }, "Send to build")
             : buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject issue", "issue-reject"),

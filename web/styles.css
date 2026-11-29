@@ -116,8 +116,6 @@
   --brand: var(--uchu-orange-4);
   --primary-bg: var(--uchu-yin-8);
   --primary-text: var(--uchu-gray-1);
-  --go-bg: var(--uchu-green-9);
-  --purple-bg: var(--uchu-purple-5);
 
   /* Status hues. */
   --blue: var(--uchu-blue-6);
@@ -135,6 +133,18 @@
   --yellow-soft: var(--uchu-yellow-2);
   --purple-soft: var(--uchu-purple-1);
   --pink-soft: var(--uchu-pink-2);
+
+  /* Button colours: each is its own uchu step or a mix of two, so no shared hue rule can tint a button. */
+  --btn-triage-bg: color-mix(in oklch, var(--uchu-pink-9) 75%, var(--uchu-yin-9));
+  --btn-triage-ink: var(--uchu-gray-1);
+  --btn-plan-bg: var(--uchu-purple-5);
+  --btn-plan-ink: var(--uchu-gray-1);
+  --btn-review-bg: var(--uchu-yellow-6);
+  --btn-review-ink: var(--uchu-yin-9);
+  --btn-ship-bg: var(--uchu-yin-8);
+  --btn-ship-ink: var(--uchu-gray-1);
+  --btn-go-bg: color-mix(in oklch, var(--uchu-green-9) 80%, var(--uchu-yin-9));
+  --btn-go-ink: var(--uchu-gray-1);
 
 
   /* One hue per phase: its tag and its circle on the Floor. */
@@ -184,8 +194,6 @@
   --brand: var(--uchu-orange-4);
   --primary-bg: var(--uchu-gray-5);
   --primary-text: var(--uchu-yin-9);
-  --go-bg: var(--uchu-green-9);
-  --purple-bg: var(--uchu-purple-5);
 
   --blue: var(--uchu-blue-3);
   --green: var(--uchu-green-4);
@@ -202,6 +210,18 @@
   --yellow-soft: color-mix(in oklch, var(--uchu-yellow-9) 45%, var(--surface));
   --purple-soft: color-mix(in oklch, var(--uchu-purple-9) 45%, var(--surface));
   --pink-soft: color-mix(in oklch, var(--uchu-pink-9) 45%, var(--surface));
+
+  /* Button colours, flipped to light steps with dark ink. */
+  --btn-triage-bg: var(--uchu-pink-5);
+  --btn-triage-ink: var(--uchu-yin-9);
+  --btn-plan-bg: var(--uchu-purple-2);
+  --btn-plan-ink: var(--uchu-yin-9);
+  --btn-review-bg: var(--uchu-yellow-6);
+  --btn-review-ink: var(--uchu-yin-9);
+  --btn-ship-bg: var(--uchu-gray-5);
+  --btn-ship-ink: var(--uchu-yin-9);
+  --btn-go-bg: var(--uchu-green-5);
+  --btn-go-ink: var(--uchu-yin-9);
 
 
   --phase-triage: var(--uchu-pink-4);
@@ -763,22 +783,37 @@ button.primary,
   border-color: var(--primary-bg);
 }
 
-button.go {
-  color: var(--on-fill);
-  background: var(--go-bg);
-  border-color: var(--go-bg);
+/* A coloured button reads only its own --btn-* tokens. */
+button.btn-triage,
+button.btn-plan,
+button.btn-review,
+button.btn-ship,
+button.btn-go {
+  color: var(--btn-ink);
+  background: var(--btn-bg);
+  border-color: var(--btn-bg);
 }
 
-button.go.purple {
-  background: var(--purple-bg);
-  border-color: var(--purple-bg);
+button.btn-triage { --btn-bg: var(--btn-triage-bg); --btn-ink: var(--btn-triage-ink); }
+button.btn-plan { --btn-bg: var(--btn-plan-bg); --btn-ink: var(--btn-plan-ink); }
+button.btn-review { --btn-bg: var(--btn-review-bg); --btn-ink: var(--btn-review-ink); }
+button.btn-ship { --btn-bg: var(--btn-ship-bg); --btn-ink: var(--btn-ship-ink); }
+button.btn-go { --btn-bg: var(--btn-go-bg); --btn-ink: var(--btn-go-ink); }
+
+button.btn-triage:hover,
+button.btn-plan:hover,
+button.btn-review:hover,
+button.btn-ship:hover,
+button.btn-go:hover {
+  background: var(--btn-bg);
+  filter: brightness(1.15);
 }
 
-button.send {
-  color: var(--on-fill);
-  background: var(--go-bg);
-  border-color: var(--go-bg);
-}
+/* The message box of a decision takes the edge of its button. */
+textarea.edge-triage { border-color: var(--btn-triage-bg); }
+textarea.edge-plan { border-color: var(--btn-plan-bg); }
+textarea.edge-review { border-color: var(--btn-review-bg); }
+textarea.edge-ship { border-color: var(--btn-ship-bg); }
 
 button .icon {
   width: 16px;
@@ -1371,14 +1406,9 @@ table.calibrate .num {
 
 .dots i.running,
 .line-legend i.running {
-  background: var(--blue);
-  border-color: var(--blue);
-  animation: pulse-fill 1.4s ease-in-out infinite;
-}
-
-/* Same rhythm as pulse, but only the fill fades so the border stays solid. */
-@keyframes pulse-fill {
-  50% { background-color: color-mix(in srgb, var(--blue) 25%, transparent); }
+  background: var(--muted);
+  border-color: var(--muted);
+  animation: pulse 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1386,10 +1416,19 @@ table.calibrate .num {
   .line-legend i.running { animation: none; }
 }
 
+/* Waiting for you: a grey ring with a smaller dot inside. */
 .dots i.yours,
 .line-legend i.yours {
-  background: var(--amber);
-  border-color: var(--amber);
+  position: relative;
+}
+
+.dots i.yours::after,
+.line-legend i.yours::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 50%;
+  background: var(--muted);
 }
 
 .dots i.blocked,
@@ -2937,16 +2976,7 @@ button .key-hint.off,
 #ready-to-ship .head + .ship-lines {
   margin-top: 0;
 }
-/* Ship: a regular button (as Approve) with the dark fill of the New lamp. */
-button.ship-landed {
-  color: var(--on-fill);
-  background: var(--uchu-yin-8);
-  border-color: var(--uchu-yin-8);
-}
-button.ship-landed:hover {
-  background: var(--uchu-yin-8);
-  filter: brightness(1.15);
-}
+/* Ship: a regular button (as Approve), coloured by .btn-ship. */
 button.ship-landed .ship-rocket {
   line-height: 1;
 }

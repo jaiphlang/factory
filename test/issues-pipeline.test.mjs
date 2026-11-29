@@ -297,3 +297,25 @@ test("Done and Closed show no circles or +N count; other stations still do", () 
   assert.ok(at("build").all((node) => node.tag === "i").length > 0);
   assert.match(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8"), /\.station\.done \.lamp \{[^}]*var\(--phase-done\)/);
 });
+
+test("the line draws one dot per issue, classed by what the issue waits for", () => {
+  const list = [
+    { id: "I-1", title: "a", state: "building", created_at: "1" },
+    { id: "I-2", title: "b", state: "plan_review", created_at: "2" },
+  ];
+  const classes = (chart) => chart.all((node) => node.tag === "i").map((node) => node.className);
+  assert.ok(classes(line(list, status.policy)).includes("running"));
+  assert.ok(classes(line(list, status.policy)).includes("yours"));
+  assert.deepEqual(legend(list).all((node) => node.tag === "i").map((node) => node.className), ["running", "yours", "blocked", "queued"]);
+});
+
+test("the indicators are grey: a blinking dot, a ring with an inner dot, a dotted ring", () => {
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  const rule = (selector) => css.match(new RegExp(`${selector.replace(/[.\\]/g, "\\$&")}[^{]*\\{([^}]*)\\}`))?.[1] ?? "";
+  assert.match(rule(".dots i.running"), /background: var\(--muted\)[\s\S]*animation: pulse/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.dots i\.running,\s*\.line-legend i\.running \{ animation: none; \}/);
+  assert.match(rule(".dots i.yours::after"), /background: var\(--muted\)/);
+  assert.doesNotMatch(rule(".dots i.yours"), /background/);
+  assert.match(rule(".dots i.blocked"), /dotted/);
+  assert.doesNotMatch(css, /\.(dots|line-legend) i\.(running|yours)[^{]*\{[^}]*var\(--(blue|amber)\)/);
+});

@@ -15,7 +15,7 @@ const PARENT = { run: "runs", issue: "issues", skills: "resources", ship: "floor
 const PAGE_NAME = Object.fromEntries([...LINKS, ["issue", "Issue"], ["run", "Run"], ["ship", "Floor"], ["skills", "Skills"]]);
 
 export function pauseControl(paused) {
-  return h("button", { class: `small ${paused ? "go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !paused }), paused ? "Factory resumed" : "Factory paused") },
+  return h("button", { class: `small ${paused ? "btn-go" : ""}`, onclick: () => attempt(() => api("/pause", { paused: !paused }), paused ? "Factory resumed" : "Factory paused") },
     paused ? "Resume" : "Pause");
 }
 

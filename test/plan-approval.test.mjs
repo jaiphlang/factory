@@ -204,7 +204,7 @@ test("typing feedback swaps Approve for Send feedback", async () => {
   assert.equal(button("approve").hidden, true);
   assert.equal(button("send-back").hidden, false);
   assert.equal(button("send-back").textContent, "Send feedback");
-  assert.ok(button("send-back").className.includes("go"));
+  assert.ok(button("send-back").className.includes("btn-plan"));
   hooks.commands = [];
   button("send-back").click();
   await tick();
@@ -235,9 +235,9 @@ test("the approve shortcut does nothing while Approve is hidden", async () => {
   assert.equal(approve.when(), true);
 });
 
-test("the Approve plan button is purple", async () => {
+test("the Approve plan button is plan violet", async () => {
   await load();
-  assert.ok(button("approve").classList.contains("purple"));
+  assert.ok(button("approve").classList.contains("btn-plan"));
 });
 
 test("the history note is indented with the feed and warns that triage may advance it", async () => {
@@ -716,4 +716,10 @@ test("the note widget is there in every open state and gone once the issue is cl
     issue.related = { blocks: [] };
     issue.state = "plan_review";
   }
+});
+
+test("the plan feedback box takes the plan edge and both buttons are plan violet", async () => {
+  await load();
+  assert.ok(view.querySelector("#note-revise").classList.contains("edge-plan"));
+  assert.ok(button("send-back").classList.contains("btn-plan"));
 });

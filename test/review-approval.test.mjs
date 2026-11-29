@@ -149,7 +149,7 @@ test("typing feedback swaps Approve and merge for Request changes", async () => 
   assert.equal(button("approve").hidden, true);
   assert.equal(button("send-back").hidden, false);
   assert.equal(button("send-back").textContent, "Request changes");
-  assert.ok(button("send-back").className.includes("go"));
+  assert.ok(button("send-back").className.includes("btn-review"));
   hooks.commands = [];
   button("send-back").click();
   await tick();
@@ -272,4 +272,11 @@ test("unsure does not disable Approve", async () => {
   assert.equal(button("approve").disabled, false);
   assert.equal(label("Ignore recommended rejection"), undefined);
   assert.ok(view.textContent.includes("Recommended: unsure"));
+});
+
+test("the review feedback box takes the review edge and both buttons are review yellow", async () => {
+  await load();
+  assert.ok(view.querySelector("#note-changes").classList.contains("edge-review"));
+  assert.ok(button("approve").classList.contains("btn-review"));
+  assert.ok(button("send-back").classList.contains("btn-review"));
 });

@@ -46,6 +46,24 @@ On the Floor the notices sit directly above Needs you, in the same column. Other
 
 Diffs keep standard diff colours: the `--diff-*` tokens (green, red, blue, amber, purple, faint and surface) in `web/styles.css` hold fixed values for the light and dark themes and are used only under `.diff-body`. This is the single exception to uchu-only; every other colour stays uchu.
 
+## Buttons
+
+Non-primary buttons stay white. A primary button takes its colour only from its own tokens, `--btn-<name>-bg` and `--btn-<name>-ink`, defined separately in the light and dark theme blocks, each one uchu step or a `color-mix` of two. The border equals the fill. No button rule reads a shared hue token (`--hue`, `--phase-*`, `--green`), so no hue rule can tint a button. Every pair reaches 4.5:1 in both themes (yellow takes dark ink; dark mode flips to light fills); a test checks it.
+
+| Tokens | Buttons |
+| --- | --- |
+| `triage` (pink) | Send answer |
+| `plan` (violet) | Approve plan, Send feedback |
+| `review` (yellow) | Approve and merge, Request changes |
+| `ship` (yin-8) | Ship, and Send on the new-issue form |
+| `go` (green) | Retry, Resume, the delegated child's Approve |
+
+**Message edges.** The message box next to a button takes that button's `--btn-<name>-bg` as its border, through `edge-triage` (needs-info answer), `edge-plan` and `edge-review` (feedback boxes) and `edge-ship` (new issue). Other textareas are unchanged.
+
+## Indicators
+
+In the Floor line and its legend, indicators are grey and never coloured by state: agent working is a blinking dot (still under `prefers-reduced-motion`), waiting for you is a ring with a smaller dot inside, waiting for another issue is a dotted ring.
+
 ## Grey
 
 Tags that carry no meaning of their own (kind, agent, source, other runs) are grey.
