@@ -41,13 +41,13 @@ Keep the factory's convention:
 
 Keep the change small and say in a comment why each adjustment was made. If the defaults already fit, change nothing and say so.`;
 
-export function createFlowEdit(factory, instruction) {
+export function createFlowEdit(factory, instruction, by = "human") {
   const text = String(instruction ?? "").trim();
   if (!text) throw new ActionError("say what should change in the workflows");
   const title = `Edit flows: ${text.split("\n")[0]}`.slice(0, 120);
   // A workflow edit skips triage: the instruction is the plan, and the
   // result always goes to a human.
-  return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, risk: 10, by: "human" });
+  return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, risk: 10, by });
 }
 
 // On the first start in a repository, file a workflow edit that adapts the

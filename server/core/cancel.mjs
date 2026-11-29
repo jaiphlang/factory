@@ -2,6 +2,8 @@
 // caller throws, so no cancel is silent. The entry keeps `{caller, reason}`;
 // an older entry holding a plain string is read as the caller alone.
 
+import { isPerson } from "./actor.mjs";
+
 export function cancelledBy(entry) {
   const value = entry?.cancelled_by;
   if (!value) return null;
@@ -12,6 +14,9 @@ export function cancelledBy(entry) {
 export function cancelCaller(entry) {
   return cancelledBy(entry)?.caller ?? "";
 }
+
+// Whether a person (or a token acting for one) cancelled the run.
+export const cancelledByPerson = (entry) => isPerson(cancelCaller(entry));
 
 // Records the cancel on the entry and logs one line naming caller and reason.
 export function recordCancel(entry, { caller, reason } = {}, log) {

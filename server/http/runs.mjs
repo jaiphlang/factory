@@ -23,7 +23,7 @@ function withIssue(store, run) {
 export async function runRoutes(ctx, call) {
   if (await statsRoutes(ctx, call)) return true;
   const { config, store, workers, runs, repo, factory } = ctx;
-  const { method, head, id, sub, rest, url, send, download } = call;
+  const { method, head, id, sub, rest, url, send, download, by = "human" } = call;
   if (head === "runs") {
     // A run of a compressed archived day is unpacked before it is read.
     if (id && id !== "by-id") await runs.ready(id);
@@ -59,11 +59,10 @@ export async function runRoutes(ctx, call) {
       const detail = runs.summarize(id);
       if (!detail) throw new HttpError(404, "no such run");
       const active = store.state.active.find((entry) => entry.run_id === detail.run_id);
-      // Settling reads this as your cancel, not as a failure. A session, an
-      // API token and FACTORY_TOKEN all count as a person.
-      const who = { caller: "human", reason: `cancelled through the API (run ${detail.run_id})` };
+      // Settling reads this as your cancel, not as a failure.
+      const who = { caller: by, reason: `cancelled through the API (run ${detail.run_id})` };
       if (active) factory.markCancelled(active, who);
-      else factory.log?.(`cancel: human cancelled run ${String(detail.run_id).slice(0, 8)}: ${who.reason}`);
+      else factory.log?.(`cancel: ${by} cancelled run ${String(detail.run_id).slice(0, 8)}: ${who.reason}`);
       await workers.byRun(active ?? { run_id: detail.run_id }).cancel(detail.run_id);
       return send(202, { ok: true });
     }

@@ -95,7 +95,7 @@ export async function waitingIssues(factory) {
 // Posts one allowed issue action. `via: "parent"` marks a hop that is only
 // forwarding, so Activity is written once here and once on the factory that
 // holds the issue. The answer is the id and the state, nothing else.
-export async function actOnChild(factory, segments, body = {}) {
+export async function actOnChild(factory, segments, body = {}, by = "human") {
   const target = actionTarget(segments);
   const action = typeof body?.action === "string" ? body.action : "";
   if (!target || !ACTIONS.includes(action)) throw new HttpError(405, READ_ONLY);
@@ -117,7 +117,7 @@ export async function actOnChild(factory, segments, body = {}) {
   if (body?.via !== "parent") {
     const token = tokenOf(factory, child);
     const note = scrub(`${VERB[action]} ${target.issueId} on child ${target.path}`, token);
-    factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by: "human", note });
+    factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note });
   }
   return { id: String(data?.id ?? target.issueId), state: String(data?.state ?? "") };
 }

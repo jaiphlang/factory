@@ -4,6 +4,8 @@
 // patch it hands to Integrate, which commits it as it is (docs/contract.md,
 // Landed commits).
 
+import { approverName } from "../core/actor.mjs";
+
 export const DEFAULT_AUTHOR = { name: "Jaiph Factory", email: "factory@jaiph.org" };
 
 // "Name <email>" as { name, email }, or null when it is not that form.
@@ -34,13 +36,11 @@ export function requestedBy(factory, issue, seen = new Set()) {
 }
 
 // Who approved the patch when a person did: the last move to approved, by
-// you or by the parent factory's person. Empty when the gates approved it.
+// the signed-in user, a token, "human" or the parent factory's person. Empty
+// when the gates approved it. The name is one clean word (core/actor.mjs).
 export function approvedBy(issue) {
   const last = [...(issue.history ?? [])].reverse().find((entry) => entry.to === "approved");
-  if (!last) return "";
-  if (last.by === "human") return "human";
-  if (last.by === "parent") return "parent factory";
-  return "";
+  return last ? approverName(last.by) : "";
 }
 
 // The commit message: title, then the trailers. `extra` keeps trailers the

@@ -171,9 +171,9 @@ export async function settleSync(factory, entry, run, status, text) {
 }
 
 // Sync again now, with a note for the agent that resolves a conflict.
-export async function retrySync(factory, feedback = "") {
+export async function retrySync(factory, feedback = "", by = "human") {
   if (factory.laneBusy()) throw new ActionError("the factory is writing to its clone right now; try again in a moment");
-  return startSync(factory, { by: "human", feedback: String(feedback ?? "").trim() });
+  return startSync(factory, { by, feedback: String(feedback ?? "").trim() });
 }
 
 // ---- undo -------------------------------------------------------------------
@@ -199,11 +199,11 @@ export async function undo(factory, id, by = "human") {
   });
 }
 
-async function finishUndo(factory, issue, { base_sha: base, head, rewritten = {} }) {
+async function finishUndo(factory, issue, { base_sha: base, head, rewritten = {}, by = "human" }) {
   followRewrite(factory, rewritten);
   if (flowsMoved(factory, base, head)) factory.flowsChanged = true;
   issue.reverted_by = "";
-  factory.store.transition(issue, "reverted", "human", `undone: ${issue.commit.slice(0, 10)} was dropped from the factory's clone before it shipped`);
+  factory.store.transition(issue, "reverted", by, `undone: ${issue.commit.slice(0, 10)} was dropped from the factory's clone before it shipped`);
   factory.refreshLanded?.();
   factory.noteConflicts?.();
   await factory.releaseDependents(issue, "reverted");
@@ -277,7 +277,7 @@ export async function settleUndo(factory, entry, run, status, text) {
       factory.store.say(issue, "factory", "undo failed", "The clone moved while this was undone, so nothing changed. Press Undo again.");
       return;
     }
-    const link = { validates: "undo", issue: issue.id, base_sha: base, head, rewritten };
+    const link = { validates: "undo", issue: issue.id, base_sha: base, head, rewritten, by: entry.by };
     if (await validateRewrite(factory, link)) return;
     await finishUndo(factory, issue, link);
   } catch (error) {
@@ -362,7 +362,7 @@ export const CLONE_WRITERS = ["sync", "undo", "validate_landed", "save_files", "
 
 // Hands edited files to the host def that validates and commits them.
 // Returns the run to poll.
-export async function saveFiles(factory, files, message, remove = []) {
+export async function saveFiles(factory, files, message, remove = [], by = "human") {
   // A review only reads the clone, so a save need not wait for it (its patch
   // is replayed on the new commit); it waits for runs that write.
   if (factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def))) {
@@ -381,7 +381,7 @@ export async function saveFiles(factory, files, message, remove = []) {
   }
   try {
     return await factory.dispatch("save_files", { source_dir: dir, message }, {
-      by: "human", lane: true, save_dir: name, files: [...files.map((file) => file.path), ...remove],
+      by, lane: true, save_dir: name, files: [...files.map((file) => file.path), ...remove],
     });
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });

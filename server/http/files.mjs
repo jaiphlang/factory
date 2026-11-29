@@ -4,7 +4,7 @@
 import { HttpError } from "../core/errors.mjs";
 import { STEPS, checkPath, sha256 } from "../workspace/index.mjs";
 
-export async function fileRoutes({ config, store, factory, repo, files, skills }, { method, head, id, sub, body, url, send }) {
+export async function fileRoutes({ config, store, factory, repo, files, skills }, { method, head, id, sub, body, url, send, by = "human" }) {
   if (head === "files") {
     if (!id && method === "GET") {
       const path = url.searchParams.get("path");
@@ -38,7 +38,7 @@ export async function fileRoutes({ config, store, factory, repo, files, skills }
       }
       const names = list.map((file) => file.path.split("/").pop()).join(", ");
       const message = String(body.message ?? "").trim().slice(0, 200) || `Edit ${names} in the factory UI`;
-      const run = await factory.saveFiles(saving, message);
+      const run = await factory.saveFiles(saving, message, [], by);
       return send(202, { run_id: run.run_id });
     }
     if (id === "keep" && method === "POST") {
@@ -51,7 +51,7 @@ export async function fileRoutes({ config, store, factory, repo, files, skills }
       if (kept.length === 0) throw new HttpError(400, "every shipped workflow file already matches what was recorded");
       for (const item of kept) record.files[item.shipped] = shipped[item.shipped];
       const run = await factory.saveFiles([{ path: recordPath, content: `${JSON.stringify(record, null, 2)}\n` }],
-        `Keep this repository's ${kept.length} workflow file(s); mark the shipped versions as seen`);
+        `Keep this repository's ${kept.length} workflow file(s); mark the shipped versions as seen`, [], by);
       return send(202, { run_id: run.run_id });
     }
     if (id === "saves" && sub && method === "GET") {
@@ -59,14 +59,14 @@ export async function fileRoutes({ config, store, factory, repo, files, skills }
       return send(200, record ?? { status: "running" });
     }
     if (id === "prompt" && method === "POST") {
-      return send(201, factory.createFlowEdit(body.instruction));
+      return send(201, factory.createFlowEdit(body.instruction, by));
     }
   }
 
   if (head === "skills") {
     // Every change here is a commit through the validated save path.
     const commit = async (list, message, remove = []) => {
-      const run = await factory.saveFiles(list.map((file) => ({ path: checkPath(file.path), content: file.content })), message, remove.map(checkPath));
+      const run = await factory.saveFiles(list.map((file) => ({ path: checkPath(file.path), content: file.content })), message, remove.map(checkPath), by);
       return send(202, { run_id: run.run_id });
     };
     if (!id && method === "GET") return send(200, { steps: STEPS, skills: skills.skills() });

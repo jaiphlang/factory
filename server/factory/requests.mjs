@@ -5,6 +5,7 @@
 // list. The builder and the reviewers see the whole list, oldest first, so a
 // rebuild after a second request keeps what the first asked for.
 
+import { isPerson } from "../core/actor.mjs";
 import { resumesPartial } from "./intake.mjs";
 
 export const REQUESTS_HEADING = "Change requests so far (all still apply unless a later one says otherwise)";
@@ -22,7 +23,7 @@ export function startRequests(_factory, issue) {
 
 function changeRequests(issue) {
   if (!Number.isInteger(issue.requests_from)) return [];
-  return (issue.thread ?? []).slice(issue.requests_from).filter((entry) => entry.by === "human" && entry.kind === "requested changes");
+  return (issue.thread ?? []).slice(issue.requests_from).filter((entry) => isPerson(entry.by) && entry.kind === "requested changes");
 }
 
 const stamp = (at) => (at ? `${String(at).slice(0, 10)} ${String(at).slice(11, 16)} UTC` : "date unknown");

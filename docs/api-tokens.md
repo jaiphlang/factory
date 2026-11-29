@@ -1,6 +1,6 @@
 # API tokens
 
-**Summary.** An admin can make API tokens so people and automation call the API with their own revocable credential instead of sharing `FACTORY_TOKEN`. Each token has a role and an expiry. The value is shown once when it is made and is stored only as a hash. This page owns how tokens are made, stored and checked; the role table is in [Configuration](configuration.md#accounts).
+**Summary.** An admin can make API tokens so people and automation call the API with their own revocable credential instead of sharing `FACTORY_TOKEN`. Each token has a role and an expiry. The value is shown once when it is made and is stored only as a hash. This page owns how tokens are made, stored and checked; [Accounts](accounts.md) owns how a call is recorded; the role table is in [Configuration](configuration.md#accounts).
 
 ## Making and using a token
 

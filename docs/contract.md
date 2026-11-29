@@ -70,7 +70,7 @@ Integrations are ordinary flows your repository chooses; the factory names none 
 ```text
 Issue: I-0258
 Requested-by: <person, or the channel: inbox, api, github:login, audit:docs>
-Approved-by: <person, only when a person approved>
+Approved-by: <login, token name, or human; only when a person approved>
 Built-by: claude:opus
 ```
 

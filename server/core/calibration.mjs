@@ -2,6 +2,8 @@
 // confidence and for quality, so the thresholds can be set from data.
 // Computed from the issue files; nothing extra is stored.
 
+import { isPerson } from "./actor.mjs";
+
 export const SCORE_GAP = 4;
 const CLOSED = new Set(["done", "rejected", "reverted"]);
 // Merge-step notes only: a build's "check failed" in "patch ready: …" is not this.
@@ -13,7 +15,7 @@ export function numericScore(value) {
 }
 
 export function outcomesOf(issue) {
-  const requested = (issue.thread ?? []).some((entry) => entry.by === "human" && entry.kind === "requested changes");
+  const requested = (issue.thread ?? []).some((entry) => isPerson(entry.by) && entry.kind === "requested changes");
   const check = (issue.history ?? []).some((entry) => CHECK_FAIL.test(entry.note ?? ""))
     || (issue.merge?.reasons ?? []).some((reason) => CHECK_FAIL.test(reason));
   return { requested_changes: requested, merge_check_failed: check, reverted: issue.state === "reverted" };

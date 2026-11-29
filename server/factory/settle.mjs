@@ -12,7 +12,7 @@ import { clip, megabytes } from "../core/text.mjs";
 import { DEFAULT_FLOWS, forbiddenPaths, recordPatch } from "./patch-record.mjs";
 import { noteRunDir, runKey } from "./run-dir.mjs";
 import { waitsForWriter } from "./settle-wait.mjs";
-import { STAGES, stageKey, stageLabel, statusOf } from "./stages.mjs";
+import { STAGES, cancelledByPerson, stageKey, stageLabel, statusOf } from "./stages.mjs";
 
 export { DEFAULT_FLOWS };
 
@@ -325,7 +325,7 @@ export async function settle(factory, entry) {
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = status;
     const caller = entry.cancelled_by?.caller ?? entry.cancelled_by; // an older entry holds the caller alone
-    if (caller === "human" && status !== "succeeded") {
+    if (cancelledByPerson({ cancelled_by: caller }) && status !== "succeeded") {
       // Your cancel is not a failure: say so, and how to go on.
       const label = stageLabel(stage);
       factory.needsAttention(issue, STAGES[stage].from,

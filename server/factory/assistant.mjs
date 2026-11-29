@@ -103,7 +103,7 @@ function state(factory) {
 // the workflows lack the def, the budget is used up, no agent has capacity,
 // a question is already running, the rate limit is reached, or every agent
 // slot is busy. Returns { run_id }.
-export async function askAssistant(factory, body, now = Date.now()) {
+export async function askAssistant(factory, body, now = Date.now(), by = "human") {
   const question = String(body?.question ?? "").trim();
   if (!question) throw new HttpError(400, "Type a question first.");
   if (question.length > QUESTION_MAX) throw new HttpError(400, `Questions are at most ${QUESTION_MAX} characters; this one has ${question.length}.`);
@@ -121,7 +121,7 @@ export async function askAssistant(factory, body, now = Date.now()) {
   }
   let run;
   try {
-    run = await factory.dispatch(ASK_DEF, { question, history: historyText(body.history), context: assistantContext(factory) }, { by: "human", assistant: true });
+    run = await factory.dispatch(ASK_DEF, { question, history: historyText(body.history), context: assistantContext(factory) }, { by, assistant: true });
   } catch (error) {
     if (error instanceof WorkerBusy) throw new HttpError(503, "Every agent slot is busy. Ask again when a run finishes.");
     throw error;

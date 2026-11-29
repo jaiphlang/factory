@@ -159,7 +159,7 @@ The bind stays loopback (`127.0.0.1`) unless `FACTORY_HOST` says otherwise. Call
 
 ## Accounts
 
-By default the [UI token](#the-ui-token) is the only identity: one admin. A team can instead turn on accounts: people sign in with GitHub, and each has a role. The token-only setup keeps working unchanged. With accounts on, `FACTORY_TOKEN` stays an admin for calls between factories, and `POST /api/login` answers `401` when there is no token.
+By default the [UI token](#the-ui-token) is the only identity: one admin. A team can instead turn on accounts: people sign in with GitHub, and each has a role. The token-only setup keeps working unchanged. [Accounts, roles and attribution](accounts.md) has the overview and who each write is recorded as. With accounts on, `FACTORY_TOKEN` stays an admin for calls between factories, and `POST /api/login` answers `401` when there is no token.
 
 ```json
 "accounts": { "github": { "client_id": "Iv1.0123456789abcdef" }, "users": { "octocat": "admin" }, "teams": { "my-org/reviewers": "approver" } }

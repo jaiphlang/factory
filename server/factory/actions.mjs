@@ -1,5 +1,6 @@
 // What a human can do to an issue, and in which states.
 
+import { isPerson } from "../core/actor.mjs";
 import { ActionError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
 import { cancelRun, markCancelled } from "./cancel.mjs";
@@ -62,9 +63,10 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
   const refresh = () => {
     issue = factory.store.getIssue(id) ?? issue;
   };
-  // Only the parent proxy may say the actor is the parent's human. Any other
-  // value, including one a caller invented, is this factory's own human.
-  const actor = by === "parent" ? "parent" : "human";
+  // `by` is the caller the HTTP layer worked out (core/actor.mjs). A name the
+  // factory uses for itself is not a caller, so it is this factory's human; only
+  // the parent proxy may say the actor is the parent's human (issues.mjs).
+  const actor = by === "parent" || isPerson(by) ? String(by) : "human";
 
   try {
     switch (action) {
@@ -234,12 +236,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
   }
 }
 
-export async function cancelIssue(factory, id) {
+export async function cancelIssue(factory, id, by = "human") {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const entry = factory.store.state.active.find((item) => item.issue === id || item.batch?.includes(id));
   if (!entry) throw new ActionError(`${id} has no run in flight`);
   // Marked first, so settling reads it as your cancel, not as a failure.
-  markCancelled(factory, entry, { caller: "human", reason: `${id} cancelled from the issue page` });
+  markCancelled(factory, entry, { caller: by, reason: `${id} cancelled from the issue page` });
   await factory.workers.byRun(entry).cancel(entry.run_id);
 }

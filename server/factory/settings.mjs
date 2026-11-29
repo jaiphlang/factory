@@ -37,7 +37,7 @@ export function hasLegacySettings(factory) {
 // Reads factory.json, folds in legacy ledger values, applies `change`,
 // validates the whole file, and commits it. `check`, if given, gets the
 // config the file would load as and throws to refuse it. Returns the save run.
-export async function writeSettings(factory, change, message, check) {
+export async function writeSettings(factory, change, message, check, by = "human") {
   if (!factory.config.settingsWritable) {
     throw new ActionError(`settings come from ${factory.config.configFile}; edit that file and restart`);
   }
@@ -73,7 +73,7 @@ export async function writeSettings(factory, change, message, check) {
     dropLegacy(factory);
     return null;
   }
-  const run = await factory.saveFiles([{ path: FILE, content }], message);
+  const run = await factory.saveFiles([{ path: FILE, content }], message, [], by);
   factory.store.state.settings_save = run.run_id;
   factory.store.saveState();
   return run;
@@ -119,8 +119,8 @@ const CONTEXT_KEYS = ["add_context", "edit_context", "remove_context"];
 
 // worker_image: a string sets it, null or "" removes it (the environment or
 // the default applies). applyBehaviour validates it with the rest.
-export function updateSettings(factory, body) {
-  if (body.where === "machine") return saveMachine(factory, body);
+export function updateSettings(factory, body, by = "human") {
+  if (body.where === "machine") return saveMachine(factory, body, by);
   const { policy, check, worker_image: image } = body;
   const context = CONTEXT_KEYS.some((key) => body[key] !== undefined);
   const changed = [...Object.keys(policy ?? {}), ...(check === undefined ? [] : ["check"]), ...(image === undefined ? [] : ["worker_image"]), ...(context ? ["context"] : [])];
@@ -135,7 +135,7 @@ export function updateSettings(factory, body) {
     if (image === null || image === "") delete raw.worker_image;
     else if (image !== undefined) raw.worker_image = image;
     if (context) changeContext(raw, body);
-  }, `Change settings: ${changed.join(", ") || "none"}`);
+  }, `Change settings: ${changed.join(", ") || "none"}`, undefined, by);
 }
 
 // Reloads factory.json and lays state/local.json over it. The workers keep
@@ -207,14 +207,17 @@ function commitLocal(factory, next) {
 }
 
 // Writes the changed keys to state/local.json. No commit.
-function saveMachine(factory, body) {
+function saveMachine(factory, body, by) {
   commitLocal(factory, putLocal(factory.config.localOverlay, body));
+  const keys = [...Object.keys(body.policy ?? {}), ...["check", "worker_image"].filter((key) => body[key] !== undefined)];
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", by, note: `changed this machine's settings: ${keys.join(", ") || "none"}` });
   return null;
 }
 
 // Drops one overlay key so the repository value applies. No commit.
-export function resetLocal(factory, key) {
+export function resetLocal(factory, key, by = "human") {
   commitLocal(factory, dropKey(factory.config.localOverlay, String(key ?? "")));
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", by, note: `reset ${String(key ?? "")} on this machine to the repository value` });
 }
 
 // Where each overlay key sits, and which of them loosen landing.

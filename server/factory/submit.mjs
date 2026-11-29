@@ -6,9 +6,14 @@
 
 import { readFileSync, statSync } from "node:fs";
 
+import { isPerson } from "../core/actor.mjs";
 import { ActionError } from "../core/errors.mjs";
 import { MAIL, PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForChange, inspectPatch, patchFileSizes } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
+
+// For stages.mjs, which is at its import cap: whether a thread or history
+// entry was made by a person (core/actor.mjs).
+export { isPerson };
 
 // What triage reads of the patch inline; it reads the rest from the file.
 export const TRIAGE_PATCH_CHARS = 40000;
@@ -124,7 +129,7 @@ export function submitPatch(factory, { text, name = "", source = "human", by = "
   // credited: the commit names them as its author.
   issue.submitted = { file: String(name), base_sha: submitted.base, author: submitted.author, email: submitted.email, credited: submitted.credited };
   factory.store.saveIssue(issue);
-  if (note) factory.store.say(issue, "human", "comment", note);
+  if (note) factory.store.say(issue, by, "comment", note);
   factory.refusesSubmitted(issue);
   return issue;
 }

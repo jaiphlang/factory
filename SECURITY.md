@@ -46,6 +46,17 @@ With `accounts` in `factory.json`, people sign in with GitHub and get a role (vi
 
 Admins can make API tokens for a person or for automation, each with a role and an expiry. The value is 32 random bytes, shown once; only its SHA-256 is stored, in `api-tokens.json` in the state directory (owner-only), and a lookup compares in constant time. A revoked or expired token is `401`, no list or status answer contains a value, and tokens are separate from the keys between factories. [API tokens](docs/api-tokens.md).
 
+## Accounts, roles and tokens
+
+The model: a caller is the factory token (an admin), a signed-in person, or an API token; each route needs a role, and a write the role table does not name needs admin ([Accounts](docs/accounts.md), [Configuration](docs/configuration.md#accounts)). Every write records who made it, and the landed commit gets an `Approved-by` trailer with that name, cleaned to one word so it cannot add a trailer or a header. Its limits:
+
+- **Attribution is not a signature.** The history and the trailer are written by the factory from the credential it was shown. Anyone with write access to the ledger or the repository can change them, and `Approved-by` is not a Git signature.
+- **`FACTORY_TOKEN` is shared.** Everyone who holds it is one admin, recorded as `token` (accounts on) or `human` (accounts off). Give people their own sign-in or API token if you need to tell them apart.
+- **Sessions are in memory, and a revoked token stops at the next call.** A role taken away stops writes at once, and reads within a minute. A restart signs everyone out.
+- **The role is the only gate.** An approver can approve a patch that merges into your branch. Keep `admin` to the few who may change settings, workflows and tokens.
+- **A parent's person is not named.** An action a parent factory forwards is recorded on the child as `parent`.
+- **No other identity provider yet.** GitHub is the only one; OIDC is not offered.
+
 ## Reporting a vulnerability
 
 Report privately through [GitHub Security Advisories](https://github.com/jaiphlang/factory/security/advisories/new). Do not open a public issue for a vulnerability.

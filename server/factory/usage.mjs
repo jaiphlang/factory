@@ -205,8 +205,8 @@ export async function usageAllows(factory, now = Date.now()) {
 }
 
 // Starts a capacity check now, for the "Check now" button.
-export function checkCapacity(factory) {
-  return probe(factory, "human");
+export function checkCapacity(factory, by = "human") {
+  return probe(factory, by);
 }
 
 // A run stopped on a usage limit: hold, and read capacity again at once, so

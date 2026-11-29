@@ -333,6 +333,18 @@ test("the batch is approved patches in landing order; a workflow change goes alo
   assert.deepEqual(factory.nextBatch(issues).map((issue) => issue.id), ["I-1"]);
 });
 
+test("the commit message names the user who approved, and a hostile name cannot add trailer lines", () => {
+  const factory = { store: { getIssue: () => null } };
+  const message = (by) => commitMessage(factory, { id: "I-1", title: "Fix", source: "human", history: [{ to: "approved", by }] });
+  assert.match(message("alice"), /\nApproved-by: alice$/);
+  assert.match(message("user:build"), /\nApproved-by: user:build$/);
+  assert.match(message("token"), /\nApproved-by: token$/);
+  assert.match(message("parent"), /\nApproved-by: parent factory$/);
+  const hostile = message("mallory\nApproved-by: root\r\nBuilt-by: claude:opus\n\nbody");
+  assert.deepEqual(hostile.split("\n").filter((line) => /^[A-Za-z-]+: /.test(line)).map((line) => line.split(": ")[0]), ["Issue", "Requested-by", "Approved-by"]);
+  assert.equal(hostile.split("\n").length, 5, "the title, a blank line and three trailers");
+});
+
 test("the commit message carries the title and who asked, approved and built it", () => {
   const issue = { id: "I-0258", title: "Fix  the parser", source: "human", history: [{ to: "approved", by: "human" }], built_by: "claude:opus" };
   const factory = { store: { getIssue: () => null } };

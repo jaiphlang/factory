@@ -27,7 +27,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { cancelCaller } from "../core/cancel.mjs";
+import { cancelCaller, cancelledByPerson } from "../core/cancel.mjs";
 import { limitKeyChanges, takeKeyChanges } from "../core/key-changes.mjs";
 import { compareReplay, inspectPatch } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
@@ -189,7 +189,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
   }
   const waiting = () => members.filter((issue) => issue?.state === "merging");
   const what = entry.batch.length > 1 ? `a batch of ${entry.batch.length} (${entry.batch.join(", ")})` : entry.batch[0];
-  if (cancelCaller(entry) === "human" && status !== "succeeded") {
+  if (cancelledByPerson(entry) && status !== "succeeded") {
     for (const issue of waiting()) factory.needsAttention(issue, "approved", "You cancelled this integrate. Retry to integrate it again, or reject it.", "integrate cancelled by you");
     return;
   }

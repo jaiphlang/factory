@@ -15,7 +15,7 @@ import { stageKey, statusOf } from "../core/status.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, resumesPartial, riskTier } from "./intake.mjs";
-import { SUBMITTED_NOTE } from "./submit.mjs";
+import { SUBMITTED_NOTE, isPerson } from "./submit.mjs";
 
 // The statuses each stage returns first in its result, for settle.mjs.
 export { stageKey, statusOf };
@@ -37,6 +37,9 @@ export const STAGES = {
   land: { from: "approved", during: "landing" },
 };
 
+// A run stopped by a person, not by the factory or the doctor: Settle says so instead of failing it.
+export const cancelledByPerson = (entry) => isPerson(entry.cancelled_by);
+
 const isUntrustedIssue = (other) => Boolean((other.external && !other.external.trusted) || other.untrusted);
 
 export function triageContext(factory, issue) {
@@ -46,8 +49,8 @@ export function triageContext(factory, issue) {
   }
   if (issue.plan) parts.push(`Previous plan:\n${issue.plan}`);
   if (issue.question) parts.push(`You asked: ${issue.question}`);
-  for (const entry of issue.thread.filter((item) => item.by === "human" || item.kind === DEPENDENCY_NOTE).slice(-6)) {
-    parts.push(`${entry.by === "human" ? "Human" : "Factory"} (${entry.kind}): ${entry.text}`);
+  for (const entry of issue.thread.filter((item) => isPerson(item.by) || item.kind === DEPENDENCY_NOTE).slice(-6)) {
+    parts.push(`${isPerson(entry.by) ? "Human" : "Factory"} (${entry.kind}): ${entry.text}`);
   }
   const kids = typeof factory.children === "function" && Array.isArray(factory.config?.children) ? factory.children().map((child) => child.id).filter(Boolean) : [];
   if (kids.length) parts.push(`Child factories, one repository each: ${kids.join(", ")}. A request that spans more than one is one task per child: set "child" to that id and "after" when its work must land first.`);
@@ -117,7 +120,7 @@ function chainText(issues) {
 // With `withhold`, triage of an untrusted issue gets only title and state
 // of a trusted one, never its text.
 export function referencedIssues(factory, issue, withhold = false) {
-  const texts = [issue.body, issue.feedback, issue.plan, ...(issue.thread ?? []).filter((entry) => entry.by === "human").map((entry) => entry.text)];
+  const texts = [issue.body, issue.feedback, issue.plan, ...(issue.thread ?? []).filter((entry) => isPerson(entry.by)).map((entry) => entry.text)];
   const ids = new Set(texts.join("\n").match(/\bI-\d{4,}\b/g) ?? []);
   ids.delete(issue.id);
   const found = [...ids].map((id) => factory.store.getIssue(id)).filter(Boolean).slice(0, 5);

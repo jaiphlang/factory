@@ -6,6 +6,7 @@
 // asks the provider again for the person's teams, so a role taken away stops
 // working on the next write. Nothing here logs or returns a secret.
 
+import { actorOf } from "../core/actor.mjs";
 import { HttpError } from "../core/errors.mjs";
 import { atLeast, higher, requiredRole } from "../core/roles.mjs";
 import { ApiTokens, readClientSecret, sameToken } from "../workspace/index.mjs";
@@ -165,13 +166,18 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     return `factory_token=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   }
 
+  // Writes here reach the ledger, so Activity names who made them.
+  const log = (by, note) => context.store?.logDispatch?.({ at: new Date().toISOString(), kind: "control", by, note });
+
   // Create, list and revoke API tokens (admin only, checked by permit).
-  function tokenRoutes({ method, id, sub, body, principal }) {
+  function tokenRoutes({ method, id, sub, body, principal, by }) {
     if (method === "GET" && !id) return { status: 200, body: { tokens: tokens.list() } };
     if (method === "POST" && !id) {
       try {
         const { name, kind, user, role, days } = body;
-        return { status: 200, body: tokens.create({ name, kind, user, role, days }, principal.login || principal.name || "token") };
+        const made = tokens.create({ name, kind, user, role, days }, principal.login || principal.name || "token");
+        log(by, `created the API token ${made.name} (${made.role})`);
+        return { status: 200, body: made };
       } catch (error) {
         if (error instanceof TypeError) throw new HttpError(400, error.message);
         throw error;
@@ -179,20 +185,23 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     }
     if (method === "POST" && id && sub === "revoke") {
       if (!tokens.revoke(id)) throw new HttpError(404, "no such token");
+      log(by, `revoked the API token ${id}`);
       return { status: 200, body: { ok: true } };
     }
     return null;
   }
 
   // The session routes behind the sign-in: sign out, and end every session.
-  async function routes(request, { method, head, id, sub, body, principal }) {
-    if (head === "tokens") return tokenRoutes({ method, id, sub, body, principal });
+  async function routes(request, { method, head, id, sub, body, principal, by = "human" }) {
+    if (head === "tokens") return tokenRoutes({ method, id, sub, body, principal, by });
     if (head === "logout" && method === "POST") {
       sessions.destroy(principal?.session);
       return { status: 200, body: { ok: true }, headers: { "set-cookie": [clearing(request, SESSION_COOKIE), clearing(request, "factory_token")] } };
     }
     if (head === "sessions" && id === "end-all" && method === "POST") {
-      return { status: 200, body: { ended: sessions.clear() }, headers: { "set-cookie": clearing(request, SESSION_COOKIE) } };
+      const ended = sessions.clear();
+      log(by, `ended ${ended} signed-in session(s)`);
+      return { status: 200, body: { ended }, headers: { "set-cookie": clearing(request, SESSION_COOKIE) } };
     }
     return null;
   }
@@ -213,5 +222,5 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     };
   }
 
-  return { on, identify, permit, publicRoute, routes, tokenLogin, info, sessions };
+  return { on, identify, actor: (who) => actorOf(who, on()), permit, publicRoute, routes, tokenLogin, info, sessions };
 }

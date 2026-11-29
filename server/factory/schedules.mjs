@@ -92,7 +92,7 @@ function setAction(entry, { def, args, worker, env }) {
 
 const checkSaved = (factory, id) => (config) => checkAction(factory, config.schedules.find((schedule) => schedule.id === id));
 
-export function createSchedule(factory, body) {
+export function createSchedule(factory, body, by = "human") {
   const { id, title, cron, enabled, ...action } = fieldsOf(body);
   const entry = { id, ...(title === undefined ? {} : { title }), cron };
   setAction(entry, action);
@@ -102,10 +102,10 @@ export function createSchedule(factory, body) {
     if (!Array.isArray(raw.schedules)) throw new ActionError("schedules in factory.json is not a list");
     if (raw.schedules.some((schedule) => schedule.id === id)) throw new ActionError(`a schedule "${id}" already exists`);
     raw.schedules.push(entry);
-  }, `Add the ${id} schedule`, checkSaved(factory, id));
+  }, `Add the ${id} schedule`, checkSaved(factory, id), by);
 }
 
-export async function updateSchedule(factory, id, body) {
+export async function updateSchedule(factory, id, body, by = "human") {
   existing(factory, id);
   const { id: newId = id, title, cron, enabled, ...action } = fieldsOf(body);
   const rename = newId !== id;
@@ -119,7 +119,7 @@ export async function updateSchedule(factory, id, body) {
     if (cron !== undefined) entry.cron = String(cron);
     if (enabled !== undefined) entry.enabled = Boolean(enabled);
     setAction(entry, action);
-  }, rename ? `Rename the ${id} schedule to ${newId}` : `Change the ${id} schedule`, checkSaved(factory, newId));
+  }, rename ? `Rename the ${id} schedule to ${newId}` : `Change the ${id} schedule`, checkSaved(factory, newId), by);
   // The last run moves with the schedule.
   const saved = factory.store.state.schedules[id];
   if (rename && saved?.last) {
@@ -129,14 +129,14 @@ export async function updateSchedule(factory, id, body) {
   return run;
 }
 
-export function deleteSchedule(factory, id) {
+export function deleteSchedule(factory, id, by = "human") {
   existing(factory, id);
   notRunning(factory, id, "delete");
   return factory.writeSettings((raw) => {
     const kept = (raw.schedules ?? []).filter((schedule) => schedule.id !== id);
     if (kept.length === (raw.schedules ?? []).length) throw new ActionError(`schedule ${id} is not in factory.json`);
     raw.schedules = kept;
-  }, `Remove the ${id} schedule`);
+  }, `Remove the ${id} schedule`, undefined, by);
 }
 
 // The schedule's args with "" for each parameter it leaves out: the worker

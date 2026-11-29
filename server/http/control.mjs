@@ -189,7 +189,7 @@ const FILE_SETTINGS = ["policy", "check", "worker_image", "add_context", "edit_c
 // A level count from the query string; anything else is left to the default.
 const levels = (value) => (value === null || value === "" ? undefined : Number(value));
 
-export async function controlRoutes(ctx, { method, head, id, sub, rest, url, body, send, principal }) {
+export async function controlRoutes(ctx, { method, head, id, sub, rest, url, body, send, principal, by = "human" }) {
   const { factory, repo, context } = ctx;
   if (head === "status" && method === "GET") {
     const payload = status(ctx);
@@ -206,7 +206,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
       return send(200, await factory.factoryTree({ down: levels(searchParams.get("down")), up: levels(searchParams.get("up")) }));
     }
     if (id && (sub === "start" || sub === "stop") && method === "POST") {
-      const child = await (sub === "start" ? factory.startChild(id) : factory.stopChild(id));
+      const child = await (sub === "start" ? factory.startChild(id, by) : factory.stopChild(id, by));
       return send(200, { child });
     }
   }
@@ -216,17 +216,17 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   if (head === "needs" && !id && method === "GET") return send(200, await factory.waitingIssues());
   if (head === "progress" && method === "GET") return send(200, factory.ownProgress());
   if (head === "children") {
-    if (method === "POST") return send(200, await factory.actOnChild([id, sub, ...rest].filter((part) => part !== undefined), body));
+    if (method === "POST") return send(200, await factory.actOnChild([id, sub, ...rest].filter((part) => part !== undefined), body, by));
     if (method !== "GET") throw new HttpError(405, "child factory data is read-only");
     if (!id) return send(200, await factory.descendants());
     return send(200, await factory.readChild([id, sub, ...rest].filter((part) => part !== undefined)));
   }
   if (head === "pause" && method === "POST") {
-    factory.setPaused(body.paused);
+    factory.setPaused(body.paused, by);
     return send(200, { paused: factory.paused });
   }
   if (head === "restart" && method === "POST") {
-    await factory.prepareRestart();
+    await factory.prepareRestart(by);
     send(202, { restarting: true });
     ctx.restart();
     return true;
@@ -234,28 +234,28 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   // Update to the newer release: waits until no run is in flight (a second
   // POST to cancel stops the wait). A refusal carries the plain reason.
   if (head === "update" && method === "POST") {
-    if (id === "cancel") factory.cancelUpdate();
-    else factory.requestUpdate();
+    if (id === "cancel") factory.cancelUpdate(by);
+    else factory.requestUpdate(by);
     return send(200, { update: factory.updateStatus() });
   }
   if (head === "settings" && method === "POST") {
-    if (body.add_child !== undefined) factory.addChild(body.add_child ?? {});
-    if (body.remove_child !== undefined) factory.removeChild(String(body.remove_child));
+    if (body.add_child !== undefined) factory.addChild(body.add_child ?? {}, by);
+    if (body.remove_child !== undefined) factory.removeChild(String(body.remove_child), by);
     // Policy, check, the worker image and related repositories are
     // factory.json: the change is a commit (202 with the save run). Child
     // factories carry tokens, so they stay in the ledger.
     if (body.reset !== undefined) {
-      factory.resetLocal(String(body.reset));
+      factory.resetLocal(String(body.reset), by);
       return send(200, { commit: false, policy: factory.policy, check: factory.check, children: factory.children() });
     }
     // This machine writes state/local.json and does not commit, even when
     // FACTORY_CONFIG makes the repository file read-only.
     if (body.where === "machine") {
-      await factory.updateSettings(body);
+      await factory.updateSettings(body, by);
       return send(200, { commit: false, policy: factory.policy, check: factory.check, children: factory.children() });
     }
     if (FILE_SETTINGS.some((key) => body[key] !== undefined)) {
-      const run = await factory.updateSettings(body);
+      const run = await factory.updateSettings(body, by);
       return run ? send(202, { run_id: run.run_id }) : send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
     }
     return send(200, { policy: factory.policy, check: factory.check, children: factory.children() });
@@ -264,50 +264,51 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   // The answer names the file it is in; the token is only in the log.
   if (head === "token" && method === "POST") {
     if (ctx.config.tokenSource !== "none") throw new HttpError(409, "This factory already has a token, or runs without one because FACTORY_TOKEN=off.");
-    return send(200, ctx.setToken());
+    return send(200, ctx.setToken(by));
   }
   if (head === "selfcheck" && method === "POST") {
-    const run = await factory.dispatch("selfcheck", {}, { by: "human" });
+    const run = await factory.dispatch("selfcheck", {}, { by });
     return send(202, { run_id: run.run_id });
   }
   if (head === "context" && id === "sync" && method === "POST") {
     context.syncAll();
+    ctx.store?.logDispatch?.({ at: new Date().toISOString(), kind: "control", by, note: "synced the related repositories" });
     return send(202, { syncing: context.list().map((entry) => entry.name) });
   }
   if (head === "usage-probe" && method === "POST") {
     if (factory.usage().probing) return send(202, { already: true });
-    const run = await factory.checkCapacity();
+    const run = await factory.checkCapacity(by);
     return send(202, { run_id: run.run_id });
   }
   if (head === "clone" && method === "GET") return send(200, { commits: repo.recentCommits(12), branch: factory.baseBranch });
   // The Ship button; "pull" is its name in pages loaded before it was renamed.
   if (head === "clone" && (id === "ship" || id === "pull") && method === "POST") {
-    factory.queueShip({ by: "human" });
+    factory.queueShip({ by });
     return send(202, { queued: true });
   }
   if (head === "clone" && id === "sync" && method === "POST") {
     // A note for the agent that resolves the conflict, when it stopped on one.
-    const run = await factory.retrySync(String(body?.feedback ?? ""));
+    const run = await factory.retrySync(String(body?.feedback ?? ""), by);
     return send(202, { run_id: run.run_id });
   }
 
   // The Help page's assistant: a question starts a read-only agent run; the
   // browser polls for its answer (server/factory/assistant.mjs).
-  if (head === "assistant" && !id && method === "POST") return send(202, await factory.askAssistant(body));
+  if (head === "assistant" && !id && method === "POST") return send(202, await factory.askAssistant(body, Date.now(), by));
   if (head === "assistant" && id && !sub && method === "GET") return send(200, await factory.assistantAnswer(id));
 
   // The remote agent worker: try again now, or accept its host key.
   if (head === "worker" && id === "retry" && method === "POST") {
-    factory.retryWorker();
+    factory.retryWorker(by);
     return send(202, { retrying: true });
   }
   if (head === "worker" && id === "trust" && method === "POST") {
-    factory.trustWorkerHost(String(body.fingerprint ?? ""));
+    factory.trustWorkerHost(String(body.fingerprint ?? ""), by);
     return send(202, { trusted: true });
   }
 
   if (head === "agent-ping" && method === "POST") {
-    const run = await factory.dispatch("agent_ping", {}, { by: "human" });
+    const run = await factory.dispatch("agent_ping", {}, { by });
     return send(202, { run_id: run.run_id });
   }
 
@@ -316,14 +317,14 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     // 202 with the save run, or 200 when the file does not change.
     const saved = (run) => (run ? send(202, { run_id: run.run_id }) : send(200, { schedules: factory.schedules() }));
     if (!id && method === "GET") return send(200, { schedules: factory.schedules(), ...factory.scheduleChoices() });
-    if (!id && method === "POST") return saved(await factory.createSchedule(body));
-    if (id && !sub && method === "POST") return saved(await factory.updateSchedule(id, body));
-    if (id && sub === "delete" && method === "POST") return saved(await factory.deleteSchedule(id));
+    if (!id && method === "POST") return saved(await factory.createSchedule(body, by));
+    if (id && !sub && method === "POST") return saved(await factory.updateSchedule(id, body, by));
+    if (id && sub === "delete" && method === "POST") return saved(await factory.deleteSchedule(id, by));
     if (id && sub === "run" && method === "POST") {
       const schedule = factory.schedules().find((entry) => entry.id === id);
       if (!schedule) throw new HttpError(404, `unknown schedule: ${id}`);
       // A Ship schedule is queued like the Ship button: no run yet.
-      const run = await factory.runSchedule(schedule, "human");
+      const run = await factory.runSchedule(schedule, by);
       return send(202, run ? { run_id: run.run_id } : { queued: true });
     }
   }

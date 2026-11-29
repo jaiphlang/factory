@@ -199,7 +199,7 @@ function submitted(factory, fields) {
   }
 }
 
-export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url }) {
+export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url, by: actor = "human" }) {
   if (head === "attachments") {
     if (!id && method === "POST") {
       const bytes = Buffer.from(String(body.data ?? ""), "base64");
@@ -209,6 +209,8 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       } catch (error) {
         throw new HttpError(400, error.message);
       }
+      // The ledger keeps who added it; Activity does not list an upload.
+      store.logDispatch?.({ at: new Date().toISOString(), kind: "attachment", by: actor, note: `attached ${name}` });
       return send(201, { name, ref: `attachments/${name}` });
     }
     if (id && method === "GET") {
@@ -253,10 +255,10 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       if (seen) return send(200, seen);
       // A ready-made patch: its own subject is the title, and the message,
       // when there is one, goes along as a note for triage.
-      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim(), external }));
+      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim(), external, by: external ? "factory" : actor }));
       const title = String(body.title ?? "").trim() || provisionalTitle(text);
       if (!title) throw new HttpError(400, "a message is required");
-      const issue = store.createIssue({ title, body: text, source, priority, suggested_risk, external, by: external ? "factory" : "human" });
+      const issue = store.createIssue({ title, body: text, source, priority, suggested_risk, external, by: external ? "factory" : actor });
       return send(201, issue);
     }
     const issue = store.getIssue(id);
@@ -311,17 +313,18 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     if (sub === "reported" && method === "POST") {
       const marked = factory.markReported(issue, String(body.state ?? ""));
       if (!marked.ok) throw new HttpError(409, marked.error);
+      store.logDispatch?.({ at: new Date().toISOString(), kind: "report", issue: issue.id, by: actor, note: `marked ${issue.id} as reported` });
       return send(200, { id: issue.id, state: issue.state, reported: issue.external.reported });
     }
     if (sub === "delegate" && method === "POST") {
-      await factory.delegate(issue.id, String(body.child ?? ""));
+      await factory.delegate(issue.id, String(body.child ?? ""), actor);
       return send(200, store.getIssue(issue.id));
     }
     if (sub === "action" && method === "POST") {
       // The parent proxy sends via "parent". That is the only actor a request
-      // may name; anything else is the human at this factory.
-      const by = body.via === "parent" ? "parent" : "human";
-      if (body.action === "cancel") await factory.cancelIssue(issue.id);
+      // may name; anything else is whoever the caller is at this factory.
+      const by = body.via === "parent" ? "parent" : actor;
+      if (body.action === "cancel") await factory.cancelIssue(issue.id, by);
       else if (body.action === "undo") await factory.undo(issue.id, by);
       else await factory.act(issue.id, body.action, { ...body, by });
       return send(200, store.getIssue(issue.id));

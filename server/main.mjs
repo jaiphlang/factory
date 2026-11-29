@@ -145,7 +145,7 @@ export async function start(env = process.env) {
   factory.restoreWrongFix();
   // Settings older factories kept in the ledger move into factory.json once.
   if (factory.hasLegacySettings() && config.settingsWritable) {
-    await factory.writeSettings(() => {}, "Move settings from the ledger into factory.json")
+    await factory.writeSettings(() => {}, "Move settings from the ledger into factory.json", undefined, "startup")
       .then((run) => log(run ? "moving settings from the ledger into factory.json" : "the ledger's settings were already in factory.json"))
       .catch((error) => log(`could not move settings into factory.json: ${error.message}`));
   }
@@ -169,10 +169,10 @@ export async function start(env = process.env) {
   // Set a token, on a factory that has none and was not told to run without
   // one (the route checks): stored like init's, required from the next
   // request, and its login link printed here. Returns the file, never the token.
-  const setToken = () => {
+  const setToken = (by = "human") => {
     config.token = createToken(config.stateDir, { replace: true });
     config.tokenSource = "stored";
-    store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "token set; sign in again", by: "human" });
+    store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "token set; sign in again", by });
     announceToken(config, address(), log);
     return { file: tokenFile(config.stateDir) };
   };

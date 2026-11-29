@@ -70,8 +70,9 @@ function noteRemoteWorker(factory) {
 
 // Retry now on the banner: the next attempt starts at once, without waiting
 // for the tick; the status shows how it went.
-export function retryWorker(factory) {
+export function retryWorker(factory, by = "human") {
   if (!factory.workers.retryNow()) throw new ActionError("The agent worker is not waiting to try again.");
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "retried the agent worker", by });
   reviveWorkers(factory).catch((error) => factory.log(`retrying the agent worker: ${error.message}`));
 }
 

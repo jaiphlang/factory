@@ -139,6 +139,8 @@ export function createHandler(context, { webDir, mermaid }) {
       // An image upload is base64 in JSON, so it may be larger.
       body: method === "POST" ? await readBody(request, head === "attachments" || (head === "issues" && !id) ? 15_000_000 : 1_000_000) : null,
       principal,
+      // Who a write is recorded as: the signed-in user, the token or "human" (core/actor.mjs).
+      by: accounts.actor(principal),
       send: (status, body, headers) => send(response, status, body, headers),
       image: (stream, size, type, headers = {}) => {
         response.writeHead(200, {

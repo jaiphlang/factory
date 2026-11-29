@@ -76,7 +76,7 @@ export function children(factory) {
   }));
 }
 
-export function addChild(factory, entry = {}) {
+export function addChild(factory, entry = {}, by = "human") {
   const saved = factory.store.state.children ?? [];
   const input = { id: String(entry.id ?? "").trim(), url: String(entry.url ?? "").trim(), token: String(entry.token ?? "").trim() };
   let child;
@@ -88,10 +88,11 @@ export function addChild(factory, entry = {}) {
   if (isSelf(factory, child.url)) throw new ActionError(`child "${child.id}" is this factory; add another one`);
   factory.store.state.children = [...saved, { id: child.id, url: child.url, token: child.token }];
   factory.store.saveState();
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note: `added child ${child.id}` });
   factory.log(`added child factory ${child.id} at ${child.url}`);
 }
 
-export function removeChild(factory, id) {
+export function removeChild(factory, id, by = "human") {
   if (factory.config.children.some((child) => child.id === id)) {
     throw new ActionError(`child "${id}" is set in factory.json; remove it there`);
   }
@@ -99,11 +100,12 @@ export function removeChild(factory, id) {
   if (!saved.some((child) => child.id === id)) throw new ActionError(`unknown child: ${id}`);
   factory.store.state.children = saved.filter((child) => child.id !== id);
   factory.store.saveState();
+  factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note: `removed child ${id}` });
   factory.log(`removed child factory ${id}`);
 }
 
 // Files the issue on the child and records where it went.
-export async function delegate(factory, id, childId) {
+export async function delegate(factory, id, childId, by = "human") {
   const issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   // A part triage assigned to this child is filed from ready, once the part
@@ -138,7 +140,7 @@ export async function delegate(factory, id, childId) {
   filingIds.add(issue.id);
   try {
     issue.delegated = claim;
-    factory.store.transition(issue, "delegated", "human", `delegating to ${child.id}`);
+    factory.store.transition(issue, "delegated", by, `delegating to ${child.id}`);
     let created;
     const source = sourceForChild(factory, issue);
     try {
