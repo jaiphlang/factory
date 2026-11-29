@@ -1,14 +1,15 @@
 # Visual guide
 
-**Summary.** The locked design of the factory UI: uchu is the colour source, each phase has its own colours, tags, scales, decision cards and buttons read only their own tokens, and nothing here changes without the owner's approval. The reference page is [`web/design.html`](../web/design.html) (served at `/design.html`), its render is [docs/design/design.png](design/design.png), and `test/design-lock.test.mjs` fails on any change.
+**Summary.** The locked design of the factory UI: uchu is the colour source, each phase has its own colours, tags, scales, decision cards and buttons read only their own tokens, and nothing here changes without the owner's approval. The reference page is [`web/design-preview.html`](../web/design-preview.html) (served at `/design-preview.html`), its render is [docs/design/design.png](design/design.png), and `test/design-lock.test.mjs` fails on any change.
 
 ## The lock
 
 The design was settled with the owner on 2026-11-29 and is locked:
 
-- **Lock test.** `test/design-lock.test.mjs` extracts every design token (`--chip-*`, `--phase-*`, `--btn-*`, `--ship-*`, `--danger-*`, in both themes) and every rule for tags, phase circles, the line legend, decision cards, buttons and message edges from `web/styles.css`, and compares them with `test/fixtures/design-lock.txt`. Any difference fails, naming the token or rule that moved.
-- **Reference page.** `web/design.html` renders every tag, scale, phase circle, the legend, every decision card with its buttons, Ready to ship and the new-issue form, in both themes, with the real stylesheet and the app's classes.
-- **Render.** `npm run design:check` renders that page with a local Chrome (reduced motion, so live dots hold still) and compares it byte for byte with `docs/design/design.png`. It writes `design.new.png` when they differ, and skips when no Chrome is installed; the lock test is what CI runs.
+- **Lock test.** `test/design-lock.test.mjs` extracts every design token (`--chip-*`, `--phase-*`, `--btn-*`, `--ship-*`, `--danger-*`, `--notice-*`, in both themes) and every rule for tags, phase circles, the line legend, decision cards, buttons, message edges and notices from `web/styles.css`, and compares them with `test/fixtures/design-lock.txt`. Any difference fails, naming the token or rule that moved.
+- **Reference page.** `web/design-preview.html` renders every tag, scale, phase circle, the legend, the three notices, every decision card with its buttons, Ready to ship and the new-issue form, in both themes, with the real stylesheet and the app's classes.
+- **Pixel test.** `test/design-pixels.test.mjs` renders `design-preview.html?static` (every animation stopped, reduced motion forced) with a local Chrome and compares it with `docs/design/design.png`, writing `design.new.png` when they differ. It skips where no Chrome is installed (the factory's container); the lock test runs everywhere. `npm run design:check` runs the same comparison by hand.
+- **Always available.** The design preview is part of the live app at `/design-preview.html`.
 - **Changing it.** Only with the owner's approval: change `web/styles.css`, update this page, then run `npm run design:lock`, which rewrites the snapshot and the reference render.
 
 ## Source
@@ -130,11 +131,11 @@ Reject buttons are white with red text; their shortcut sits on red-1 in light an
 
 Every notice is built by `notice(severity, …)` in `web/lib/dom.js`: a box coloured by severity, never a phase colour, from flat uchu steps in its own `--notice-*` tokens per theme. Its text stays on one line, cut with an ellipsis; clicking the text shows the whole message. Buttons (Dismiss and the like) and Details sit after the text.
 
-| Severity | Box | Use |
-| --- | --- | --- |
-| `error` | uchu red-1, red-6 border, yin-9 text (dark: red-9, red-6, gray-1) | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
-| `warning` | uchu yellow-4, yellow-7 border, yin-9 text (both themes) | Work waits or needs a look: paused, setup, capacity, budget, no token |
-| `info` | uchu gray-1, gray-3 border, yin-6 text (dark: yin-8, yin-7, gray-6) | Everything else |
+| Severity | Light (fill / border / text) | Dark | Use |
+| --- | --- | --- | --- |
+| `error` | red-1 / red-6 / red-8 | red-9 / red-6 / gray-1 | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
+| `warning` | yellow-1 / yellow-7 / yellow-9 | yellow-4 / yellow-7 / yin-9 | Work waits or needs a look: paused, setup, capacity, budget, no token |
+| `info` | blue-1 / blue-6 / blue-8 | blue-9 / blue-6 / blue-2 | Everything else |
 
 ## Diffs
 

@@ -4,8 +4,8 @@
 // test/fixtures/design-lock.txt; scripts/design-lock.mjs rewrites that file
 // when a design change is approved.
 
-const TOKEN = /^\s*--(chip|phase|btn|ship|danger|score)-[a-z0-9-]*:/;
-const RULE = /(^|[\s,])(\.chip\b|\.station\b|\.dots i|\.line-legend|\.decision\b|button\.btn-|textarea\.edge-|\.dot\b|@keyframes (pulse|pulse-fill|chip-dot)\b)/;
+const TOKEN = /^\s*--(chip|phase|btn|ship|danger|score|notice)-[a-z0-9-]*:/;
+const RULE = /(^|[\s,])(\.notice\b|\.chip\b|\.station\b|\.dots i|\.line-legend|\.decision\b|button\.btn-|textarea\.edge-|\.dot\b|@keyframes (pulse|pulse-fill|chip-dot)\b)/;
 
 function block(css, re) {
   const m = css.match(re);

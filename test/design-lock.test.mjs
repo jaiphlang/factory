@@ -23,7 +23,7 @@ test("the locked design is unchanged", () => {
 });
 
 test("the reference page uses the stylesheet and the app's classes", () => {
-  const page = readFileSync(new URL("../web/design.html", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../web/design-preview.html", import.meta.url), "utf8");
   assert.match(page, /<link rel="stylesheet" href="styles\.css">/);
   for (const cls of ["btn-approve", "btn-triage", "btn-plan", "btn-review", "btn-dark", "btn-ship", "chip phase phase-done", "chip bad attention", "chip score s-1", "line-legend"]) {
     assert.ok(page.includes(cls), cls);

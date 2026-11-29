@@ -256,13 +256,13 @@
   /* Notices: a flat uchu box per severity. */
   --notice-error-bg: var(--uchu-red-1);
   --notice-error-line: var(--uchu-red-6);
-  --notice-error-ink: var(--uchu-yin-9);
-  --notice-warning-bg: var(--uchu-yellow-4);
+  --notice-error-ink: var(--uchu-red-8);
+  --notice-warning-bg: var(--uchu-yellow-1);
   --notice-warning-line: var(--uchu-yellow-7);
-  --notice-warning-ink: var(--uchu-yin-9);
-  --notice-info-bg: var(--uchu-gray-1);
-  --notice-info-line: var(--uchu-gray-3);
-  --notice-info-ink: var(--uchu-yin-6);
+  --notice-warning-ink: var(--uchu-yellow-9);
+  --notice-info-bg: var(--uchu-blue-1);
+  --notice-info-line: var(--uchu-blue-6);
+  --notice-info-ink: var(--uchu-blue-8);
   --chip-delegated-line: var(--uchu-yin-7);
   --chip-run-bg: var(--uchu-blue-1);
 
@@ -493,9 +493,9 @@
   --notice-warning-bg: var(--uchu-yellow-4);
   --notice-warning-line: var(--uchu-yellow-7);
   --notice-warning-ink: var(--uchu-yin-9);
-  --notice-info-bg: var(--uchu-yin-8);
-  --notice-info-line: var(--uchu-yin-7);
-  --notice-info-ink: var(--uchu-gray-6);
+  --notice-info-bg: var(--uchu-blue-9);
+  --notice-info-line: var(--uchu-blue-6);
+  --notice-info-ink: var(--uchu-blue-2);
   --chip-delegated-line: var(--uchu-blue-7);
   --chip-run-bg: var(--chip-blue-bg);
 
@@ -927,6 +927,7 @@ body[data-chord="f"] .line .nav-key {
 /* One notice: a box coloured by severity, never a phase colour. */
 .notice {
   display: flex;
+  min-width: 0;
   align-items: baseline;
   gap: var(--space-12);
   margin-bottom: var(--space-12);

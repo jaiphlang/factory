@@ -21,7 +21,7 @@ const IMPORT_EXCEPTIONS = {
 const LAYERS = [
   ["server/core/", 0], ["server/ledger/", 1], ["server/migrations/", 1], ["server/workspace/", 1], ["server/workers/", 1],
   ["server/factory/", 2], ["server/http/", 3], ["server/boot.mjs", 3], ["server/main.mjs", 4],
-  ["web/lib/", 0], ["web/views/", 1], ["web/app.js", 2], ["web/theme.js", 0],
+  ["web/lib/", 0], ["web/views/", 1], ["web/app.js", 2], ["web/theme.js", 0], ["web/design-preview.js", 0],
 ];
 // Packages reached only through their index.mjs.
 const PACKAGES = ["server/ledger/", "server/migrations/", "server/workspace/", "server/workers/", "server/factory/", "server/http/"];
