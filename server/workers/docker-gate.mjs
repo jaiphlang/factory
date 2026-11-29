@@ -9,6 +9,7 @@
 // it never throws. Only `spawn` (the long-lived `docker run` client) can.
 
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 
 import { traceKill } from "../core/kill-trace.mjs";
 
@@ -19,6 +20,10 @@ export const PROBE_BACKOFF = [5000, 15000, 30000, 60000];
 // Only these, timing out, show that the daemon itself is wedged.
 const SUSPECTING = new Set(["stop", "rm"]);
 export const NOT_RESPONDING = "Docker is not responding";
+// What the notice says when no container can start (the daemon hangs, or is suspect).
+export const NOT_RESPONDING_NOTICE = `${NOT_RESPONDING}: no container can start. Restart Docker Desktop; running work continues in the container that is already up.`;
+// The check after a start gave up: a probe and a trivial create, each short.
+const CHECK_LIMIT = 10000;
 
 // The command as logged: no environment values are ever in docker's arguments
 // (`-e NAME` only), and a run is cut to its container name.
@@ -40,6 +45,8 @@ export class DockerGate {
     this.nextProbeAt = 0;
     this.timer = null;
     this.probing = null;
+    // Called when the daemon answers again after being suspect.
+    this.onCleared = () => {};
   }
 
   timeoutFor(args) {
@@ -129,6 +136,35 @@ export class DockerGate {
     return child;
   }
 
+  // After a start that gave up: does the daemon answer? A `docker version`,
+  // then a trivial `docker create` of `image` (removed again). True, with
+  // Docker marked suspect, when the version fails or the create hangs.
+  async hung(image, labels = []) {
+    if (this.suspect) return true;
+    const name = `jaiph-factory-check-${randomBytes(3).toString("hex")}`;
+    const version = await this.timed(["version", "--format", "{{.Server.Version}}"], Math.min(this.timeoutFor(["version"]), CHECK_LIMIT));
+    if (!version.ok) {
+      this.markSuspect("docker version");
+      return true;
+    }
+    if (!image) return false;
+    const created = await this.timed(["create", "--pull", "never", "--name", name, ...labels, image], Math.min(this.timeoutFor(["create"]), CHECK_LIMIT));
+    if (created.timedOut) {
+      this.markSuspect("docker create");
+      return true;
+    }
+    if (created.ok) await this.timed(["rm", "-f", name], this.timeoutFor(["rm"]));
+    return false;
+  }
+
+  // A start that gave up or exited: removes the container it created, with
+  // its own timeout. After a give-up, also asks whether the daemon hangs.
+  // True when Docker is not responding.
+  async abandon(container, { gaveUp = false, image = "", labels = [] } = {}) {
+    if (container) await this.call(["rm", "-f", container]);
+    return gaveUp ? this.hung(image, labels) : Boolean(this.suspect);
+  }
+
   markSuspect(command) {
     if (this.suspect) return;
     this.suspect = { since: Date.now(), command };
@@ -155,6 +191,7 @@ export class DockerGate {
         this.log(`${NOT_RESPONDING} cleared after ${Math.round((Date.now() - this.suspect.since) / 1000)} s`);
         this.suspect = null;
         this.probes = 0;
+        this.onCleared();
         return true;
       }
       this.probes += 1;

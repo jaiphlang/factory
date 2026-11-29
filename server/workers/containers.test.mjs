@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { PROCESS, PROCESS_LABEL, STATE_LABEL, labelArgs } from "./containers.mjs";
+import { PROCESS, PROCESS_LABEL, STATE_LABEL, abandonStart, labelArgs, noteFailure } from "./containers.mjs";
+import { DockerGate } from "./docker-gate.mjs";
 import { Worker, Workers } from "./index.mjs";
 
 const config = { isolation: "docker", workerImage: "worker:1", workerMemory: "", env: {}, children: [], home: "/factory", stateDir: "/state", cloneDir: "/state/clone", handoffDir: "/state/handoff", scratchDir: "/state/scratch", runsDir: "/runs", contextDir: "/state/context", archiveDir: "/state/archive", flowsRel: "flows", maxConcurrent: 2, usageCommand: "", demo: false };
@@ -205,7 +206,7 @@ test("at start, only this factory's containers from an earlier process are stopp
   assert.deepEqual(fake.stops(), ["jaiph-factory-0ld0ld00"]);
   assert.ok(lines.includes("stopped agent container jaiph-factory-0ld0ld00: left by an earlier factory process (4242@1000)"), lines.join("\n"));
   const ps = fake.calls.find((args) => args[0] === "ps");
-  assert.deepEqual(ps.slice(0, 3), ["ps", "--filter", "name=jaiph-factory-"]);
+  assert.deepEqual(ps.slice(0, 4), ["ps", "-a", "--filter", "name=jaiph-factory-"]);
 });
 
 test("a container with a live run is left alone on retire and on a factory stop; the client alone is ended", async (t) => {
@@ -298,6 +299,46 @@ test("an earlier container Docker cannot describe is left as it is while runs ar
   assert.deepEqual(fake.stops(), []);
   assert.deepEqual(workers.retired, []);
   assert.ok(lines.some((line) => line.includes("left as it is")), lines.join("\n"));
+});
+
+test("at start, Created and Exited containers of this factory are removed; running, unlabelled and other factories' ones are not", async (t) => {
+  const fake = fakeDocker([
+    ["jaiph-factory-aa", "/state", "1@1", "created"],
+    ["jaiph-factory-bb", "/state", "2@2", "exited"],
+    ["jaiph-factory-cc", "/state", "3@3", "running"],
+    ["jaiph-factory-dd", "/other", "4@4", "created"],
+    ["jaiph-factory-ee", "", "", "created"],
+  ]);
+  const { workers } = setup(t, fake);
+  workers.activeRuns = () => [{ run_id: "run-a", role: "agent" }];
+  await workers.start();
+  assert.deepEqual(fake.calls.filter((args) => args[0] === "rm"), [["rm", "-f", "jaiph-factory-aa"], ["rm", "-f", "jaiph-factory-bb"]]);
+  assert.deepEqual(fake.stops(), [], "the running container of an earlier process is not stopped while a run may hold it");
+});
+
+test("a start that gives up removes its container", async (t) => {
+  const calls = [];
+  const gate = { spawn: () => { throw new Error("unused"); }, suspect: null, call: async (args) => { calls.push(args); return { ok: true, stdout: "", stderr: "" }; }, abandon: DockerGate.prototype.abandon, hung: async () => false, timeoutFor: () => 1 };
+  gate.call = gate.call.bind(gate);
+  const worker = new Worker(config, "agent", () => {}, gate);
+  worker.container = "jaiph-factory-gone";
+  const error = await abandonStart(worker, new Error("x"), true);
+  assert.deepEqual(calls, [["rm", "-f", "jaiph-factory-gone"]]);
+  assert.equal(error.dockerHung, false);
+});
+
+test("a remote worker's failed start neither touches local Docker nor counts twice", async () => {
+  const calls = [];
+  const gate = { suspect: null, abandon: async (...args) => { calls.push(args); return true; } };
+  const worker = new Worker(config, "agent", () => {}, gate);
+  Object.defineProperty(worker, "remote", { value: true });
+  worker.container = "jaiph-factory-remote";
+  worker.failures = 0;
+  const error = await abandonStart(worker, new Error("x"), true);
+  noteFailure(worker);
+  assert.deepEqual(calls, []);
+  assert.equal(error.dockerHung, undefined);
+  assert.equal(worker.failures, 0);
 });
 
 test("host isolation never calls docker at start", async (t) => {

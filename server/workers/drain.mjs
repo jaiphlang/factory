@@ -3,7 +3,7 @@
 // earlier process left up are stopped or adopted. Each function takes the
 // Workers it acts on.
 
-import { listOrphans, readContainer, stopContainer } from "./containers.mjs";
+import { listLeft, readContainer, removeStale, stopContainer } from "./containers.mjs";
 
 // Stops an idle retired container through Docker (`docker stop`, never -f),
 // then ends its `docker run` client, which has nothing left to signal. A stop
@@ -34,11 +34,14 @@ export async function letGo(workers, worker) {
 // run in flight it is stopped; otherwise its port and token are read from
 // Docker, it is kept as a retired container, and it is asked about each
 // in-flight agent run. A run it does not know is not its own. A container
-// Docker cannot describe is left as it is, never stopped.
+// Docker cannot describe is left as it is, never stopped. Created and
+// Exited containers of this factory, left by a start that failed, are removed.
 export async function adoptOrphans(workers) {
   const { log, runDocker } = workers;
   const active = workers.activeRuns().filter((entry) => entry.role !== "host");
-  for (const { name, process } of await listOrphans(runDocker, workers.config, log)) {
+  const { orphans, stale } = await listLeft(runDocker, workers.config, log);
+  await removeStale(runDocker, stale, log);
+  for (const { name, process } of orphans) {
     const reason = `left by an earlier factory process (${process})`;
     if (!active.length) {
       await stopContainer(runDocker, name, reason, log);

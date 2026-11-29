@@ -11,9 +11,10 @@ import { join } from "node:path";
 
 import { apiFile } from "../core/api-file.mjs";
 import { applyShipGrants, heldEnvNames, shipRunsDir } from "../core/ship-env.mjs";
-import { labelArgs } from "./containers.mjs";
+import { abandonStart, labelArgs, noteFailure, startAgent } from "./containers.mjs";
 import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
 
+export { abandonStart, noteFailure, startAgent };
 export const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
 
 function freePort() {

@@ -94,3 +94,19 @@ export function stampProblems(problems, seen) {
   for (const problem of stamped) seen.set(keyOf(problem), problem.since);
   return stamped;
 }
+
+// Why each of `workers` does not serve the clone's workflows: on the last
+// good ones, on the shipped ones, keeping its old defs, or down. One entry
+// per such worker. `hung`: the notice for an agent container that is down
+// while Docker does not answer. A worker that waits to start again says when.
+export function workerProblems(workers, hung = "") {
+  return workers.flatMap((worker) => {
+    const about = { role: worker.role, label: worker.label };
+    if (worker.fallback) return [{ ...about, kind: worker.fallback.shipped ? "shipped" : "fallback", ...worker.fallback }];
+    if (worker.reloadFailed) return [{ ...about, kind: "reload", ...worker.reloadFailed }];
+    if (worker.running || worker.restarting || !worker.error) return [];
+    const wait = worker.retryMs || worker.backoffMs;
+    const retry = wait ? { retry_at: new Date(worker.triedAt + wait).toISOString(), ...(worker.retryMs ? { reason: worker.reason } : {}) } : {};
+    return [{ ...about, kind: "down", error: hung && worker.role === "agent" ? hung : worker.error, ...retry }];
+  });
+}

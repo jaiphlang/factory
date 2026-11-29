@@ -7,12 +7,12 @@ import { randomBytes } from "node:crypto";
 
 import { selfTrace, traceKill } from "../core/kill-trace.mjs";
 import { redactRun } from "../core/ship-env.mjs";
-import { dockerCommand, localCommand } from "./commands.mjs";
-import { DockerGate, sharedGate } from "./docker-gate.mjs";
+import { abandonStart, dockerCommand, localCommand, noteFailure } from "./commands.mjs";
+import { DockerGate, NOT_RESPONDING_NOTICE, sharedGate } from "./docker-gate.mjs";
 import { alive, descendants, signal } from "./procs.mjs";
 import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recordGood } from "./fallback.mjs";
 
-export { DockerGate };
+export { DockerGate, NOT_RESPONDING_NOTICE };
 
 export class WorkerBusy extends Error {}
 
@@ -52,6 +52,9 @@ export class Worker {
     // Why the last start failed, in one sentence; "" once it runs.
     this.error = "";
     this.triedAt = 0;
+    // Failed starts in a row, and the wait until the next try (0 once it runs).
+    this.failures = 0;
+    this.backoffMs = 0;
     // Set while serving the last good workflows: { commit, failed, tree, error },
     // or the shipped ones: { shipped: true, commit: "", failed, tree, error }.
     this.fallback = null;
@@ -124,17 +127,24 @@ export class Worker {
     try {
       await this.launch(this.config.cloneDir);
     } catch (error) {
-      this.error = `The ${this.label} could not start: ${error.summary || error.message.split("\n")[0]}`.replace(/[\s:.]*$/, ".");
+      this.error = this.role === "agent" && !this.remote && (this.gate.suspect || error.dockerHung)
+        ? NOT_RESPONDING_NOTICE
+        : `The ${this.label} could not start: ${error.summary || error.message.split("\n")[0]}`.replace(/[\s:.]*$/, ".");
       if (this.stopping) throw error;
       const failed = { failed: clone.commit, tree: clone.tree, error: error.summary || error.message };
       const good = await this.startLastGood(clone);
       if (good) this.fallback = { ...failed, commit: good };
       else if (await this.startShipped()) this.fallback = { ...failed, commit: "", shipped: true };
-      else throw error;
+      else {
+        noteFailure(this);
+        throw error;
+      }
       this.error = "";
+      this.failures = this.backoffMs = 0;
       return;
     }
     this.error = "";
+    this.failures = this.backoffMs = 0;
     this.fallback = null;
     this.reloadFailed = null;
     recordGood(this.config, this.role, clone.commit);
@@ -185,7 +195,8 @@ export class Worker {
       this.child = child;
       if (input !== undefined) { child.stdin.on("error", () => {}); child.stdin.write(input); }
       let resolved = false;
-      const giveUp = setTimeout(() => { if (!resolved) this.send(child, "SIGKILL", "worker.launch give-up"); }, 120000); // serve lists past runs first
+      let gaveUp = false;
+      const giveUp = setTimeout(() => { if (!resolved) { gaveUp = true; this.send(child, "SIGKILL", "worker.launch give-up"); } }, this.config.startGiveUpMs ?? 120000); // serve lists past runs first
       child.stderr.setEncoding("utf8");
       child.stderr.on("data", (chunk) => {
         const clean = redactRun(chunk, this.config.shipSecrets ?? []);
@@ -213,7 +224,7 @@ export class Worker {
         if (!resolved) {
           const error = new Error(`${this.label} exited with code ${code} before listening:\n${loadError(attempt) || "(no output)"}`);
           error.summary = loadError(attempt).split("\n")[0];
-          reject(error);
+          void abandonStart(this, error, gaveUp).then(reject);
           return;
         }
         if (this.stopping || this.child) return;

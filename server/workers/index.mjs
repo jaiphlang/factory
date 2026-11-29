@@ -21,13 +21,13 @@
 // isolation, and the host worker stays here. Without it nothing here uses ssh.
 
 import { shipGrantMap } from "../core/ship-env.mjs";
-import { AGENT_SECRETS } from "./commands.mjs";
+import { AGENT_SECRETS, startAgent } from "./commands.mjs";
 import { adoptOrphans, letGo, stopRetired } from "./drain.mjs";
-import { cloneFlows, flowsTree, stampProblems } from "./fallback.mjs";
+import { cloneFlows, flowsTree, stampProblems, workerProblems } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { RemoteWorker } from "./remote.mjs";
-import { DockerGate, Worker, WorkerBusy, imageExists } from "./worker.mjs";
+import { DockerGate, NOT_RESPONDING_NOTICE, Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
 export { RemoteWorker, Worker, WorkerBusy, imageExists };
 
@@ -55,6 +55,8 @@ export class Workers {
     this.keys = this.remote ? new HostKeys(config) : null;
     // Every local docker call goes through this gate (docker-gate.mjs).
     this.gate = gate ?? new DockerGate({ log });
+    // The daemon answers again: the next start is tried at once, with no backoff.
+    this.gate.onCleared = () => this.dockerBack();
     // The in-flight runs (run_id, role), set by the owner of the ledger.
     this.activeRuns = () => [];
     this.host = new Worker(config, this.split ? "host" : "all", log, this.gate);
@@ -237,16 +239,8 @@ export class Workers {
     return this.split ? [this.host, this.agent] : [this.host];
   }
 
-  async startAgent() {
-    // A remote worker checks the image on its host.
-    if (this.remote) return this.agent.start();
-    const image = this.config.workerImage;
-    if (!(await imageExists(image, this.gate))) {
-      this.agent.triedAt = Date.now();
-      this.agent.error = `The worker image ${image} is not on this machine: build or pull it, or clear the worker image in Settings (factory.json "worker_image") or FACTORY_WORKER_IMAGE.`;
-      throw new Error(this.agent.error);
-    }
-    await this.agent.start();
+  startAgent() {
+    return startAgent(this);
   }
 
   // A worker that cannot start stops neither the other one nor the factory:
@@ -264,12 +258,17 @@ export class Workers {
   async revive(now = Date.now()) {
     let revived = false;
     for (const worker of this.serving) {
-      if (worker.running || worker.restarting || !worker.error || now - worker.triedAt < (worker.retryMs ?? REVIVE_MS)) continue;
+      if (worker.running || worker.restarting || !worker.error || now - worker.triedAt < (worker.retryMs ?? (worker.backoffMs || REVIVE_MS))) continue;
       await (worker === this.agent && this.split ? this.startAgent() : worker.start())
         .then(() => { revived = true; })
         .catch((error) => { if (!(worker instanceof RemoteWorker)) this.log(`${worker.label} still cannot start: ${error.message}`); });
     }
     return revived;
+  }
+
+  // Docker answers again: a worker that could not start is tried at once.
+  dockerBack() {
+    for (const worker of this.serving) if (!worker.running && worker.error && !worker.retryMs) Object.assign(worker, { triedAt: 0, failures: 0, backoffMs: 0 });
   }
 
   // Retry now: the remote agent worker's next attempt is due at once. An
@@ -353,18 +352,10 @@ export class Workers {
   // Why a worker does not serve the clone's workflows (last good ones, shipped
   // ones, old defs, or down), each with `since`.
   problems() { return stampProblems(this.problemList(), (this.problemsSeen ??= new Map())); }
+  // Why a worker does not serve the clone's workflows (fallback.mjs). When
+  // Docker hangs, an agent container that is down says so, whatever its last start said.
   problemList() {
-    return this.serving.flatMap((worker) => {
-      const about = { role: worker.role, label: worker.label };
-      if (worker.fallback) return [{ ...about, kind: worker.fallback.shipped ? "shipped" : "fallback", ...worker.fallback }];
-      if (worker.reloadFailed) return [{ ...about, kind: "reload", ...worker.reloadFailed }];
-      if (!worker.running && !worker.restarting && worker.error) {
-        // A remote worker also says when it tries again and what is wrong.
-        const retry = worker.retryMs ? { retry_at: new Date(worker.triedAt + worker.retryMs).toISOString(), reason: worker.reason } : {};
-        return [{ ...about, kind: "down", error: worker.error, ...retry }];
-      }
-      return [];
-    });
+    return workerProblems(this.serving, this.docker && !this.remote && this.gate.suspect ? NOT_RESPONDING_NOTICE : "");
   }
 
   // Each worker that is down, in one sentence.
