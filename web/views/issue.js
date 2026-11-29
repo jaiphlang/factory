@@ -5,7 +5,7 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
-import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, riskChip, shippedChip, stateChip, suggestedRiskChip } from "../lib/format.js";
+import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, riskChip, shippedChip, stateChip, suggestedRiskChip, reviewChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
@@ -368,9 +368,9 @@ export async function issueView(id) {
           decision(issue),
           facts ? h("section", { class: "panel" },
             h("div", { class: "row" },
-              chip(`${facts.files} file(s)`), chip(`+${facts.insertions}`, "ok"), chip(`−${facts.deletions}`, "bad"),
-              chip(`check ${facts.check || "not run"}`, facts.check === "passed" ? "ok" : "you"),
-              h("span", { class: "verdict-inline" }, h("span", { class: "rec-label" }, "Agent:"), issue.review ? verdictText(issue.review.status) : h("span", { class: "verdict-text verdict-none" }, "not reviewed yet")),
+              chip(`${facts.files} file(s)`), chip(`+${facts.insertions}`, "run-status ok"), chip(`−${facts.deletions}`, "bad"),
+              chip(`check ${facts.check || "not run"}`, facts.check === "passed" ? "run-status ok" : "you"),
+              reviewChip(issue.review),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`),
               h("a", { class: "button small push-right", href: `/api/issues/${issue.id}/patch`, download: `${issue.id}.patch` }, "Download .patch")),
             copy ? h("div", { class: "after" }, copy) : null,

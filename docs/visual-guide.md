@@ -95,7 +95,7 @@ Needs your answer and Needs your review lead with **?** in a ring, Needs attenti
 
 ## Verdicts and run cards
 
-A verdict is a grey uppercase label followed by the verdict as bold uppercase words, never a tag (`verdictText` in `web/lib/format.js`): approve in green-7, reject in red-6, anything else in yellow-8 (dark: green-3, red-3, yellow-4). The Merge card reads "Recommended: Approve and merge" (the button it points to) on its own line with space above and below; the patch header reads "Agent: Approve", or "Agent: Not reviewed yet" in grey.
+The Merge card's recommendation is a grey uppercase label followed by the verdict as bold uppercase words (`verdictText` in `web/lib/format.js`): approve in green-7, reject in red-6, anything else in yellow-8 (dark: green-3, red-3, yellow-4). The patch header shows the reviewer verdict as a tag: `Agent: Approve` in the run-succeeded green, `Agent: Reject` red, any other verdict yellow, and a grey `Agent: Not reviewed yet`. The `+insertions` and `Check passed` tags use the same run-succeeded green; `−deletions` stays red. The Merge card reads "Recommended: Approve and merge" (the button it points to) on its own line with space above and below.
 
 A run card in History leads with its phase tag (Review, Build, Integrate), or a plain grey tag for a run outside the phases (Sync), then its run status and the facts.
 

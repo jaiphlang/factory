@@ -52,7 +52,7 @@ globalThis.location = { hash: "#/issue/I-1" };
 globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const issue = {
-  id: "I-1", title: "Add a thing", state: "review", risk: 5, patch: { check: "passed" },
+  id: "I-1", title: "Add a thing", state: "review", risk: 5, patch: { check: "passed", insertions: 5, deletions: 2, files: 1 },
   review: { status: "approve", summary: "Looks fine.", notes: "Small notes." },
   merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "change", kind: "feature",
   tier: "deep", effort: "high", source: "human",
@@ -94,6 +94,8 @@ test("the card stacks recommendation, reasons, a labeled field, and no agent bub
   assert.ok(!decision.textContent.includes("The reviewing agent recommends"));
   assert.ok(decision.textContent.includes("Recommended:approve and merge"));
   assert.ok(decision.all().some((node) => node.className === "verdict-text verdict-approve" && node.textContent === "approve and merge"));
+  assert.ok(view.all().some((node) => node.className === "chip run-status ok" && node.textContent === "Agent: Approve"));
+  assert.ok(view.all().some((node) => node.className === "chip run-status ok" && /^\+\d+$/.test(node.textContent)));
   assert.ok(decision.textContent.includes("Looks fine."));
   assert.ok(decision.textContent.includes("Small notes."));
   assert.ok(decision.textContent.includes("Why it was not merged automatically"));
@@ -189,6 +191,7 @@ test("a reject recommendation disables Approve until Ignore is checked", async (
   const box = label("Ignore recommended rejection").querySelector("input");
   assert.ok(view.textContent.includes("Recommended:reject"));
   assert.ok(view.all().some((node) => node.className === "verdict-text verdict-reject"));
+  assert.ok(view.all().some((node) => node.className === "chip bad" && node.textContent === "Agent: Reject"));
   assert.equal(button("approve").disabled, true);
   assert.equal(approve.when(), false);
   assert.ok(view.all().indexOf(box) < view.all().indexOf(button("approve")));
@@ -275,6 +278,7 @@ test("unsure does not disable Approve", async () => {
   assert.equal(label("Ignore recommended rejection"), undefined);
   assert.ok(view.textContent.includes("Recommended:unsure"));
   assert.ok(view.all().some((node) => node.className === "verdict-text verdict-other"));
+  assert.ok(view.all().some((node) => node.className === "chip yellow" && node.textContent === "Agent: Unsure"));
 });
 
 test("the review feedback box takes the review edge; Request changes is review yellow and Approve and merge approve green", async () => {

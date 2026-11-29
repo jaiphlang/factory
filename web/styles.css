@@ -1102,7 +1102,6 @@ body[data-chord="f"] .line .nav-key {
 .verdict-text.verdict-reject { color: var(--verdict-reject-ink); }
 .verdict-text.verdict-other { color: var(--verdict-other-ink); }
 .verdict-text.verdict-none { color: var(--muted); }
-.verdict-inline { display: inline-flex; align-items: center; gap: var(--space-8); }
 .rec-label { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .chip.ok.shipped { background: var(--chip-shipped-bg); color: var(--chip-shipped-ink); border-color: var(--chip-shipped-line); }
 .chip.bad.attention { background: var(--chip-attention-bg); color: var(--chip-attention-ink); border-color: var(--chip-attention-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }

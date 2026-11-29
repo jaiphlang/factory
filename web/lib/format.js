@@ -92,6 +92,15 @@ export function verdictText(verdict, words = verdict) {
   return h("span", { class: `verdict-text verdict-${kind}` }, String(words).replace(/_/g, " "));
 }
 
+// The reviewer verdict in the patch header as a tag: approve green, reject
+// red, anything else yellow, grey before a review.
+export function reviewChip(review) {
+  if (!review) return chip("Agent: Not reviewed yet");
+  const status = review.status;
+  const word = String(status).replace(/_/g, " ");
+  return chip(`Agent: ${word.charAt(0).toUpperCase()}${word.slice(1)}`, status === "approve" ? "run-status ok" : status === "reject" ? "bad" : "yellow");
+}
+
 export function stateChip(state) {
   const [label, tone] = STATE[state] ?? [state, ""];
   return chip(label, tone, LIVE_STATES.includes(state));
