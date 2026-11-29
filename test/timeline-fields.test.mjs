@@ -183,3 +183,18 @@ test("two writes of one field in a settle show the value it ended on", async () 
   assert.match(view.textContent, /Risk: 7/);
   assert.doesNotMatch(view.textContent, /Risk: 2/);
 });
+
+test("a run card leads with its phase tag, then a soft run status", async () => {
+  const view = (await import("../web/views/timeline.js")).timeline({ history: [], thread: [], runs: [
+    { run_id: "r1", def: "review", status: "succeeded", started_at: "2026-01-01T00:00:00Z" },
+    { run_id: "r2", def: "resolve_sync", status: "cancelled", started_at: "2026-01-01T00:01:00Z" },
+  ] });
+  const nodes = [view].flat().flatMap((node) => (node.all ? [node, ...node.all()] : []));
+  const summaries = nodes.filter((node) => node.tag === "summary");
+  const tags = (summary) => summary.children.filter((child) => child.className?.startsWith("chip")).map((child) => [child.className.trim(), child.textContent]);
+  const review = summaries.find((summary) => summary.textContent.includes("Review"));
+  assert.deepEqual(tags(review).slice(0, 2), [["chip phase phase-review", "Review"], ["chip run-status ok", "Succeeded"]]);
+  const sync = summaries.find((summary) => summary.textContent.includes("Sync"));
+  assert.deepEqual(tags(sync)[0], ["chip", "Sync"]);
+  assert.ok(!nodes.some((node) => node.tag === "strong" && node.className === "mono"));
+});

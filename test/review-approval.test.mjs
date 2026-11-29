@@ -92,7 +92,8 @@ test("the card stacks recommendation, reasons, a labeled field, and no agent bub
   assert.ok(!decision.all().some((node) => node.className.includes("kicker")));
   assert.ok(!decision.all().some((node) => node.className.includes("bubble")));
   assert.ok(!decision.textContent.includes("The reviewing agent recommends"));
-  assert.ok(decision.textContent.includes("Recommended: approve"));
+  assert.ok(decision.textContent.includes("Recommended:approve and merge"));
+  assert.ok(decision.all().some((node) => node.className === "verdict-text verdict-approve" && node.textContent === "approve and merge"));
   assert.ok(decision.textContent.includes("Looks fine."));
   assert.ok(decision.textContent.includes("Small notes."));
   assert.ok(decision.textContent.includes("Why it was not merged automatically"));
@@ -186,7 +187,8 @@ test("a reject recommendation disables Approve until Ignore is checked", async (
   const { buildCommands } = await import("../web/views/commands.js");
   const approve = buildCommands().find((command) => command.id === "issue-approve");
   const box = label("Ignore recommended rejection").querySelector("input");
-  assert.ok(view.textContent.includes("Recommended: reject"));
+  assert.ok(view.textContent.includes("Recommended:reject"));
+  assert.ok(view.all().some((node) => node.className === "verdict-text verdict-reject"));
   assert.equal(button("approve").disabled, true);
   assert.equal(approve.when(), false);
   assert.ok(view.all().indexOf(box) < view.all().indexOf(button("approve")));
@@ -271,7 +273,8 @@ test("unsure does not disable Approve", async () => {
   await load("unsure");
   assert.equal(button("approve").disabled, false);
   assert.equal(label("Ignore recommended rejection"), undefined);
-  assert.ok(view.textContent.includes("Recommended: unsure"));
+  assert.ok(view.textContent.includes("Recommended:unsure"));
+  assert.ok(view.all().some((node) => node.className === "verdict-text verdict-other"));
 });
 
 test("the review feedback box takes the review edge; Request changes is review yellow and Approve and merge approve green", async () => {

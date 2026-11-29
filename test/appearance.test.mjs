@@ -41,7 +41,7 @@ test("Settings has an Appearance panel with theme and a reset", () => {
   assert.match(source, /"Light"/);
   assert.match(source, /"Dark"/);
   assert.match(source, /Reset to default/);
-  assert.match(source, /light: \{ from: "#f0f0f2", to: "#bfc0c1", angle: 135 \}/);
+  assert.match(source, /light: \{ from: "#ffffff", to: "#e3e5e5", angle: 135 \}/);
   assert.match(source, /dark: \{ from: "#202225", to: "#383b3d", angle: 135 \}/);
   assert.match(read("web/views/chrome.js"), /jaiph-theme/);
 });

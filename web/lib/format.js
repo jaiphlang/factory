@@ -85,6 +85,13 @@ export function noFallback(last) {
   return /^Claude/.test(last?.why ?? "") && !last?.readings?.cursor?.logged_in;
 }
 
+// A verdict (the agent's, or what it recommends) as plain coloured words:
+// approve green, reject red, anything else yellow.
+export function verdictText(verdict, words = verdict) {
+  const kind = verdict === "approve" ? "approve" : verdict === "reject" ? "reject" : "other";
+  return h("span", { class: `verdict-text verdict-${kind}` }, String(words).replace(/_/g, " "));
+}
+
 export function stateChip(state) {
   const [label, tone] = STATE[state] ?? [state, ""];
   return chip(label, tone, LIVE_STATES.includes(state));
@@ -97,7 +104,7 @@ export function shippedChip(shipped) {
 }
 
 export function runChip(status) {
-  return chip(status, RUN_TONE[status] ?? "", status === "running");
+  return chip(status, `run-status ${RUN_TONE[status] ?? ""}`, status === "running");
 }
 
 // A deliberately small Markdown subset: headings, bullets, fenced code,

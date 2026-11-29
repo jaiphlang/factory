@@ -5,7 +5,7 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
-import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, riskChip, shippedChip, stateChip, suggestedRiskChip } from "../lib/format.js";
+import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, riskChip, shippedChip, stateChip, suggestedRiskChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
@@ -213,10 +213,9 @@ function decision(issue) {
       const sync = swapOnFeedback(feedback, "changes", approve, send);
       // The page restores kept drafts after it builds the card.
       setTimeout(sync, 0);
-      const recTone = rec === "approve" ? "ok" : rec === "reject" ? "bad" : "you";
       return kindCard("merge", null, "Merge this patch?", "",
         rec ? h("header", { class: "rec" },
-          chip(`Recommended: ${rec}`, recTone),
+          h("div", { class: "rec-line" }, h("span", { class: "rec-label" }, "Recommended:"), verdictText(rec, rec === "approve" ? "approve and merge" : rec)),
           review.reason ? h("p", { class: "verdict-reason" }, review.reason) : null,
           reviewBlock(issue),
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
@@ -371,7 +370,7 @@ export async function issueView(id) {
             h("div", { class: "row" },
               chip(`${facts.files} file(s)`), chip(`+${facts.insertions}`, "ok"), chip(`−${facts.deletions}`, "bad"),
               chip(`check ${facts.check || "not run"}`, facts.check === "passed" ? "ok" : "you"),
-              issue.review ? chip(`agent: ${issue.review.status}`, issue.review.status === "approve" ? "ok" : "you") : chip("not reviewed yet"),
+              h("span", { class: "verdict-inline" }, h("span", { class: "rec-label" }, "Agent:"), issue.review ? verdictText(issue.review.status) : h("span", { class: "verdict-text verdict-none" }, "not reviewed yet")),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`),
               h("a", { class: "button small push-right", href: `/api/issues/${issue.id}/patch`, download: `${issue.id}.patch` }, "Download .patch")),
             copy ? h("div", { class: "after" }, copy) : null,

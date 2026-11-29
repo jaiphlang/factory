@@ -4,3 +4,4 @@ __pycache__/
 .DS_Store
 .jaiph/runs/
 .jaiph/factory/state/
+docs/design/design.new.png

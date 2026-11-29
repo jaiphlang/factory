@@ -102,8 +102,8 @@
   /* A grey workspace with slightly lighter panels: low contrast on purpose. */
 
   --bg: var(--uchu-gray-2);
-  --bg-from: var(--uchu-gray-1);
-  --bg-to: var(--uchu-gray-5);
+  --bg-from: var(--surface);
+  --bg-to: var(--uchu-gray-2);
   --bg-angle: 135deg;
   /* The top bar and the active tab. */
   --top-bg: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -268,6 +268,17 @@
   --notice-info-ink: var(--uchu-blue-8);
   --chip-delegated-line: var(--uchu-yin-7);
   --chip-run-bg: var(--uchu-blue-1);
+  /* Run statuses Running and Succeeded: soft, flat uchu. */
+  --run-running-bg: var(--uchu-blue-1);
+  --run-running-line: var(--uchu-blue-3);
+  --run-running-ink: var(--uchu-blue-7);
+  --run-succeeded-bg: var(--uchu-green-1);
+  --run-succeeded-line: var(--uchu-green-3);
+  --run-succeeded-ink: var(--uchu-green-7);
+  /* Recommended: the verdict as coloured words. */
+  --verdict-approve-ink: var(--uchu-green-7);
+  --verdict-reject-ink: var(--uchu-red-6);
+  --verdict-other-ink: var(--uchu-yellow-8);
 
   /* Buttons: each kind's fill, border, text and hover. */
   --btn-go-bg: var(--uchu-green-9);
@@ -503,6 +514,15 @@
   --notice-info-ink: var(--uchu-blue-2);
   --chip-delegated-line: var(--uchu-blue-7);
   --chip-run-bg: var(--chip-blue-bg);
+  --run-running-bg: var(--uchu-yin-8);
+  --run-running-line: var(--uchu-blue-7);
+  --run-running-ink: var(--uchu-blue-3);
+  --run-succeeded-bg: var(--uchu-yin-8);
+  --run-succeeded-line: var(--uchu-green-7);
+  --run-succeeded-ink: var(--uchu-green-3);
+  --verdict-approve-ink: var(--uchu-green-3);
+  --verdict-reject-ink: var(--uchu-red-3);
+  --verdict-other-ink: var(--uchu-yellow-4);
 
   /* Buttons: each kind's fill, border, text and hover. */
   --btn-go-bg: var(--uchu-green-9);
@@ -1073,6 +1093,17 @@ body[data-chord="f"] .line .nav-key {
   box-shadow: var(--phase-shadow);
   text-shadow: var(--phase-text-shadow);
 }
+/* Run statuses: Running and Succeeded stay soft. */
+.chip.run-status.run { background: var(--run-running-bg); color: var(--run-running-ink); border-color: var(--run-running-line); }
+.chip.run-status.ok { background: var(--run-succeeded-bg); color: var(--run-succeeded-ink); border-color: var(--run-succeeded-line); }
+.rec-line { display: flex; align-items: center; gap: var(--space-8); margin: var(--space-12) 0; }
+.verdict-text { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.verdict-text.verdict-approve { color: var(--verdict-approve-ink); }
+.verdict-text.verdict-reject { color: var(--verdict-reject-ink); }
+.verdict-text.verdict-other { color: var(--verdict-other-ink); }
+.verdict-text.verdict-none { color: var(--muted); }
+.verdict-inline { display: inline-flex; align-items: center; gap: var(--space-8); }
+.rec-label { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .chip.ok.shipped { background: var(--chip-shipped-bg); color: var(--chip-shipped-ink); border-color: var(--chip-shipped-line); }
 .chip.bad.attention { background: var(--chip-attention-bg); color: var(--chip-attention-ink); border-color: var(--chip-attention-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
 .chip.phase.phase-triage { background: var(--phase-triage-bg); color: var(--phase-triage-ink); border-color: var(--phase-triage-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }

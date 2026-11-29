@@ -88,10 +88,16 @@ Needs your answer and Needs your review lead with **?** in a ring, Needs attenti
 
 | Tag | Style |
 | --- | --- |
-| Run statuses | Running light blue (blue-1) with the live dot, Succeeded green, Failed and Interrupted red, Cancelled grey |
+| Run statuses | soft, from their own `--run-*` tokens: Running blue-1 / blue-3 / blue-7 (fill / border / text) with the live dot, Succeeded green-1 / green-3 / green-7; in dark yin-8 with a blue-7 or green-7 border and blue-3 or green-3 text. Failed and Interrupted red, Cancelled grey |
 | Shipped | the Ship button's slate blue (`--ship-*`) |
 | Capacity (Usage panel) | plain grey, for every tier, on hold and held |
 | Status tones elsewhere | `you` amber, `run` blue, `ok` green, `bad` red, `hold` orange, `agent` violet, `yellow` (Gap), plain grey for anything without meaning |
+
+## Verdicts and run cards
+
+A verdict is a grey uppercase label followed by the verdict as bold uppercase words, never a tag (`verdictText` in `web/lib/format.js`): approve in green-7, reject in red-6, anything else in yellow-8 (dark: green-3, red-3, yellow-4). The Merge card reads "Recommended: Approve and merge" (the button it points to) on its own line with space above and below; the patch header reads "Agent: Approve", or "Agent: Not reviewed yet" in grey.
+
+A run card in History leads with its phase tag (Review, Build, Integrate), or a plain grey tag for a run outside the phases (Sync), then its run status and the facts.
 
 ## Line legend
 
@@ -129,7 +135,7 @@ Reject buttons are white with red text; their shortcut sits on red-1 in light an
 
 ## Top bar and background
 
-In light mode the page background is a 135° gradient from uchu gray-1 (`#f0f0f2`) to gray-5 (`#bfc0c1`); Appearance's Reset to default sets the same (`DEFAULT_BACKGROUND` in `web/views/appearance.js`). The top bar is the white surface at 92% (`--top-bg`), the dark one the page colour at 88%. The current tab is underlined in the Build fill (`--tab-active-line`), in the top bar and in every in-page tab row: the Floor's Usage, Run stats and End to end stats, and the Issues, run and Flows tabs. Next to the tabs, Floor shows the running count as a Build tag with the live dot, and Issues shows how many issues wait for you as a Needs your review tag with the ringed **?**.
+In light mode the page background is a 135° gradient from white (`#ffffff`, the surface) to uchu gray-2 (`#e3e5e5`); Appearance's Reset to default sets the same (`DEFAULT_BACKGROUND` in `web/views/appearance.js`). The top bar is the white surface at 92% (`--top-bg`), the dark one the page colour at 88%. The current tab is underlined in the Build fill (`--tab-active-line`), in the top bar and in every in-page tab row: the Floor's Usage, Run stats and End to end stats, and the Issues, run and Flows tabs. Next to the tabs, Floor shows the running count as a Build tag with the live dot, and Issues shows how many issues wait for you as a Needs your review tag with the ringed **?**.
 
 ## Notices
 

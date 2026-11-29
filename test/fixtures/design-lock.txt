@@ -366,6 +366,8 @@
 .chip.attention::before { content: "!"; }
 .chip.ask::before { content: "?"; }
 .chip.run.delegated { background: var(--chip-blue-bg); color: var(--uchu-gray-1); border-color: var(--chip-delegated-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.run-status.run { background: var(--run-running-bg); color: var(--run-running-ink); border-color: var(--run-running-line); }
+.chip.run-status.ok { background: var(--run-succeeded-bg); color: var(--run-succeeded-ink); border-color: var(--run-succeeded-line); }
 .chip.ok.shipped { background: var(--chip-shipped-bg); color: var(--chip-shipped-ink); border-color: var(--chip-shipped-line); }
 .chip.bad.attention { background: var(--chip-attention-bg); color: var(--chip-attention-ink); border-color: var(--chip-attention-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
 .chip.phase.phase-triage { background: var(--phase-triage-bg); color: var(--phase-triage-ink); border-color: var(--phase-triage-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
