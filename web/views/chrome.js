@@ -80,13 +80,13 @@ export function banners(...extra) {
       status.usage.next_check_at ? ` Next check ${until(status.usage.next_check_at)}.` : "",
       resets ? ` Claude's session resets ${resets}.` : "",
       noFallback(status.usage.last) ? ` ${NO_FALLBACK}` : "", " ",
-      h("button", { class: "small", disabled: status.usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
+      h("button", { class: "link", disabled: status.usage.probing, onclick: () => attempt(() => api("/usage-probe", {}), "Checking agent capacity") },
         status.usage.probing ? "Checking…" : "Check now")));
   }
   if (status.budget.exhausted) out.push(h("div", { class: "banner" }, `Today's budget of ${status.budget.limit} agent runs is used up. Work resumes as older runs age out of the 24-hour window.`));
   if (status.clone.sync_error) {
     out.push(h("div", { class: "banner bad" }, `The factory's copy of your repository could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed. `,
-      h("button", { class: "small", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
+      h("button", { class: "link", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
   for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
   const done = healthBanner(status);
@@ -109,7 +109,7 @@ function tokenBanner(mode) {
   if (mode === "off") return h("div", { class: "banner", role: "status" }, "No token guards this factory (FACTORY_TOKEN=off): any program on this machine can use it.");
   if (mode !== "none") return null;
   return h("div", { class: "banner", role: "status" }, "No token guards this factory: any program on this machine can use it. ",
-    h("button", { class: "small", onclick: setToken }, "Set a token"));
+    h("button", { class: "link", onclick: setToken }, "Set a token"));
 }
 
 async function setToken() {
@@ -135,7 +135,7 @@ const retrying = (problem) => (problem.retry_at
 function remoteAction(problem) {
   if (!problem.retry_at) return null;
   if (problem.reason === "untrusted" || problem.reason === "changed") return [" ", h("a", { href: "#/settings" }, "Open settings")];
-  return [" ", h("button", { class: "small", onclick: () => attempt(() => api("/worker/retry", {}), "Trying the agent worker again") }, "Retry now")];
+  return [" ", h("button", { class: "link", onclick: () => attempt(() => api("/worker/retry", {}), "Trying the agent worker again") }, "Retry now")];
 }
 
 // A worker on older or shipped workflows, or down: one sentence, the raw text behind Details.

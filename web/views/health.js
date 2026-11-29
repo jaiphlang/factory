@@ -35,7 +35,7 @@ export function healthBanner(status) {
   return h("div", { class: "banner", role: "status" },
     last.issue ? [h("a", { href: `#/issue/${last.issue}` }, last.issue), " "] : null,
     `${last.text} (${byName(last.by)}, ${ago(last.at)}) `,
-    h("button", { class: "small", onclick: () => dismiss(last) }, "Dismiss"));
+    h("button", { class: "link", onclick: () => dismiss(last) }, "Dismiss"));
 }
 
 // "paused for 52 minutes (machine asleep); stall checks resumed at 20:05",

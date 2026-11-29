@@ -561,13 +561,28 @@ body[data-chord="f"] .line .nav-key {
   margin-bottom: var(--space-12);
   padding: var(--space-12) var(--space-16);
   border-radius: var(--radius);
-  border: 1px solid color-mix(in oklch, var(--amber) 40%, var(--line));
-  background: color-mix(in oklch, var(--amber) var(--tint), var(--surface));
+  border: 1px solid var(--uchu-yellow-7);
+  background: var(--uchu-yellow-4);
+}
+
+.banner:not(.bad) {
+  color: var(--uchu-yin-9);
+}
+
+.banner a,
+.banner button.link {
+  color: inherit;
+}
+
+.banner > button.link {
+  float: right;
+  margin-left: var(--space-12);
 }
 
 .banner.bad {
   border-color: color-mix(in oklch, var(--red) 45%, var(--line));
   background: color-mix(in oklch, var(--red) var(--tint), var(--surface));
+  color: var(--text);
 }
 
 /* ---- chips ------------------------------------------------------------------- */

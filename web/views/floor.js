@@ -119,8 +119,8 @@ export async function floorView(arg = "") {
   ui.status = status;
   paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.failed_from, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats], () => {
     return [
-      banners(looseBanner(status)),
       h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues)),
+      banners(looseBanner(status)),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
           h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
