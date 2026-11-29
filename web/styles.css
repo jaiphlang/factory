@@ -120,6 +120,15 @@
   --yellow: var(--uchu-yellow-9);
   --purple: var(--uchu-purple-5);
   --tint: 12%;
+  /* Chip backgrounds: the light uchu step of each hue. */
+  --green-soft: var(--uchu-green-2);
+  --red-soft: var(--uchu-red-1);
+  --blue-soft: var(--uchu-blue-2);
+  --amber-soft: var(--uchu-orange-2);
+  --yellow-soft: var(--uchu-yellow-2);
+  --purple-soft: var(--uchu-purple-1);
+  --pink-soft: var(--uchu-pink-2);
+
 
   /* One hue per phase: its tag and its circle on the Floor. */
   --phase-triage: var(--uchu-pink-9);
@@ -171,6 +180,15 @@
   --yellow: var(--uchu-yellow-4);
   --purple: var(--uchu-purple-3);
   --tint: 18%;
+  /* Chip backgrounds: the hue darkened into the surface. */
+  --green-soft: color-mix(in oklch, var(--uchu-green-9) 45%, var(--surface));
+  --red-soft: color-mix(in oklch, var(--uchu-red-9) 45%, var(--surface));
+  --blue-soft: color-mix(in oklch, var(--uchu-blue-9) 45%, var(--surface));
+  --amber-soft: color-mix(in oklch, var(--uchu-orange-9) 45%, var(--surface));
+  --yellow-soft: color-mix(in oklch, var(--uchu-yellow-9) 45%, var(--surface));
+  --purple-soft: color-mix(in oklch, var(--uchu-purple-9) 45%, var(--surface));
+  --pink-soft: color-mix(in oklch, var(--uchu-pink-9) 45%, var(--surface));
+
 
   --phase-triage: var(--uchu-pink-4);
   --phase-plan: var(--uchu-purple-2);
@@ -613,9 +631,9 @@ body[data-chord="f"] .line .nav-key {
 .chip.yellow,
 .chip.hold,
 .chip.agent {
-  color: var(--hue);
+  color: color-mix(in oklch, var(--hue) 75%, var(--text));
   border-color: color-mix(in oklch, var(--hue) 35%, var(--line));
-  background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
+  background: var(--hue-soft, color-mix(in oklch, var(--hue) var(--tint), var(--surface)));
 }
 
 /* One colour scale for risk (1-10) and priority (5 levels, mapped to steps
@@ -644,25 +662,25 @@ body[data-chord="f"] .line .nav-key {
 .chip.risk.scale-9 {
   color: color-mix(in oklab, var(--red) var(--scale-mix), var(--text));
   border-color: color-mix(in oklab, color-mix(in oklch, var(--red) 35%, var(--line)) var(--scale-mix), color-mix(in oklch, var(--text) 35%, var(--line)));
-  background: color-mix(in oklab, color-mix(in oklch, var(--red) var(--tint), var(--surface)) var(--scale-mix), var(--sunken));
+  background: color-mix(in oklab, var(--red-soft) var(--scale-mix), var(--sunken));
 }
 
-.you { --hue: var(--amber); }
-.plan { --hue: var(--purple); }
-.run { --hue: var(--blue); }
-.ok { --hue: var(--green); }
+.you { --hue: var(--amber); --hue-soft: var(--amber-soft); }
+.plan { --hue: var(--purple); --hue-soft: var(--purple-soft); }
+.run { --hue: var(--blue); --hue-soft: var(--blue-soft); }
+.ok { --hue: var(--green); --hue-soft: var(--green-soft); }
 .bad,
-.chip.risk.scale-10 { --hue: var(--red); }
-.green { --hue: var(--green); }
-.yellow { --hue: var(--yellow); }
-.hold { --hue: var(--amber); }
-.agent { --hue: var(--purple); }
-.phase-triage { --hue: var(--phase-triage); }
-.phase-plan { --hue: var(--phase-plan); }
-.phase-build { --hue: var(--phase-build); }
-.phase-review { --hue: var(--phase-review); }
-.phase-integrate { --hue: var(--phase-integrate); }
-.phase-done { --hue: var(--phase-done); }
+.chip.risk.scale-10 { --hue: var(--red); --hue-soft: var(--red-soft); }
+.green { --hue: var(--green); --hue-soft: var(--green-soft); }
+.yellow { --hue: var(--yellow); --hue-soft: var(--yellow-soft); }
+.hold { --hue: var(--amber); --hue-soft: var(--amber-soft); }
+.agent { --hue: var(--purple); --hue-soft: var(--purple-soft); }
+.phase-triage { --hue: var(--phase-triage); --hue-soft: var(--pink-soft); }
+.phase-plan { --hue: var(--phase-plan); --hue-soft: var(--purple-soft); }
+.phase-build { --hue: var(--phase-build); --hue-soft: var(--blue-soft); }
+.phase-review { --hue: var(--phase-review); --hue-soft: var(--yellow-soft); }
+.phase-integrate { --hue: var(--phase-integrate); --hue-soft: var(--amber-soft); }
+.phase-done { --hue: var(--phase-done); --hue-soft: var(--green-soft); }
 
 .dot {
   width: 6px;

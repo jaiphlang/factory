@@ -117,7 +117,14 @@ function splitMix(inner) {
 
 function resolve(expr, vars) {
   const raw = String(expr).trim();
-  if (raw.startsWith("var(--")) return resolve(vars[raw.slice(6, -1)], vars);
+  if (raw.startsWith("var(--")) {
+    // var(--name) or var(--name, fallback)
+    const inner = raw.slice(6, -1);
+    const comma = inner.indexOf(",");
+    const name = comma < 0 ? inner : inner.slice(0, comma).trim();
+    if (vars[name] !== undefined || comma < 0) return resolve(vars[name], vars);
+    return resolve(inner.slice(comma + 1), vars);
+  }
   const mix = raw.match(/^color-mix\(in (oklab|oklch),\s*([\s\S]*)\)$/);
   if (mix) {
     const { first, percent, second } = splitMix(mix[2]);

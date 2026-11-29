@@ -39,7 +39,7 @@ test("each phase maps to its uchu hue in light and dark", () => {
   const dark = css.match(/\[data-theme="dark"\] \{([\s\S]*?)\n\}/)[1];
   for (const [phase, hue] of Object.entries(PHASE_HUE)) {
     for (const block of [light, dark]) assert.match(block, new RegExp(`--phase-${phase}: var\\(--uchu-${hue}-\\d\\);`), phase);
-    assert.match(css, new RegExp(`\\.phase-${phase} \\{ --hue: var\\(--phase-${phase}\\); \\}`));
+    assert.match(css, new RegExp(`\\.phase-${phase} \\{ --hue: var\\(--phase-${phase}\\); --hue-soft: var\\(--[a-z]+-soft\\); \\}`));
   }
   for (const phase of ["triage", "plan", "build", "review", "integrate"]) {
     assert.match(css, new RegExp(`\\.station\\.${phase} \\{ --hue: var\\(--phase-${phase}\\); \\}`));
@@ -56,5 +56,14 @@ test("phase tags carry the phase class; other tags are grey", () => {
 
 test("the strongest risk level is the uchu red", () => {
   assert.match(css, /--red: var\(--uchu-red-\d\);/);
-  assert.match(css, /\.bad,\s*\.chip\.risk\.scale-10 \{ --hue: var\(--red\); \}/);
+  assert.match(css, /\.bad,\s*\.chip\.risk\.scale-10 \{ --hue: var\(--red\); --hue-soft: var\(--red-soft\); \}/);
+});
+
+test("tinted chips fill with the light uchu step of their hue", () => {
+  const light = css.match(/:root \{([\s\S]*?)\n\}/)[1];
+  assert.match(light, /--green-soft: var\(--uchu-green-2\);/);
+  for (const [phase, hue] of Object.entries({ triage: "pink", plan: "purple", build: "blue", review: "yellow", integrate: "amber", done: "green" })) {
+    assert.match(css, new RegExp(`\\.phase-${phase} \\{[^}]*--hue-soft: var\\(--${hue}-soft\\);`), phase);
+  }
+  assert.match(css, /background: var\(--hue-soft, /);
 });
