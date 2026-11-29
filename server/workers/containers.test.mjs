@@ -208,6 +208,98 @@ test("at start, only this factory's containers from an earlier process are stopp
   assert.deepEqual(ps.slice(0, 3), ["ps", "--filter", "name=jaiph-factory-"]);
 });
 
+test("a container with a live run is left alone on retire and on a factory stop; the client alone is ended", async (t) => {
+  const fake = fakeDocker();
+  const { workers } = setup(t, fake);
+  const stops = [];
+  t.mock.method(Worker.prototype, "stop", async function (options) { stops.push([this.container, options]); });
+  const active = [{ run_id: "run-a", role: "agent" }];
+  workers.activeRuns = () => active;
+  await workers.start();
+  const old = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  await workers.retire(active);
+  assert.deepEqual(fake.calls.filter((args) => args[0] !== "ps"), [], "no docker stop, rm or signal for a container with a live run");
+  assert.deepEqual(stops, []);
+
+  await workers.stop();
+  assert.deepEqual(fake.stops(), [workers.agent.container], "only the idle current container is stopped through Docker");
+  assert.deepEqual(stops.find(([name]) => name === old.container), [old.container, { release: true }], "the live one is let go of by its client only");
+  assert.deepEqual(stops.find(([name]) => name === workers.agent.container), [workers.agent.container, { escalate: false }]);
+  assert.ok(fake.calls.every((args) => args[0] !== "rm" && !args.includes("-f")), "never rm or -f");
+});
+
+test("an empty retired container is stopped with docker stop and its client ends without escalation", async (t) => {
+  const fake = fakeDocker();
+  const { workers } = setup(t, fake);
+  const stops = [];
+  t.mock.method(Worker.prototype, "stop", async function (options) { stops.push(options); });
+  await workers.start();
+  const old = workers.agent;
+  await workers.refreshAgent(["run-a"]);
+  await workers.retire([]);
+  assert.deepEqual(fake.calls.filter((args) => args[0] !== "ps"), [["stop", old.container]]);
+  assert.deepEqual(stops, [{ escalate: false }]);
+});
+
+test("a stop Docker refuses leaves the client of a retired container alone", async (t) => {
+  const fake = fakeDocker([], new Set(["jaiph-factory-1"]));
+  const { workers } = setup(t, fake);
+  const stops = [];
+  t.mock.method(Worker.prototype, "stop", async function (options) { stops.push(options); });
+  await workers.start();
+  await workers.refreshAgent(["run-a"]);
+  await workers.retire([]);
+  assert.deepEqual(stops, [], "the client is not ended before the container stopped");
+});
+
+test("at start, an earlier container that holds a live run is adopted with its port and token and left running", async (t) => {
+  const inspected = ["{\"5247/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"41234\"}]}", "[\"PATH=/bin\",\"JAIPH_SERVE_TOKEN=tok-old\"]"].join("\t");
+  const fake = fakeDocker([["jaiph-factory-0ld0ld00", "/state", "4242@1000"]]);
+  const docker = fake.docker;
+  fake.docker = async (args) => (args[0] === "inspect" ? { ok: true, stdout: `${inspected}\n`, stderr: "" } : docker(args));
+  const { workers, lines } = setup(t, fake);
+  const asked = [];
+  t.mock.method(Worker.prototype, "getRun", async function (id) {
+    asked.push([this.container, id]);
+    return id === "run-a" ? { run_id: id, status: "running" } : null;
+  });
+  workers.runDocker = fake.docker;
+  workers.activeRuns = () => [{ run_id: "run-a", role: "agent" }, { run_id: "run-b", role: "agent" }, { run_id: "ship-1", role: "host" }];
+  await workers.start();
+  const [adopted] = workers.retired;
+  assert.equal(adopted.container, "jaiph-factory-0ld0ld00");
+  assert.equal(adopted.url, "http://127.0.0.1:41234");
+  assert.equal(adopted.token, "tok-old");
+  assert.equal(adopted.running, true);
+  assert.deepEqual([...adopted.runs], ["run-a"], "it is asked about each agent run and keeps the ones it knows");
+  assert.deepEqual(asked, [["jaiph-factory-0ld0ld00", "run-a"], ["jaiph-factory-0ld0ld00", "run-b"]]);
+  assert.equal(workers.byRun({ run_id: "run-a" }), adopted);
+  assert.notEqual(workers.agent, adopted, "new work goes to a fresh container");
+  assert.deepEqual(fake.stops(), []);
+  assert.ok(lines.some((line) => line.startsWith("adopted agent container jaiph-factory-0ld0ld00")), lines.join("\n"));
+  assert.equal(lines.some((line) => line.includes("tok-old")), false, "the token is never logged");
+
+  await workers.retire([{ run_id: "run-a" }]);
+  assert.deepEqual(fake.stops(), []);
+  await workers.retire([]);
+  assert.deepEqual(fake.stops(), ["jaiph-factory-0ld0ld00"], "stopped, without -f, once its run settled");
+  assert.deepEqual(workers.retired, []);
+});
+
+test("an earlier container Docker cannot describe is left as it is while runs are in flight", async (t) => {
+  const fake = fakeDocker([["jaiph-factory-0ld0ld00", "/state", "4242@1000"]]);
+  const docker = fake.docker;
+  fake.docker = async (args) => (args[0] === "inspect" ? { ok: false, stdout: "", stderr: "Docker is not responding" } : docker(args));
+  const { workers, lines } = setup(t, fake);
+  workers.runDocker = fake.docker;
+  workers.activeRuns = () => [{ run_id: "run-a", role: "agent" }];
+  await workers.start();
+  assert.deepEqual(fake.stops(), []);
+  assert.deepEqual(workers.retired, []);
+  assert.ok(lines.some((line) => line.includes("left as it is")), lines.join("\n"));
+});
+
 test("host isolation never calls docker at start", async (t) => {
   const fake = fakeDocker([["jaiph-factory-0ld0ld00", "/state", "4242@1000"]]);
   t.mock.method(Worker.prototype, "start", async function () {});

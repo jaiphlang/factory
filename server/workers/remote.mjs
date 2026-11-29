@@ -13,7 +13,6 @@ import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { AGENT_SECRETS, IMPORT_UNLOCK, dockerCommand, localCommand } from "./commands.mjs";
-import { stopOrphans } from "./containers.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { commandArgs, hostName, knownName, remoteCommand, sshPort, tunnelArgs, validateWorkerHost, validateWorkerSsh } from "./ssh-args.mjs";
 import { Tunnel, freePort } from "./tunnel.mjs";
@@ -216,7 +215,6 @@ export class RemoteWorker extends RemoteHome {
       ? ["docker", "image", "inspect", "--format", "{{.Id}}", image]
       : ["sh", "-c", 'command -v "$1" >/dev/null 2>&1 || exit 127', "check", this.config.jaiph[0]]);
     if (!result.ok) throw await this.explain(result, docker, image);
-    if (docker) await stopOrphans((args) => this.docker(args), this.config, this.log);
     await this.prepareHome();
   }
 
@@ -280,8 +278,8 @@ export class RemoteWorker extends RemoteHome {
     }
   }
 
-  async stop() {
-    await super.stop();
+  async stop(options) {
+    await super.stop(options);
     this.closeTunnel();
   }
 

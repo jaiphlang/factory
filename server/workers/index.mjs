@@ -22,12 +22,12 @@
 
 import { shipGrantMap } from "../core/ship-env.mjs";
 import { AGENT_SECRETS } from "./commands.mjs";
-import { runDocker, stopContainer, stopOrphans } from "./containers.mjs";
+import { adoptOrphans, letGo, stopRetired } from "./drain.mjs";
 import { cloneFlows, flowsTree } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { RemoteWorker } from "./remote.mjs";
-import { Worker, WorkerBusy, imageExists } from "./worker.mjs";
+import { DockerGate, Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
 export { RemoteWorker, Worker, WorkerBusy, imageExists };
 
@@ -44,7 +44,7 @@ export const REVIVE_MS = 60000;
 
 // Routes each def to the worker allowed to run it.
 export class Workers {
-  constructor(config, log = () => {}) {
+  constructor(config, log = () => {}, gate = null) {
     this.config = config;
     this.log = log;
     this.docker = config.isolation === "docker";
@@ -53,7 +53,11 @@ export class Workers {
     this.remote = Boolean(config.workerHost);
     this.split = this.docker || this.remote;
     this.keys = this.remote ? new HostKeys(config) : null;
-    this.host = new Worker(config, this.split ? "host" : "all", log);
+    // Every local docker call goes through this gate (docker-gate.mjs).
+    this.gate = gate ?? new DockerGate({ log });
+    // The in-flight runs (run_id, role), set by the owner of the ledger.
+    this.activeRuns = () => [];
+    this.host = new Worker(config, this.split ? "host" : "all", log, this.gate);
     this.agent = this.split ? this.newAgent(log) : this.host;
     // Agent containers replaced while they had runs in flight. Each keeps
     // only the runs it is serving (worker.runs) until they settle, then stops.
@@ -68,13 +72,12 @@ export class Workers {
     // the run each one is serving.
     this.scheduled = new Map();
     this.scheduledRuns = new Map();
-    // Runs one docker command; a stand-in in tests (containers.mjs). For a
-    // remote worker, on its host.
-    this.runDocker = this.remote ? (args) => this.agent.docker(args) : runDocker;
+    // One docker command: a stand-in in tests; on the host for a remote worker.
+    this.runDocker = this.remote ? (args) => this.agent.docker(args) : (args) => this.gate.call(args);
   }
 
   newAgent(log = this.agent.log) {
-    return this.remote ? new RemoteWorker(this.config, log, this.keys) : new Worker(this.config, "agent", log);
+    return this.remote ? new RemoteWorker(this.config, log, this.keys) : new Worker(this.config, "agent", log, this.gate);
   }
 
   for(def) {
@@ -162,7 +165,7 @@ export class Workers {
     this.agent = fresh;
     old.runs = new Set(served);
     this.retired.push(old);
-    if (running.length === 0) await this.stopRetired(old, "replaced with no runs in flight");
+    if (running.length === 0) await stopRetired(this, old, "replaced with no runs in flight");
   }
 
   // A run started on `worker` itself (the doctor, on the container of the
@@ -188,7 +191,7 @@ export class Workers {
     for (const worker of [...this.retired]) {
       worker.runs = new Set([...worker.runs].filter((id) => ids.has(id) && this.byRun({ run_id: id }) === worker));
       if (worker.runs.size) continue;
-      await this.stopRetired(worker, "its last run settled");
+      await stopRetired(this, worker, "its last run settled");
     }
     if (this.remote && this.retired.length < before && this.agent.running) await this.serialMirror(() => this.pruneMirrors());
     this.capRetired();
@@ -206,14 +209,6 @@ export class Workers {
     const note = n > cap ? `${n} agent containers running, over the cap of ${cap}` : "";
     if (note && note !== this.overCap) this.log(note);
     this.overCap = note;
-  }
-
-  // Ends the `docker run` process, then makes sure Docker stopped the
-  // container too: a client that exited can leave it up.
-  async stopRetired(worker, reason) {
-    await worker.stop();
-    if (worker.container && !(await stopContainer(this.runDocker, worker.container, reason, this.log))) return;
-    this.retired.splice(this.retired.indexOf(worker), 1);
   }
 
   // The workers new runs go to; retired ones only finish theirs.
@@ -246,7 +241,7 @@ export class Workers {
     // A remote worker checks the image on its host.
     if (this.remote) return this.agent.start();
     const image = this.config.workerImage;
-    if (!(await imageExists(image))) {
+    if (!(await imageExists(image, this.gate))) {
       this.agent.triedAt = Date.now();
       this.agent.error = `The worker image ${image} is not on this machine: build or pull it, or clear the worker image in Settings (factory.json "worker_image") or FACTORY_WORKER_IMAGE.`;
       throw new Error(this.agent.error);
@@ -255,10 +250,10 @@ export class Workers {
   }
 
   // A worker that cannot start stops neither the other one nor the factory:
-  // its error stays for the status, and revive() tries again. Agent
-  // containers an earlier process of this factory left up are stopped first.
+  // its error stays for the status, and revive() tries again. Containers an
+  // earlier process left up are stopped or adopted first.
   async start() {
-    if (this.docker && !this.remote) await stopOrphans(this.runDocker, this.config, this.log);
+    if (this.docker && !this.remote) await adoptOrphans(this);
     await this.host.start().catch((error) => this.log(`${this.host.label} could not start: ${error.message}`));
     if (this.split) await this.startAgent().catch((error) => this.log(`${this.agent.label} could not start: ${error.message}`));
   }
@@ -377,13 +372,21 @@ export class Workers {
     return this.problems().filter((problem) => problem.kind === "down").map((problem) => problem.error);
   }
 
-  imageExists(image) {
-    return imageExists(image);
+  // Whether Docker is suspect, and since when (docker-gate.mjs).
+  get dockerState() {
+    return this.gate.state();
   }
 
+  imageExists(image) {
+    return imageExists(image, this.gate);
+  }
+
+  // A container with a live run keeps running (drain.mjs letGo).
   async stop() {
     const ship = [...(this.ship ? [this.ship] : []), ...this.scheduled.values()].map((worker) => worker.stop());
-    await Promise.all(this.split ? [this.host.stop(), this.agent.stop(), ...this.retired.map((worker) => worker.stop()), ...ship] : [this.host.stop(), ...ship]);
+    const agents = this.split ? [this.agent, ...this.retired].map((worker) => letGo(this, worker)) : [];
+    await Promise.all([this.host.stop(), ...agents, ...ship]);
+    this.gate.close();
   }
 
   get restarting() { return this.host.restarting || (this.split && this.agent.restarting); }

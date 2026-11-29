@@ -10,6 +10,7 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Added
 
+- A factory restart or a retire never stops an agent container that holds a live run: the new process adopts it, and every local docker call has a timeout, a log line and, after a stop or rm that times out, a probe-only suspect state ([isolation](docs/isolation.md)).
 - A GitLab import and write-back example flow, `import_gitlab_issues`, for gitlab.com or a self-managed instance ([docs](docs/schedules.md#the-gitlab-import-and-write-back)).
 - With `worker_host`, a remote agent worker keeps its scratch clones and run journals on its host and reads the clone through a read-only mirror there. The factory reads a run's status, journal and patch through the worker's API over the tunnel, and the patch lands through the usual gates. A run on a host that cannot be reached, or that the worker lost, fails with a plain reason and is never run again on this machine. See [isolation](docs/isolation.md#where-runs-worktrees-and-the-mirror-live).
 - A release manifest, `upgrade.json`, read strictly by the control plane. An automatic update is allowed only when that manifest needs nothing from a person, and an update from a factory older than the manifest supports is refused. See [Updating the factory](docs/updating.md).

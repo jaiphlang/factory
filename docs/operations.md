@@ -59,7 +59,7 @@ To trace a SIGTERM, take the receiver's pid from its line and search for that pi
 
 Suspects, none proven:
 
-1. **`docker stop` of a retiring agent container.** It signals the container's main process, the serve; a draining serve stops listening on it. Known: [I-0385](isolation.md) stopped the old container while it still held runs, which fits the serve; that is fixed, so a retire is a suspect only if a container still held a run. Not ruled out for a container stopped by an earlier factory process (`stopOrphans`).
+1. **`docker stop` of a retiring agent container.** It signals the container's main process, the serve; a draining serve stops listening on it. Known: [I-0385](isolation.md) stopped the old container while it still held runs, which fits the serve; that is fixed, so a retire is a suspect only if a container still held a run. A container an earlier factory process left up is now adopted when it holds a run, and stopped only when it holds none (`adoptOrphans`).
 2. **A test that signals a pid or group it did not start.** The restart, launcher-ctl and remote-worker tests signal launchers and tunnels, and the end-to-end cleanup (`reap`) kills by command line. Known: they signal only pids they spawned or processes whose command line names their own scratch directory. Not ruled out: a pid reused after exit, or a group shared with a check that ran at the same time.
 3. **`jaiph run` cancel or a second signal to the serve.** `worker.stop` sends a second SIGTERM after 3 s, which makes the serve cancel its runs. Known: this explains a check killed while the factory stops or restarts; it does not explain a kill with no stop in the log.
 

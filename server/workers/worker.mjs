@@ -2,15 +2,17 @@
 // starts from the clone's workflows, or from the last good ones when those
 // do not load (fallback.mjs), restarts after a crash, and answers requests.
 
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
 
 import { selfTrace, traceKill } from "../core/kill-trace.mjs";
 import { redactRun } from "../core/ship-env.mjs";
 import { dockerCommand, localCommand } from "./commands.mjs";
+import { DockerGate, sharedGate } from "./docker-gate.mjs";
 import { alive, descendants, signal } from "./procs.mjs";
 import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recordGood } from "./fallback.mjs";
+
+export { DockerGate };
 
 export class WorkerBusy extends Error {}
 
@@ -21,23 +23,22 @@ function callTimedOut(error) {
   return error?.name === "TimeoutError" || error?.cause?.name === "TimeoutError" || /aborted due to timeout/i.test(text);
 }
 
-function exec(command, args) {
-  return new Promise((done) => {
-    execFile(command, args, { timeout: 30000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr }));
-  });
-}
-
 // Whether Docker has `image` on this machine. Nothing is pulled.
-export async function imageExists(image) {
-  return (await exec("docker", ["image", "inspect", "--format", "{{.Id}}", image])).ok;
+export async function imageExists(image, gate = sharedGate) {
+  return (await gate.call(["image", "inspect", "--format", "{{.Id}}", image])).ok;
 }
 
 export class Worker {
   // role: "all" (host isolation), "host" (scripts only), or "agent" (container).
-  constructor(config, role, log = () => {}) {
+  constructor(config, role, log = () => {}, gate = sharedGate) {
     this.config = config;
     this.role = role;
     this.log = log;
+    // Every local docker call goes through it (docker-gate.mjs).
+    this.gate = gate;
+    // A container an earlier factory process started and this one took over:
+    // it has no docker client here, only a port and a token.
+    this.adopted = false;
     this.url = "";
     this.token = "";
     this.child = null;
@@ -70,7 +71,7 @@ export class Worker {
   }
 
   get running() {
-    return Boolean(this.url && this.child);
+    return Boolean(this.url && (this.child || this.adopted));
   }
 
   // Translates a path under the handoff directory to what this worker sees.
@@ -117,6 +118,7 @@ export class Worker {
   // host defs only, so a sync can still bring a fix in.
   async start() {
     this.stopping = false;
+    this.adopted = false;
     this.triedAt = Date.now();
     const clone = cloneFlows(this.config);
     try {
@@ -158,7 +160,7 @@ export class Worker {
     if (this.role === "agent" || this.stopping) return false;
     this.log(`${this.label} has no workflows of this repository that load; serving the shipped ones for the host defs`);
     try {
-      await this.launch(this.config.cloneDir, this.config.shippedFlows ?? join(this.config.home, "flows"));
+      await this.launch(this.config.cloneDir, this.config.shippedFlows ?? `${this.config.home}/flows`);
       return true;
     } catch (error) {
       this.log(`${this.label} could not start the shipped workflows either: ${error.message}`);
@@ -178,7 +180,8 @@ export class Worker {
 
     this.url = await new Promise((resolveUrl, reject) => {
       // A remote worker (remote.mjs) passes `input` on stdin and leaves it open.
-      const child = spawn(command, args, { cwd, env, stdio: [input === undefined ? "ignore" : "pipe", "ignore", "pipe"] });
+      const options = { cwd, env, stdio: [input === undefined ? "ignore" : "pipe", "ignore", "pipe"] };
+      const child = command === "docker" ? this.gate.spawn(args, options) : spawn(command, args, options);
       this.child = child;
       if (input !== undefined) { child.stdin.on("error", () => {}); child.stdin.write(input); }
       let resolved = false;
@@ -242,7 +245,12 @@ export class Worker {
     child.kill(sig);
   }
 
-  async stop() {
+  // Ends the serve child, and the container with it unless told otherwise.
+  // `escalate: false` (a container the caller already stopped through
+  // Docker): one more SIGTERM, a bounded wait, then give up; no `docker rm -f`
+  // and no SIGKILL. `release: true` (a container that holds a live run): only
+  // the `docker run` client is killed, which does not signal the container.
+  async stop({ escalate = true, release = false } = {}) {
     this.stopping = true;
     clearTimeout(this.timer);
     this.timer = null;
@@ -260,19 +268,32 @@ export class Worker {
       harvest();
       for (const kid of known) if (alive(kid)) signal(kid, "SIGKILL", this.log, "worker.stop descendant");
     };
+    if (release) {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      await new Promise((done) => {
+        child.once("exit", done);
+        this.log(`${this.label}: the factory stops; container ${container} holds live runs and keeps running`);
+        this.send(child, "SIGKILL", "worker.stop release");
+      });
+      return;
+    }
     harvest();
     await new Promise((done) => {
       if (child.exitCode !== null || child.signalCode !== null) return done();
       // A second signal makes jaiph serve cancel in-flight runs.
       const again = setTimeout(() => this.send(child, "SIGTERM", "worker.stop second"), 3000);
       const force = setTimeout(() => {
+        if (!escalate) {
+          this.log(`${this.label}: the docker client of ${container} did not end within 15 s; left as it is`);
+          return done();
+        }
         if (container) {
           this.log(`kill-trace: worker.stop (${selfTrace()}) runs docker rm -f ${container}`);
-          exec("docker", ["rm", "-f", container]);
+          void this.gate.call(["rm", "-f", container]);
         }
         this.send(child, "SIGKILL", "worker.stop force");
         killKnown();
-      }, 8000);
+      }, escalate ? 8000 : 15000);
       child.once("exit", () => {
         clearTimeout(again);
         clearTimeout(force);

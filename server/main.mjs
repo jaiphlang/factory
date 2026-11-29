@@ -53,6 +53,8 @@ export async function start(env = process.env) {
   const shipped = takeRestartMarker(config.stateDir);
   if (shipped) store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "factory", note: `restarted after ship to ${shipped}` });
   const workers = new Workers(config, log);
+  // A container is never stopped under a run the ledger lists as in flight.
+  workers.activeRuns = () => store.state.active;
   const archive = { archiveDir: config.archiveDir, cacheDir: config.archiveCacheDir, log };
   // A remote worker keeps its runs on its host; they are read through its API
   // into a local copy (workspace/remote-runs.mjs). Otherwise: the directory.

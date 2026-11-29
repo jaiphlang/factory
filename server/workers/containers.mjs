@@ -1,12 +1,10 @@
 // The agent containers' lifecycle in Docker: the labels that say which
 // factory started one, stopping a replaced one once it has no live run,
-// and, at start, stopping those an earlier process of this factory left
-// behind.
+// and, at start, finding those an earlier process of this factory left
+// behind (index.mjs adopts the ones that still hold a run).
 //
-// `docker` runs one docker command: (args) => Promise<{ ok, stdout, stderr }>.
-// Tests pass a stand-in.
-
-import { execFile } from "node:child_process";
+// `docker` runs one docker command: (args) => Promise<{ ok, stdout, stderr }>,
+// the gate in docker-gate.mjs. Tests pass a stand-in.
 
 import { stopLine } from "../core/kill-trace.mjs";
 
@@ -17,18 +15,13 @@ export const PROCESS_LABEL = "jaiph-factory.process";
 // same id is still a different owner.
 export const PROCESS = `${process.pid}@${Date.now()}`;
 
-export function runDocker(args) {
-  return new Promise((done) => {
-    execFile("docker", args, { timeout: 30000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr: stderr || error?.message || "" }));
-  });
-}
-
 // The `docker run` arguments that label a container as this process's.
 export function labelArgs(config, owner = PROCESS) {
   return ["--label", `${STATE_LABEL}=${config.stateDir}`, "--label", `${PROCESS_LABEL}=${owner}`];
 }
 
-// Stops `name`. True when it is stopped or already gone.
+// Stops `name` with `docker stop`: never -f, never a signal sent here. True
+// when it is stopped or already gone.
 export async function stopContainer(docker, name, reason, log) {
   log(stopLine(`stopContainer (${reason})`, name));
   const result = await docker(["stop", name]);
@@ -40,21 +33,37 @@ export async function stopContainer(docker, name, reason, log) {
   return false;
 }
 
-// Stops each jaiph-factory-* container labelled with this factory's state
-// directory and started by another process. Unlabelled containers, and
-// those of another state directory (a child factory), are left alone.
-export async function stopOrphans(docker, config, log, owner = PROCESS) {
+// The running jaiph-factory-* containers labelled with this factory's state
+// directory and started by another process: [{ name, process }]. Unlabelled
+// containers, and those of another state directory (a child factory), are
+// not listed.
+export async function listOrphans(docker, config, log, owner = PROCESS) {
   const format = `{{.Names}}\t{{.Label "${STATE_LABEL}"}}\t{{.Label "${PROCESS_LABEL}"}}`;
   const listed = await docker(["ps", "--filter", `name=${PREFIX}`, "--format", format]);
   if (!listed.ok) {
     log(`could not list agent containers left by an earlier run: ${listed.stderr.trim().split("\n")[0]}`);
     return [];
   }
-  const stopped = [];
+  const found = [];
   for (const line of listed.stdout.split("\n")) {
     const [name, state, process] = line.split("\t");
     if (!name?.startsWith(PREFIX) || state !== config.stateDir || !process || process === owner) continue;
-    if (await stopContainer(docker, name, `left by an earlier factory process (${process})`, log)) stopped.push(name);
+    found.push({ name, process });
   }
-  return stopped;
+  return found;
+}
+
+// The host port and serve token of a running container, read from Docker
+// (the token is in its environment). Null when Docker cannot say. Never logged.
+export async function readContainer(docker, name) {
+  const result = await docker(["inspect", "--format", "{{json .NetworkSettings.Ports}}\t{{json .Config.Env}}", name]);
+  if (!result.ok) return null;
+  try {
+    const [ports, env] = result.stdout.trim().split("\t").map((part) => JSON.parse(part));
+    const port = Number(ports?.["5247/tcp"]?.[0]?.HostPort);
+    const token = (env ?? []).find((entry) => entry.startsWith("JAIPH_SERVE_TOKEN="))?.slice("JAIPH_SERVE_TOKEN=".length);
+    return port && token ? { port, token } : null;
+  } catch {
+    return null;
+  }
 }
