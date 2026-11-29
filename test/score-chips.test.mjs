@@ -25,24 +25,16 @@ function describe(node) {
   return { cls, text: node.textContent, title: node.attrs?.title };
 }
 
-test("confidence follows min_confidence", () => {
-  const at = (score, p = policy) => describe(confidenceChip({ score, note: "why" }, p));
-  assert.match(at(7).cls, /green/);
-  assert.match(at(6).cls, /yellow/);
-  assert.match(at(5).cls, /yellow/);
-  assert.match(at(4).cls, /bad/);
-  assert.equal(at(6).text, "Confidence 6");
-  assert.equal(at(6).title, "why");
-  assert.match(at(6, { ...policy, min_confidence: 5 }).cls, /green/);
-});
-
-test("quality follows min_quality and rebuild_below_quality", () => {
-  const at = (score, p = policy) => describe(qualityChip({ score, note: "" }, p));
-  assert.match(at(7).cls, /green/);
-  assert.match(at(5).cls, /yellow/);
-  assert.match(at(4).cls, /bad/);
-  assert.equal(at(4).text, "Quality 4");
-  assert.match(at(4, { ...policy, rebuild_below_quality: 3 }).cls, /yellow/);
+test("a score chip takes its step on the 1-10 scale, whatever the policy", () => {
+  const conf = (score, p = policy) => describe(confidenceChip({ score, note: "why" }, p));
+  for (let n = 1; n <= 10; n += 1) assert.match(conf(n).cls, new RegExp(`\\bscore s-${n}\\b`));
+  assert.equal(conf(6).text, "Confidence 6");
+  assert.equal(conf(6).title, "why");
+  assert.equal(conf(6, { ...policy, min_confidence: 5 }).cls, conf(6).cls);
+  const qual = (score) => describe(qualityChip({ score, note: "" }, policy));
+  assert.match(qual(4).cls, /\bscore s-4\b/);
+  assert.equal(qual(4).text, "Quality 4");
+  assert.match(qual(11).cls, /\bs-10\b/);
 });
 
 test("unscored issues render without error and are never green", () => {

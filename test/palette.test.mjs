@@ -17,7 +17,7 @@ const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
 const without = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("the stylesheet has no hex or rgb colour literal, and oklch only in the uchu definitions", () => {
-  const values = [...without.matchAll(/([\w-]+)\s*:\s*([^;{}]*)[;}]/g)].filter((m) => !m[1].startsWith("--diff-")).map((m) => m[2]).join("\n");
+  const values = [...without.matchAll(/([\w-]+)\s*:\s*([^;{}]*)[;}]/g)].filter((m) => !m[1].startsWith("--diff-") && !m[1].startsWith("--ship-")).map((m) => m[2]).join("\n");
   assert.doesNotMatch(values, /#[0-9a-fA-F]{3,8}\b/, "hex literal");
   assert.match([..."a { color: #fff; }\n.b { color: red; }".matchAll(/[\w-]+\s*:\s*([^;{}]*)[;}]/g)].map((m) => m[1]).join(" "), /#fff/, "scanner sees a hex in an earlier rule");
   assert.doesNotMatch(without, /\brgba?\(|\bhsla?\(/, "rgb or hsl literal");
@@ -39,12 +39,13 @@ test("each phase maps to its uchu hue in light and dark", () => {
   const dark = css.match(/\[data-theme="dark"\] \{([\s\S]*?)\n\}/)[1];
   for (const [phase, hue] of Object.entries(PHASE_HUE)) {
     for (const block of [light, dark]) assert.match(block, new RegExp(`--phase-${phase}: var\\(--uchu-${hue}-\\d\\);`), phase);
-    assert.match(css, new RegExp(`\\.phase-${phase} \\{ --hue: var\\(--phase-${phase}\\); --hue-soft: var\\(--[a-z]+-soft\\); \\}`));
+    assert.match(css, new RegExp(`\\.phase-${phase} \\{ --hue: var\\(--phase-${phase}\\); \\}`));
   }
   for (const phase of ["triage", "plan", "build", "review", "integrate"]) {
     assert.match(css, new RegExp(`\\.station\\.${phase} \\{ --hue: var\\(--phase-${phase}\\); \\}`));
   }
-  assert.match(css, /\.station\.done \.lamp \{\s*--hue: var\(--phase-done\);/);
+  // Done takes its colour only while it holds issues; empty it is grey like every phase.
+  assert.match(css, /\.station\.done \{ --hue: var\(--phase-done\); \}/);
 });
 
 test("phase tags carry the phase class; other tags are grey", () => {
@@ -56,16 +57,20 @@ test("phase tags carry the phase class; other tags are grey", () => {
 
 test("the strongest risk level is the uchu red", () => {
   assert.match(css, /--red: var\(--uchu-red-\d\);/);
-  assert.match(css, /\.bad,\s*\.chip\.risk\.scale-10 \{ --hue: var\(--red\); --hue-soft: var\(--red-soft\); \}/);
+  assert.match(css, /\.chip\.bad,\s*\.chip\.risk\.scale-10 \{ background: var\(--chip-bg-10\); color: var\(--chip-ink-10\); border-color: var\(--chip-line-10\); \}/);
+  assert.match(css.match(/:root \{([\s\S]*?)\n\}/)[1], /--chip-ink-10: var\(--uchu-red-\d\);/);
 });
 
-test("tinted chips fill with the light uchu step of their hue", () => {
-  const light = css.match(/:root \{([\s\S]*?)\n\}/)[1];
-  assert.match(light, /--green-soft: var\(--uchu-green-2\);/);
-  for (const [phase, hue] of Object.entries({ triage: "pink", plan: "purple", build: "blue", review: "yellow", integrate: "amber", done: "green" })) {
-    assert.match(css, new RegExp(`\\.phase-${phase} \\{[^}]*--hue-soft: var\\(--${hue}-soft\\);`), phase);
+test("chip colours come only from their own tokens, defined per theme", () => {
+  const section = without.slice(without.indexOf(".chip {"), without.indexOf(".dot {"));
+  for (const [, sel, body] of section.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (!/\.chip\b/.test(sel) || /::before/.test(sel)) continue;
+    for (const [, prop, value] of body.matchAll(/(?:^|;|\s)(background|color|border-color|border)\s*:\s*([^;]+);/g)) {
+      const vars = [...value.matchAll(/var\(--([a-z0-9-]+)\)/g)].map((m) => m[1]);
+      if (!vars.length) continue;
+      assert.ok(vars.every((name) => /^(chip|phase|ship|uchu)-/.test(name)), `${sel.trim()} ${prop} reads ${value.trim()}`);
+    }
   }
-  assert.match(css, /background: var\(--hue-soft, /);
 });
 
 const DIFF_LIGHT = { green: "oklch(52% 0.15 150)", red: "oklch(53% 0.2 27)", blue: "oklch(55% 0.17 258)", amber: "oklch(58% 0.15 65)", purple: "oklch(52% 0.19 300)", faint: "#979ea8", surface: "#f5f6f7" };

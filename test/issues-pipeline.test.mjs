@@ -246,7 +246,7 @@ test("agent-run states are blue (running) and human-wait states orange (yours); 
   const dots = line([{ id: "I-1", title: "p", state: "plan_review", created_at: "1" }], { max_parallel_builds: 1 }, "plan")
     .all((node) => node.tagName === "i" || node.tag === "i").map((node) => node.className);
   assert.ok(dots.every((c) => !c.split(" ").includes("plan")));
-  assert.ok(!/\.station\.plan\.waiting|\.dots i\.plan/.test(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8")));
+  assert.ok(!/\.dots i\.plan/.test(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8")));
 });
 
 test("a sync conflict is a tooltip on the Integrate station and a blocked dot on each held patch", () => {
@@ -295,7 +295,7 @@ test("Done and Closed show no circles or +N count; other stations still do", () 
     assert.equal(at(key).all((node) => node.className === "dots").length, 1);
   }
   assert.ok(at("build").all((node) => node.tag === "i").length > 0);
-  assert.match(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8"), /\.station\.done \.lamp \{[^}]*var\(--phase-done\)/);
+  assert.match(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8"), /\.station\.done \{ --hue: var\(--phase-done\); \}/);
 });
 
 test("the line draws one dot per issue, classed by what the issue waits for", () => {
@@ -309,13 +309,13 @@ test("the line draws one dot per issue, classed by what the issue waits for", ()
   assert.deepEqual(legend(list).all((node) => node.tag === "i").map((node) => node.className), ["running", "yours", "blocked", "queued"]);
 });
 
-test("the indicators are grey: a blinking dot, a ring with an inner dot, a dotted ring", () => {
+test("the indicators are grey: a pulsing dot, a ringed ?, a dotted ring", () => {
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
   const rule = (selector) => css.match(new RegExp(`${selector.replace(/[.\\]/g, "\\$&")}[^{]*\\{([^}]*)\\}`))?.[1] ?? "";
-  assert.match(rule(".dots i.running"), /background: var\(--muted\)[\s\S]*animation: pulse/);
+  assert.match(rule(".dots i.running"), /background: color-mix\(in oklab, var\(--muted\) 70%, transparent\)[\s\S]*animation: pulse-fill/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.dots i\.running,\s*\.line-legend i\.running \{ animation: none; \}/);
-  assert.match(rule(".dots i.yours::after"), /background: var\(--muted\)/);
-  assert.doesNotMatch(rule(".dots i.yours"), /background/);
+  assert.match(rule(".dots i.yours::before"), /content: "\?"/);
+  assert.doesNotMatch(rule(".dots i.yours"), /animation/);
   assert.match(rule(".dots i.blocked"), /dotted/);
   assert.doesNotMatch(css, /\.(dots|line-legend) i\.(running|yours)[^{]*\{[^}]*var\(--(blue|amber)\)/);
 });

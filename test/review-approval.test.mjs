@@ -274,9 +274,9 @@ test("unsure does not disable Approve", async () => {
   assert.ok(view.textContent.includes("Recommended: unsure"));
 });
 
-test("the review feedback box takes the review edge and both buttons are review yellow", async () => {
+test("the review feedback box takes the review edge; Request changes is review yellow and Approve and merge approve green", async () => {
   await load();
   assert.ok(view.querySelector("#note-changes").classList.contains("edge-review"));
-  assert.ok(button("approve").classList.contains("btn-review"));
+  assert.ok(button("approve").classList.contains("btn-approve"));
   assert.ok(button("send-back").classList.contains("btn-review"));
 });

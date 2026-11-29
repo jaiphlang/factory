@@ -143,8 +143,9 @@ test("clicking a Running now row goes to the issue; the tag goes to the run", as
   location.hash = "#/";
   const def = defLink(issueRow);
   assert.equal(def.attrs.href, issueRunHref);
-  assert.equal(def.textContent, "build");
-  assert.doesNotMatch(issueRow.textContent, /Build/);
+  assert.equal(def.textContent, "Build");
+  // The stage word appears once: as the run tag, not again in the row.
+  assert.doesNotMatch(issueRow.textContent, /Build[\s\S]*Build/);
   def.click();
   assert.equal(location.hash, issueRunHref);
   assert.notEqual(location.hash, "#/issue/I-0001");

@@ -163,15 +163,18 @@ test("scale-1 has no colour override, so it resolves to the plain chip", () => {
   }
 });
 
-test("scale-5 keeps the plain chip fill; text and border strengthen, not invert", () => {
-  assert.match(chips, /background: var\(--sunken\);/);
-  assert.doesNotMatch(css, /black on white/);
+test("to step 5 only text and border strengthen on the plain fill; 6-10 drift to uchu red", () => {
   for (const kind of ["light", "dark"]) {
     const plain = paint([".chip"], kind);
-    const mid = paint(scale(5), kind);
-    assert.ok(same(mid.background, plain.background), `${kind} fill stays sunken`);
-    assert.equal(same(mid.color, plain.color), false, `${kind} text strengthens`);
-    assert.equal(same(mid.border, plain.border), false, `${kind} border strengthens`);
+    for (let step = 2; step <= 5; step += 1) {
+      const chip = paint(scale(step), kind);
+      assert.ok(same(chip.background, plain.background), `${kind} step ${step} keeps the plain fill`);
+      assert.equal(same(chip.color, plain.color), false, `${kind} step ${step} text strengthens`);
+    }
+  }
+  for (const re of [/:root \{([\s\S]*?)\n\}/, /\[data-theme="dark"\] \{([\s\S]*?)\n\}/]) {
+    const block = css.match(re)[1];
+    for (let step = 6; step <= 10; step += 1) assert.match(block, new RegExp(`--chip-ink-${step}: [^;]*var\\(--uchu-red-\\d\\)`), `step ${step} mixes uchu red`);
   }
 });
 

@@ -141,6 +141,6 @@ test("Settings shows the exact callback URL, and End all only to an admin", () =
   assert.equal(named(local, "button", "End all").length, 1);
   const served = accountPanel({ accounts: { ...base, callback_url: "https://factory.example.com/api/auth/github/callback", secret_set: false, user: { login: "b", role: "approver" } } });
   assert.match(served.textContent, /https:\/\/factory\.example\.com\/api\/auth\/github\/callback/);
-  assert.match(served.textContent, /missing/);
+  assert.match(served.textContent, /Missing/);
   assert.equal(named(served, "button", "End all").length, 0);
 });

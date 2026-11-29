@@ -1,69 +1,134 @@
 # Visual guide
 
-**Summary.** The colour policy of the factory UI: uchu is the only colour source, each phase has its own hue, risk and priority run to uchu red, neutral tags are grey, notices are coloured by severity only, and any other colour needs an explicit request.
+**Summary.** The locked design of the factory UI: uchu is the colour source, each phase has its own colours, tags, scales, decision cards and buttons read only their own tokens, and nothing here changes without the owner's approval. The reference page is [`web/design.html`](../web/design.html) (served at `/design.html`), its render is [docs/design/design.png](design/design.png), and `test/design-lock.test.mjs` fails on any change.
+
+## The lock
+
+The design was settled with the owner on 2026-11-29 and is locked:
+
+- **Lock test.** `test/design-lock.test.mjs` extracts every design token (`--chip-*`, `--phase-*`, `--btn-*`, `--ship-*`, `--danger-*`, in both themes) and every rule for tags, phase circles, the line legend, decision cards, buttons and message edges from `web/styles.css`, and compares them with `test/fixtures/design-lock.txt`. Any difference fails, naming the token or rule that moved.
+- **Reference page.** `web/design.html` renders every tag, scale, phase circle, the legend, every decision card with its buttons, Ready to ship and the new-issue form, in both themes, with the real stylesheet and the app's classes.
+- **Render.** `npm run design:check` renders that page with a local Chrome (reduced motion, so live dots hold still) and compares it byte for byte with `docs/design/design.png`. It writes `design.new.png` when they differ, and skips when no Chrome is installed; the lock test is what CI runs.
+- **Changing it.** Only with the owner's approval: change `web/styles.css`, update this page, then run `npm run design:lock`, which rewrites the snapshot and the reference render.
 
 ## Source
 
-Every colour in `web/styles.css` is from the [uchu](https://uchu.style/) palette. The stylesheet defines it once, as `--uchu-<hue>-<1..9>` variables in OKLCH, copied exactly from uchu.style: gray, red, pink, purple, blue, green, yellow, orange and yin. Everything else, light and dark theme tokens included, is one of these variables or a `color-mix` of them. No hex, `rgb()` or other OKLCH literal appears outside those definitions; a test scans the stylesheet for them. Do not type approximated values. The one exception is the Appearance defaults on Settings, which a colour input needs as hex: they are the converted uchu gradient ([Appearance](appearance.md)).
+Colours come from the [uchu](https://uchu.style/) palette, defined once as `--uchu-<hue>-<1..9>` in OKLCH. Tokens use a flat uchu step wherever the design says so; the few blends are named below. Two named exceptions are not uchu: the `--diff-*` tokens (standard diff colours) and the `--ship-*` tokens (the pre-uchu slate blue of Ship). A test scans the stylesheet for any other literal.
 
-A colour that is not uchu needs an explicit request from the owner.
+## Tags
 
-## Phases
+Every tag starts with a capital letter (`chip()` in `web/lib/format.js` does it). Each kind of tag reads only its own tokens, defined separately in the light `:root` block and the `[data-theme="dark"]` block, so no outer rule can tint it.
 
-Each phase has one hue, used for its tag and for its circle on the Floor.
+### Risk and priority, 1 to 10
 
-| Phase | Hue |
-| --- | --- |
-| Triage | pink |
-| Plan | violet (uchu purple) |
-| Build | blue |
-| Review | yellow |
-| Integrate | orange |
-| Done | green |
+The pre-uchu scale on uchu colours. Priority uses the same scale: lowest 1, low 3, medium 5, high 8, very high 10.
 
-- **Tags.** The lowercase phase word (`build`, `review`) takes its phase hue in Running now and on the issue page. A question waiting for an answer shows the `triage` tag, not a separate chip.
-- **Circles.** A circle takes its phase hue while it holds issues. An empty circle keeps the default grey. Done is green even when empty. New and Closed keep their own look.
-- **Other tags.** Tags in Running now that are not a phase (such as `sync`) are grey.
-- **State chips.** Other state chips keep their semantic tones: running blue, done green, attention red, your turn orange.
-
-## Red scale
-
-Risk and priority are a scale from 1 to 10. Step 1 is the plain grey chip, steps 2 to 5 darken the text and border, steps 6 to 9 move toward red, and step 10 is the uchu red. The Needs attention tag is the same red.
-
-## Notices
-
-Every notice is one plain line of text, built by `notice(severity, …)` in `web/lib/dom.js`: no background, border or box, a small dot before the text, and actions as link buttons at the end of the line. Its colour is its severity and never a phase colour:
-
-| Severity | Colour | Use |
+| Step | Light (fill / text / border) | Dark |
 | --- | --- | --- |
-| `error` | uchu red | Something stops work: worker down or on shipped workflows, a sync that stopped, the last error, missing workflows, a failed refresh |
-| `warning` | uchu yellow | Work waits or needs a look: paused, setup, capacity, budget, no token, agent worker refresh |
-| `info` | muted text | Everything else: the release, the watchdog, loose overrides, the worker image |
+| 1 (the plain tag) | gray-2 / yin-6 / gray-3 | yin-8 / gray-6 / yin-7 |
+| 2 | gray-2 / yin-7 / gray-4 | yin-8 / gray-5 / yin-6 |
+| 3 | gray-2 / yin-8 / gray-5 | yin-8 / gray-4 / yin-5 |
+| 4 | gray-2 / yin-9 / gray-6 | yin-8 / gray-2 / yin-4 |
+| 5 | gray-2 / yin-9 / gray-8 | yin-8 / gray-1 / yin-3 |
+| 6 to 9 | drift to uchu red: text mixes red-6 into yin-8 at 20, 40, 60, 80%; the fill and border drift the same way from the plain tag toward step 10 | the same with red-2 |
+| 10 | 12% red-6 tint of gray-1 / red-6 / 35% red-6 into gray-3 | 18% red-2 tint / red-2 / 35% red-2 |
 
-On the Floor the notices sit directly above Needs you, in the same column. Other pages show them at the top. The Floor's idle line is a notice too; it is hidden when a worker, pause or budget notice already says the same.
+Up to step 5 only the text and border strengthen on the plain fill. The red blends are in oklab, so no hue drifts toward violet.
 
-## Diffs
+### Scores, 1 to 10
 
-Diffs keep standard diff colours: the `--diff-*` tokens (green, red, blue, amber, purple, faint and surface) in `web/styles.css` hold fixed values for the light and dark themes and are used only under `.diff-body`. This is the single exception to uchu-only; every other colour stays uchu.
+Confidence and quality are a scale from poor (red) through average (yellow) to good (green). Every step is derived from four anchors built like risk 10 (the hue as text, a 12% tint as fill, a 35% blend as border): red (the same as risk 10), orange, yellow and green.
+
+| Step | Fill and border | Text (light) |
+| --- | --- | --- |
+| 1 | red (risk 10) | red-6 |
+| 2 | half red, half orange | red-6 |
+| 3 | orange | orange-7 |
+| 4 | 40% orange, 60% yellow | orange-7 |
+| 5, 6 | yellow | yellow-8 |
+| 7 to 10 | yellow toward green | green-7 |
+
+Text is flat within each zone; only the fill and border carry the gradient. Dark mode uses red-2, orange-2, yellow-2 and green-2 as text.
+
+### Phases
+
+The phase tag and the phase circle on the Floor share one set of tokens, `--phase-<phase>-bg`, `-line` and `-ink`, the same in both themes:
+
+| Phase | Fill | Border | Text |
+| --- | --- | --- | --- |
+| Triage | pink-6 | pink-8 | white (gray-1) |
+| Plan | purple-4 | purple-8 | white |
+| Build | blue-4 | blue-8 | white |
+| Review | yellow-7 | yellow-9 | white |
+| Integrate | orange-6 | orange-8 | white |
+| Done | green-7 | green-8 | white |
+
+Phase tags and filled circles carry a soft drop shadow (`--phase-shadow`) and text shadow (`--phase-text-shadow`). An empty circle is grey for every phase, Done included. New and Closed keep their own look.
+
+### Issue states
+
+A state that names its phase takes that phase's tag style; the rest keep their own:
+
+| State | Style |
+| --- | --- |
+| Queued, Ready to build, Waiting for agent review, Changes approved, Undone, Rejected, Split | plain grey |
+| Triaging, Needs your answer | Triage |
+| Plan to approve | Plan |
+| Building | Build |
+| Agent review, Needs your review | Review |
+| Integrating | Integrate |
+| Done | Done |
+| Delegated | the running blue, white text, darker border, drop shadow |
+| Needs attention | solid red-6, red-8 border, white text, drop and text shadow |
+
+Needs your answer and Needs your review lead with **?** in a ring, Needs attention with **!** in a ring: 14px, the ring in the text colour, a bold 12px mark, still. A state with a run in flight (Triaging, Building, Delegated, Agent review, Integrating) shows a 6px solid dot in the text colour, pulsing gently (still under `prefers-reduced-motion`).
+
+### Other tags
+
+| Tag | Style |
+| --- | --- |
+| Run statuses | Running light blue (blue-1) with the live dot, Succeeded green, Failed and Interrupted red, Cancelled grey |
+| Shipped | the Ship button's slate blue (`--ship-*`) |
+| Status tones elsewhere | `you` amber, `run` blue, `ok` green, `bad` red, `hold` orange, `agent` violet, `yellow` (Gap), plain grey for anything without meaning |
+
+## Line legend
+
+The markers under the phase circles and in the legend are 14px and grey: agent working is a ringed dot whose fill pulses between 70% and 20%, waiting for you is a ring with a bold **?** (still), waiting for another issue is a dotted ring, waiting for a slot a plain ring. Only running work moves.
+
+## Decision cards
+
+Each card is shown on the issue page in one state, with its heading in uppercase grey 18px:
+
+| Card | State | Border and left edge | Buttons |
+| --- | --- | --- | --- |
+| The agent has a question | Needs your answer | Triage | Send answer (Triage), Reject issue |
+| Approve this plan? | Plan to approve | violet | Approve plan (approve green), Edit plan, Send feedback (violet), Reject |
+| Merge this patch? | Needs your review | Review | Approve and merge (approve green), Request changes (Review), Reject |
+| Accept the child's result? | Needs your review, delegated | Review | Approve (approve green), Reject |
+| Needs attention | Needs attention | red | Retry (black), Send back to build, Reject issue, Retry on clean base |
+
+The question, the plan and the patch summary are prose in the regular text colour; only a card's lead line and failure text are grey. The Needs attention card's heading is the state; the failure ("The build did not finish") follows it.
 
 ## Buttons
 
-Non-primary buttons stay white. A primary button takes its colour only from its own tokens, `--btn-<name>-bg` and `--btn-<name>-ink`, defined separately in the light and dark theme blocks, each one uchu step or a `color-mix` of two. The border equals the fill. No button rule reads a shared hue token (`--hue`, `--phase-*`, `--green`), so no hue rule can tint a button. Every pair reaches 4.5:1 in both themes (yellow takes dark ink; dark mode flips to light fills); a test checks it.
+Non-primary buttons stay white. A coloured button reads only its own tokens, `--btn-<kind>-bg`, `-line`, `-ink`, `-hover-bg` and `-hover-line`, per theme. All carry the tags' text shadow and go one or two uchu steps lighter on hover.
 
-| Tokens | Buttons |
-| --- | --- |
-| `triage` (pink) | Send answer |
-| `plan` (violet) | Approve plan, Send feedback |
-| `review` (yellow) | Approve and merge, Request changes |
-| `ship` (yin-8) | Ship, and Send on the new-issue form |
-| `go` (green) | Retry, Resume, the delegated child's Approve |
+| Kind | Fill / border | Hover | Buttons |
+| --- | --- | --- | --- |
+| `approve` | green-6 / green-7 | green-5 / green-6 | Approve plan, Approve and merge, Approve, Send (new issue) |
+| `go` | green-9 | green-7 | Resume |
+| `triage` | the Triage tag | pink-5 / pink-7 | Send answer |
+| `plan` | purple-5 | purple-4 | Send feedback |
+| `review` | the Review tag | yellow-6 / yellow-8 | Request changes |
+| `dark` | yin-9 | yin-7 | Retry on a Needs attention card |
+| `ship` | slate blue `#3a4655`, white text | brightens | Ship |
 
-**Message edges.** The message box next to a button takes that button's `--btn-<name>-bg` as its border, through `edge-triage` (needs-info answer), `edge-plan` and `edge-review` (feedback boxes) and `edge-ship` (new issue). Other textareas are unchanged.
+Reject buttons are white with red text; their shortcut sits on red-1 in light and on the usual grey inset in dark. A message box takes its send button's border colour: `edge-triage`, `edge-plan`, `edge-review`, `edge-approve` (new issue).
 
-## Indicators
+## Notices
 
-In the Floor line and its legend, indicators are grey and never coloured by state: agent working is a blinking dot (still under `prefers-reduced-motion`), waiting for you is a ring with a smaller dot inside, waiting for another issue is a dotted ring.
+Every notice is one plain line of text, built by `notice(severity, …)` in `web/lib/dom.js`: no background, border or box, a small dot before the text, actions as link buttons at the end. Its colour is its severity, never a phase colour: `error` uchu red (work stops), `warning` uchu yellow (work waits), `info` muted text. On the Floor the notices sit directly above Needs you; other pages show them at the top.
 
-## Grey
+## Diffs
 
-Tags that carry no meaning of their own (kind, agent, source, other runs) are grey.
+Diffs keep standard diff colours: the `--diff-*` tokens hold fixed values per theme and are used only under `.diff-body`.

@@ -151,7 +151,7 @@ test("the top bar shows Search and the demo chip, not Pause, theme, or isolation
   renderChrome();
   const side = slots["top-side"].textContent;
   assert.match(side, /Search/);
-  assert.match(side, /demo agent/);
+  assert.match(side, /Demo agent/);
   assert.doesNotMatch(side, /Pause|Resume/);
   assert.doesNotMatch(side, /sandboxed|no sandbox/);
   assert.doesNotMatch(side, /☀|☾/);
@@ -714,7 +714,7 @@ test("Settings shows the remote worker host and accepts its host key after a con
     await settingsView();
     text = view.textContent;
     assert.match(text, /Agents run on build@box as its ssh user, with no sandbox\./);
-    assert.match(text, /Host keySHA256:offeredkey accepted/);
+    assert.match(text, /Host keySHA256:offeredkey Accepted/);
     assert.equal(buttonsNamed(view, "Accept").length, 0);
   } finally {
     posts.restore();

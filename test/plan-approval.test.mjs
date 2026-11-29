@@ -235,9 +235,9 @@ test("the approve shortcut does nothing while Approve is hidden", async () => {
   assert.equal(approve.when(), true);
 });
 
-test("the Approve plan button is plan violet", async () => {
+test("the Approve plan button is approve green", async () => {
   await load();
-  assert.ok(button("approve").classList.contains("btn-plan"));
+  assert.ok(button("approve").classList.contains("btn-approve"));
 });
 
 test("the history note is indented with the feed and warns that triage may advance it", async () => {

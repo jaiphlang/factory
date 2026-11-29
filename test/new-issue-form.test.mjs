@@ -65,18 +65,18 @@ globalThis.fetch = async (url) => {
 const { issuesView } = await import("../web/views/issues.js");
 const { view, ui, forgetSignature, hooks, arriveAtIssues } = await import("../web/lib/state.js");
 
-test("the New issue form is a message box with a ship-coloured Send button", async () => {
+test("the New issue form is a message box with an approve-green Send button", async () => {
   ui.newIssue = true;
   await issuesView();
   assert.equal(view.querySelector("#title"), null);
-  assert.ok(view.querySelector("#body").classList.contains("edge-ship"));
+  assert.ok(view.querySelector("#body").classList.contains("edge-approve"));
   const hints = view.querySelectorAll("div").filter((node) => node.className === "hint");
   assert.equal(hints.length, 1);
   assert.match(hints[0].textContent, /Drop or paste images.*Refer to other issues by id, like I-0042\./);
   const send = view.querySelector('[data-cmd="send-issue"]');
   assert.ok(send.textContent.startsWith("Send"));
   assert.ok("data-primary" in send.attrs);
-  assert.ok(send.classList.contains("btn-ship"));
+  assert.ok(send.classList.contains("btn-approve"));
   assert.ok(send.all().some((node) => node.tag === "svg"));
   const filled = view.all().filter((node) => node.tag === "button" && node.classList.contains("primary"));
   assert.equal(filled.length, 0);

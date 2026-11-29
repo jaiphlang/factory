@@ -129,7 +129,7 @@ test("usagePanel has Agent runs, Capacity and Usage as sibling rows, and never p
   assert.deepEqual(rows(panel).map(([label]) => label), ["Agent runs", "Capacity", "Usage"]);
   const text = panel.textContent;
   assert.match(text, /53 of 512 in the last 24 hours/);
-  assert.match(text, /deep: cursor grok-4\.7/);
+  assert.match(text, /Deep: cursor grok-4\.7/);
   assert.match(text, /Cursor logged in/);
   assert.match(text, /Check again/);
   const detail = panel.querySelectorAll("div").find((d) => d.className.includes("usage-detail"));
@@ -153,7 +153,7 @@ test("the Floor lists a gate that is looser on this machine", async () => {
 });
 
 test("usagePanel falls back in Capacity and Usage when the check is off or not run", () => {
-  for (const [u, fallback] of [[{ enabled: false }, /check off/], [{ enabled: true }, /not checked yet/]]) {
+  for (const [u, fallback] of [[{ enabled: false }, /Check off/], [{ enabled: true }, /not checked yet/]]) {
     const r = rows(usagePanel({ ...status, usage: u }));
     assert.deepEqual(r.map(([label]) => label), ["Agent runs", "Capacity", "Usage"]);
     assert.match(r[1][1], fallback);
@@ -168,7 +168,7 @@ for (const [name, render] of [["Floor", floorView], ["Settings", settingsView]])
     const text = view.textContent;
     assert.deepEqual(rows(view).map(([label]) => label).filter((l) => ["Agent runs", "Capacity", "Usage"].includes(l)), ["Agent runs", "Capacity", "Usage"]);
     assert.match(text, /53 of 512 in the last 24 hours/);
-    assert.match(text, /deep: cursor grok-4\.7/);
+    assert.match(text, /Deep: cursor grok-4\.7/);
     assert.match(text, /Claude is at 98% \(limit 90%\)/);
     assert.match(text, /Check again/);
     assert.doesNotMatch(text, /Check now/);
@@ -320,7 +320,7 @@ test("capacity messages are calm: one reason, a hold chip, one fallback line", a
   });
   const cursorOff = { logged_in: false, quota: {}, error: "Run cursor-agent login: not logged in" };
   const panel = usagePanel(held(cursorOff));
-  assert.match(panel.textContent, /deep: on hold/);
+  assert.match(panel.textContent, /Deep: on hold/);
   assert.ok(panel.all().some((n) => n.className === "chip hold"));
   assert.equal(panel.textContent.match(/Claude is at 91%/g).length, 1);
   assert.equal(panel.textContent.match(/No fallback provider configured\./g).length, 1);

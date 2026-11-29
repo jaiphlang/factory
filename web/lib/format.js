@@ -12,25 +12,28 @@ export { EXCERPT_ROWS, diffView } from "./diff-view.js";
 // the station it failed from.
 export const STATE = {
   queued: ["Queued", "", "triage"],
-  triaging: ["Triaging", "run", "triage"],
-  needs_info: ["Needs your answer", "you", "triage"],
-  plan_review: ["Plan to approve", "plan", "plan"],
+  triaging: ["Triaging", "phase phase-triage", "triage"],
+  needs_info: ["Needs your answer", "phase phase-triage ask", "triage"],
+  plan_review: ["Plan to approve", "phase phase-plan", "plan"],
   ready: ["Ready to build", "", "build"],
-  building: ["Building", "run", "build"],
-  delegated: ["Delegated", "run", "build"],
+  building: ["Building", "phase phase-build", "build"],
+  delegated: ["Delegated", "run delegated", "build"],
   built: ["Waiting for agent review", "", "review"],
-  reviewing: ["Agent review", "run", "review"],
+  reviewing: ["Agent review", "phase phase-review", "review"],
   reviewed: ["Waiting for agent review", "", "review"], // stored by older factories; migration 0006 moves it to built
-  review: ["Changes to review", "you", "review"],
-  approved: ["Approved, waiting for Integrate", "", "integrate"],
-  merging: ["Integrating", "run", "integrate"],
-  landing: ["Integrating", "run", "integrate"],
-  done: ["Done", "ok", "done"],
+  review: ["Needs your review", "phase phase-review ask", "review"],
+  approved: ["Changes approved", "", "integrate"],
+  merging: ["Integrating", "phase phase-integrate", "integrate"],
+  landing: ["Integrating", "phase phase-integrate", "integrate"],
+  done: ["Done", "phase phase-done", "done"],
   reverted: ["Undone", "", "closed"], // stored state id
   rejected: ["Rejected", "", "closed"],
   split: ["Split", "", "closed"],
-  attention: ["Needs attention", "bad", ""],
+  attention: ["Needs attention", "bad attention", ""],
 };
+
+// The states with a run in flight: their chip shows the live dot.
+export const LIVE_STATES = ["triaging", "building", "delegated", "reviewing", "merging", "landing"];
 
 // The stages of the line, in order: key and name. New is where an issue
 // comes in; Done and Closed are where it ends. Approving a plan happens in
@@ -54,8 +57,11 @@ export function runTag(label, def) {
 
 export const RUN_TONE = { running: "run", succeeded: "ok", failed: "bad", interrupted: "bad", cancelled: "" };
 
+// Every tag starts with a capital letter (docs/visual-guide.md).
+const capital = (text) => (typeof text === "string" && text ? text[0].toUpperCase() + text.slice(1) : text);
+
 export function chip(text, tone = "", live = false) {
-  return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, text);
+  return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, capital(text));
 }
 
 // The phases that have a colour of their own, as the tag text and the
@@ -81,13 +87,13 @@ export function noFallback(last) {
 
 export function stateChip(state) {
   const [label, tone] = STATE[state] ?? [state, ""];
-  return chip(label, tone, tone === "run");
+  return chip(label, tone, LIVE_STATES.includes(state));
 }
 
 // The mark of a landed issue a ship carried to your checkout: { commit, at }.
 export function shippedChip(shipped) {
   if (!shipped?.commit) return null;
-  return h("span", { class: "chip ok", title: `Shipped in ${String(shipped.commit).slice(0, 7)} on ${new Date(shipped.at).toLocaleString()}` }, "Shipped");
+  return h("span", { class: "chip ok shipped", title: `Shipped in ${String(shipped.commit).slice(0, 7)} on ${new Date(shipped.at).toLocaleString()}` }, "Shipped");
 }
 
 export function runChip(status) {
@@ -184,7 +190,8 @@ export function suggestedRiskChip(risk) {
 function scoreChip(label, value, tone) {
   const score = value?.score == null ? NaN : Number(value.score);
   if (!value || !Number.isFinite(score)) return value ? h("span", { class: "chip", title: "Not scored: the answer had no score from 1 to 10" }, `${label} not scored`) : null;
-  return h("span", { class: `chip ${tone(score)}`, title: value.note || undefined }, `${label} ${score}`);
+  const step = Math.min(Math.max(Math.round(score), 1), 10);
+  return h("span", { class: `chip score s-${step}`, title: value.note || undefined }, `${label} ${score}`);
 }
 
 export function confidenceChip(confidence, policy = {}) {

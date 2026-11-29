@@ -236,7 +236,7 @@ test("a question shows the plain Triage phase tag, not a Needs your answer chip"
   assert.equal(view.all().some((node) => /Needs your answer/.test(node.textContent)), false);
   const tag = view.all().find((node) => node.className === "chip phase phase-triage");
   assert.ok(tag);
-  assert.equal(tag.textContent, "triage");
+  assert.equal(tag.textContent, "Triage");
   await draw("ready");
   assert.ok(view.all().some((node) => node.textContent === "Ready to build" && node.className.startsWith("chip")));
 });

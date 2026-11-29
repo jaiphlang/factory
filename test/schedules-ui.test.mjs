@@ -338,5 +338,5 @@ test("Run now on a Ship schedule queues the ship: no run id comes back, and the 
   schedules = [{ ...ship, running: true, last: { at: new Date().toISOString(), run_id: "", status: "refused", summary: "ship refused: your checkout has uncommitted changes" } }];
   await schedulesView();
   assert.ok(!view.querySelectorAll("button").some((node) => text(node) === "Run now"));
-  assert.match(text(view), /refused.*ship refused: your checkout has uncommitted changes/);
+  assert.match(text(view), /Refused.*ship refused: your checkout has uncommitted changes/);
 });

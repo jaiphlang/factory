@@ -120,7 +120,7 @@ test("the Floor tags an Integrate run integrate on its Running now row, whatever
     forgetSignature();
     await floorView();
     const { row, tag } = runningRow();
-    assert.equal(tag.textContent, "integrate", label);
+    assert.equal(tag.textContent, "Integrate", label);
     assert.doesNotMatch(row.textContent, /check only|Checking|Rebasing|off the lane/);
   }
   status.in_flight = [{ ...status.in_flight[0], label: "integrate (batch of 2)" }];
@@ -131,7 +131,7 @@ test("the Floor tags an Integrate run integrate on its Running now row, whatever
   forgetSignature();
   await floorView();
   const { row, tag } = runningRow();
-  assert.equal(tag.textContent, "integrate", "without a label, the stage its def belongs to");
+  assert.equal(tag.textContent, "Integrate", "without a label, the stage its def belongs to");
   assert.doesNotMatch(row.textContent, /check only|\(/);
 });
 

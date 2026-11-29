@@ -118,7 +118,7 @@ test("every stored state has exactly one name, and at most one station", () => {
   assert.deepEqual(Object.keys(STATE).sort(), [...STATES].sort());
   for (const state of STATES) assert.equal(STATIONS.filter((station) => station.states.includes(state)).length, state === "attention" ? 0 : 1, state);
   assert.equal(STATE.merging[0], "Integrating");
-  assert.equal(STATE.approved[0], "Approved, waiting for Integrate");
+  assert.equal(STATE.approved[0], "Changes approved");
   assert.equal(STATE.reverted[0], "Undone");
   assert.deepEqual(statesAt("new"), [], "new holds no issue");
   assert.deepEqual(statesAt("triage"), ["queued", "triaging", "needs_info"]);

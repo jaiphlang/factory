@@ -37,6 +37,8 @@
     "test": "node --test server/*/*.test.mjs test/*.test.mjs",
     "test:remote-worker": "node --test test/remote-worker.e2e.mjs",
     "vendor": "node bin/vendor-mermaid",
-    "chaos": "node chaos/run.mjs"
+    "chaos": "node chaos/run.mjs",
+    "design:check": "node scripts/design-check.mjs",
+    "design:lock": "node scripts/design-lock.mjs && node scripts/design-check.mjs --update"
   }
 }

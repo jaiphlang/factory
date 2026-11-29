@@ -74,7 +74,7 @@ function decision(issue) {
   const act = (action, extra = {}, done) => attempt(() => api(`/issues/${issue.id}/action`, { action, ...extra }), done);
   const note = (key, placeholder, edge) => imageField({ "data-keep": `${issue.id}-${key}`, id: `note-${key}`, placeholder, class: edge });
   const read = (key) => view.querySelector(`#note-${key}`)?.value ?? "";
-  const card = (title, lead, ...body) => h("section", { class: "panel decision" }, h("h2", {}, title), lead instanceof Node ? lead : h("p", {}, lead), body);
+  const card = (title, lead, ...body) => h("section", { class: "panel decision triage" }, h("h2", {}, title), lead instanceof Node ? lead : h("p", {}, lead), body);
   // A decision that comes before the build or before the merge says which.
   const kindCard = (kind, kicker, title, lead, ...body) => h("section", { class: `panel decision ${kind}` },
     kicker ? h("div", { class: "kicker" }, chip(kicker, kind === "plan" ? "plan" : "you")) : null, h("h2", {}, title), lead ? h("p", {}, lead) : null, body);
@@ -154,7 +154,7 @@ function decision(issue) {
       } }, "Edit plan");
       editor.hidden = true;
       const feedback = note("revise", "What should the plan do differently?", "edge-plan");
-      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "btn-plan", onclick: async () => {
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve plan"), class: "btn-approve", onclick: async () => {
         const target = nextNeedsYou(ui.status?.needs_you, issue.id);
         const ok = await act("approve_plan", { plan: editor.value }, "Plan approved");
         if (!ok) return;
@@ -187,7 +187,7 @@ function decision(issue) {
       if (issue.delegated?.state === "done") {
         return kindCard("merge", null, "Accept the child's result?", `Done on ${issue.delegated.child} as ${issue.delegated.issue}. Check it there; nothing is merged here.`,
           issue.summary ? prose(issue.summary) : null,
-          buttons(commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve"), class: "btn-go", onclick: andNext("approve", () => ({}), "Approved") }, "Approve", "issue-approve"),
+          buttons(commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve"), class: "btn-approve", onclick: andNext("approve", () => ({}), "Approved") }, "Approve", "issue-approve"),
             commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject", "issue-reject")),
           h("div", { class: "after" }, nextToggle()));
       }
@@ -197,7 +197,7 @@ function decision(issue) {
       // The builder's tests; Integrate runs the full tests before landing.
       const checkOk = issue.patch?.check !== "failed" || flows;
       const feedback = note("changes", undefined, "edge-review");
-      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve and merge"), class: "btn-review", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
+      const approve = commandButton({ "data-cmd": "approve", "data-primary": "", ...keyAttrs("primary", "Approve and merge"), class: "btn-approve", onclick: andNext("approve", () => ({}), "Approved") }, "Approve and merge", "issue-approve");
       const send = commandButton({ "data-cmd": "send-back", "data-primary": "", class: "btn-review", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Request changes", "primary");
       const blocked = rec === "reject";
       if (blocked) approve.disabled = !ignoredReject.has(issue.id);
@@ -239,10 +239,10 @@ function decision(issue) {
       const buildable = issue.patch && !(submitted && (issue.failed_from === "queued" || issue.after_closed));
       const toBuild = submitted && ["approved", "built", "reviewed"].includes(issue.failed_from);
       const heading = issue.after_closed ? `${issue.after_closed} closed` : `${stage} did not finish`;
-      return h("section", { class: "panel decision" }, h("h2", {}, heading),
+      return h("section", { class: "panel decision attention" }, h("h2", {}, "Needs attention"), h("p", {}, heading),
         ...failureText(issue.error),
         buildable ? h("div", { class: "field" }, h("label", { for: "note-changes" }, "Instructions for the builder"), note("changes", "What should the builder do differently?")) : null,
-        buttons(h("button", { "data-cmd": "retry", class: "btn-go", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
+        buttons(h("button", { "data-cmd": "retry", class: "btn-dark", onclick: () => act("retry", {}, "Retrying") }, "Retry"),
           toBuild && buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("send_to_build", { text: read("changes") }, "Sent to build") }, "Send to build")
             : buildable ? h("button", { "data-cmd": "send-back", onclick: () => act("request_changes", { text: read("changes") }, "Sent back to build") }, "Send back to build") : null,
           commandButton({ "data-cmd": "reject", class: "danger", onclick: () => rejectIssue(issue) }, "Reject issue", "issue-reject"),

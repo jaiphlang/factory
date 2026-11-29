@@ -1,0 +1,428 @@
+# tokens, light
+--chip-bg: var(--chip-bg-1);
+--chip-ink: var(--chip-ink-1);
+--chip-line: var(--chip-line-1);
+--chip-bg-1: var(--uchu-gray-2);
+--chip-ink-1: var(--uchu-yin-6);
+--chip-line-1: var(--uchu-gray-3);
+--chip-bg-2: var(--uchu-gray-2);
+--chip-ink-2: var(--uchu-yin-7);
+--chip-line-2: var(--uchu-gray-4);
+--chip-bg-3: var(--uchu-gray-2);
+--chip-ink-3: var(--uchu-yin-8);
+--chip-line-3: var(--uchu-gray-5);
+--chip-bg-4: var(--uchu-gray-2);
+--chip-ink-4: var(--uchu-yin-9);
+--chip-line-4: var(--uchu-gray-6);
+--chip-bg-5: var(--uchu-gray-2);
+--chip-ink-5: var(--uchu-yin-9);
+--chip-line-5: var(--uchu-gray-8);
+--chip-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 20%, var(--uchu-gray-2));
+--chip-ink-6: color-mix(in oklab, var(--uchu-red-6) 20%, var(--uchu-yin-8));
+--chip-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 20%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+--chip-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 40%, var(--uchu-gray-2));
+--chip-ink-7: color-mix(in oklab, var(--uchu-red-6) 40%, var(--uchu-yin-8));
+--chip-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 40%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+--chip-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 60%, var(--uchu-gray-2));
+--chip-ink-8: color-mix(in oklab, var(--uchu-red-6) 60%, var(--uchu-yin-8));
+--chip-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 60%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+--chip-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 80%, var(--uchu-gray-2));
+--chip-ink-9: color-mix(in oklab, var(--uchu-red-6) 80%, var(--uchu-yin-8));
+--chip-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 80%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+--chip-bg-10: color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1));
+--chip-ink-10: var(--uchu-red-6);
+--chip-line-10: color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3));
+--chip-green-bg: var(--uchu-green-2);
+--chip-green-ink: color-mix(in oklch, var(--uchu-green-9) 70%, var(--uchu-yin-9));
+--chip-red-bg: var(--uchu-red-2);
+--chip-red-ink: color-mix(in oklch, var(--uchu-red-9) 70%, var(--uchu-yin-9));
+--chip-blue-bg: var(--uchu-blue-2);
+--chip-blue-ink: color-mix(in oklch, var(--uchu-blue-9) 70%, var(--uchu-yin-9));
+--chip-amber-bg: var(--uchu-orange-2);
+--chip-amber-ink: color-mix(in oklch, var(--uchu-orange-9) 70%, var(--uchu-yin-9));
+--chip-yellow-bg: var(--uchu-yellow-2);
+--chip-yellow-ink: color-mix(in oklch, var(--uchu-yellow-9) 70%, var(--uchu-yin-9));
+--chip-purple-bg: var(--uchu-purple-2);
+--chip-purple-ink: color-mix(in oklch, var(--uchu-purple-9) 70%, var(--uchu-yin-9));
+--chip-pink-bg: var(--uchu-pink-2);
+--chip-pink-ink: color-mix(in oklch, var(--uchu-pink-9) 70%, var(--uchu-yin-9));
+--chip-score-bad-bg: var(--uchu-red-2);
+--chip-score-bad-ink: color-mix(in oklch, var(--uchu-red-9) 70%, var(--uchu-yin-9));
+--chip-score-mid-bg: var(--uchu-yellow-2);
+--chip-score-mid-ink: color-mix(in oklch, var(--uchu-yellow-9) 70%, var(--uchu-yin-9));
+--chip-score-good-bg: var(--uchu-green-2);
+--chip-score-good-ink: color-mix(in oklch, var(--uchu-green-9) 70%, var(--uchu-yin-9));
+--chip-score-bg-1: var(--chip-bg-10);
+--chip-score-ink-1: var(--chip-ink-10);
+--chip-score-line-1: var(--chip-line-10);
+--chip-score-bg-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 50%, color-mix(in oklab, var(--uchu-orange-6) 12%, var(--uchu-gray-1)));
+--chip-score-ink-2: var(--chip-ink-10);
+--chip-score-line-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 50%, color-mix(in oklab, var(--uchu-orange-6) 35%, var(--uchu-gray-3)));
+--chip-score-bg-3: color-mix(in oklab, var(--uchu-orange-6) 12%, var(--uchu-gray-1));
+--chip-score-ink-3: var(--uchu-orange-7);
+--chip-score-line-3: color-mix(in oklab, var(--uchu-orange-6) 35%, var(--uchu-gray-3));
+--chip-score-bg-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-6) 12%, var(--uchu-gray-1)) 40%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+--chip-score-ink-4: var(--uchu-orange-7);
+--chip-score-line-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-6) 35%, var(--uchu-gray-3)) 40%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+--chip-score-bg-5: color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1));
+--chip-score-ink-5: var(--uchu-yellow-8);
+--chip-score-line-5: color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3));
+--chip-score-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 11%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+--chip-score-ink-6: var(--uchu-yellow-8);
+--chip-score-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 11%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+--chip-score-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 33%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+--chip-score-ink-7: var(--uchu-green-7);
+--chip-score-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 33%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+--chip-score-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 56%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+--chip-score-ink-8: var(--uchu-green-7);
+--chip-score-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 56%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+--chip-score-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 78%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+--chip-score-ink-9: var(--uchu-green-7);
+--chip-score-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 78%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+--chip-score-bg-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 100%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+--chip-score-ink-10: var(--uchu-green-7);
+--chip-score-line-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 100%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+--phase-triage: var(--uchu-pink-9);
+--phase-plan: var(--uchu-purple-5);
+--phase-build: var(--uchu-blue-6);
+--phase-review: var(--uchu-yellow-9);
+--phase-integrate: var(--uchu-orange-8);
+--phase-done: var(--uchu-green-9);
+--phase-triage-ink: var(--uchu-gray-1);
+--phase-triage-line: var(--uchu-pink-8);
+--phase-triage-bg: var(--uchu-pink-6);
+--phase-plan-ink: var(--uchu-gray-1);
+--phase-plan-line: var(--uchu-purple-8);
+--phase-plan-bg: var(--uchu-purple-4);
+--phase-build-ink: var(--uchu-gray-1);
+--phase-build-line: var(--uchu-blue-8);
+--phase-build-bg: var(--uchu-blue-4);
+--phase-review-ink: var(--uchu-gray-1);
+--phase-review-line: var(--uchu-yellow-9);
+--phase-review-bg: var(--uchu-yellow-7);
+--phase-integrate-ink: var(--uchu-gray-1);
+--phase-integrate-line: var(--uchu-orange-8);
+--phase-integrate-bg: var(--uchu-orange-6);
+--phase-done-ink: var(--uchu-gray-1);
+--phase-done-line: var(--uchu-green-8);
+--phase-done-bg: var(--uchu-green-7);
+--phase-shadow: 0 1px 2px color-mix(in oklab, var(--uchu-yin-9) 30%, transparent), 0 2px 6px color-mix(in oklab, var(--uchu-yin-9) 15%, transparent);
+--phase-text-shadow: 0 1px 1px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
+--danger-hint-bg: var(--uchu-red-1);
+--chip-delegated-line: var(--uchu-yin-7);
+--chip-run-bg: var(--uchu-blue-1);
+--btn-go-bg: var(--uchu-green-9);
+--btn-go-line: var(--uchu-green-9);
+--btn-go-ink: var(--on-fill);
+--btn-go-hover-bg: var(--uchu-green-7);
+--btn-go-hover-line: var(--uchu-green-7);
+--btn-approve-bg: var(--uchu-green-6);
+--btn-approve-line: var(--uchu-green-7);
+--btn-approve-ink: var(--uchu-gray-1);
+--btn-approve-hover-bg: var(--uchu-green-5);
+--btn-approve-hover-line: var(--uchu-green-6);
+--btn-triage-bg: var(--phase-triage-bg);
+--btn-triage-line: var(--phase-triage-line);
+--btn-triage-ink: var(--phase-triage-ink);
+--btn-triage-hover-bg: var(--uchu-pink-5);
+--btn-triage-hover-line: var(--uchu-pink-7);
+--btn-plan-bg: var(--uchu-purple-5);
+--btn-plan-line: var(--uchu-purple-5);
+--btn-plan-ink: var(--on-fill);
+--btn-plan-hover-bg: var(--uchu-purple-4);
+--btn-plan-hover-line: var(--uchu-purple-4);
+--btn-review-bg: var(--phase-review-bg);
+--btn-review-line: var(--phase-review-line);
+--btn-review-ink: var(--phase-review-ink);
+--btn-review-hover-bg: var(--uchu-yellow-6);
+--btn-review-hover-line: var(--uchu-yellow-8);
+--btn-dark-bg: var(--uchu-yin-9);
+--btn-dark-line: var(--uchu-yin-9);
+--btn-dark-ink: var(--uchu-gray-1);
+--btn-dark-hover-bg: var(--uchu-yin-7);
+--btn-dark-hover-line: var(--uchu-yin-7);
+--btn-ship-bg: var(--ship-bg);
+--btn-ship-line: var(--ship-bg);
+--btn-ship-ink: var(--ship-ink);
+--btn-ship-hover-bg: var(--ship-bg);
+--btn-ship-hover-line: var(--ship-bg);
+--chip-attention-bg: var(--uchu-red-6);
+--chip-attention-ink: var(--uchu-gray-1);
+--chip-attention-line: var(--uchu-red-8);
+--ship-bg: #3a4655;
+--ship-ink: #fff;
+--chip-shipped-bg: var(--ship-bg);
+--chip-shipped-ink: var(--ship-ink);
+--chip-shipped-line: var(--ship-bg);
+# tokens, dark
+--chip-bg: var(--chip-bg-1);
+--chip-ink: var(--chip-ink-1);
+--chip-line: var(--chip-line-1);
+--chip-bg-1: var(--uchu-yin-8);
+--chip-ink-1: var(--uchu-gray-6);
+--chip-line-1: var(--uchu-yin-7);
+--chip-bg-2: var(--uchu-yin-8);
+--chip-ink-2: var(--uchu-gray-5);
+--chip-line-2: var(--uchu-yin-6);
+--chip-bg-3: var(--uchu-yin-8);
+--chip-ink-3: var(--uchu-gray-4);
+--chip-line-3: var(--uchu-yin-5);
+--chip-bg-4: var(--uchu-yin-8);
+--chip-ink-4: var(--uchu-gray-2);
+--chip-line-4: var(--uchu-yin-4);
+--chip-bg-5: var(--uchu-yin-8);
+--chip-ink-5: var(--uchu-gray-1);
+--chip-line-5: var(--uchu-yin-3);
+--chip-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 20%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+--chip-ink-6: color-mix(in oklab, var(--uchu-red-2) 20%, var(--uchu-gray-5));
+--chip-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 20%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+--chip-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 40%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+--chip-ink-7: color-mix(in oklab, var(--uchu-red-2) 40%, var(--uchu-gray-5));
+--chip-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 40%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+--chip-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 60%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+--chip-ink-8: color-mix(in oklab, var(--uchu-red-2) 60%, var(--uchu-gray-5));
+--chip-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 60%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+--chip-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 80%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+--chip-ink-9: color-mix(in oklab, var(--uchu-red-2) 80%, var(--uchu-gray-5));
+--chip-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 80%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+--chip-bg-10: color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9)));
+--chip-ink-10: var(--uchu-red-2);
+--chip-line-10: color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8));
+--chip-green-bg: color-mix(in oklch, var(--uchu-green-9) 60%, var(--uchu-yin-9));
+--chip-green-ink: var(--uchu-green-1);
+--chip-red-bg: color-mix(in oklch, var(--uchu-red-9) 60%, var(--uchu-yin-9));
+--chip-red-ink: var(--uchu-red-1);
+--chip-blue-bg: color-mix(in oklch, var(--uchu-blue-9) 60%, var(--uchu-yin-9));
+--chip-blue-ink: var(--uchu-blue-1);
+--chip-amber-bg: color-mix(in oklch, var(--uchu-orange-9) 60%, var(--uchu-yin-9));
+--chip-amber-ink: var(--uchu-orange-1);
+--chip-yellow-bg: color-mix(in oklch, var(--uchu-yellow-9) 60%, var(--uchu-yin-9));
+--chip-yellow-ink: var(--uchu-yellow-1);
+--chip-purple-bg: color-mix(in oklch, var(--uchu-purple-9) 60%, var(--uchu-yin-9));
+--chip-purple-ink: var(--uchu-purple-1);
+--chip-pink-bg: color-mix(in oklch, var(--uchu-pink-9) 60%, var(--uchu-yin-9));
+--chip-pink-ink: var(--uchu-pink-1);
+--chip-score-bad-bg: color-mix(in oklch, var(--uchu-red-9) 60%, var(--uchu-yin-9));
+--chip-score-bad-ink: var(--uchu-red-1);
+--chip-score-mid-bg: color-mix(in oklch, var(--uchu-yellow-9) 60%, var(--uchu-yin-9));
+--chip-score-mid-ink: var(--uchu-yellow-1);
+--chip-score-good-bg: color-mix(in oklch, var(--uchu-green-9) 60%, var(--uchu-yin-9));
+--chip-score-good-ink: var(--uchu-green-1);
+--chip-score-bg-1: var(--chip-bg-10);
+--chip-score-ink-1: var(--chip-ink-10);
+--chip-score-line-1: var(--chip-line-10);
+--chip-score-bg-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 50%, color-mix(in oklab, var(--uchu-orange-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+--chip-score-ink-2: var(--chip-ink-10);
+--chip-score-line-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 50%, color-mix(in oklab, var(--uchu-orange-4) 35%, var(--uchu-yin-8)));
+--chip-score-bg-3: color-mix(in oklab, var(--uchu-orange-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9)));
+--chip-score-ink-3: var(--uchu-orange-2);
+--chip-score-line-3: color-mix(in oklab, var(--uchu-orange-4) 35%, var(--uchu-yin-8));
+--chip-score-bg-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 40%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+--chip-score-ink-4: var(--uchu-orange-2);
+--chip-score-line-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-4) 35%, var(--uchu-yin-8)) 40%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+--chip-score-bg-5: color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9)));
+--chip-score-ink-5: var(--uchu-yellow-2);
+--chip-score-line-5: color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8));
+--chip-score-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 11%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+--chip-score-ink-6: var(--uchu-yellow-2);
+--chip-score-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 11%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+--chip-score-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 33%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+--chip-score-ink-7: var(--uchu-green-2);
+--chip-score-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 33%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+--chip-score-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 56%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+--chip-score-ink-8: var(--uchu-green-2);
+--chip-score-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 56%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+--chip-score-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 78%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+--chip-score-ink-9: var(--uchu-green-2);
+--chip-score-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 78%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+--chip-score-bg-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 100%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+--chip-score-ink-10: var(--uchu-green-2);
+--chip-score-line-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 100%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+--phase-triage: var(--uchu-pink-4);
+--phase-plan: var(--uchu-purple-2);
+--phase-build: var(--uchu-blue-3);
+--phase-review: var(--uchu-yellow-4);
+--phase-integrate: var(--uchu-orange-4);
+--phase-done: var(--uchu-green-4);
+--phase-triage-ink: var(--uchu-gray-1);
+--phase-triage-line: var(--uchu-pink-8);
+--phase-triage-bg: var(--uchu-pink-6);
+--phase-plan-ink: var(--uchu-gray-1);
+--phase-plan-line: var(--uchu-purple-8);
+--phase-plan-bg: var(--uchu-purple-4);
+--phase-build-ink: var(--uchu-gray-1);
+--phase-build-line: var(--uchu-blue-8);
+--phase-build-bg: var(--uchu-blue-4);
+--phase-review-ink: var(--uchu-gray-1);
+--phase-review-line: var(--uchu-yellow-9);
+--phase-review-bg: var(--uchu-yellow-7);
+--phase-integrate-ink: var(--uchu-gray-1);
+--phase-integrate-line: var(--uchu-orange-8);
+--phase-integrate-bg: var(--uchu-orange-6);
+--phase-done-ink: var(--uchu-gray-1);
+--phase-done-line: var(--uchu-green-8);
+--phase-done-bg: var(--uchu-green-7);
+--phase-shadow: 0 1px 2px color-mix(in oklab, var(--uchu-yin-9) 70%, transparent), 0 2px 6px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
+--phase-text-shadow: 0 1px 1px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
+--danger-hint-bg: color-mix(in oklch, var(--uchu-yin-9) 22%, transparent);
+--chip-delegated-line: var(--uchu-blue-7);
+--chip-run-bg: var(--chip-blue-bg);
+--btn-go-bg: var(--uchu-green-9);
+--btn-go-line: var(--uchu-green-9);
+--btn-go-ink: var(--on-fill);
+--btn-go-hover-bg: var(--uchu-green-7);
+--btn-go-hover-line: var(--uchu-green-7);
+--btn-approve-bg: var(--uchu-green-6);
+--btn-approve-line: var(--uchu-green-7);
+--btn-approve-ink: var(--uchu-gray-1);
+--btn-approve-hover-bg: var(--uchu-green-5);
+--btn-approve-hover-line: var(--uchu-green-6);
+--btn-triage-bg: var(--phase-triage-bg);
+--btn-triage-line: var(--phase-triage-line);
+--btn-triage-ink: var(--phase-triage-ink);
+--btn-triage-hover-bg: var(--uchu-pink-5);
+--btn-triage-hover-line: var(--uchu-pink-7);
+--btn-plan-bg: var(--uchu-purple-5);
+--btn-plan-line: var(--uchu-purple-5);
+--btn-plan-ink: var(--on-fill);
+--btn-plan-hover-bg: var(--uchu-purple-4);
+--btn-plan-hover-line: var(--uchu-purple-4);
+--btn-review-bg: var(--phase-review-bg);
+--btn-review-line: var(--phase-review-line);
+--btn-review-ink: var(--phase-review-ink);
+--btn-review-hover-bg: var(--uchu-yellow-6);
+--btn-review-hover-line: var(--uchu-yellow-8);
+--btn-dark-bg: var(--uchu-yin-9);
+--btn-dark-line: var(--uchu-yin-9);
+--btn-dark-ink: var(--uchu-gray-1);
+--btn-dark-hover-bg: var(--uchu-yin-7);
+--btn-dark-hover-line: var(--uchu-yin-7);
+--btn-ship-bg: var(--ship-bg);
+--btn-ship-line: var(--ship-bg);
+--btn-ship-ink: var(--ship-ink);
+--btn-ship-hover-bg: var(--ship-bg);
+--btn-ship-hover-line: var(--ship-bg);
+--chip-attention-bg: var(--uchu-red-6);
+--chip-attention-ink: var(--uchu-gray-1);
+--chip-attention-line: var(--uchu-red-8);
+--ship-bg: #3a4655;
+--ship-ink: #fff;
+--chip-shipped-bg: var(--ship-bg);
+--chip-shipped-ink: var(--ship-ink);
+--chip-shipped-line: var(--ship-bg);
+# rules
+.chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8); border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--chip-ink); background: var(--chip-bg); border: 1px solid var(--chip-line); }
+.chip.risk.scale-2 { background: var(--chip-bg-2); color: var(--chip-ink-2); border-color: var(--chip-line-2); }
+.chip.risk.scale-3 { background: var(--chip-bg-3); color: var(--chip-ink-3); border-color: var(--chip-line-3); }
+.chip.risk.scale-4 { background: var(--chip-bg-4); color: var(--chip-ink-4); border-color: var(--chip-line-4); }
+.chip.risk.scale-5 { background: var(--chip-bg-5); color: var(--chip-ink-5); border-color: var(--chip-line-5); }
+.chip.risk.scale-6 { background: var(--chip-bg-6); color: var(--chip-ink-6); border-color: var(--chip-line-6); }
+.chip.risk.scale-7 { background: var(--chip-bg-7); color: var(--chip-ink-7); border-color: var(--chip-line-7); }
+.chip.risk.scale-8 { background: var(--chip-bg-8); color: var(--chip-ink-8); border-color: var(--chip-line-8); }
+.chip.risk.scale-9 { background: var(--chip-bg-9); color: var(--chip-ink-9); border-color: var(--chip-line-9); }
+.chip.bad, .chip.risk.scale-10 { background: var(--chip-bg-10); color: var(--chip-ink-10); border-color: var(--chip-line-10); }
+.chip.you { background: var(--chip-amber-bg); color: var(--chip-amber-ink); border-color: var(--chip-amber-ink); }
+.chip.plan { background: var(--chip-purple-bg); color: var(--chip-purple-ink); border-color: var(--chip-purple-ink); }
+.chip.run { background: var(--chip-run-bg); color: var(--chip-blue-ink); border-color: var(--chip-blue-ink); }
+.chip.ok { background: var(--chip-green-bg); color: var(--chip-green-ink); border-color: var(--chip-green-ink); }
+.chip.green { background: var(--chip-green-bg); color: var(--chip-green-ink); border-color: var(--chip-green-ink); }
+.chip.yellow { background: var(--chip-yellow-bg); color: var(--chip-yellow-ink); border-color: var(--chip-yellow-ink); }
+.chip.hold { background: var(--chip-amber-bg); color: var(--chip-amber-ink); border-color: var(--chip-amber-ink); }
+.chip.agent { background: var(--chip-purple-bg); color: var(--chip-purple-ink); border-color: var(--chip-purple-ink); }
+.chip.attention::before, .chip.ask::before { display: inline-grid; place-items: center; box-sizing: border-box; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; font: 900 12px/1 var(--sans); }
+.chip > .dot { width: 6px; height: 6px; margin-left: 0; border: 0; background: currentColor; opacity: 1; animation: chip-dot 1.4s ease-in-out infinite; }
+@keyframes chip-dot { 50% { opacity: 0.4; } }
+.chip.attention::before, .chip.ask::before { margin-left: -4px; }
+.chip.attention::before { content: "!"; }
+.chip.ask::before { content: "?"; }
+.chip.run.delegated { background: var(--chip-blue-bg); color: var(--uchu-gray-1); border-color: var(--chip-delegated-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.ok.shipped { background: var(--chip-shipped-bg); color: var(--chip-shipped-ink); border-color: var(--chip-shipped-line); }
+.chip.bad.attention { background: var(--chip-attention-bg); color: var(--chip-attention-ink); border-color: var(--chip-attention-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-triage { background: var(--phase-triage-bg); color: var(--phase-triage-ink); border-color: var(--phase-triage-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-plan { background: var(--phase-plan-bg); color: var(--phase-plan-ink); border-color: var(--phase-plan-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-build { background: var(--phase-build-bg); color: var(--phase-build-ink); border-color: var(--phase-build-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-review { background: var(--phase-review-bg); color: var(--phase-review-ink); border-color: var(--phase-review-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-integrate { background: var(--phase-integrate-bg); color: var(--phase-integrate-ink); border-color: var(--phase-integrate-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-done { background: var(--phase-done-bg); color: var(--phase-done-ink); border-color: var(--phase-done-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.score.bad { background: var(--chip-score-bad-bg); color: var(--chip-score-bad-ink); border-color: var(--chip-score-bad-ink); }
+.chip.score.yellow { background: var(--chip-score-mid-bg); color: var(--chip-score-mid-ink); border-color: var(--chip-score-mid-ink); }
+.chip.score.green { background: var(--chip-score-good-bg); color: var(--chip-score-good-ink); border-color: var(--chip-score-good-ink); }
+.chip.score.s-1 { background: var(--chip-score-bg-1); color: var(--chip-score-ink-1); border-color: var(--chip-score-line-1); }
+.chip.score.s-2 { background: var(--chip-score-bg-2); color: var(--chip-score-ink-2); border-color: var(--chip-score-line-2); }
+.chip.score.s-3 { background: var(--chip-score-bg-3); color: var(--chip-score-ink-3); border-color: var(--chip-score-line-3); }
+.chip.score.s-4 { background: var(--chip-score-bg-4); color: var(--chip-score-ink-4); border-color: var(--chip-score-line-4); }
+.chip.score.s-5 { background: var(--chip-score-bg-5); color: var(--chip-score-ink-5); border-color: var(--chip-score-line-5); }
+.chip.score.s-6 { background: var(--chip-score-bg-6); color: var(--chip-score-ink-6); border-color: var(--chip-score-line-6); }
+.chip.score.s-7 { background: var(--chip-score-bg-7); color: var(--chip-score-ink-7); border-color: var(--chip-score-line-7); }
+.chip.score.s-8 { background: var(--chip-score-bg-8); color: var(--chip-score-ink-8); border-color: var(--chip-score-line-8); }
+.chip.score.s-9 { background: var(--chip-score-bg-9); color: var(--chip-score-ink-9); border-color: var(--chip-score-line-9); }
+.chip.score.s-10 { background: var(--chip-score-bg-10); color: var(--chip-score-ink-10); border-color: var(--chip-score-line-10); }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+button.btn-go, button.btn-approve, button.btn-triage, button.btn-plan, button.btn-review, button.btn-dark, button.btn-ship { color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-line); text-shadow: var(--phase-text-shadow); }
+button.btn-go { --btn-bg: var(--btn-go-bg); --btn-line: var(--btn-go-line); --btn-ink: var(--btn-go-ink); --btn-hover-bg: var(--btn-go-hover-bg); --btn-hover-line: var(--btn-go-hover-line); }
+button.btn-approve { --btn-bg: var(--btn-approve-bg); --btn-line: var(--btn-approve-line); --btn-ink: var(--btn-approve-ink); --btn-hover-bg: var(--btn-approve-hover-bg); --btn-hover-line: var(--btn-approve-hover-line); }
+button.btn-triage { --btn-bg: var(--btn-triage-bg); --btn-line: var(--btn-triage-line); --btn-ink: var(--btn-triage-ink); --btn-hover-bg: var(--btn-triage-hover-bg); --btn-hover-line: var(--btn-triage-hover-line); }
+button.btn-plan { --btn-bg: var(--btn-plan-bg); --btn-line: var(--btn-plan-line); --btn-ink: var(--btn-plan-ink); --btn-hover-bg: var(--btn-plan-hover-bg); --btn-hover-line: var(--btn-plan-hover-line); }
+button.btn-review { --btn-bg: var(--btn-review-bg); --btn-line: var(--btn-review-line); --btn-ink: var(--btn-review-ink); --btn-hover-bg: var(--btn-review-hover-bg); --btn-hover-line: var(--btn-review-hover-line); }
+button.btn-dark { --btn-bg: var(--btn-dark-bg); --btn-line: var(--btn-dark-line); --btn-ink: var(--btn-dark-ink); --btn-hover-bg: var(--btn-dark-hover-bg); --btn-hover-line: var(--btn-dark-hover-line); }
+button.btn-ship { --btn-bg: var(--btn-ship-bg); --btn-line: var(--btn-ship-line); --btn-ink: var(--btn-ship-ink); --btn-hover-bg: var(--btn-ship-bg); --btn-hover-line: var(--btn-ship-line); }
+button.btn-go:hover, button.btn-approve:hover, button.btn-triage:hover, button.btn-plan:hover, button.btn-review:hover, button.btn-dark:hover, button.btn-ship:hover { background: var(--btn-hover-bg); border-color: var(--btn-hover-line); }
+button.btn-ship:hover { filter: brightness(1.15); }
+textarea.edge-triage { border-color: var(--btn-triage-line); }
+textarea.edge-plan { border-color: var(--btn-plan-line); }
+textarea.edge-review { border-color: var(--btn-review-line); }
+textarea.edge-approve { border-color: var(--btn-approve-line); }
+.item > .row, .item > .chip { align-self: start; margin-top: 1px; }
+.station { position: relative; display: grid; justify-items: center; gap: var(--space-4); padding: 0 var(--space-4); color: var(--text); text-align: center; }
+.station.active b { text-decoration: underline; }
+.station:hover { text-decoration: none; }
+.station .lamp { display: grid; place-items: center; width: 38px; height: 38px; font: 600 14px var(--mono); color: var(--faint); background: var(--surface); border: 1px solid var(--line); border-radius: 50%; }
+.station.busy .lamp, .station.running .lamp, .station.waiting .lamp { color: var(--hue); border-color: var(--hue); background: color-mix(in oklch, var(--hue) var(--tint), var(--surface)); }
+.station.closed.busy .lamp, .station.closed.running .lamp, .station.closed.waiting .lamp { color: var(--text); border-color: var(--line); background: var(--surface); }
+.station.blocked .lamp { color: var(--muted); border-style: dashed; }
+.station.done { --hue: var(--phase-done); }
+.station button.lamp.add { padding: 0; font: 600 20px/1 var(--sans); color: var(--on-fill); background: var(--uchu-yin-8); border-color: var(--uchu-yin-8); cursor: pointer; }
+.station button.lamp.add:hover { background: var(--uchu-yin-8); filter: brightness(1.15); }
+.station.triage { --hue: var(--phase-triage); }
+.station.plan { --hue: var(--phase-plan); }
+.station.build { --hue: var(--phase-build); }
+.station.review { --hue: var(--phase-review); }
+.station.integrate { --hue: var(--phase-integrate); }
+.station.triage.busy .lamp, .station.triage.running .lamp, .station.triage.waiting .lamp { color: var(--phase-triage-ink); border-color: var(--phase-triage-line); background: var(--phase-triage-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.plan.busy .lamp, .station.plan.running .lamp, .station.plan.waiting .lamp { color: var(--phase-plan-ink); border-color: var(--phase-plan-line); background: var(--phase-plan-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.build.busy .lamp, .station.build.running .lamp, .station.build.waiting .lamp { color: var(--phase-build-ink); border-color: var(--phase-build-line); background: var(--phase-build-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.review.busy .lamp, .station.review.running .lamp, .station.review.waiting .lamp { color: var(--phase-review-ink); border-color: var(--phase-review-line); background: var(--phase-review-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.integrate.busy .lamp, .station.integrate.running .lamp, .station.integrate.waiting .lamp { color: var(--phase-integrate-ink); border-color: var(--phase-integrate-line); background: var(--phase-integrate-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.done.busy .lamp, .station.done.running .lamp, .station.done.waiting .lamp { color: var(--phase-done-ink); border-color: var(--phase-done-line); background: var(--phase-done-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station b { font-size: 13px; }
+.station small { font-size: 12px; color: var(--muted); }
+.station .dots { display: flex; align-items: center; gap: var(--space-4); min-height: 10px; font: 600 11px var(--mono); color: var(--muted); }
+.dots i, .line-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
+.dots i.running, .line-legend i.running { background: color-mix(in oklab, var(--muted) 70%, transparent); border-color: var(--muted); animation: pulse-fill 1.4s ease-in-out infinite; }
+@keyframes pulse-fill { 50% { background-color: color-mix(in oklab, var(--muted) 20%, transparent); } }
+.dots i.yours, .line-legend i.yours { display: inline-grid; place-items: center; border-color: var(--muted); font: 900 12px/1 var(--sans); font-style: normal; color: var(--muted); }
+.dots i.yours::before, .line-legend i.yours::before { content: "?"; }
+.dots i.blocked, .line-legend i.blocked { border-style: dotted; border-width: 2px; opacity: 0.7; }
+.line-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-4) var(--space-16); margin: var(--space-16) 0 0; font-size: 12px; }
+.line-legend span { display: inline-flex; align-items: center; gap: var(--space-4); }
+.station-bar { gap: var(--space-12); margin-bottom: var(--space-12); }
+.station-bar .muted { flex: 1; }
+.decision { border-color: color-mix(in oklch, var(--amber) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand); }
+.decision.plan { border-color: color-mix(in oklch, var(--purple) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--purple); }
+.decision.triage { border-color: var(--phase-triage-line); box-shadow: inset 3px 0 0 var(--phase-triage-bg); }
+.decision.merge { border-color: var(--phase-review-line); box-shadow: inset 3px 0 0 var(--phase-review-bg); }
+.decision.attention { border-color: var(--chip-attention-line); box-shadow: inset 3px 0 0 var(--chip-attention-bg); }
+.decision .kicker { margin-bottom: var(--space-8); }
+.decision > h2 { margin: 0 0 var(--space-8); font-size: 18px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.decision > p { color: var(--muted); }
+.decision .prose { margin: var(--space-8) 0; }
+.decision .rec { margin-top: var(--space-12); }
+.decision .rec > .chip { padding: var(--space-4) var(--space-12); }
+.decision .rec .verdict-reason { margin: var(--space-8) 0 0; font-weight: 600; }
+.decision .rec .prose { margin: var(--space-8) 0 0; }
+.decision .why { margin-top: var(--space-16); }
+.decision .why h3, .scores h3 { margin-bottom: var(--space-4); font-size: 12px; font-weight: 600; color: var(--muted); }
+.decision .anno-body .prose, .anno-body .prose > * { margin: 0; }
+.decision .actions, .after { margin-top: var(--space-12); }
+.decision .ignore-reject { display: flex; margin-top: var(--space-12); }

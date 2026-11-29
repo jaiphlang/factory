@@ -125,26 +125,102 @@
   --yellow: var(--uchu-yellow-9);
   --purple: var(--uchu-purple-5);
   --tint: 12%;
-  /* Chip backgrounds: the light uchu step of each hue. */
-  --green-soft: var(--uchu-green-2);
-  --red-soft: var(--uchu-red-1);
-  --blue-soft: var(--uchu-blue-2);
-  --amber-soft: var(--uchu-orange-2);
-  --yellow-soft: var(--uchu-yellow-2);
-  --purple-soft: var(--uchu-purple-1);
-  --pink-soft: var(--uchu-pink-2);
+
+  /* Chips (light): every chip colour, and nothing else feeds them.
+     Border and text share the ink. */
+
+  /* Risk and priority, 1-10 (the pre-uchu scale on uchu colours): 1 is
+     the plain chip; to 5 only text and border strengthen on the plain
+     fill; 6-10 drift to uchu red. Flat uchu steps only, no mixing. */
+  --chip-bg: var(--chip-bg-1);
+  --chip-ink: var(--chip-ink-1);
+  --chip-line: var(--chip-line-1);
+  --chip-bg-1: var(--uchu-gray-2);
+  --chip-ink-1: var(--uchu-yin-6);
+  --chip-line-1: var(--uchu-gray-3);
+  --chip-bg-2: var(--uchu-gray-2);
+  --chip-ink-2: var(--uchu-yin-7);
+  --chip-line-2: var(--uchu-gray-4);
+  --chip-bg-3: var(--uchu-gray-2);
+  --chip-ink-3: var(--uchu-yin-8);
+  --chip-line-3: var(--uchu-gray-5);
+  --chip-bg-4: var(--uchu-gray-2);
+  --chip-ink-4: var(--uchu-yin-9);
+  --chip-line-4: var(--uchu-gray-6);
+  --chip-bg-5: var(--uchu-gray-2);
+  --chip-ink-5: var(--uchu-yin-9);
+  --chip-line-5: var(--uchu-gray-8);
+  --chip-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 20%, var(--uchu-gray-2));
+  --chip-ink-6: color-mix(in oklab, var(--uchu-red-6) 20%, var(--uchu-yin-8));
+  --chip-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 20%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+  --chip-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 40%, var(--uchu-gray-2));
+  --chip-ink-7: color-mix(in oklab, var(--uchu-red-6) 40%, var(--uchu-yin-8));
+  --chip-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 40%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+  --chip-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 60%, var(--uchu-gray-2));
+  --chip-ink-8: color-mix(in oklab, var(--uchu-red-6) 60%, var(--uchu-yin-8));
+  --chip-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 60%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+  --chip-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 80%, var(--uchu-gray-2));
+  --chip-ink-9: color-mix(in oklab, var(--uchu-red-6) 80%, var(--uchu-yin-8));
+  --chip-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 80%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-gray-3)));
+  --chip-bg-10: color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1));
+  --chip-ink-10: var(--uchu-red-6);
+  --chip-line-10: color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3));
+  --chip-green-bg: var(--uchu-green-2);
+  --chip-green-ink: color-mix(in oklch, var(--uchu-green-9) 70%, var(--uchu-yin-9));
+  --chip-red-bg: var(--uchu-red-2);
+  --chip-red-ink: color-mix(in oklch, var(--uchu-red-9) 70%, var(--uchu-yin-9));
+  --chip-blue-bg: var(--uchu-blue-2);
+  --chip-blue-ink: color-mix(in oklch, var(--uchu-blue-9) 70%, var(--uchu-yin-9));
+  --chip-amber-bg: var(--uchu-orange-2);
+  --chip-amber-ink: color-mix(in oklch, var(--uchu-orange-9) 70%, var(--uchu-yin-9));
+  --chip-yellow-bg: var(--uchu-yellow-2);
+  --chip-yellow-ink: color-mix(in oklch, var(--uchu-yellow-9) 70%, var(--uchu-yin-9));
+  --chip-purple-bg: var(--uchu-purple-2);
+  --chip-purple-ink: color-mix(in oklch, var(--uchu-purple-9) 70%, var(--uchu-yin-9));
+  --chip-pink-bg: var(--uchu-pink-2);
+  --chip-pink-ink: color-mix(in oklch, var(--uchu-pink-9) 70%, var(--uchu-yin-9));
+  /* Score gradation (confidence, quality): red, yellow, green. */
+  --chip-score-bad-bg: var(--uchu-red-2);
+  --chip-score-bad-ink: color-mix(in oklch, var(--uchu-red-9) 70%, var(--uchu-yin-9));
+  --chip-score-mid-bg: var(--uchu-yellow-2);
+  --chip-score-mid-ink: color-mix(in oklch, var(--uchu-yellow-9) 70%, var(--uchu-yin-9));
+  --chip-score-good-bg: var(--uchu-green-2);
+  --chip-score-good-ink: color-mix(in oklch, var(--uchu-green-9) 70%, var(--uchu-yin-9));
+
+  /* Scores 1-10: red (poor) through yellow (average) to green (good);
+     the further from the middle, the stronger. */
+  --chip-score-bg-1: var(--chip-bg-10);
+  --chip-score-ink-1: var(--chip-ink-10);
+  --chip-score-line-1: var(--chip-line-10);
+  --chip-score-bg-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 12%, var(--uchu-gray-1)) 50%, color-mix(in oklab, var(--uchu-orange-6) 12%, var(--uchu-gray-1)));
+  --chip-score-ink-2: var(--chip-ink-10);
+  --chip-score-line-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-6) 35%, var(--uchu-gray-3)) 50%, color-mix(in oklab, var(--uchu-orange-6) 35%, var(--uchu-gray-3)));
+  --chip-score-bg-3: color-mix(in oklab, var(--uchu-orange-6) 12%, var(--uchu-gray-1));
+  --chip-score-ink-3: var(--uchu-orange-7);
+  --chip-score-line-3: color-mix(in oklab, var(--uchu-orange-6) 35%, var(--uchu-gray-3));
+  --chip-score-bg-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-6) 12%, var(--uchu-gray-1)) 40%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+  --chip-score-ink-4: var(--uchu-orange-7);
+  --chip-score-line-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-6) 35%, var(--uchu-gray-3)) 40%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+  --chip-score-bg-5: color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1));
+  --chip-score-ink-5: var(--uchu-yellow-8);
+  --chip-score-line-5: color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3));
+  --chip-score-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 11%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+  --chip-score-ink-6: var(--uchu-yellow-8);
+  --chip-score-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 11%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+  --chip-score-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 33%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+  --chip-score-ink-7: var(--uchu-green-7);
+  --chip-score-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 33%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+  --chip-score-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 56%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+  --chip-score-ink-8: var(--uchu-green-7);
+  --chip-score-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 56%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+  --chip-score-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 78%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+  --chip-score-ink-9: var(--uchu-green-7);
+  --chip-score-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 78%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
+  --chip-score-bg-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 12%, var(--uchu-gray-1)) 100%, color-mix(in oklab, var(--uchu-yellow-6) 12%, var(--uchu-gray-1)));
+  --chip-score-ink-10: var(--uchu-green-7);
+  --chip-score-line-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-6) 35%, var(--uchu-gray-3)) 100%, color-mix(in oklab, var(--uchu-yellow-6) 35%, var(--uchu-gray-3)));
 
   /* Button colours: each is its own uchu step or a mix of two, so no shared hue rule can tint a button. */
-  --btn-triage-bg: color-mix(in oklch, var(--uchu-pink-9) 75%, var(--uchu-yin-9));
-  --btn-triage-ink: var(--uchu-gray-1);
-  --btn-plan-bg: var(--uchu-purple-5);
-  --btn-plan-ink: var(--uchu-gray-1);
-  --btn-review-bg: var(--uchu-yellow-6);
-  --btn-review-ink: var(--uchu-yin-9);
-  --btn-ship-bg: var(--uchu-yin-8);
-  --btn-ship-ink: var(--uchu-gray-1);
-  --btn-go-bg: color-mix(in oklch, var(--uchu-green-9) 80%, var(--uchu-yin-9));
-  --btn-go-ink: var(--uchu-gray-1);
 
 
   /* One hue per phase: its tag and its circle on the Floor. */
@@ -154,6 +230,78 @@
   --phase-review: var(--uchu-yellow-9);
   --phase-integrate: var(--uchu-orange-8);
   --phase-done: var(--uchu-green-9);
+
+  /* Phase colours: one set for the phase circle and the phase tag. */
+  --phase-triage-ink: var(--uchu-gray-1);
+  --phase-triage-line: var(--uchu-pink-8);
+  --phase-triage-bg: var(--uchu-pink-6);
+  --phase-plan-ink: var(--uchu-gray-1);
+  --phase-plan-line: var(--uchu-purple-8);
+  --phase-plan-bg: var(--uchu-purple-4);
+  --phase-build-ink: var(--uchu-gray-1);
+  --phase-build-line: var(--uchu-blue-8);
+  --phase-build-bg: var(--uchu-blue-4);
+  --phase-review-ink: var(--uchu-gray-1);
+  --phase-review-line: var(--uchu-yellow-9);
+  --phase-review-bg: var(--uchu-yellow-7);
+  --phase-integrate-ink: var(--uchu-gray-1);
+  --phase-integrate-line: var(--uchu-orange-8);
+  --phase-integrate-bg: var(--uchu-orange-6);
+  --phase-done-ink: var(--uchu-gray-1);
+  --phase-done-line: var(--uchu-green-8);
+  --phase-done-bg: var(--uchu-green-7);
+  --phase-shadow: 0 1px 2px color-mix(in oklab, var(--uchu-yin-9) 30%, transparent), 0 2px 6px color-mix(in oklab, var(--uchu-yin-9) 15%, transparent);
+  --phase-text-shadow: 0 1px 1px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
+  --danger-hint-bg: var(--uchu-red-1);
+  --chip-delegated-line: var(--uchu-yin-7);
+  --chip-run-bg: var(--uchu-blue-1);
+
+  /* Buttons: each kind's fill, border, text and hover. */
+  --btn-go-bg: var(--uchu-green-9);
+  --btn-go-line: var(--uchu-green-9);
+  --btn-go-ink: var(--on-fill);
+  --btn-go-hover-bg: var(--uchu-green-7);
+  --btn-go-hover-line: var(--uchu-green-7);
+  --btn-approve-bg: var(--uchu-green-6);
+  --btn-approve-line: var(--uchu-green-7);
+  --btn-approve-ink: var(--uchu-gray-1);
+  --btn-approve-hover-bg: var(--uchu-green-5);
+  --btn-approve-hover-line: var(--uchu-green-6);
+  --btn-triage-bg: var(--phase-triage-bg);
+  --btn-triage-line: var(--phase-triage-line);
+  --btn-triage-ink: var(--phase-triage-ink);
+  --btn-triage-hover-bg: var(--uchu-pink-5);
+  --btn-triage-hover-line: var(--uchu-pink-7);
+  --btn-plan-bg: var(--uchu-purple-5);
+  --btn-plan-line: var(--uchu-purple-5);
+  --btn-plan-ink: var(--on-fill);
+  --btn-plan-hover-bg: var(--uchu-purple-4);
+  --btn-plan-hover-line: var(--uchu-purple-4);
+  --btn-review-bg: var(--phase-review-bg);
+  --btn-review-line: var(--phase-review-line);
+  --btn-review-ink: var(--phase-review-ink);
+  --btn-review-hover-bg: var(--uchu-yellow-6);
+  --btn-review-hover-line: var(--uchu-yellow-8);
+  --btn-dark-bg: var(--uchu-yin-9);
+  --btn-dark-line: var(--uchu-yin-9);
+  --btn-dark-ink: var(--uchu-gray-1);
+  --btn-dark-hover-bg: var(--uchu-yin-7);
+  --btn-dark-hover-line: var(--uchu-yin-7);
+  --btn-ship-bg: var(--ship-bg);
+  --btn-ship-line: var(--ship-bg);
+  --btn-ship-ink: var(--ship-ink);
+  --btn-ship-hover-bg: var(--ship-bg);
+  --btn-ship-hover-line: var(--ship-bg);
+  /* Needs attention: solid red, white text. */
+  --chip-attention-bg: var(--uchu-red-6);
+  --chip-attention-ink: var(--uchu-gray-1);
+  --chip-attention-line: var(--uchu-red-8);
+  /* Ship: the pre-uchu dark slate blue, for the Ship button and the Shipped tag (not uchu, by request). */
+  --ship-bg: #3a4655;
+  --ship-ink: #fff;
+  --chip-shipped-bg: var(--ship-bg);
+  --chip-shipped-ink: var(--ship-ink);
+  --chip-shipped-line: var(--ship-bg);
 
   --mono: "Fira Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -202,26 +350,101 @@
   --yellow: var(--uchu-yellow-4);
   --purple: var(--uchu-purple-3);
   --tint: 18%;
-  /* Chip backgrounds: the hue darkened into the surface. */
-  --green-soft: color-mix(in oklch, var(--uchu-green-9) 45%, var(--surface));
-  --red-soft: color-mix(in oklch, var(--uchu-red-9) 45%, var(--surface));
-  --blue-soft: color-mix(in oklch, var(--uchu-blue-9) 45%, var(--surface));
-  --amber-soft: color-mix(in oklch, var(--uchu-orange-9) 45%, var(--surface));
-  --yellow-soft: color-mix(in oklch, var(--uchu-yellow-9) 45%, var(--surface));
-  --purple-soft: color-mix(in oklch, var(--uchu-purple-9) 45%, var(--surface));
-  --pink-soft: color-mix(in oklch, var(--uchu-pink-9) 45%, var(--surface));
+
+  /* Chips (dark, flipped): every chip colour, and nothing else feeds them.
+     Border and text share the ink. */
+
+  /* Risk and priority, 1-10 (the pre-uchu scale on uchu colours): 1 is
+     the plain chip; to 5 only text and border strengthen on the plain
+     fill; 6-10 drift to uchu red. Flat uchu steps only, no mixing. */
+  --chip-bg: var(--chip-bg-1);
+  --chip-ink: var(--chip-ink-1);
+  --chip-line: var(--chip-line-1);
+  --chip-bg-1: var(--uchu-yin-8);
+  --chip-ink-1: var(--uchu-gray-6);
+  --chip-line-1: var(--uchu-yin-7);
+  --chip-bg-2: var(--uchu-yin-8);
+  --chip-ink-2: var(--uchu-gray-5);
+  --chip-line-2: var(--uchu-yin-6);
+  --chip-bg-3: var(--uchu-yin-8);
+  --chip-ink-3: var(--uchu-gray-4);
+  --chip-line-3: var(--uchu-yin-5);
+  --chip-bg-4: var(--uchu-yin-8);
+  --chip-ink-4: var(--uchu-gray-2);
+  --chip-line-4: var(--uchu-yin-4);
+  --chip-bg-5: var(--uchu-yin-8);
+  --chip-ink-5: var(--uchu-gray-1);
+  --chip-line-5: var(--uchu-yin-3);
+  --chip-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 20%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+  --chip-ink-6: color-mix(in oklab, var(--uchu-red-2) 20%, var(--uchu-gray-5));
+  --chip-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 20%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+  --chip-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 40%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+  --chip-ink-7: color-mix(in oklab, var(--uchu-red-2) 40%, var(--uchu-gray-5));
+  --chip-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 40%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+  --chip-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 60%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+  --chip-ink-8: color-mix(in oklab, var(--uchu-red-2) 60%, var(--uchu-gray-5));
+  --chip-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 60%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+  --chip-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 80%, color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9)));
+  --chip-ink-9: color-mix(in oklab, var(--uchu-red-2) 80%, var(--uchu-gray-5));
+  --chip-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 80%, color-mix(in oklch, var(--uchu-gray-5) 35%, var(--uchu-yin-8)));
+  --chip-bg-10: color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9)));
+  --chip-ink-10: var(--uchu-red-2);
+  --chip-line-10: color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8));
+  --chip-green-bg: color-mix(in oklch, var(--uchu-green-9) 60%, var(--uchu-yin-9));
+  --chip-green-ink: var(--uchu-green-1);
+  --chip-red-bg: color-mix(in oklch, var(--uchu-red-9) 60%, var(--uchu-yin-9));
+  --chip-red-ink: var(--uchu-red-1);
+  --chip-blue-bg: color-mix(in oklch, var(--uchu-blue-9) 60%, var(--uchu-yin-9));
+  --chip-blue-ink: var(--uchu-blue-1);
+  --chip-amber-bg: color-mix(in oklch, var(--uchu-orange-9) 60%, var(--uchu-yin-9));
+  --chip-amber-ink: var(--uchu-orange-1);
+  --chip-yellow-bg: color-mix(in oklch, var(--uchu-yellow-9) 60%, var(--uchu-yin-9));
+  --chip-yellow-ink: var(--uchu-yellow-1);
+  --chip-purple-bg: color-mix(in oklch, var(--uchu-purple-9) 60%, var(--uchu-yin-9));
+  --chip-purple-ink: var(--uchu-purple-1);
+  --chip-pink-bg: color-mix(in oklch, var(--uchu-pink-9) 60%, var(--uchu-yin-9));
+  --chip-pink-ink: var(--uchu-pink-1);
+  /* Score gradation (confidence, quality): red, yellow, green. */
+  --chip-score-bad-bg: color-mix(in oklch, var(--uchu-red-9) 60%, var(--uchu-yin-9));
+  --chip-score-bad-ink: var(--uchu-red-1);
+  --chip-score-mid-bg: color-mix(in oklch, var(--uchu-yellow-9) 60%, var(--uchu-yin-9));
+  --chip-score-mid-ink: var(--uchu-yellow-1);
+  --chip-score-good-bg: color-mix(in oklch, var(--uchu-green-9) 60%, var(--uchu-yin-9));
+  --chip-score-good-ink: var(--uchu-green-1);
+
+  /* Scores 1-10, flipped. */
+  --chip-score-bg-1: var(--chip-bg-10);
+  --chip-score-ink-1: var(--chip-ink-10);
+  --chip-score-line-1: var(--chip-line-10);
+  --chip-score-bg-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 50%, color-mix(in oklab, var(--uchu-orange-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+  --chip-score-ink-2: var(--chip-ink-10);
+  --chip-score-line-2: color-mix(in oklab, color-mix(in oklab, var(--uchu-red-2) 35%, var(--uchu-yin-8)) 50%, color-mix(in oklab, var(--uchu-orange-4) 35%, var(--uchu-yin-8)));
+  --chip-score-bg-3: color-mix(in oklab, var(--uchu-orange-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9)));
+  --chip-score-ink-3: var(--uchu-orange-2);
+  --chip-score-line-3: color-mix(in oklab, var(--uchu-orange-4) 35%, var(--uchu-yin-8));
+  --chip-score-bg-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 40%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+  --chip-score-ink-4: var(--uchu-orange-2);
+  --chip-score-line-4: color-mix(in oklab, color-mix(in oklab, var(--uchu-orange-4) 35%, var(--uchu-yin-8)) 40%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+  --chip-score-bg-5: color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9)));
+  --chip-score-ink-5: var(--uchu-yellow-2);
+  --chip-score-line-5: color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8));
+  --chip-score-bg-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 11%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+  --chip-score-ink-6: var(--uchu-yellow-2);
+  --chip-score-line-6: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 11%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+  --chip-score-bg-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 33%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+  --chip-score-ink-7: var(--uchu-green-2);
+  --chip-score-line-7: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 33%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+  --chip-score-bg-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 56%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+  --chip-score-ink-8: var(--uchu-green-2);
+  --chip-score-line-8: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 56%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+  --chip-score-bg-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 78%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+  --chip-score-ink-9: var(--uchu-green-2);
+  --chip-score-line-9: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 78%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
+  --chip-score-bg-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))) 100%, color-mix(in oklab, var(--uchu-yellow-4) 18%, color-mix(in oklab, var(--uchu-yin-8) 35%, var(--uchu-yin-9))));
+  --chip-score-ink-10: var(--uchu-green-2);
+  --chip-score-line-10: color-mix(in oklab, color-mix(in oklab, var(--uchu-green-4) 35%, var(--uchu-yin-8)) 100%, color-mix(in oklab, var(--uchu-yellow-4) 35%, var(--uchu-yin-8)));
 
   /* Button colours, flipped to light steps with dark ink. */
-  --btn-triage-bg: var(--uchu-pink-5);
-  --btn-triage-ink: var(--uchu-yin-9);
-  --btn-plan-bg: var(--uchu-purple-2);
-  --btn-plan-ink: var(--uchu-yin-9);
-  --btn-review-bg: var(--uchu-yellow-6);
-  --btn-review-ink: var(--uchu-yin-9);
-  --btn-ship-bg: var(--uchu-gray-5);
-  --btn-ship-ink: var(--uchu-yin-9);
-  --btn-go-bg: var(--uchu-green-5);
-  --btn-go-ink: var(--uchu-yin-9);
 
 
   --phase-triage: var(--uchu-pink-4);
@@ -230,6 +453,78 @@
   --phase-review: var(--uchu-yellow-4);
   --phase-integrate: var(--uchu-orange-4);
   --phase-done: var(--uchu-green-4);
+
+  /* Phase colours: one set for the phase circle and the phase tag. */
+  --phase-triage-ink: var(--uchu-gray-1);
+  --phase-triage-line: var(--uchu-pink-8);
+  --phase-triage-bg: var(--uchu-pink-6);
+  --phase-plan-ink: var(--uchu-gray-1);
+  --phase-plan-line: var(--uchu-purple-8);
+  --phase-plan-bg: var(--uchu-purple-4);
+  --phase-build-ink: var(--uchu-gray-1);
+  --phase-build-line: var(--uchu-blue-8);
+  --phase-build-bg: var(--uchu-blue-4);
+  --phase-review-ink: var(--uchu-gray-1);
+  --phase-review-line: var(--uchu-yellow-9);
+  --phase-review-bg: var(--uchu-yellow-7);
+  --phase-integrate-ink: var(--uchu-gray-1);
+  --phase-integrate-line: var(--uchu-orange-8);
+  --phase-integrate-bg: var(--uchu-orange-6);
+  --phase-done-ink: var(--uchu-gray-1);
+  --phase-done-line: var(--uchu-green-8);
+  --phase-done-bg: var(--uchu-green-7);
+  --phase-shadow: 0 1px 2px color-mix(in oklab, var(--uchu-yin-9) 70%, transparent), 0 2px 6px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
+  --phase-text-shadow: 0 1px 1px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
+  --danger-hint-bg: color-mix(in oklch, var(--uchu-yin-9) 22%, transparent);
+  --chip-delegated-line: var(--uchu-blue-7);
+  --chip-run-bg: var(--chip-blue-bg);
+
+  /* Buttons: each kind's fill, border, text and hover. */
+  --btn-go-bg: var(--uchu-green-9);
+  --btn-go-line: var(--uchu-green-9);
+  --btn-go-ink: var(--on-fill);
+  --btn-go-hover-bg: var(--uchu-green-7);
+  --btn-go-hover-line: var(--uchu-green-7);
+  --btn-approve-bg: var(--uchu-green-6);
+  --btn-approve-line: var(--uchu-green-7);
+  --btn-approve-ink: var(--uchu-gray-1);
+  --btn-approve-hover-bg: var(--uchu-green-5);
+  --btn-approve-hover-line: var(--uchu-green-6);
+  --btn-triage-bg: var(--phase-triage-bg);
+  --btn-triage-line: var(--phase-triage-line);
+  --btn-triage-ink: var(--phase-triage-ink);
+  --btn-triage-hover-bg: var(--uchu-pink-5);
+  --btn-triage-hover-line: var(--uchu-pink-7);
+  --btn-plan-bg: var(--uchu-purple-5);
+  --btn-plan-line: var(--uchu-purple-5);
+  --btn-plan-ink: var(--on-fill);
+  --btn-plan-hover-bg: var(--uchu-purple-4);
+  --btn-plan-hover-line: var(--uchu-purple-4);
+  --btn-review-bg: var(--phase-review-bg);
+  --btn-review-line: var(--phase-review-line);
+  --btn-review-ink: var(--phase-review-ink);
+  --btn-review-hover-bg: var(--uchu-yellow-6);
+  --btn-review-hover-line: var(--uchu-yellow-8);
+  --btn-dark-bg: var(--uchu-yin-9);
+  --btn-dark-line: var(--uchu-yin-9);
+  --btn-dark-ink: var(--uchu-gray-1);
+  --btn-dark-hover-bg: var(--uchu-yin-7);
+  --btn-dark-hover-line: var(--uchu-yin-7);
+  --btn-ship-bg: var(--ship-bg);
+  --btn-ship-line: var(--ship-bg);
+  --btn-ship-ink: var(--ship-ink);
+  --btn-ship-hover-bg: var(--ship-bg);
+  --btn-ship-hover-line: var(--ship-bg);
+  /* Needs attention: solid red, white text. */
+  --chip-attention-bg: var(--uchu-red-6);
+  --chip-attention-ink: var(--uchu-gray-1);
+  --chip-attention-line: var(--uchu-red-8);
+  /* Ship: the pre-uchu dark slate blue, for the Ship button and the Shipped tag (not uchu, by request). */
+  --ship-bg: #3a4655;
+  --ship-ink: #fff;
+  --chip-shipped-bg: var(--ship-bg);
+  --chip-shipped-ink: var(--ship-ink);
+  --chip-shipped-line: var(--ship-bg);
 }
 
 * {
@@ -665,76 +960,121 @@ body[data-chord="f"] .line .nav-key {
   font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
-  color: var(--muted);
-  background: var(--sunken);
-  border: 1px solid var(--line);
+  color: var(--chip-ink);
+  background: var(--chip-bg);
+  border: 1px solid var(--chip-line);
 }
 
-.chip.you,
-.chip.plan,
-.chip.run,
-.chip.ok,
+/* Chip colours read only --chip-* tokens (defined per theme above), so no
+   outer rule can tint a chip. Risk and priority share the 1-10 scale
+   (web/lib/format.js); scale-1 is the plain chip, scale-10 is .chip.bad. */
+.chip.risk.scale-2 { background: var(--chip-bg-2); color: var(--chip-ink-2); border-color: var(--chip-line-2); }
+.chip.risk.scale-3 { background: var(--chip-bg-3); color: var(--chip-ink-3); border-color: var(--chip-line-3); }
+.chip.risk.scale-4 { background: var(--chip-bg-4); color: var(--chip-ink-4); border-color: var(--chip-line-4); }
+.chip.risk.scale-5 { background: var(--chip-bg-5); color: var(--chip-ink-5); border-color: var(--chip-line-5); }
+.chip.risk.scale-6 { background: var(--chip-bg-6); color: var(--chip-ink-6); border-color: var(--chip-line-6); }
+.chip.risk.scale-7 { background: var(--chip-bg-7); color: var(--chip-ink-7); border-color: var(--chip-line-7); }
+.chip.risk.scale-8 { background: var(--chip-bg-8); color: var(--chip-ink-8); border-color: var(--chip-line-8); }
+.chip.risk.scale-9 { background: var(--chip-bg-9); color: var(--chip-ink-9); border-color: var(--chip-line-9); }
 .chip.bad,
-.chip.phase,
-.chip.risk.scale-10,
-.chip.green,
-.chip.yellow,
-.chip.hold,
-.chip.agent {
-  color: color-mix(in oklch, var(--hue) 75%, var(--text));
-  border-color: color-mix(in oklch, var(--hue) 35%, var(--line));
-  background: var(--hue-soft, color-mix(in oklch, var(--hue) var(--tint), var(--surface)));
+.chip.risk.scale-10 { background: var(--chip-bg-10); color: var(--chip-ink-10); border-color: var(--chip-line-10); }
+.chip.you { background: var(--chip-amber-bg); color: var(--chip-amber-ink); border-color: var(--chip-amber-ink); }
+.chip.plan { background: var(--chip-purple-bg); color: var(--chip-purple-ink); border-color: var(--chip-purple-ink); }
+.chip.run { background: var(--chip-run-bg); color: var(--chip-blue-ink); border-color: var(--chip-blue-ink); }
+.chip.ok { background: var(--chip-green-bg); color: var(--chip-green-ink); border-color: var(--chip-green-ink); }
+.chip.green { background: var(--chip-green-bg); color: var(--chip-green-ink); border-color: var(--chip-green-ink); }
+.chip.yellow { background: var(--chip-yellow-bg); color: var(--chip-yellow-ink); border-color: var(--chip-yellow-ink); }
+.chip.hold { background: var(--chip-amber-bg); color: var(--chip-amber-ink); border-color: var(--chip-amber-ink); }
+.chip.agent { background: var(--chip-purple-bg); color: var(--chip-purple-ink); border-color: var(--chip-purple-ink); }
+/* Needs attention and Needs you lead with ! and ? in a ring, the size of
+   the line legend's markers. */
+.chip.attention::before,
+.chip.ask::before {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font: 900 12px/1 var(--sans);
 }
-
-/* One colour scale for risk (1-10) and priority (5 levels, mapped to steps
-   in web/lib/format.js): scale-1 is the untinted chip; through scale-5 the
-   fill stays that plain background while text and border strengthen; then
-   scale-6 to scale-10 drift to the status red. Scale-10 is .chip.bad. */
-.chip.risk.scale-2 { --scale-mix: 25%; }
-.chip.risk.scale-3 { --scale-mix: 50%; }
-.chip.risk.scale-4 { --scale-mix: 75%; }
-.chip.risk.scale-5 { --scale-mix: 100%; }
-.chip.risk.scale-2,
-.chip.risk.scale-3,
-.chip.risk.scale-4,
-.chip.risk.scale-5 {
-  color: color-mix(in oklab, var(--text) var(--scale-mix), var(--muted));
-  border-color: color-mix(in oklch, color-mix(in oklab, var(--text) var(--scale-mix), var(--muted)) 35%, var(--line));
-  background: var(--sunken);
-}
-.chip.risk.scale-6 { --scale-mix: 20%; }
-.chip.risk.scale-7 { --scale-mix: 40%; }
-.chip.risk.scale-8 { --scale-mix: 60%; }
-.chip.risk.scale-9 { --scale-mix: 80%; }
-.chip.risk.scale-6,
-.chip.risk.scale-7,
-.chip.risk.scale-8,
-.chip.risk.scale-9 {
-  color: color-mix(in oklab, var(--red) var(--scale-mix), var(--text));
-  border-color: color-mix(in oklab, color-mix(in oklch, var(--red) 35%, var(--line)) var(--scale-mix), color-mix(in oklch, var(--text) 35%, var(--line)));
-  background: color-mix(in oklab, var(--red-soft) var(--scale-mix), var(--sunken));
-}
-
-.you { --hue: var(--amber); --hue-soft: var(--amber-soft); }
-.plan { --hue: var(--purple); --hue-soft: var(--purple-soft); }
-.run { --hue: var(--blue); --hue-soft: var(--blue-soft); }
-.ok { --hue: var(--green); --hue-soft: var(--green-soft); }
-.bad,
-.chip.risk.scale-10 { --hue: var(--red); --hue-soft: var(--red-soft); }
-.green { --hue: var(--green); --hue-soft: var(--green-soft); }
-.yellow { --hue: var(--yellow); --hue-soft: var(--yellow-soft); }
-.hold { --hue: var(--amber); --hue-soft: var(--amber-soft); }
-.agent { --hue: var(--purple); --hue-soft: var(--purple-soft); }
-.phase-triage { --hue: var(--phase-triage); --hue-soft: var(--pink-soft); }
-.phase-plan { --hue: var(--phase-plan); --hue-soft: var(--purple-soft); }
-.phase-build { --hue: var(--phase-build); --hue-soft: var(--blue-soft); }
-.phase-review { --hue: var(--phase-review); --hue-soft: var(--yellow-soft); }
-.phase-integrate { --hue: var(--phase-integrate); --hue-soft: var(--amber-soft); }
-.phase-done { --hue: var(--phase-done); --hue-soft: var(--green-soft); }
-
-.dot {
+/* A running dot in a tag: a small solid dot in the text colour, pulsing
+   gently. No ring; it sits on the text line. */
+.chip > .dot {
   width: 6px;
   height: 6px;
+  margin-left: 0;
+  border: 0;
+  background: currentColor;
+  opacity: 1;
+  animation: chip-dot 1.4s ease-in-out infinite;
+}
+@keyframes chip-dot {
+  50% { opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chip > .dot { animation: none; }
+}
+/* Leading marks sit a little into the chip's left padding. */
+.chip.attention::before,
+.chip.ask::before {
+  margin-left: -4px;
+}
+.chip.attention::before { content: "!"; }
+.chip.ask::before { content: "?"; }
+/* The ! and ? marks stay still: nothing runs while an issue waits for you. */
+/* Delegated: the running blue with the lightest grey text and dot. */
+.chip.run.delegated {
+  background: var(--chip-blue-bg);
+  color: var(--uchu-gray-1);
+  border-color: var(--chip-delegated-line);
+  box-shadow: var(--phase-shadow);
+  text-shadow: var(--phase-text-shadow);
+}
+.chip.ok.shipped { background: var(--chip-shipped-bg); color: var(--chip-shipped-ink); border-color: var(--chip-shipped-line); }
+.chip.bad.attention { background: var(--chip-attention-bg); color: var(--chip-attention-ink); border-color: var(--chip-attention-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-triage { background: var(--phase-triage-bg); color: var(--phase-triage-ink); border-color: var(--phase-triage-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-plan { background: var(--phase-plan-bg); color: var(--phase-plan-ink); border-color: var(--phase-plan-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-build { background: var(--phase-build-bg); color: var(--phase-build-ink); border-color: var(--phase-build-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-review { background: var(--phase-review-bg); color: var(--phase-review-ink); border-color: var(--phase-review-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-integrate { background: var(--phase-integrate-bg); color: var(--phase-integrate-ink); border-color: var(--phase-integrate-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.phase.phase-done { background: var(--phase-done-bg); color: var(--phase-done-ink); border-color: var(--phase-done-line); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.chip.score.bad { background: var(--chip-score-bad-bg); color: var(--chip-score-bad-ink); border-color: var(--chip-score-bad-ink); }
+.chip.score.yellow { background: var(--chip-score-mid-bg); color: var(--chip-score-mid-ink); border-color: var(--chip-score-mid-ink); }
+.chip.score.green { background: var(--chip-score-good-bg); color: var(--chip-score-good-ink); border-color: var(--chip-score-good-ink); }
+.chip.score.s-1 { background: var(--chip-score-bg-1); color: var(--chip-score-ink-1); border-color: var(--chip-score-line-1); }
+.chip.score.s-2 { background: var(--chip-score-bg-2); color: var(--chip-score-ink-2); border-color: var(--chip-score-line-2); }
+.chip.score.s-3 { background: var(--chip-score-bg-3); color: var(--chip-score-ink-3); border-color: var(--chip-score-line-3); }
+.chip.score.s-4 { background: var(--chip-score-bg-4); color: var(--chip-score-ink-4); border-color: var(--chip-score-line-4); }
+.chip.score.s-5 { background: var(--chip-score-bg-5); color: var(--chip-score-ink-5); border-color: var(--chip-score-line-5); }
+.chip.score.s-6 { background: var(--chip-score-bg-6); color: var(--chip-score-ink-6); border-color: var(--chip-score-line-6); }
+.chip.score.s-7 { background: var(--chip-score-bg-7); color: var(--chip-score-ink-7); border-color: var(--chip-score-line-7); }
+.chip.score.s-8 { background: var(--chip-score-bg-8); color: var(--chip-score-ink-8); border-color: var(--chip-score-line-8); }
+.chip.score.s-9 { background: var(--chip-score-bg-9); color: var(--chip-score-ink-9); border-color: var(--chip-score-line-9); }
+.chip.score.s-10 { background: var(--chip-score-bg-10); color: var(--chip-score-ink-10); border-color: var(--chip-score-line-10); }
+
+/* Status and phase hues for what is not a chip (banners, Floor stations,
+   dots). Chips do not read them. */
+.you { --hue: var(--amber); }
+.plan { --hue: var(--purple); }
+.run { --hue: var(--blue); }
+.ok { --hue: var(--green); }
+.green { --hue: var(--green); }
+.yellow { --hue: var(--yellow); }
+.hold { --hue: var(--amber); }
+.agent { --hue: var(--purple); }
+.bad { --hue: var(--red); }
+.phase-triage { --hue: var(--phase-triage); }
+.phase-plan { --hue: var(--phase-plan); }
+.phase-build { --hue: var(--phase-build); }
+.phase-review { --hue: var(--phase-review); }
+.phase-integrate { --hue: var(--phase-integrate); }
+.phase-done { --hue: var(--phase-done); }
+
+.dot {
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: currentColor;
   animation: pulse 1.4s ease-in-out infinite;
@@ -783,37 +1123,49 @@ button.primary,
   border-color: var(--primary-bg);
 }
 
-/* A coloured button reads only its own --btn-* tokens. */
+/* Coloured buttons read only their own --btn-* tokens, defined per theme in
+   the token blocks. Every one carries the tags' soft text shadow and goes
+   one or two uchu steps lighter on hover. */
+button.btn-go,
+button.btn-approve,
 button.btn-triage,
 button.btn-plan,
 button.btn-review,
-button.btn-ship,
-button.btn-go {
+button.btn-dark,
+button.btn-ship {
   color: var(--btn-ink);
   background: var(--btn-bg);
-  border-color: var(--btn-bg);
+  border-color: var(--btn-line);
+  text-shadow: var(--phase-text-shadow);
 }
 
-button.btn-triage { --btn-bg: var(--btn-triage-bg); --btn-ink: var(--btn-triage-ink); }
-button.btn-plan { --btn-bg: var(--btn-plan-bg); --btn-ink: var(--btn-plan-ink); }
-button.btn-review { --btn-bg: var(--btn-review-bg); --btn-ink: var(--btn-review-ink); }
-button.btn-ship { --btn-bg: var(--btn-ship-bg); --btn-ink: var(--btn-ship-ink); }
-button.btn-go { --btn-bg: var(--btn-go-bg); --btn-ink: var(--btn-go-ink); }
+button.btn-go { --btn-bg: var(--btn-go-bg); --btn-line: var(--btn-go-line); --btn-ink: var(--btn-go-ink); --btn-hover-bg: var(--btn-go-hover-bg); --btn-hover-line: var(--btn-go-hover-line); }
+button.btn-approve { --btn-bg: var(--btn-approve-bg); --btn-line: var(--btn-approve-line); --btn-ink: var(--btn-approve-ink); --btn-hover-bg: var(--btn-approve-hover-bg); --btn-hover-line: var(--btn-approve-hover-line); }
+button.btn-triage { --btn-bg: var(--btn-triage-bg); --btn-line: var(--btn-triage-line); --btn-ink: var(--btn-triage-ink); --btn-hover-bg: var(--btn-triage-hover-bg); --btn-hover-line: var(--btn-triage-hover-line); }
+button.btn-plan { --btn-bg: var(--btn-plan-bg); --btn-line: var(--btn-plan-line); --btn-ink: var(--btn-plan-ink); --btn-hover-bg: var(--btn-plan-hover-bg); --btn-hover-line: var(--btn-plan-hover-line); }
+button.btn-review { --btn-bg: var(--btn-review-bg); --btn-line: var(--btn-review-line); --btn-ink: var(--btn-review-ink); --btn-hover-bg: var(--btn-review-hover-bg); --btn-hover-line: var(--btn-review-hover-line); }
+button.btn-dark { --btn-bg: var(--btn-dark-bg); --btn-line: var(--btn-dark-line); --btn-ink: var(--btn-dark-ink); --btn-hover-bg: var(--btn-dark-hover-bg); --btn-hover-line: var(--btn-dark-hover-line); }
+button.btn-ship { --btn-bg: var(--btn-ship-bg); --btn-line: var(--btn-ship-line); --btn-ink: var(--btn-ship-ink); --btn-hover-bg: var(--btn-ship-bg); --btn-hover-line: var(--btn-ship-line); }
 
+button.btn-go:hover,
+button.btn-approve:hover,
 button.btn-triage:hover,
 button.btn-plan:hover,
 button.btn-review:hover,
-button.btn-ship:hover,
-button.btn-go:hover {
-  background: var(--btn-bg);
-  filter: brightness(1.15);
+button.btn-dark:hover,
+button.btn-ship:hover {
+  background: var(--btn-hover-bg);
+  border-color: var(--btn-hover-line);
 }
+/* Ship's slate blue is not on the uchu scale: it brightens instead. */
+button.btn-ship:hover { filter: brightness(1.15); }
 
-/* The message box of a decision takes the edge of its button. */
-textarea.edge-triage { border-color: var(--btn-triage-bg); }
-textarea.edge-plan { border-color: var(--btn-plan-bg); }
-textarea.edge-review { border-color: var(--btn-review-bg); }
-textarea.edge-ship { border-color: var(--btn-ship-bg); }
+/* The message box of a decision takes the edge of its send button. */
+textarea.edge-triage { border-color: var(--btn-triage-line); }
+textarea.edge-plan { border-color: var(--btn-plan-line); }
+textarea.edge-review { border-color: var(--btn-review-line); }
+textarea.edge-approve { border-color: var(--btn-approve-line); }
+
 
 button .icon {
   width: 16px;
@@ -1342,14 +1694,9 @@ table.calibrate .num {
   border-style: dashed;
 }
 
-/* Done is always green, with or without issues; it follows the tone rules. */
-.station.done .lamp {
-  --hue: var(--phase-done);
-  color: var(--hue);
-  border-color: var(--hue);
-  border-style: solid;
-  background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
-}
+/* Done takes its colour only while it holds issues; empty, it is grey like
+   every other empty phase. */
+.station.done { --hue: var(--phase-done); }
 
 /* The new-issue button: a dark lamp and a white plus, in both themes. Primary
    tokens flip in dark mode; station tone rules would otherwise paint the
@@ -1369,12 +1716,20 @@ table.calibrate .num {
 }
 
 /* A phase circle takes its phase's colour while it holds issues; empty ones
-   keep the default grey, and Done is green even when empty (above). */
+   keep the default grey, Done included. */
 .station.triage { --hue: var(--phase-triage); }
 .station.plan { --hue: var(--phase-plan); }
 .station.build { --hue: var(--phase-build); }
 .station.review { --hue: var(--phase-review); }
 .station.integrate { --hue: var(--phase-integrate); }
+
+/* A phase circle with issues uses its phase's tokens, the same as its tag. */
+.station.triage.busy .lamp, .station.triage.running .lamp, .station.triage.waiting .lamp { color: var(--phase-triage-ink); border-color: var(--phase-triage-line); background: var(--phase-triage-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.plan.busy .lamp, .station.plan.running .lamp, .station.plan.waiting .lamp { color: var(--phase-plan-ink); border-color: var(--phase-plan-line); background: var(--phase-plan-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.build.busy .lamp, .station.build.running .lamp, .station.build.waiting .lamp { color: var(--phase-build-ink); border-color: var(--phase-build-line); background: var(--phase-build-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.review.busy .lamp, .station.review.running .lamp, .station.review.waiting .lamp { color: var(--phase-review-ink); border-color: var(--phase-review-line); background: var(--phase-review-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.integrate.busy .lamp, .station.integrate.running .lamp, .station.integrate.waiting .lamp { color: var(--phase-integrate-ink); border-color: var(--phase-integrate-line); background: var(--phase-integrate-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
+.station.done.busy .lamp, .station.done.running .lamp, .station.done.waiting .lamp { color: var(--phase-done-ink); border-color: var(--phase-done-line); background: var(--phase-done-bg); box-shadow: var(--phase-shadow); text-shadow: var(--phase-text-shadow); }
 
 .station b {
   font-size: 13px;
@@ -1397,8 +1752,8 @@ table.calibrate .num {
 .dots i,
 .line-legend i {
   display: inline-block;
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   border: 1.5px solid var(--muted);
   box-sizing: border-box;
@@ -1406,9 +1761,15 @@ table.calibrate .num {
 
 .dots i.running,
 .line-legend i.running {
-  background: var(--muted);
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
   border-color: var(--muted);
-  animation: pulse 1.4s ease-in-out infinite;
+  animation: pulse-fill 1.4s ease-in-out infinite;
+}
+
+/* Same rhythm as the chips' running dot: only the fill fades, between 70%
+   and 20%, so the border stays solid and the fill never reaches full. */
+@keyframes pulse-fill {
+  50% { background-color: color-mix(in oklab, var(--muted) 20%, transparent); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1416,20 +1777,19 @@ table.calibrate .num {
   .line-legend i.running { animation: none; }
 }
 
-/* Waiting for you: a grey ring with a smaller dot inside. */
+/* Waiting for you: a grey ring with a "?" inside, still (nothing runs
+   while it waits). Same size as the other markers. */
 .dots i.yours,
 .line-legend i.yours {
-  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border-color: var(--muted);
+  font: 900 12px/1 var(--sans);
+  font-style: normal;
+  color: var(--muted);
 }
-
-.dots i.yours::after,
-.line-legend i.yours::after {
-  content: "";
-  position: absolute;
-  inset: 1.5px;
-  border-radius: 50%;
-  background: var(--muted);
-}
+.dots i.yours::before,
+.line-legend i.yours::before { content: "?"; }
 
 .dots i.blocked,
 .line-legend i.blocked {
@@ -1474,12 +1834,34 @@ table.calibrate .num {
   box-shadow: inset 3px 0 0 var(--purple);
 }
 
+/* The question card is Triage's: its border and edge take the Triage colours. */
+.decision.triage {
+  border-color: var(--phase-triage-line);
+  box-shadow: inset 3px 0 0 var(--phase-triage-bg);
+}
+
+/* Approving changes is Review's: its cards take the Review colours. */
+.decision.merge {
+  border-color: var(--phase-review-line);
+  box-shadow: inset 3px 0 0 var(--phase-review-bg);
+}
+
+/* Needs attention: a red card, the state as its heading. */
+.decision.attention {
+  border-color: var(--chip-attention-line);
+  box-shadow: inset 3px 0 0 var(--chip-attention-bg);
+}
+
 .decision .kicker {
   margin-bottom: var(--space-8);
 }
 
-.decision.merge > h2 {
-  font-size: 22px;
+.decision > h2 {
+  margin: 0 0 var(--space-8);
+  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
 }
 
 .decision > p {
@@ -2854,6 +3236,12 @@ button .key-hint,
   opacity: 1;
   color: inherit;
   background: color-mix(in oklch, var(--uchu-yin-9) 22%, transparent);
+}
+
+/* A reject button's shortcut sits on a very light red, not the dark inset. */
+button.danger .key-hint,
+.button.danger .key-hint {
+  background: var(--danger-hint-bg);
 }
 
 button .key-hint.off,

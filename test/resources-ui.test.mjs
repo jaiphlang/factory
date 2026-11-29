@@ -158,7 +158,7 @@ test("a sibling child is declared as child:id, and a remote one shows its note",
 
   status.context = [...status.context, { name: "far", source: "child:far", child: "far", seen_at: "", note: "sibling \"far\" is on other; only a sibling on this machine can be mounted", error: "", commit: "" }];
   await draw();
-  assert.match(view.textContent, /not mounted/);
+  assert.match(view.textContent, /Not mounted/);
   assert.match(view.textContent, /only a sibling on this machine can be mounted/);
   assert.equal(ui.resources.form, "");
 });
