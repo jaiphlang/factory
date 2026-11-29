@@ -49,7 +49,8 @@ function summaryRest(status, n, last, pull) {
   if (pull?.pending && pull.waiting) {
     return `Waiting for ${pull.waiting} to resolve the conflict with your ${status.base_branch}; shipping goes on by itself after it lands.`;
   }
-  if (pull && pull.ok === false && !pull.pending) return stopped(pull, status.base_branch);
+  // A stopped or failed ship is an error notice (shipNotice), not this line.
+  if (pull && pull.ok === false && !pull.pending) return null;
   if (n === 0) return "Your checkout has everything that landed.";
   if (!last) return null;
   return ["Last shipped ", live(last.at, "ago") || "earlier", ` (${String(last.commit).slice(0, 7)})`];
@@ -88,6 +89,13 @@ function looseBanner(status) {
   if (!items.length) return null;
   return notice("info",
     `Overridden on this machine: ${items.join(", ")}. Landing is looser than the repository. Reset in Settings.`);
+}
+
+// A ship that stopped or failed is an error: it says why and what to do.
+function shipNotice(status) {
+  const pull = status.clone?.pull;
+  if (!pull || pull.ok !== false || pull.pending) return null;
+  return notice("error", stopped(pull, status.base_branch));
 }
 
 // Why nothing runs, as a notice. A worker, pause or budget notice that already
@@ -136,7 +144,7 @@ export async function floorView(arg = "") {
       h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues)),
       h("div", { class: "grid cols-2" },
         h("div", { class: "stack" },
-          banners(looseBanner(status), idleNotice(status)),
+          banners(looseBanner(status), idleNotice(status), shipNotice(status)),
           h("section", { class: "panel" }, h("h2", {}, `Needs you (${status.needs_you.length})`),
             status.needs_you.length ? h("div", { class: "list" }, status.needs_you.map(issueItem)) : emptyState("Nothing is waiting for you.")),
           h("section", { class: "panel" }, h("h2", {}, "Activity"), activityFeed(activity.events))),

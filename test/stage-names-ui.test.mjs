@@ -307,26 +307,32 @@ test("empty: the empty line even after a successful ship, with steps on hover", 
   noJargon(node);
 });
 
-test("a refused ship replaces the second sentence, including when nothing has shipped yet", async () => {
+// A stopped or failed ship is an error notice on the Floor; the panel keeps its count.
+const errorNotice = () => view.all().find((node) => String(node.className).split(/\s+/).includes("notice-error"));
+
+test("a refused ship is an error notice with the fix, and the panel keeps only its count", async () => {
   const pull = { at: new Date().toISOString(), ok: false, refused: true, error: "your checkout has uncommitted changes in 2 files" };
   const last_ship = { commit: "0471f0bxxxx", at: pull.at, issues: ["I-0251"], commits: 1 };
   const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull, last_ship });
   assert.deepEqual(parts(node), ["head", "rows", "summary"]);
-  assert.equal(summaryOf(node).textContent, "1 commit ahead. Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
+  assert.equal(summaryOf(node).textContent, "1 commit ahead.");
+  assert.equal(errorNotice()?.textContent, "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
   noJargon(node);
-  const none = await panel({ ahead: 4, ahead_issues: FOUR, pull });
-  assert.equal(summaryOf(none).textContent, "4 commits ahead. Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
-  const other = await panel({ ahead: 1, ahead_issues: [ISSUE], pull: { ...pull, error: "your checkout is on 'topic', not 'main'" } });
-  assert.equal(summaryOf(other).textContent, "1 commit ahead. Ship stopped: your checkout is on 'topic', not 'main'. Switch to main, then ship again.");
+  await panel({ ahead: 4, ahead_issues: FOUR, pull });
+  assert.equal(errorNotice()?.textContent, "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
+  await panel({ ahead: 1, ahead_issues: [ISSUE], pull: { ...pull, error: "your checkout is on 'topic', not 'main'" } });
+  assert.equal(errorNotice()?.textContent, "Ship stopped: your checkout is on 'topic', not 'main'. Switch to main, then ship again.");
 });
 
-test("a failed ship replaces the second sentence", async () => {
+test("a failed ship is an error notice, and the panel keeps only its count", async () => {
   const pull = { at: new Date().toISOString(), ok: false, refused: false, error: "restart: no launcher" };
   const last_ship = { commit: "0471f0bxxxx", at: pull.at, issues: ["I-0251"], commits: 1 };
   const node = await panel({ ahead: 4, ahead_issues: FOUR, pull, last_ship });
-  assert.equal(summaryOf(node).textContent, "4 commits ahead. Ship failed: restart: no launcher.");
-  const none = await panel({ ahead: 4, ahead_issues: FOUR, pull });
-  assert.equal(summaryOf(none).textContent, "4 commits ahead. Ship failed: restart: no launcher.");
+  assert.equal(summaryOf(node).textContent, "4 commits ahead.");
+  assert.equal(errorNotice()?.textContent, "Ship failed: restart: no launcher.");
+  const ok = await panel({ ahead: 4, ahead_issues: FOUR, pull: { ...pull, ok: true } });
+  assert.ok(ok);
+  assert.equal(errorNotice(), undefined, "no error notice once the ship is fine");
 });
 
 test("a conflict wait replaces the second sentence on the summary line", async () => {
