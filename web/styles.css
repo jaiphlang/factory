@@ -253,6 +253,16 @@
   --phase-shadow: 0 1px 2px color-mix(in oklab, var(--uchu-yin-9) 30%, transparent), 0 2px 6px color-mix(in oklab, var(--uchu-yin-9) 15%, transparent);
   --phase-text-shadow: 0 1px 1px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
   --danger-hint-bg: var(--uchu-red-1);
+  /* Notices: a flat uchu box per severity. */
+  --notice-error-bg: var(--uchu-red-1);
+  --notice-error-line: var(--uchu-red-6);
+  --notice-error-ink: var(--uchu-yin-9);
+  --notice-warning-bg: var(--uchu-yellow-4);
+  --notice-warning-line: var(--uchu-yellow-7);
+  --notice-warning-ink: var(--uchu-yin-9);
+  --notice-info-bg: var(--uchu-gray-1);
+  --notice-info-line: var(--uchu-gray-3);
+  --notice-info-ink: var(--uchu-yin-6);
   --chip-delegated-line: var(--uchu-yin-7);
   --chip-run-bg: var(--uchu-blue-1);
 
@@ -476,6 +486,16 @@
   --phase-shadow: 0 1px 2px color-mix(in oklab, var(--uchu-yin-9) 70%, transparent), 0 2px 6px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
   --phase-text-shadow: 0 1px 1px color-mix(in oklab, var(--uchu-yin-9) 45%, transparent);
   --danger-hint-bg: color-mix(in oklch, var(--uchu-yin-9) 22%, transparent);
+  /* Notices: a flat uchu box per severity. */
+  --notice-error-bg: var(--uchu-red-9);
+  --notice-error-line: var(--uchu-red-6);
+  --notice-error-ink: var(--uchu-gray-1);
+  --notice-warning-bg: var(--uchu-yellow-4);
+  --notice-warning-line: var(--uchu-yellow-7);
+  --notice-warning-ink: var(--uchu-yin-9);
+  --notice-info-bg: var(--uchu-yin-8);
+  --notice-info-line: var(--uchu-yin-7);
+  --notice-info-ink: var(--uchu-gray-6);
   --chip-delegated-line: var(--uchu-blue-7);
   --chip-run-bg: var(--chip-blue-bg);
 
@@ -911,10 +931,10 @@ body[data-chord="f"] .line .nav-key {
   gap: var(--space-12);
   margin-bottom: var(--space-12);
   padding: var(--space-8) var(--space-16);
-  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--muted);
+  border: 1px solid var(--notice-info-line);
+  background: var(--notice-info-bg);
+  color: var(--notice-info-ink);
 }
 
 /* One line, cut with an ellipsis; .open shows the whole message. */
@@ -936,15 +956,15 @@ body[data-chord="f"] .line .nav-key {
 }
 
 .notice-error {
-  border-color: color-mix(in oklch, var(--red) 45%, var(--line));
-  background: color-mix(in oklch, var(--red) var(--tint), var(--surface));
-  color: var(--text);
+  border-color: var(--notice-error-line);
+  background: var(--notice-error-bg);
+  color: var(--notice-error-ink);
 }
 
 .notice-warning {
-  border-color: var(--uchu-yellow-7);
-  background: var(--uchu-yellow-4);
-  color: var(--uchu-yin-9);
+  border-color: var(--notice-warning-line);
+  background: var(--notice-warning-bg);
+  color: var(--notice-warning-ink);
 }
 
 .notice > button,

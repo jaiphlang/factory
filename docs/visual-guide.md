@@ -128,13 +128,13 @@ Reject buttons are white with red text; their shortcut sits on red-1 in light an
 
 ## Notices
 
-Every notice is built by `notice(severity, …)` in `web/lib/dom.js`: a box coloured by severity, never a phase colour. Its text stays on one line, cut with an ellipsis; clicking the text shows the whole message. Buttons (Dismiss and the like) and Details sit after the text.
+Every notice is built by `notice(severity, …)` in `web/lib/dom.js`: a box coloured by severity, never a phase colour, from flat uchu steps in its own `--notice-*` tokens per theme. Its text stays on one line, cut with an ellipsis; clicking the text shows the whole message. Buttons (Dismiss and the like) and Details sit after the text.
 
 | Severity | Box | Use |
 | --- | --- | --- |
-| `error` | light red tint, red border, body text | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
-| `warning` | uchu yellow-4, yellow-7 border, yin-9 text | Work waits or needs a look: paused, setup, capacity, budget, no token |
-| `info` | the surface, the line border, muted text | Everything else |
+| `error` | uchu red-1, red-6 border, yin-9 text (dark: red-9, red-6, gray-1) | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
+| `warning` | uchu yellow-4, yellow-7 border, yin-9 text (both themes) | Work waits or needs a look: paused, setup, capacity, budget, no token |
+| `info` | uchu gray-1, gray-3 border, yin-6 text (dark: yin-8, yin-7, gray-6) | Everything else |
 
 ## Diffs
 

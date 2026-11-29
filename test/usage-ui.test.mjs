@@ -416,8 +416,11 @@ test("a notice is a box coloured by severity, its text on one line until opened"
   assert.match(rule(".notice > .notice-text"), /white-space: nowrap/);
   assert.match(rule(".notice > .notice-text"), /text-overflow: ellipsis/);
   assert.match(rule(".notice.open > .notice-text"), /white-space: normal/);
-  assert.match(rule(".notice-error"), /var\(--red\)/);
-  assert.match(rule(".notice-warning"), /--uchu-yellow-/);
+  assert.match(rule(".notice-error"), /var\(--notice-error-bg\)/);
+  assert.match(rule(".notice-warning"), /var\(--notice-warning-bg\)/);
+  for (const block of [css.match(/:root \{([\s\S]*?)\n\}/)[1], css.match(/\[data-theme="dark"\] \{([\s\S]*?)\n\}/)[1]]) {
+    for (const level of ["error", "warning", "info"]) for (const part of ["bg", "line", "ink"]) assert.match(block, new RegExp(`--notice-${level}-${part}: var\\(--uchu-[a-z]+-\\d\\);`), `${level} ${part}`);
+  }
   assert.doesNotMatch(css, /\.banner\b/);
   assert.doesNotMatch(css, /\.notice[^{]*\.phase-|\.notice[^{]*violet|\.notice[^{]*purple/);
 });
