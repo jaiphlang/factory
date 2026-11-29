@@ -285,12 +285,12 @@ function themeVars(kind) {
 function resolve(expr, vars) {
   const raw = String(expr).trim();
   if (raw.startsWith("var(--")) return resolve(vars[raw.slice(6, -1)], vars);
-  const mix = raw.match(/^color-mix\(in oklab,\s*(.+)\s+(\d+)%,\s*(.+)\)$/);
+  const mix = raw.match(/^color-mix\(in okl(?:ab|ch),\s*(.+)\s+(\d+)%,\s*(.+)\)$/);
   if (mix) return mixOklab(resolve(mix[1], vars), resolve(mix[3], vars), Number(mix[2]) / 100);
   const hex = raw.match(/^#([0-9a-f]{6})$/i);
   if (hex) return hexToOklab(raw);
-  const lch = raw.match(/^oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)$/);
-  if (lch) return oklchToOklab(Number(lch[1]) / 100, Number(lch[2]), Number(lch[3]));
+  const lch = raw.match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)\s*\)$/);
+  if (lch) return oklchToOklab(lch[2] ? Number(lch[1]) / 100 : Number(lch[1]), Number(lch[3]), Number(lch[4]));
   throw new Error(`unparsed ${raw}`);
 }
 

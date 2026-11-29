@@ -3,7 +3,7 @@
 
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, byName, chip, live, phaseOf, runTag } from "../lib/format.js";
+import { ago, byName, live, phaseChip, phaseOf, runTag } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, legend, line } from "./parts.js";
@@ -187,7 +187,7 @@ function runLink(node, href) {
 // the stage its def belongs to.
 function runningChip(entry) {
   const tag = entry.issue ? runTag(entry.label, entry.def) : null;
-  const node = chip(tag?.text ?? (entry.issue ? phaseOf(entry.def) : "running"), "run", true);
+  const node = phaseChip(tag?.text ?? (entry.issue ? phaseOf(entry.def) : "running"), true);
   if (tag?.title) node.setAttribute("title", tag.title);
   return node;
 }

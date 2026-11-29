@@ -82,12 +82,12 @@ test("a comment box floats right with a max-width and padding, comments are yell
   assert.match(css, /@media \(max-width: 900px\) \{\s*\.anno-note \{\s*float: none;\s*max-width: none/);
   assert.doesNotMatch(css, /anno-row|anno-margin|anno-links/);
   assert.doesNotMatch(css, /#ffe566/);
-  assert.match(css, /\.anno-mark\.comment \{[^}]*background: #fff7cc/s);
-  assert.match(css, /\.anno-mark\.comment \{[^}]*border-bottom: 2px solid #d69e2e/s);
-  assert.match(css, /\.anno-mark\.comment \{[^}]*color: #1c2128/s);
-  assert.match(css, /\.anno-note \{[^}]*background: #fffbeb/s);
-  assert.match(css, /\.anno-note \{[^}]*color: #713f12/s);
-  assert.match(css, /\.anno-note \{[^}]*border-left: 4px solid #d69e2e/s);
+  assert.match(css, /\.anno-mark\.comment \{[^}]*background: var\(--uchu-yellow-2\)/s);
+  assert.match(css, /\.anno-mark\.comment \{[^}]*border-bottom: 2px solid var\(--uchu-yellow-7\)/s);
+  assert.match(css, /\.anno-mark\.comment \{[^}]*color: var\(--uchu-yin-9\)/s);
+  assert.match(css, /\.anno-note \{[^}]*background: var\(--uchu-yellow-1\)/s);
+  assert.match(css, /\.anno-note \{[^}]*color: var\(--uchu-yin-9\)/s);
+  assert.match(css, /\.anno-note \{[^}]*border-left: 4px solid var\(--uchu-yellow-7\)/s);
   assert.doesNotMatch(css, /anno-mark\.removed/);
   assert.match(css, /\.anno-block\[data-kind="item"\]:not\(:has\(\+ \.anno-block\[data-kind="item"\]\)\)/);
 });

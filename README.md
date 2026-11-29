@@ -90,6 +90,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Updating the factory](docs/updating.md) | Versions, backups, what an update does to the ledger, factory.json and the workflows, the upgrade.json manifest, and how to roll back. |
 | [Operating the factory](docs/operations.md) | How to run it under a supervisor, add a child, change the worker image, restart. |
 | [Appearance](docs/appearance.md) | Theme and background, kept in this browser. |
+| [Visual guide](docs/visual-guide.md) | The colour policy: uchu only, a hue per phase, the red scale, grey tags. |
 | [UX review](docs/ux-review.md) | Prioritised findings on density, clarity and navigation of the factory UI. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |

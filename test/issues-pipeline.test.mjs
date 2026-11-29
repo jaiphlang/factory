@@ -123,8 +123,8 @@ test("the new-issue plus is white on a dark lamp in both themes", () => {
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
   const add = css.match(/\.station button\.lamp\.add \{[^}]+\}/);
   assert.ok(add, "the add lamp has its own rule");
-  assert.match(add[0], /color: #fff;/);
-  assert.match(add[0], /background: #3a4655;/);
+  assert.match(add[0], /color: var\(--on-fill\);/);
+  assert.match(add[0], /background: var\(--uchu-yin-8\);/);
   assert.doesNotMatch(add[0], /var\(--primary-/);
   assert.match(css, /\.line \{[^}]*grid-template-columns: repeat\(8,/);
 });
@@ -295,5 +295,5 @@ test("Done and Closed show no circles or +N count; other stations still do", () 
     assert.equal(at(key).all((node) => node.className === "dots").length, 1);
   }
   assert.ok(at("build").all((node) => node.tag === "i").length > 0);
-  assert.match(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8"), /\.station\.done \.lamp \{[^}]*var\(--green\)/);
+  assert.match(readFileSync(new URL("../web/styles.css", import.meta.url), "utf8"), /\.station\.done \.lamp \{[^}]*var\(--phase-done\)/);
 });

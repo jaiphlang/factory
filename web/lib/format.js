@@ -58,6 +58,17 @@ export function chip(text, tone = "", live = false) {
   return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, text);
 }
 
+// The phases that have a colour of their own, as the tag text and the
+// station key: Triage pink, Plan violet, Build blue, Review yellow,
+// Integrate orange, Done green (docs/visual-guide.md).
+export const PHASE_TAGS = ["triage", "plan", "build", "review", "integrate", "done"];
+
+// A phase tag: the lowercase phase word in its phase colour. Any other word
+// (sync, running) is a plain grey tag.
+export function phaseChip(text, live = false) {
+  return chip(text, PHASE_TAGS.includes(text) ? `phase phase-${text}` : "", live);
+}
+
 // Who did it, as people read it: the hung-run doctor is Dr. Watson.
 export const byName = (by) => (by === "doctor" ? "Dr. Watson" : by);
 

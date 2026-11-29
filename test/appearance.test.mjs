@@ -41,16 +41,16 @@ test("Settings has an Appearance panel with theme and a reset", () => {
   assert.match(source, /"Light"/);
   assert.match(source, /"Dark"/);
   assert.match(source, /Reset to default/);
-  assert.match(source, /light: \{ from: "#fefefe", to: "#6b7280", angle: 135 \}/);
-  assert.match(source, /dark: \{ from: "#0d1117", to: "#1c2733", angle: 135 \}/);
+  assert.match(source, /light: \{ from: "#f0f0f2", to: "#757779", angle: 135 \}/);
+  assert.match(source, /dark: \{ from: "#202225", to: "#383b3d", angle: 135 \}/);
   assert.match(read("web/views/chrome.js"), /jaiph-theme/);
 });
 
 test("dark CSS defaults match the Appearance panel dark default", () => {
   const css = read("web/styles.css");
   const block = css.match(/\[data-theme="dark"\] \{([^}]+)\}/)[1];
-  assert.match(block, /--bg-from: #0d1117;/);
-  assert.match(block, /--bg-to: #1c2733;/);
+  assert.match(block, /--bg-from: var\(--uchu-yin-9\);/);
+  assert.match(block, /--bg-to: var\(--uchu-yin-8\);/);
   assert.match(block, /--bg-angle: 135deg;/);
 });
 

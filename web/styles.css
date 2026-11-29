@@ -1,43 +1,133 @@
 /* Jaiph Factory UI.
-   Colours follow the Jaiph site (navy, orange) on a grey, low-contrast
-   workspace. Status hues are OKLCH in the manner of the uchu palette: one
-   lightness and chroma per role, tinted backgrounds mixed from the same hue. Light is the
+   Every colour is from the uchu palette (uchu.style), defined once as
+   --uchu-* variables; tinted backgrounds are mixed from them. Light is the
    default; [data-theme="dark"] switches every token. */
 
 :root {
   /* Tells the browser which scheme its own parts use: scrollbars, form
      controls. It follows the theme toggle, not only the system setting. */
   color-scheme: light;
-  /* A grey workspace with slightly lighter panels: low contrast on purpose. */
-  --bg: #e9ebee;
-  /* The page gradient, as on jaiph.org; Settings can override all three. */
-  --bg-from: #fefefe;
-  --bg-to: #6b7280;
-  --bg-angle: 135deg;
-  --surface: #f5f6f7;
-  /* Risk and priority chips: scale-1 is the plain chip, text and border
-     strengthen through scale-5, then they drift to .chip.bad at 10. */
-  --sunken: #eceef0;
-  --line: #d3d7dc;
-  --text: #353a40;
-  --muted: #6f7782;
-  --faint: #979ea8;
-  --navy: #2b3644;
-  --link: #4d7896;
-  --brand: #f0b057;
-  --primary-bg: #3a4655;
-  --primary-text: #f5f6f7;
-  --go-bg: oklch(52% 0.15 150);
-  --purple-bg: oklch(52% 0.19 300);
+  /* The uchu palette (uchu.style): the only colour source. Every colour
+     below is one of these, or mixed from them. See docs/visual-guide.md. */
+  --uchu-gray-1: oklch(0.9557 0.003 286.35);
+  --uchu-gray-2: oklch(0.9204 0.002 197.12);
+  --uchu-gray-3: oklch(0.8828 0.003 286.34);
+  --uchu-gray-4: oklch(0.8468 0.002 197.12);
+  --uchu-gray-5: oklch(0.8073 0.002 247.84);
+  --uchu-gray-6: oklch(0.7503 0.002 247.85);
+  --uchu-gray-7: oklch(0.6901 0.003 286.32);
+  --uchu-gray-8: oklch(0.6312 0.004 219.55);
+  --uchu-gray-9: oklch(0.5682 0.004 247.89);
+  --uchu-red-1: oklch(0.8898 0.052 3.28);
+  --uchu-red-2: oklch(0.7878 0.109 4.54);
+  --uchu-red-3: oklch(0.6986 0.162 7.82);
+  --uchu-red-4: oklch(0.6273 0.209 12.37);
+  --uchu-red-5: oklch(0.5863 0.231 19.6);
+  --uchu-red-6: oklch(0.5441 0.214 19.06);
+  --uchu-red-7: oklch(0.4995 0.195 18.34);
+  --uchu-red-8: oklch(0.458 0.177 17.7);
+  --uchu-red-9: oklch(0.4117 0.157 16.58);
+  --uchu-pink-1: oklch(0.958 0.023 354.27);
+  --uchu-pink-2: oklch(0.9214 0.046 352.31);
+  --uchu-pink-3: oklch(0.889 0.066 354.39);
+  --uchu-pink-4: oklch(0.8543 0.09 354.1);
+  --uchu-pink-5: oklch(0.8223 0.112 355.33);
+  --uchu-pink-6: oklch(0.7637 0.101 355.37);
+  --uchu-pink-7: oklch(0.7023 0.092 354.96);
+  --uchu-pink-8: oklch(0.6411 0.084 353.91);
+  --uchu-pink-9: oklch(0.5768 0.074 353.14);
+  --uchu-purple-1: oklch(0.891 0.046 305.24);
+  --uchu-purple-2: oklch(0.7868 0.091 305);
+  --uchu-purple-3: oklch(0.685 0.136 303.78);
+  --uchu-purple-4: oklch(0.5847 0.181 302.06);
+  --uchu-purple-5: oklch(0.4939 0.215 298.31);
+  --uchu-purple-6: oklch(0.4611 0.198 298.4);
+  --uchu-purple-7: oklch(0.4277 0.181 298.49);
+  --uchu-purple-8: oklch(0.3946 0.164 298.29);
+  --uchu-purple-9: oklch(0.3601 0.145 298.35);
+  --uchu-blue-1: oklch(0.8966 0.046 260.67);
+  --uchu-blue-2: oklch(0.8017 0.091 258.88);
+  --uchu-blue-3: oklch(0.7094 0.136 258.06);
+  --uchu-blue-4: oklch(0.6239 0.181 258.33);
+  --uchu-blue-5: oklch(0.5487 0.222 260.33);
+  --uchu-blue-6: oklch(0.5115 0.204 260.17);
+  --uchu-blue-7: oklch(0.4736 0.185 259.89);
+  --uchu-blue-8: oklch(0.4348 0.17 260.2);
+  --uchu-blue-9: oklch(0.3953 0.15 259.87);
+  --uchu-green-1: oklch(0.9396 0.05 148.74);
+  --uchu-green-2: oklch(0.8877 0.096 147.71);
+  --uchu-green-3: oklch(0.8374 0.139 146.57);
+  --uchu-green-4: oklch(0.7933 0.179 145.62);
+  --uchu-green-5: oklch(0.7523 0.209 144.64);
+  --uchu-green-6: oklch(0.7003 0.194 144.71);
+  --uchu-green-7: oklch(0.6424 0.175 144.92);
+  --uchu-green-8: oklch(0.5883 0.158 145.05);
+  --uchu-green-9: oklch(0.5277 0.138 145.41);
+  --uchu-yellow-1: oklch(0.9705 0.039 91.2);
+  --uchu-yellow-2: oklch(0.95 0.07 92.39);
+  --uchu-yellow-3: oklch(0.9276 0.098 92.58);
+  --uchu-yellow-4: oklch(0.9092 0.125 92.56);
+  --uchu-yellow-5: oklch(0.89 0.146 91.5);
+  --uchu-yellow-6: oklch(0.8239 0.133 91.5);
+  --uchu-yellow-7: oklch(0.7584 0.122 92.21);
+  --uchu-yellow-8: oklch(0.6914 0.109 91.04);
+  --uchu-yellow-9: oklch(0.6229 0.097 91.9);
+  --uchu-orange-1: oklch(0.9383 0.037 56.93);
+  --uchu-orange-2: oklch(0.8837 0.072 55.8);
+  --uchu-orange-3: oklch(0.8356 0.107 56.49);
+  --uchu-orange-4: oklch(0.7875 0.141 54.32);
+  --uchu-orange-5: oklch(0.7461 0.171 51.56);
+  --uchu-orange-6: oklch(0.6933 0.157 52.18);
+  --uchu-orange-7: oklch(0.638 0.142 52.1);
+  --uchu-orange-8: oklch(0.5828 0.128 52.2);
+  --uchu-orange-9: oklch(0.5249 0.113 51.98);
+  --uchu-yin-1: oklch(0.9187 0.003 264.54);
+  --uchu-yin-2: oklch(0.8461 0.004 286.31);
+  --uchu-yin-3: oklch(0.7689 0.004 247.87);
+  --uchu-yin-4: oklch(0.6917 0.004 247.88);
+  --uchu-yin-5: oklch(0.6101 0.005 271.34);
+  --uchu-yin-6: oklch(0.5279 0.005 271.32);
+  --uchu-yin-7: oklch(0.4387 0.005 271.3);
+  --uchu-yin-8: oklch(0.3502 0.005 236.66);
+  --uchu-yin-9: oklch(0.2511 0.006 258.36);
+  --on-fill: var(--uchu-gray-1);
 
-  /* Status hues, uchu style: one lightness and chroma per role. */
-  --blue: oklch(55% 0.17 258);
-  --green: oklch(52% 0.15 150);
-  --red: oklch(53% 0.2 27);
-  --amber: oklch(58% 0.15 65);
-  --yellow: oklch(62% 0.15 90);
-  --purple: oklch(52% 0.19 300);
+  /* A grey workspace with slightly lighter panels: low contrast on purpose. */
+
+  --bg: var(--uchu-gray-2);
+  --bg-from: var(--uchu-gray-1);
+  --bg-to: var(--uchu-gray-9);
+  --bg-angle: 135deg;
+  --surface: var(--uchu-gray-1);
+  --sunken: var(--uchu-gray-2);
+  --line: var(--uchu-gray-3);
+  --text: var(--uchu-yin-8);
+  --muted: var(--uchu-yin-6);
+  --faint: var(--uchu-gray-7);
+  --navy: var(--uchu-yin-9);
+  --link: var(--uchu-blue-6);
+  --brand: var(--uchu-orange-4);
+  --primary-bg: var(--uchu-yin-8);
+  --primary-text: var(--uchu-gray-1);
+  --go-bg: var(--uchu-green-9);
+  --purple-bg: var(--uchu-purple-5);
+
+  /* Status hues. */
+  --blue: var(--uchu-blue-6);
+  --green: var(--uchu-green-9);
+  --red: var(--uchu-red-6);
+  --amber: var(--uchu-orange-8);
+  --yellow: var(--uchu-yellow-9);
+  --purple: var(--uchu-purple-5);
   --tint: 12%;
+
+  /* One hue per phase: its tag and its circle on the Floor. */
+  --phase-triage: var(--uchu-pink-9);
+  --phase-plan: var(--uchu-purple-5);
+  --phase-build: var(--uchu-blue-6);
+  --phase-review: var(--uchu-yellow-9);
+  --phase-integrate: var(--uchu-orange-8);
+  --phase-done: var(--uchu-green-9);
 
   --mono: "Fira Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -56,31 +146,38 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1c2128;
-  --bg-from: #0d1117;
-  --bg-to: #1c2733;
+  --bg: var(--uchu-yin-9);
+  --bg-from: var(--uchu-yin-9);
+  --bg-to: var(--uchu-yin-8);
   --bg-angle: 135deg;
-  --surface: #242a32;
-  --sunken: #1f242b;
-  --line: #373e47;
-  --text: #b4bdc7;
-  --muted: #8591a0;
-  --faint: #697482;
-  --navy: #c5ced8;
-  --link: #7fabd0;
-  --brand: #d9a55a;
-  --primary-bg: #b4bdc7;
-  --primary-text: #1c2128;
-  --go-bg: oklch(52% 0.15 150);
-  --purple-bg: oklch(52% 0.19 300);
+  --surface: color-mix(in oklch, var(--uchu-yin-8) 35%, var(--uchu-yin-9));
+  --sunken: color-mix(in oklch, var(--uchu-yin-8) 15%, var(--uchu-yin-9));
+  --line: var(--uchu-yin-8);
+  --text: var(--uchu-gray-5);
+  --muted: var(--uchu-gray-8);
+  --faint: var(--uchu-gray-9);
+  --navy: var(--uchu-gray-3);
+  --link: var(--uchu-blue-2);
+  --brand: var(--uchu-orange-4);
+  --primary-bg: var(--uchu-gray-5);
+  --primary-text: var(--uchu-yin-9);
+  --go-bg: var(--uchu-green-9);
+  --purple-bg: var(--uchu-purple-5);
 
-  --blue: oklch(72% 0.14 258);
-  --green: oklch(72% 0.16 150);
-  --red: oklch(70% 0.17 27);
-  --amber: oklch(78% 0.14 75);
-  --yellow: oklch(84% 0.15 95);
-  --purple: oklch(74% 0.14 300);
+  --blue: var(--uchu-blue-3);
+  --green: var(--uchu-green-4);
+  --red: var(--uchu-red-2);
+  --amber: var(--uchu-orange-4);
+  --yellow: var(--uchu-yellow-4);
+  --purple: var(--uchu-purple-3);
   --tint: 18%;
+
+  --phase-triage: var(--uchu-pink-4);
+  --phase-plan: var(--uchu-purple-2);
+  --phase-build: var(--uchu-blue-3);
+  --phase-review: var(--uchu-yellow-4);
+  --phase-integrate: var(--uchu-orange-4);
+  --phase-done: var(--uchu-green-4);
 }
 
 * {
@@ -285,7 +382,7 @@ body[data-chord="f"] .line .nav-key {
   padding: 0 var(--space-4);
   border-radius: 9px;
   background: var(--brand);
-  color: #2b3644;
+  color: var(--navy);
   font-size: 11px;
   font-weight: 700;
   line-height: 18px;
@@ -495,6 +592,7 @@ body[data-chord="f"] .line .nav-key {
 .chip.run,
 .chip.ok,
 .chip.bad,
+.chip.phase,
 .chip.risk.scale-10,
 .chip.green,
 .chip.yellow,
@@ -544,6 +642,12 @@ body[data-chord="f"] .line .nav-key {
 .yellow { --hue: var(--yellow); }
 .hold { --hue: var(--amber); }
 .agent { --hue: var(--purple); }
+.phase-triage { --hue: var(--phase-triage); }
+.phase-plan { --hue: var(--phase-plan); }
+.phase-build { --hue: var(--phase-build); }
+.phase-review { --hue: var(--phase-review); }
+.phase-integrate { --hue: var(--phase-integrate); }
+.phase-done { --hue: var(--phase-done); }
 
 .dot {
   width: 6px;
@@ -597,7 +701,7 @@ button.primary,
 }
 
 button.go {
-  color: #fff;
+  color: var(--on-fill);
   background: var(--go-bg);
   border-color: var(--go-bg);
 }
@@ -608,7 +712,7 @@ button.go.purple {
 }
 
 button.send {
-  color: #fff;
+  color: var(--on-fill);
   background: var(--go-bg);
   border-color: var(--go-bg);
 }
@@ -1118,15 +1222,21 @@ table.calibrate .num {
   border-radius: 50%;
 }
 
-.station.busy .lamp {
-  color: var(--text);
-}
-
+.station.busy .lamp,
 .station.running .lamp,
 .station.waiting .lamp {
   color: var(--hue);
   border-color: var(--hue);
   background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
+}
+
+/* Closed has no phase colour: it stays as it was. */
+.station.closed.busy .lamp,
+.station.closed.running .lamp,
+.station.closed.waiting .lamp {
+  color: var(--text);
+  border-color: var(--line);
+  background: var(--surface);
 }
 
 .station.blocked .lamp {
@@ -1136,10 +1246,11 @@ table.calibrate .num {
 
 /* Done is always green, with or without issues; it follows the tone rules. */
 .station.done .lamp {
-  color: var(--green);
-  border-color: var(--green);
+  --hue: var(--phase-done);
+  color: var(--hue);
+  border-color: var(--hue);
   border-style: solid;
-  background: color-mix(in oklch, var(--green) var(--tint), var(--surface));
+  background: color-mix(in oklch, var(--hue) var(--tint), var(--surface));
 }
 
 /* The new-issue button: a dark lamp and a white plus, in both themes. Primary
@@ -1148,19 +1259,24 @@ table.calibrate .num {
 .station button.lamp.add {
   padding: 0;
   font: 600 20px/1 var(--sans);
-  color: #fff;
-  background: #3a4655;
-  border-color: #3a4655;
+  color: var(--on-fill);
+  background: var(--uchu-yin-8);
+  border-color: var(--uchu-yin-8);
   cursor: pointer;
 }
 
 .station button.lamp.add:hover {
-  background: #3a4655;
+  background: var(--uchu-yin-8);
   filter: brightness(1.15);
 }
 
-.station.running { --hue: var(--blue); }
-.station.waiting { --hue: var(--amber); }
+/* A phase circle takes its phase's colour while it holds issues; empty ones
+   keep the default grey, and Done is green even when empty (above). */
+.station.triage { --hue: var(--phase-triage); }
+.station.plan { --hue: var(--phase-plan); }
+.station.build { --hue: var(--phase-build); }
+.station.review { --hue: var(--phase-review); }
+.station.integrate { --hue: var(--phase-integrate); }
 
 .station b {
   font-size: 13px;
@@ -1362,9 +1478,9 @@ table.calibrate .num {
 }
 
 .anno-mark.comment {
-  background: #fff7cc;
-  color: #1c2128;
-  border-bottom: 2px solid #d69e2e;
+  background: var(--uchu-yellow-2);
+  color: var(--uchu-yin-9);
+  border-bottom: 2px solid var(--uchu-yellow-7);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -1390,11 +1506,11 @@ table.calibrate .num {
   display: grid;
   gap: var(--space-4);
   padding: var(--space-8);
-  border: 1px solid #d69e2e;
-  border-left: 4px solid #d69e2e;
+  border: 1px solid var(--uchu-yellow-7);
+  border-left: 4px solid var(--uchu-yellow-7);
   border-radius: 4px;
-  background: #fffbeb;
-  color: #713f12;
+  background: var(--uchu-yellow-1);
+  color: var(--uchu-yin-9);
   font-size: 13px;
 }
 
@@ -1981,7 +2097,7 @@ dl.facts.spaced {
 
 .graph {
   padding: var(--space-12);
-  background: #f8f9fa;
+  background: var(--uchu-gray-1);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: auto;
@@ -1990,7 +2106,7 @@ dl.facts.spaced {
 
 /* Mermaid draws dark text on light nodes, so the canvas stays light. */
 [data-theme="dark"] .graph {
-  background: #cfd5dc;
+  background: var(--uchu-gray-4);
 }
 
 .legend {
@@ -2112,7 +2228,7 @@ a.tree-file:hover {
 .editor .gutter .bad {
   margin: 0 -4px;
   padding: 0 var(--space-4);
-  color: #fff;
+  color: var(--on-fill);
   background: var(--red);
   border-radius: 4px;
 }
@@ -2237,8 +2353,8 @@ a.tree-file:hover {
 }
 
 #toast.bad {
-  color: #fff;
-  background: oklch(48% 0.19 27);
+  color: var(--on-fill);
+  background: var(--uchu-red-7);
 }
 
 .login {
@@ -2488,7 +2604,7 @@ details.help-entry > summary {
   align-items: flex-start;
   justify-content: center;
   padding-top: 12vh;
-  background: rgb(0 0 0 / 0.35);
+  background: color-mix(in oklch, var(--uchu-yin-9) 35%, transparent);
 }
 
 .dialog {
@@ -2635,7 +2751,7 @@ button .key-hint,
   letter-spacing: 0.12em; /* a small gap between the glyphs of one chord, less than a space */
   opacity: 1;
   color: inherit;
-  background: color-mix(in oklch, #000 22%, transparent);
+  background: color-mix(in oklch, var(--uchu-yin-9) 22%, transparent);
 }
 
 button .key-hint.off,
@@ -2760,12 +2876,12 @@ button .key-hint.off,
 }
 /* Ship: a regular button (as Approve) with the dark fill of the New lamp. */
 button.ship-landed {
-  color: #fff;
-  background: #3a4655;
-  border-color: #3a4655;
+  color: var(--on-fill);
+  background: var(--uchu-yin-8);
+  border-color: var(--uchu-yin-8);
 }
 button.ship-landed:hover {
-  background: #3a4655;
+  background: var(--uchu-yin-8);
   filter: brightness(1.15);
 }
 button.ship-landed .ship-rocket {

@@ -127,8 +127,8 @@ function resolve(expr, vars) {
   }
   const hex = raw.match(/^#([0-9a-f]{6})$/i);
   if (hex) return hexToOklab(raw);
-  const lch = raw.match(/^oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)$/);
-  if (lch) return oklchToOklab(Number(lch[1]) / 100, Number(lch[2]), Number(lch[3]));
+  const lch = raw.match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)\s*\)$/);
+  if (lch) return oklchToOklab(lch[2] ? Number(lch[1]) / 100 : Number(lch[1]), Number(lch[3]), Number(lch[4]));
   const pct = raw.match(/^([\d.]+)%$/);
   if (pct) return Number(pct[1]) / 100;
   throw new Error(`unparsed ${raw}`);

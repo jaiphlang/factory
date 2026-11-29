@@ -5,7 +5,7 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
-import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, prose, riskChip, shippedChip, stateChip, suggestedRiskChip } from "../lib/format.js";
+import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, riskChip, shippedChip, stateChip, suggestedRiskChip } from "../lib/format.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
@@ -62,7 +62,8 @@ function issueMeta(issue) {
       origin, workflow, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
   }
   return h("div", { class: "row meta" },
-    stateChip(issue.state), shippedChip(issue.shipped), workflow,
+    // A question to answer is a Triage state: show the plain phase tag, not a second chip.
+    issue.state === "needs_info" ? phaseChip("triage") : stateChip(issue.state), shippedChip(issue.shipped), workflow,
     issue.kind ? chip(issue.kind) : null,
     riskChip(issue.risk), suggestedRiskChip(issue.suggested_risk), scoreChips(issue), priorityField(issue),
     agent ? chip(agent) : null,

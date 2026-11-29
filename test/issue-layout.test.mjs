@@ -230,3 +230,13 @@ test("a non-cancellable working issue shows no box", async () => {
   assert.equal(view.querySelector('[data-cmd="cancel"]'), null);
   assert.equal(grid.children[0].textContent.includes("An agent is working on this."), false);
 });
+
+test("a question shows the plain Triage phase tag, not a Needs your answer chip", async () => {
+  await draw("needs_info", "change", { question: "Where should this live?" });
+  assert.equal(view.all().some((node) => /Needs your answer/.test(node.textContent)), false);
+  const tag = view.all().find((node) => node.className === "chip phase phase-triage");
+  assert.ok(tag);
+  assert.equal(tag.textContent, "triage");
+  await draw("ready");
+  assert.ok(view.all().some((node) => node.textContent === "Ready to build" && node.className.startsWith("chip")));
+});

@@ -374,7 +374,7 @@ test("the Ship button is dark, 24px padding and 16px type, and splits the rocket
   assert.equal(button.children[0].textContent, "🚀");
   assert.equal(button.children[1].textContent, "Ship");
   const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
-  assert.match(css, /button\.ship-landed \{[^}]*background: #3a4655/, "Ship keeps its dark fill");
+  assert.match(css, /button\.ship-landed \{[^}]*background: var\(--uchu-yin-8\)/, "Ship keeps its dark fill");
   assert.doesNotMatch(css, /button\.ship-landed \{[^}]*font-size/, "Ship keeps the normal font size");
   assert.match(css, /#ready-to-ship \.head button\.ship-landed \{[^}]*position: absolute/, "the button does not push the heading down");
 });
