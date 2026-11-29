@@ -138,6 +138,32 @@ test("a batch that passed lands as one fast-forward, one commit per issue, in or
   assert.match(activity.at(-1), /^integrated a batch of 2 \(I-1, I-2\): landed I-1, I-2$/);
 });
 
+// A patch whose last file is binary, as git writes it: the literal block
+// ends with a blank line, so the text must not be trimmed.
+function binaryPatchOf(w, file, bytes) {
+  run(w.scratch, "checkout", "--quiet", "--detach", w.base);
+  writeFileSync(join(w.scratch, file), bytes);
+  run(w.scratch, "add", "-A");
+  run(w.scratch, "commit", "--quiet", "-m", `change ${file}`);
+  const patch = execFileSync("git", ["format-patch", "--no-signature", "--binary", "--stdout", "-1", "HEAD"], { cwd: w.scratch, encoding: "utf8" });
+  run(w.scratch, "checkout", "--quiet", "--detach", w.base);
+  return patch;
+}
+
+test("a patch that ends in a binary file lands as approved, and its stored text still applies", async () => {
+  const w = world();
+  const issues = [];
+  const { factory, patches } = factoryFor(w, issues);
+  const bytes = Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 7919 + 13) % 256));
+  const icon = binaryPatchOf(w, "icon.png", bytes);
+  assert.ok(icon.endsWith("\n\n"), "git ends the binary block with a blank line");
+  issues.push(approved("I-1", icon, patches));
+  const commits = integrate(w, [icon]);
+  await factory.settleIntegrateRun(entryFor(w, issues), result(w, { commits: [{ id: "I-1", commit: commits[0] }] }), "succeeded", "");
+  assert.deepEqual([issues[0].state, issues[0].commit], ["done", commits[0]]);
+  assert.equal(run(w.clone, "rev-parse", "HEAD"), commits[0]);
+});
+
 test("a failed batch lands the passing prefix; the failing patch goes back to build and the rest stay approved", async () => {
   const w = world();
   const issues = [];

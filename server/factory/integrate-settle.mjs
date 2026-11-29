@@ -78,10 +78,11 @@ export function landCommits(factory, entry, run, result, live) {
   let held = null;
   for (const [index, item] of commits.entries()) {
     const issue = live[index];
-    const text = git(factory, ...FORM, "-1", item.commit);
+    // Untrimmed: trimming cuts the blank line after a final binary block.
+    const text = factory.repo.gitText(factory.config.cloneDir, ...FORM, "-1", item.commit);
     const approved = { id: issue.approved_patch_id || issue.patch.id, change: issue.approved_change_id || issue.patch.change_id || "" };
     if (compareReplay(approved, inspectPatch(text)) === "changed") {
-      held = { issue, text: `${text}\n` };
+      held = { issue, text };
       break;
     }
     keep += 1;

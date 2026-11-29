@@ -48,7 +48,13 @@ export class Repo {
   }
 
   git(cwd, ...args) {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 }).trim();
+    return this.gitText(cwd, ...args).trim();
+  }
+
+  // The same output untrimmed: a patch must keep the blank line that ends
+  // its last binary block, or git am calls it corrupt.
+  gitText(cwd, ...args) {
+    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 });
   }
 
   tryGit(cwd, ...args) {
