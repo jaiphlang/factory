@@ -86,6 +86,7 @@ Pause is a Settings control. Appearance (theme and background) is kept in this b
 | `context` | Related repositories agents may read but never change: a local `path` (`~` and paths relative to the repository work) or a git `url`, and an optional `branch` (default: the source's default branch). The factory keeps its own checkout of each under `state/context/<name>` at the newest commit of that branch, so uncommitted work in a local path is not seen. It refreshes them at start, every 15 minutes, and from the Resources page, where they are also added, edited and removed; a change is checked out at once, without a restart, and entries the page did not touch stay as written. Triage, build and review get the list in their prompts. A `url` is cloned on the host with your git credentials; the page has no credential fields and refuses a URL that carries a user or password. Prefer a local `path`. |
 | `context[].child` | Instead of a path or url, names a **sibling child factory**, by the id its parent uses. It is declared here and never inferred from the tree. The factory asks its parent for that sibling's [landed snapshot](isolation.md#sibling-clones), which is the sibling's newest landed commit, not its live clone and not only your pushed branch. The snapshot is mounted when the sibling is on this machine. An unknown or unreachable sibling, or one on another host, is left unmounted with a plain note; the build still runs. On the Resources page, write the source as `child:web`. |
 | `connectors` | No longer read: tracker issues come in through an import flow such as [the GitHub import](schedules.md#the-github-import-and-write-back). An old list is left in the file, unmigrated, and the start log says so. |
+| `accounts` | Optional. Sign-in with GitHub and roles, off unless `accounts.github` is set; see [Accounts](#accounts). `github.client_id`, `users` (login to role), `teams` (`org/team-slug` to role), `public_url` and `trusted_proxies`. The client secret is never in this file. |
 | `children` | Experimental. Child factories this one can delegate issues to (see [the pipeline](pipeline.md#delegating-to-a-child-factory)): an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's [UI token](#the-ui-token). Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Factories tab; a child listed in this file is removed by editing the file. A child's token is never stored in this file: [child tokens](factories.md#child-tokens). |
 | `worker_image` | Image agents run in under Docker isolation, set from Settings or here: one image reference (letters, digits, `.`, `_`, `/`, `:`, `@`, `-`, starting with a letter or digit). The effective value (this machine, else this file) wins over `FACTORY_WORKER_IMAGE` and takes effect at the next start; see [isolation](isolation.md#the-worker-image). |
 | `worker_host` | Optional, experimental. Runs the agent worker on another machine over ssh: `host` or `user@host`, one ssh argument that cannot start with `-`. Without it nothing changes and ssh is never used. Adding or removing it takes effect at the next start; while it is set, a change to it or to `worker_ssh` is read again before each connection attempt. Only this file sets them: Settings shows them, the host key and its state. With it, the clone agents read, the scratch clones and the run journals live on that host, not under the state directory; see [where runs, worktrees and the mirror live](isolation.md#where-runs-worktrees-and-the-mirror-live) for each mode. See [the remote agent worker](isolation.md#a-remote-agent-worker-over-ssh-experimental). |
@@ -154,6 +155,34 @@ Every API call needs the token (all routes: [HTTP API](api.md)), as a bearer hea
 | No token at all | An install from before init stored one keeps working, with a warning in the log and a banner with **Set a token**. It stores a token like init's, prints its login link, records it in Activity, and the UI asks you to sign in again with it; `/api/status` says which case applies in `auth_mode` (`env`, `stored`, `off`, `none`). |
 
 The bind stays loopback (`127.0.0.1`) unless `FACTORY_HOST` says otherwise. Calls between factories are unchanged: a parent sends a child's UI token from `token_env` or the Factories tab ([decision](factory-auth.md)); for a child set up by init, that is the token in the child's state directory.
+
+## Accounts
+
+By default the [UI token](#the-ui-token) is the only identity: one admin. A team can instead turn on accounts: people sign in with GitHub, and each has a role. The token-only setup keeps working unchanged. With accounts on, `FACTORY_TOKEN` stays an admin for calls between factories, and `POST /api/login` answers `401` when there is no token.
+
+```json
+"accounts": { "github": { "client_id": "Iv1.0123456789abcdef" }, "users": { "octocat": "admin" }, "teams": { "my-org/reviewers": "approver" } }
+```
+
+| Role | May |
+|---|---|
+| `viewer` | Read everything. |
+| `approver` | Also approve a plan or a patch, request changes, answer, comment, reject, file an issue, attach an image, cancel an issue, and ask the assistant (it spends run budget). |
+| `admin` | Also change settings, workflows, schedules and children, undo, set a token, cancel a run, pause, ship, sync, restart, and end all sessions. Any write not listed here needs `admin`. |
+
+The table is `server/core/roles.mjs`. A login that is not in `users` and not in a mapped team has no access, and a person outside every mapped organisation or team is refused at sign-in. A person in several places gets the highest role.
+
+Set up the OAuth app:
+
+1. On GitHub, open Developer settings, OAuth Apps, New OAuth App (your account's or the organisation's).
+2. Set the callback URL to the one Settings shows under Sign-in: `http://127.0.0.1:7433/api/auth/github/callback` on this machine, or `https://<your host>/api/auth/github/callback` on a server. GitHub accepts the loopback address with any port.
+3. Put the Client ID in `accounts.github.client_id`. Put the client secret in `FACTORY_GITHUB_CLIENT_SECRET` or in the file `github-client-secret` in the state directory, never in `factory.json`.
+4. The factory asks for `read:user`, and `read:org` only when `teams` is set. An organisation that restricts OAuth apps must approve this one.
+5. Restart and choose **Sign in with GitHub**. The first admin is a login listed in `users`.
+
+On a server, set `public_url` to the address people use. The callback then uses it, and its host is accepted as a `Host`. Behind a proxy that ends https, name the proxy in `trusted_proxies` (its address, or `loopback`): the cookie is `Secure` when the request came over https, directly or through `X-Forwarded-Proto` from such a proxy. Both are off by default. On plain `http` (a local factory) the cookie has no `Secure`, since a browser would not send it back.
+
+Sessions live in the factory's memory, so a restart signs everyone out. The cookie is `HttpOnly` and `SameSite=Lax`. The sign-in `state` is single-use and tied to the browser that asked; a failed sign-in (cancelled, expired, wrong account) returns to the sign-in screen with one sentence. **Sign out** in the top bar ends the session on the server, and an admin can end all sessions in Settings. A role is checked again on every write: a login removed from `users`, or a person removed from a team, is refused on the next write, and a read follows within a minute. If GitHub cannot be reached, writes by team members wait.
 
 ## Appearance
 

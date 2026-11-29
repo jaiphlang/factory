@@ -96,7 +96,7 @@ export function banners(...extra) {
     out.push(h("div", { class: "banner bad" }, status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));
   }
-  const unguarded = tokenBanner(status.auth_mode);
+  const unguarded = tokenBanner(status.accounts?.enabled ? "" : status.auth_mode);
   if (unguarded) out.push(unguarded);
   const release = releaseBanner(status, (path, done) => attempt(() => api(path, {}), done));
   if (release) out.push(release);

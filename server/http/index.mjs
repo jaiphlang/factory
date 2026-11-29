@@ -10,15 +10,17 @@
 // at each start and given to the host worker's flows through the file
 // FACTORY_API names, server/core/api-file.mjs) opens only FLOWS_CALLS:
 // filing and reading issues, and marking an outcome reported.
+// With accounts on (accounts.mjs) a person signs in with GitHub instead, and
+// every call is checked against their role (server/core/roles.mjs).
 //
 // This file is the guard, the dispatcher and the static file server. The
 // routes themselves are one file per topic next to it.
 
-import { timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 
 import { ActionError, FileError, HttpError, SkillError } from "../core/errors.mjs";
+import { createAccounts } from "./accounts.mjs";
 import { controlRoutes } from "./control.mjs";
 import { fileRoutes } from "./files.mjs";
 import { issueRoutes } from "./issues.mjs";
@@ -54,12 +56,6 @@ const FLOWS_CALLS = [
 ];
 
 const flowsCall = (method, head, id, sub) => FLOWS_CALLS.some(([m, h, withId, s]) => m === method && h === head && Boolean(id) === withId && (sub ?? "") === s);
-
-function sameToken(given, expected) {
-  const a = Buffer.from(String(given));
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 async function readBody(request, limit = 1_000_000) {
   if (!/^application\/json\b/i.test(request.headers["content-type"] ?? "")) {
@@ -104,11 +100,12 @@ function statusOf(error) {
 // runs, repo, files, skills.
 export function createHandler(context, { webDir, mermaid }) {
   const { config } = context;
+  const accounts = context.accounts ?? (context.accounts = createAccounts(context));
   // Read config.port at request time: with FACTORY_PORT=0 it is only known
   // once the server is listening.
   const allowedHost = (host) =>
     ["127.0.0.1", "localhost", "[::1]", config.host].some((name) => host === `${name}:${config.port}`) ||
-    config.publicHosts.includes(host);
+    config.publicHosts.includes(host) || (config.accounts?.publicUrl && new URL(config.accounts.publicUrl).host === host);
 
   function guard(request) {
     const host = request.headers.host ?? "";
@@ -117,28 +114,20 @@ export function createHandler(context, { webDir, mermaid }) {
     if (origin && new URL(origin).host !== host) throw new HttpError(403, "cross-origin request refused");
   }
 
-  // `call` is [method, head, id, sub] of the request, for the workflows' token.
-  function authorized(request, call) {
-    if (!config.token) return true;
-    const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
-    if (bearer && sameToken(bearer, config.token)) return true;
-    if (bearer && config.flowsToken && sameToken(bearer, config.flowsToken)) return flowsCall(...call);
-    const cookie = /(?:^|;\s*)factory_token=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
-    return Boolean(cookie && sameToken(decodeURIComponent(cookie), config.token));
-  }
-
   async function api(request, response, url) {
     const { method } = request;
     const [head, id, sub, ...rest] = url.pathname.slice(4).split("/").filter(Boolean).map(decodeURIComponent);
 
+    // Sign-in, and who is asking: no sign-in needed.
+    const open = await accounts.publicRoute(request, url, { head, id, sub });
+    if (open) return send(response, open.status, open.body ?? "", open.headers);
     if (head === "login" && method === "POST") {
-      const body = await readBody(request);
-      if (config.token && !sameToken(body.token ?? "", config.token)) throw new HttpError(401, "wrong token");
-      return send(response, 200, { ok: true }, {
-        "set-cookie": `factory_token=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
-      });
+      return send(response, 200, { ok: true }, { "set-cookie": accounts.tokenLogin(await readBody(request)) });
     }
-    if (!authorized(request, [method, head, id, sub])) throw new HttpError(401, "token required");
+    const principal = accounts.identify(request);
+    if (!principal) throw new HttpError(401, "token required");
+    // The workflows' token opens only the calls it needs.
+    if (principal.kind === "flows" && !flowsCall(method, head, id, sub)) throw new HttpError(401, "token required");
 
     const call = {
       method,
@@ -149,6 +138,7 @@ export function createHandler(context, { webDir, mermaid }) {
       url,
       // An image upload is base64 in JSON, so it may be larger.
       body: method === "POST" ? await readBody(request, head === "attachments" || (head === "issues" && !id) ? 15_000_000 : 1_000_000) : null,
+      principal,
       send: (status, body, headers) => send(response, status, body, headers),
       image: (stream, size, type, headers = {}) => {
         response.writeHead(200, {
@@ -173,6 +163,9 @@ export function createHandler(context, { webDir, mermaid }) {
         return true;
       },
     };
+    await accounts.permit(principal, call);
+    const own = await accounts.routes(request, call);
+    if (own) return send(response, own.status, own.body, own.headers);
     for (const route of ROUTES) {
       if (await route(context, call)) return true;
     }

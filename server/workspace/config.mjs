@@ -8,12 +8,10 @@ import { parseCron } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
 import { RETENTION_DEFAULTS, adoptPolicyKeys, heldEnvNames, installShipEnv, migratePolicy, policyKeyNote, validateEnvNames, validateRetention, writeShipEnvNames } from "./retention.mjs";
 import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
-import { assertKnown, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile } from "./local.mjs";
+import { assertKnown, looseLanding, mergeFactory, normalizeAccounts, overlayKeys, readLocal, writeLocalFile } from "./local.mjs";
 
 export { assertKnown, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile };
-
-export { announceToken, createToken, readToken, tokenFile, validateRetention };
-export { adoptPolicyKeys, migratePolicy };
+export { announceToken, createToken, readToken, tokenFile, validateRetention, adoptPolicyKeys, migratePolicy };
 
 export const FACTORY_HOME = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // The factory's own version, from its package.json, read once when this module loads; "" when unreadable.
@@ -379,6 +377,7 @@ export function applyBehaviour(config, raw) {
   config.policySet = config.ownFile === false ? [] : ["risk_threshold", "auto_land", "auto_land_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
   config.retention = validateRetention(raw);
   config.updateCheck = raw.update_check !== false;
+  config.accounts = normalizeAccounts(raw.accounts);
   config.autoUpdate = raw.auto_update === "patch"; // exactly "patch"; policy.auto_update is not consent
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);

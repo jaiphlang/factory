@@ -36,7 +36,7 @@ test("theme.js reads the saved background for the resolved theme", () => {
 });
 
 test("Settings has an Appearance panel with theme and a reset", () => {
-  const source = read("web/views/settings.js");
+  const source = read("web/views/appearance.js");
   assert.match(source, /Appearance \(\$\{theme\}\)/);
   assert.match(source, /"Light"/);
   assert.match(source, /"Dark"/);

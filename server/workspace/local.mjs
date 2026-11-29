@@ -7,11 +7,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname } from "node:path";
 
 import { foldPath } from "../core/patch.mjs";
+export { normalizeAccounts } from "./accounts.mjs";
 
 const TOP = new Set([
   "project", "base_branch", "check", "build_check", "docs_paths", "policy", "schedules", "flows",
   "context", "children", "worker_image", "worker_host", "worker_ssh", "parent", "ship_env", "update_check", "auto_update",
-  "run_retention_days", "run_archive_max_gb", "run_archive_delete", "connectors", "commit_author",
+  "run_retention_days", "run_archive_max_gb", "run_archive_delete", "connectors", "commit_author", "accounts",
 ]);
 
 // Accepted and ignored, the same as factory.json (migratePolicy).

@@ -9,11 +9,20 @@
 // time a factory starts with a new stored token. Nothing else logs it, and
 // no API answer contains it.
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const TOKEN_OFF = "off";
+
+// Constant-time comparison of a given secret with the expected one. An empty
+// expected value matches nothing. Sessions, API tokens and the UI token all use it.
+export function sameToken(given, expected) {
+  if (!expected) return false;
+  const a = Buffer.from(String(given));
+  const b = Buffer.from(String(expected));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 export const tokenFile = (stateDir) => join(stateDir, "token");
 // Present once the login link for the stored token has been printed.

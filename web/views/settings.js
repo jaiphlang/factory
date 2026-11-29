@@ -1,13 +1,12 @@
 // Settings: the check command, landing without you, and where the factory runs.
 
 import { api, attempt } from "../lib/api.js";
-import { ANGLES, currentTheme, resetBackground, saveBackground, savedBackground } from "../lib/background.js";
-import { fieldError, h, toast } from "../lib/dom.js";
+import { fieldError, h } from "../lib/dom.js";
 import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
-import { banners, pauseControl, toggleTheme } from "./chrome.js";
-import { calibrationPanel, healthPanel, usagePanel } from "./stats.js";
-import { imageControl, saveSetting, select, slider } from "./parts.js";
+import { banners, pauseControl } from "./chrome.js";
+import { saveSetting, select, slider } from "./parts.js";
+import { accountPanel, appearancePanel, calibrationPanel, healthPanel, usagePanel } from "./settings-panels.js";
 
 // These preselect Save to this machine. Every other edited value preselects the repository.
 const MACHINE = new Set(["max_agents", "max_parallel_builds", "stall_minutes", "max_runs_per_day", "usage_gate", "worker_image"]);
@@ -47,7 +46,7 @@ function rowTools(status, key, save) {
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.overrides, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote, status.flows, status.update], () => {
+  paint([status.policy, status.overrides, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote, status.flows, status.update, status.accounts], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const flows = status.flows || ".jaiph/factory/flows";
@@ -109,6 +108,7 @@ export async function settingsView() {
             h("p", { class: "muted hint" }, "Choose at launch with --isolation or FACTORY_ISOLATION; SSH workers are experimental")),
           fold("Health", healthPanel(status)),
           fold("Usage", usagePanel(status)),
+          fold("Sign-in", accountPanel(status)),
           appearancePanel(gate),
           h("section", { class: "panel" },
             h("details", { class: "more" }, h("summary", {}, "Where things are"),
@@ -257,46 +257,4 @@ function workerImageRow(status, save) {
 function restartFactory() {
   if (!confirm("Restart the factory? Runs in progress stop and go back in line; an interrupted landing waits for you.")) return;
   attempt(() => api("/restart", {}), "Restarting the factory");
-}
-
-// Colour theme and page background: client-side only, kept in this browser.
-// The defaults are the stylesheet's uchu gradient (--bg-from, --bg-to) as hex, which a colour input needs:
-// light uchu gray 1 to gray 9, dark uchu yin 9 to yin 8.
-const DEFAULT_BACKGROUND = {
-  light: { from: "#f0f0f2", to: "#757779", angle: 135 },
-  dark: { from: "#202225", to: "#383b3d", angle: 135 },
-};
-
-function appearancePanel(gate) {
-  const theme = currentTheme();
-  const fallback = DEFAULT_BACKGROUND[theme];
-  const current = savedBackground(theme) ?? fallback;
-  const preview = h("div", { class: "preview", "aria-hidden": "true" });
-  const from = h("input", { type: "color", value: current.from, "aria-label": "Start colour" });
-  const to = h("input", { type: "color", value: current.to, "aria-label": "End colour" });
-  const angles = ANGLES.includes(current.angle) ? ANGLES : [...ANGLES, current.angle];
-  const angle = select(String(current.angle), angles.map((n) => [String(n), `${n}°`]), () => change());
-  const paintPreview = () => preview.style.setProperty("background", `linear-gradient(${angle.value}deg, ${from.value}, ${to.value})`);
-  const change = () => {
-    saveBackground({ from: from.value, to: to.value, angle: Number(angle.value) }, theme);
-    paintPreview();
-    toast("Saved");
-  };
-  from.addEventListener("input", change);
-  to.addEventListener("input", change);
-  paintPreview();
-  return h("section", { class: "panel" },
-    h("details", { class: "more" }, h("summary", {}, `Appearance (${theme})`),
-      gate("Theme", select(theme, [["light", "Light"], ["dark", "Dark"]], (value) => {
-        toggleTheme(value);
-        toast("Saved");
-      })),
-      gate("Background start", from), gate("Background end", to), gate("Angle", angle), preview,
-      imageControl(gate),
-      h("button", { class: "small", onclick: () => {
-        resetBackground(theme);
-        from.value = fallback.from; to.value = fallback.to; angle.value = String(fallback.angle);
-        paintPreview();
-        toast("Saved");
-      } }, "Reset to default")));
 }

@@ -12,6 +12,9 @@ export {
   // The UI token, re-exported by config.mjs, which resolves it.
   announceToken, createToken, readToken, tokenFile,
 } from "./config.mjs";
+// Accounts: the factory.json setting, the OAuth client secret, and the one constant-time token comparison.
+export { normalizeAccounts, readClientSecret } from "./accounts.mjs";
+export { sameToken } from "./token.mjs";
 // The workflows' way to the API, written by main.mjs once the server listens.
 export { makeFlowsToken, writeApiFile } from "../core/api-file.mjs";
 export { Files, checkPath } from "./files.mjs";

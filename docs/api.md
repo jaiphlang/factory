@@ -11,7 +11,9 @@ Every request passes these checks, in this order, before any route runs:
 3. **Token.** With a token configured, send it as `authorization: Bearer <token>` or as the `factory_token` cookie that `POST /api/login` sets. Without it: `401 token required`. Where the token comes from, and `FACTORY_TOKEN=off`: [the UI token](configuration.md#the-ui-token). The workflows' token, which flows on the host worker read from `FACTORY_API` ([schedules](schedules.md#reaching-the-factorys-api)), opens only `GET /api/issues`, `POST /api/issues`, `GET /api/issues/<id>` and `POST /api/issues/<id>/reported`; any other call with it is `401`.
 4. **Body.** Every `POST` must send `content-type: application/json` (else `415`) and a JSON object (else `400`). The limit is 1 MB, or 15 MB for `POST /api/attachments` and `POST /api/issues` (else `413`).
 
-`POST /api/login` is the one call that skips the token check: `{token}` answers `200 {ok: true}` with the cookie (`HttpOnly`, `SameSite=Strict`, 30 days) or `401 wrong token`. With no token configured it always answers 200.
+With [accounts](configuration.md#accounts) on, a session cookie (`factory_session`, from signing in with GitHub) is accepted instead, and each call needs the role in the table there: `403` with a sentence when the role is too low, `401` when it was taken away. The token stays an admin. `GET /api/session` (`{accounts, user, signed_in, token}`), `GET /api/auth/github/login` and `GET /api/auth/github/callback` need no sign-in; the callback always answers `302` to `/`, or to `/?signin=<denied|state|failed|access|setup>` on a failure. `POST /api/logout` ends the caller's session and `POST /api/sessions/end-all` (admin) ends every one.
+
+`POST /api/login` skips the token check: `{token}` answers `200 {ok: true}` with the cookie (`HttpOnly`, `SameSite=Strict`, 30 days) or `401 wrong token`. With no token configured it always answers 200, except with accounts on, where it answers `401`.
 
 `GET /healthz` answers `200 {status: "ok"}` and needs no token, only a valid `Host`.
 

@@ -6,6 +6,7 @@ import { clearRefreshError } from "./lib/dom.js";
 import { arriveAtIssues, forgetSignature, hooks, route, ui } from "./lib/state.js";
 import { CHORD_TIMEOUT_MS, matchKey, pendingScope } from "./lib/shortcuts.js";
 import { loginFromLink, renderChrome, showLogin, showRefreshError } from "./views/chrome.js";
+import { renderAccount, signIn } from "./views/account.js";
 import { buildCommands } from "./views/commands.js";
 import { VIEWS } from "./views/index.js";
 
@@ -31,6 +32,7 @@ async function refresh(force = false) {
     await (VIEWS[name] ?? VIEWS.floor)(arg);
     renderChrome();
     clearRefreshError();
+    renderAccount(ui.status);
   } catch (error) {
     showRefreshError(error);
   } finally {
@@ -39,7 +41,7 @@ async function refresh(force = false) {
 }
 
 hooks.refresh = refresh;
-hooks.login = showLogin;
+hooks.login = (note) => signIn(note, showLogin);
 
 // One listener for every shortcut; the registry lives in views/commands.js.
 const commands = buildCommands();

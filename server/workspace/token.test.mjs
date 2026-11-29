@@ -92,3 +92,12 @@ test("an empty token file counts as no token", () => {
   writeFileSync(tokenFile(state), "\n");
   assert.equal(resolveToken({}, state).source, "none");
 });
+
+test("sameToken compares in constant time and never matches an empty token", async () => {
+  const { sameToken } = await import("./token.mjs");
+  assert.equal(sameToken("abc", "abc"), true);
+  assert.equal(sameToken("abd", "abc"), false);
+  assert.equal(sameToken("ab", "abc"), false);
+  assert.equal(sameToken("", ""), false);
+  assert.equal(sameToken(undefined, "abc"), false);
+});

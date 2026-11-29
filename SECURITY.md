@@ -38,6 +38,10 @@ An automatic update is off unless `auto_update` is `"patch"` in `factory.json`. 
 
 A non-loopback bind requires a token.
 
+## Accounts
+
+With `accounts` in `factory.json`, people sign in with GitHub and get a role (viewer, approver or admin) that every route checks; any write the role table does not name needs admin. Sessions are in memory with an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over https), the sign-in state is single-use and bound to the browser, and a role is checked again on every write. The OAuth client secret comes from the environment or the state directory, never `factory.json`. `FACTORY_TOKEN` stays an admin for calls between factories. Setup and limits: [Configuration](docs/configuration.md#accounts).
+
 ## Reporting a vulnerability
 
 Report privately through [GitHub Security Advisories](https://github.com/jaiphlang/factory/security/advisories/new). Do not open a public issue for a vulnerability.

@@ -11,7 +11,7 @@ import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, openLedger } from "./boot.mjs";
 import { Workers } from "./workers/index.mjs";
 import {
-  ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
+  ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, readClientSecret, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -203,6 +203,10 @@ export async function start(env = process.env) {
   log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}${workers.remote ? `, agents on ${config.workerHost} over ssh (experimental)` : ""}, ${config.schedules.length} schedule(s), risk threshold ${factory.policy.risk_threshold}, auto-land "${factory.policy.auto_land}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
   announceToken(config, address(), log);
+  if (config.accounts.enabled) {
+    log(`accounts are on: people sign in with GitHub. The OAuth app's callback URL is ${config.accounts.publicUrl || address()}/api/auth/github/callback`);
+    if (!readClientSecret(config.env, config.stateDir)) log("warning: no GitHub client secret, so nobody can sign in. Set FACTORY_GITHUB_CLIENT_SECRET or put it in the state directory's github-client-secret file");
+  }
 
   const stop = async () => {
     clearInterval(timer);

@@ -13,7 +13,7 @@ import { foldSettle, settleLine } from "../../web/lib/settle-fold.js";
 import { health } from "./health.mjs";
 import { issueCard } from "./issues.mjs";
 
-export function status({ config, store, factory, workers, runs, repo, context }) {
+export function status({ config, store, factory, workers, runs, repo, context, accounts: signIn }) {
   const issues = store.listIssues();
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
@@ -27,6 +27,8 @@ export function status({ config, store, factory, workers, runs, repo, context })
     auth: Boolean(config.token),
     // env, stored, off or none; with off or none the UI shows a banner.
     auth_mode: config.tokenSource,
+    // Sign-in with GitHub: { enabled, callback_url, scope, ... } or { enabled: false } (accounts.mjs).
+    accounts: signIn?.info() ?? { enabled: false },
     isolation: config.isolation,
     // This run's image; the saved setting ("" for none) and the image the
     // next start uses. When next differs, a restart applies it.
@@ -183,9 +185,14 @@ const FILE_SETTINGS = ["policy", "check", "worker_image", "add_context", "edit_c
 // A level count from the query string; anything else is left to the default.
 const levels = (value) => (value === null || value === "" ? undefined : Number(value));
 
-export async function controlRoutes(ctx, { method, head, id, sub, rest, url, body, send }) {
+export async function controlRoutes(ctx, { method, head, id, sub, rest, url, body, send, principal }) {
   const { factory, repo, context } = ctx;
-  if (head === "status" && method === "GET") return send(200, status(ctx));
+  if (head === "status" && method === "GET") {
+    const payload = status(ctx);
+    // Who is asking, for the top bar; the token has no login.
+    if (payload.accounts.enabled) payload.accounts.user = { login: principal?.login ?? "", role: principal?.role ?? "" };
+    return send(200, payload);
+  }
   if (head === "activity" && method === "GET") return send(200, { events: activityEvents(ctx) });
 
   // The tree of factories, and starting or stopping a direct child.
