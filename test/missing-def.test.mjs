@@ -37,7 +37,7 @@ test("a missing sync def holds the sync only: triage still starts, with no tick 
   git("add", "NOTES.md");
   git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "notes");
   const issue = await newIssue("Triage goes on without sync");
-  await waitForState(issue.id, ["plan_review", "ready", "built", "reviewed", "review", "done"]);
+  await waitForState(issue.id, ["plan_review", "ready", "built", "reviewed", "review", "approved", "done"]);
   const now = await status();
   assert.equal(now.last_error, "");
   assert.equal(now.clone.needs_sync, true, "the clone has not taken your commit");

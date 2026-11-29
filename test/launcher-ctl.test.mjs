@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository } from "./stub-flows.mjs";
 import { tracedKill } from "./kill.mjs";
 import { classifyLauncher, processCommand, recordPath } from "../server/workspace/launcher.mjs";
 
@@ -59,7 +59,7 @@ function scratchRepo() {
   const repo = mkdtempSync(join(tmpdir(), "factory-ctl-"));
   execFileSync("git", ["init", "--quiet", "--initial-branch", "main"], { cwd: repo });
   writeFileSync(join(repo, "README.md"), "# ctl\n");
-  initRepository(repo, { check: "true" });
+  initStubRepository(repo, { check: "true" });
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A"], { cwd: repo });
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "-m", "init"], { cwd: repo });
   return repo;

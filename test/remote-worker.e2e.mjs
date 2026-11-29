@@ -34,12 +34,12 @@ after(async () => {
 
 test("the default worker image starts on a real host over ssh", { skip: host ? false : "set FACTORY_TEST_SSH_HOST to run it", timeout: 300000 }, async () => {
   const { start } = await import("../server/main.mjs");
-  const { initRepository } = await import("../server/workspace/index.mjs");
+  const { initStubRepository } = await import("./stub-flows.mjs");
   repo = mkdtempSync(join(tmpdir(), "factory-remote-e2e-"));
   const git = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: repo, encoding: "utf8" });
   git("init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(repo, "README.md"), "# remote e2e\n");
-  initRepository(repo, { check: "true" });
+  initStubRepository(repo, { check: "true" });
   const file = join(repo, ".jaiph", "factory", "factory.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), worker_host: host, worker_ssh: extra }, null, 2));
   git("add", "-A");

@@ -34,6 +34,11 @@ script field = '''
   printf "%s" "$1" | cut -d'|' -f"$2"
 '''
 
+# Same as field, without the line break cut adds, for values compared by equality.
+script field_exact = '''
+  printf "%s" "$1" | cut -d'|' -f"$2" | tr -d '\n'
+'''
+
 def replay_prior() {
   const made = prior_repo()
   const repo = field(made, "1")
@@ -49,4 +54,51 @@ test "a replayed earlier attempt stays staged on the base, so a diff against HEA
   expect_contain out "applied"
   expect_contain out "head=base"
   expect_contain out "changed=prior.txt"
+}
+
+# A factory clone with one commit, a scratch clone of it with work staged on
+# that commit, then a newer commit in the factory clone. Prints
+# "<scratch>|<old base>|<new head>".
+script moved_clone = '''
+  root=$(mktemp -d "${TMPDIR:-/tmp}/factory-moved-XXXXXX")
+  git init -q "$root/factory"
+  cd "$root/factory"
+  git config user.name t
+  git config user.email t@example.invalid
+  echo one > one.txt && git add one.txt && git commit -q -m one
+  old=$(git rev-parse HEAD)
+  git clone -q --shared "$root/factory" "$root/scratch"
+  git -C "$root/scratch" config user.name t
+  git -C "$root/scratch" config user.email t@example.invalid
+  echo mine > "$root/scratch/mine.txt"
+  echo two > two.txt && git add two.txt && git commit -q -m two
+  printf "%s|%s|%s" "$root/scratch" "$old" "$(git rev-parse HEAD)"
+'''
+
+# The newest base rebase_latest reports, and the paths staged on it afterwards.
+script moved_state = '''
+  cd "$1"
+  printf "files=%s" "$(git diff --cached --name-only | tr '\n' ' ')"
+'''
+
+script same_commit = 'if [ "$1" = "$2" ]; then printf moved; else printf stale; fi'
+
+script drop_moved = 'rm -rf "$(dirname "$1")"'
+
+def replay_latest() {
+  const made = moved_clone()
+  const scratch = field_exact(made, "1")
+  const base = field_exact(made, "2")
+  const head = field_exact(made, "3")
+  const latest = git.rebase_latest(scratch, base)
+  const state = moved_state(scratch)
+  drop_moved(scratch)
+  const same = same_commit(latest, head)
+  return "${same} ${state}"
+}
+
+test "work built on an older commit is moved onto the factory clone's newest, so its patch is against what lands" {
+  const out = replay_latest()
+  expect_contain out "moved"
+  expect_contain out "mine.txt"
 }

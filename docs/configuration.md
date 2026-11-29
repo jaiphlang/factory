@@ -118,6 +118,7 @@ Environment:
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `lib/agents.jh`. Handed to the agent worker; required under Docker isolation, where a stored login is not visible. See [Agent credentials](isolation.md#agent-credentials). |
 | `FACTORY_CURSOR_CMD` | Command whose exit status says whether Cursor can log in, in place of `cursor-agent models`. Used only when `CURSOR_API_KEY` is not set. |
+| `FACTORY_SHIPPED_FLOWS` | The workflows a worker serves for the host defs when none of the repository's load (`flows/` of this installation by default). The tests point it at their stub set. |
 | `FACTORY_CHAOS_CMD` | Command the `chaos_check` schedule runs in place of `node chaos/run.mjs` ([chaos](chaos.md#as-a-schedule)). |
 | `GITHUB_TOKEN`, `FACTORY_GITHUB_API` | The GitHub import example: token (else a logged-in `gh` is used) and API address. Only a host schedule that lists them in its `env` receives them ([per-schedule environment](schedules.md#per-schedule-environment)). |
 | `GITLAB_TOKEN`, `FACTORY_GITLAB_API` | The [GitLab import](schedules.md#the-gitlab-import-and-write-back) example: token and API address (default `https://gitlab.com/api/v4`). Granted the same way. |

@@ -1,6 +1,6 @@
 // Shared setup for the end-to-end tests: the real control plane, a real
-// `jaiph serve` worker, a real git repository, the deterministic demo agent
-// in place of a model, and a stand-in for the GitHub API.
+// `jaiph serve` worker, a real git repository, the stub workflows
+// (test/fixtures/stub-flows) in place of the shipped flows, and a stand-in for the GitHub API.
 //
 // Each test file runs in its own process, so each gets its own factory.
 
@@ -14,7 +14,7 @@ import { after, before } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { start } from "../server/main.mjs";
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository, stubFlows } from "./stub-flows.mjs";
 import { tracedKill } from "./kill.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +37,8 @@ export let base;
 export const settings = {
   FACTORY_PORT: "0",
   FACTORY_DEMO: "1",
+  // The shipped workflows are never served, not even as the last fallback.
+  FACTORY_SHIPPED_FLOWS: stubFlows,
   FACTORY_TICK_MS: "150",
   FACTORY_TOKEN: "",
   FACTORY_ISOLATION: "host",
@@ -223,7 +225,7 @@ export function useFactory() {
     // Passes unless the built file carries NEEDS_REPAIR without the line the
     // demo agent adds when it is asked to repair a failed check.
     const check = "! grep -qs NEEDS_REPAIR FACTORY_DEMO.md || grep -q 'check repaired' FACTORY_DEMO.md || { echo 'repair line missing' >&2; exit 1; }";
-    const result = initRepository(repo, { check });
+    const result = initStubRepository(repo, { check });
     assert.equal(result.check, check);
     assert.ok(result.written.includes("flows/factory.jh"));
     // The same rule as the check, as a test Build can run: FACTORY_DEMO.md is

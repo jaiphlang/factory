@@ -1,0 +1,14 @@
+#
+# Build's prompt, run by test/build-flow.test.mjs in a scratch workspace that
+# has a skill and a related repository. The mock answers only a prompt that
+# carries them, so a prompt without them fails the test.
+#
+import "./build.jh" as build
+
+test "the builder's prompt carries the skills, the related repositories and the def contract" {
+  mock prompt {
+    /<skills>[\s\S]*- demo-skill: Shows how a demo is made[\s\S]*<related_repositories>[\s\S]*sibling-repo[\s\S]*<factory_contract>[\s\S]*triage\(id, title/ => "{\"status\": \"failed\", \"reason\": \"saw the context\", \"question\": \"\", \"confidence_score\": 5, \"confidence_reason\": \"none\", \"confidence_note\": \"\", \"assumptions\": [], \"key_changes\": []}"
+  }
+  const out = build.run("I-1", "A change", "the plan", "", "true", "", "m", "")
+  expect_contain out "saw the context"
+}

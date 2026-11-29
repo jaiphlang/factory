@@ -12,6 +12,7 @@ import { after, before, test } from "node:test";
 
 import { start } from "../server/main.mjs";
 import { home, settings } from "./harness.mjs";
+import { installStubFlows } from "./stub-flows.mjs";
 
 const repo = mkdtempSync(join(tmpdir(), "factory-token-"));
 const scratch = mkdtempSync(join(tmpdir(), "factory-token-state-"));
@@ -23,6 +24,7 @@ const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !
 before(() => {
   git("init", "--quiet", "--initial-branch", "main");
   execFileSync(process.execPath, [join(home, "bin", "factory"), "init", "--workspace", repo, "--check", "true"], { env: clean, encoding: "utf8" });
+  installStubFlows(repo);
   git("add", "-A");
   git("commit", "--quiet", "-m", "init");
 });

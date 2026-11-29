@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository } from "./stub-flows.mjs";
 import { tracedKill } from "./kill.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,7 +93,7 @@ async function restartInto(image) {
 before(async () => {
   execFileSync("git", ["init", "--quiet", "--initial-branch", "main"], { cwd: repo });
   writeFileSync(join(repo, "README.md"), "# restart\n");
-  initRepository(repo, { check: "true" });
+  initStubRepository(repo, { check: "true" });
   git("add", "-A");
   git("commit", "--quiet", "-m", "init");
 

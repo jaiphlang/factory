@@ -158,7 +158,7 @@ export class Worker {
     if (this.role === "agent" || this.stopping) return false;
     this.log(`${this.label} has no workflows of this repository that load; serving the shipped ones for the host defs`);
     try {
-      await this.launch(this.config.cloneDir, join(this.config.home, "flows"));
+      await this.launch(this.config.cloneDir, this.config.shippedFlows ?? join(this.config.home, "flows"));
       return true;
     } catch (error) {
       this.log(`${this.label} could not start the shipped workflows either: ${error.message}`);

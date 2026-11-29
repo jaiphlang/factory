@@ -1,0 +1,11 @@
+#
+# Runs the gitlab import with write_back "no" against the fake servers of
+# test/import-flows.test.mjs, which grant the environment and read what the
+# flow sent. Not under flows/: without those servers it has nothing to talk to.
+#
+import "../../../flows/schedules/gitlab_issues.jh" as gitlab
+
+test "the gitlab import runs with write_back no" {
+  const out = gitlab.import_issues("acme/widgets", "factory", "maintainer", "no")
+  expect_contain out "summary"
+}

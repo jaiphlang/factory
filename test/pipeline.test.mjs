@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { start } from "../server/main.mjs";
-import { detectCheck, initRepository } from "../server/workspace/index.mjs";
+import { detectCheck } from "../server/workspace/index.mjs";
 import {
   act, api, app, base, cloneGit, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
 } from "./harness.mjs";
@@ -41,24 +41,6 @@ test("a low-risk patch the agent recommends is merged without a human", async ()
   assert.match(readFileSync(inClone("FACTORY_DEMO.md"), "utf8"), /built: Record the first issue/);
   assert.equal(existsSync(join(repo, "FACTORY_DEMO.md")), false, "your checkout is never written to");
   assert.equal(existsSync(join(app.config.scratchDir, `build-${id}`)), false, "scratch clones are removed");
-});
-
-test("a build moves its work onto commits that landed while it ran", async () => {
-  const { id } = await newIssue("DEMO_SLOW Record while the clone moves");
-  await waitForState(id, ["building"]);
-  const before = (await api("/api/status")).json.policy.auto_land_max_lines;
-  assert.equal((await setPolicy({ auto_land_max_lines: before + 1 })).status, 200);
-  const moved = cloneGit("rev-parse", "HEAD");
-  try {
-    const built = await waitFor("the built patch", async () => {
-      const issue = (await api(`/api/issues/${id}`)).json;
-      return issue.patch?.stage === "built" ? issue : null;
-    });
-    assert.equal(built.patch.base_sha, moved, "the patch is written against the newest commit, not the one the build started on");
-  } finally {
-    await setPolicy({ auto_land_max_lines: before });
-  }
-  await waitForState(id, ["done"]);
 });
 
 test("landed work reaches your checkout only when you pull it", async () => {
@@ -300,14 +282,6 @@ test("a failing check is repaired by the agent before the Check step", async () 
   const done = await waitForState(id, ["done"]);
   assert.equal(done.patch.check, "passed");
   assert.match((await api(`/api/issues/${id}/patch`)).json, /check repaired/);
-  const build = done.runs.find((run) => run.def === "build");
-  const run = (await api(`/api/runs/${encodeURIComponent(build.key)}`)).json;
-  assert.equal(run.steps.some((step) => step.name.endsWith("run_check")), false, "Build never runs the full check");
-  const tests = run.steps.filter((step) => step.name.endsWith("run_affected"));
-  // The def and the script inside it both end in run_affected, so each run
-  // shows up twice: the first fails, the last (the retry) passes.
-  const passed = tests.map((step) => step.status === 0);
-  assert.deepEqual([passed[0], passed.at(-1)], [false, true], "the affected test fails first, the retry passes");
 });
 
 test("an approval survives Integrate's replay when it changed nothing, or only the lines around it", async () => {

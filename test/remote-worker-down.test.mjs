@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import { start } from "../server/main.mjs";
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository } from "./stub-flows.mjs";
 import { fakeSsh, until } from "./fake-ssh.mjs";
 
 const repo = mkdtempSync(join(tmpdir(), "factory-remote-"));
@@ -27,7 +27,7 @@ const lines = async (text) => (await get("/activity")).events.filter((event) => 
 before(async () => {
   git("init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(repo, "README.md"), "# remote\n");
-  initRepository(repo, { check: "true" });
+  initStubRepository(repo, { check: "true" });
   const file = join(repo, ".jaiph", "factory", "factory.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), worker_host: "build@box" }, null, 2));
   git("add", "-A");

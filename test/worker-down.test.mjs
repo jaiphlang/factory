@@ -13,7 +13,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { start } from "../server/main.mjs";
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository } from "./stub-flows.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = mkdtempSync(join(tmpdir(), "factory-down-"));
@@ -24,7 +24,7 @@ let base;
 before(async () => {
   git("init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(repo, "README.md"), "# down\n");
-  initRepository(repo, { check: "true" });
+  initStubRepository(repo, { check: "true" });
   git("add", "-A");
   git("commit", "--quiet", "-m", "init");
   app = await start({

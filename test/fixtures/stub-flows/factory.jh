@@ -1,0 +1,149 @@
+#!/usr/bin/env jaiph
+
+#
+# The stub workflow set the tests run every factory on. Written by hand, not
+# generated: it exports every def of contract.json (and the optional and
+# internal ones the control plane calls) with the same parameters, and each
+# answers at once from the small deterministic script in stub.py. No check
+# command, no nested jaiph test, no network, and one prompt only (trickle,
+# below). A test picks another outcome with a marker in the issue's title or
+# body (DEMO_DECLINE, NEEDS_REPAIR, …); the markers are listed in README.md
+# beside this file.
+#
+# test/stub-flows.test.mjs keeps the defs and parameters equal to
+# contract.json and to flows/factory.jh.
+#
+
+config {
+  module.name = "jaiph-factory-stub"
+  module.description = "Hand-written stand-in for the factory workflows, for tests"
+}
+
+# Runs stub.py: $1 is this directory, $2 the def, the rest its arguments.
+script stub use FACTORY_SCRATCH FACTORY_USAGE_CMD FACTORY_CURSOR_CMD = '''
+  dir="$1"; shift
+  exec python3 "$dir/stub.py" "$@"
+'''
+
+# A script the "flow edit" demo marker gives an env key the workers do not grant.
+script report = '''
+  printf '{"ok": true}'
+'''
+
+export def triage(id, title, body, context, readings) {
+  return stub("${module.dir}", "triage", "a:${id}", "a:${title}", "a:${body}", "a:${context}")
+}
+
+# The one prompt in the set: a trickling build is an agent at work (PROMPT_START
+# to PROMPT_END), which the watchdog must tell from a hung one. The demo agent
+# prints a line every tenth of a second for DEMO_TRICKLE.
+script trickles = '''
+  case "$1" in *DEMO_TRICKLE*) printf yes ;; esac
+'''
+
+def trickle(title) {
+  const answer = prompt """
+    <approved_plan>
+    Title: ${title}
+    </approved_plan>
+  """
+  return answer
+}
+
+export def build(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings) {
+  const busy = trickles(title)
+  if busy == "yes" {
+    const waited = trickle(title)
+  }
+  return stub("${module.dir}", "build", "a:${id}", "a:${title}", "a:${plan}", "a:${feedback}", "a:${prior_patch}")
+}
+
+export def rewire(id, instruction, feedback, prior_patch, readings) {
+  return stub("${module.dir}", "rewire", "a:${id}", "a:${instruction}", "a:${feedback}", "a:${prior_patch}")
+}
+
+export def review(id, title, plan, patch, base_sha, tests, tier, effort, readings) {
+  return stub("${module.dir}", "review", "a:${id}", "a:${title}", "a:${plan}", "a:${patch}")
+}
+
+export def integrate(ids, patches, plans, base_sha, tier, effort, readings) {
+  return stub("${module.dir}", "integrate", "a:${ids}", "a:${patches}", "a:${base_sha}")
+}
+
+# Pulls into your checkout.
+export def ship(commit, target, branch) {
+  return stub("${module.dir}", "ship", "a:${commit}", "a:${target}", "a:${branch}")
+}
+
+export def sync(upstream, branch, feedback, readings) {
+  return stub("${module.dir}", "sync", "a:${upstream}", "a:${branch}")
+}
+
+export def undo(id, commit, shipped, readings) {
+  return stub("${module.dir}", "undo", "a:${id}", "a:${commit}", "a:${shipped}")
+}
+
+export def save_files(source_dir, message) {
+  return stub("${module.dir}", "save_files", "a:${source_dir}", "a:${message}")
+}
+
+export def capacity(credentials) {
+  return stub("${module.dir}", "capacity", "a:${credentials}")
+}
+
+export def selfcheck() {
+  return stub("${module.dir}", "selfcheck")
+}
+
+export def agent_ping(readings) {
+  return stub("${module.dir}", "agent_ping")
+}
+
+export def ask(question, history, context, readings) {
+  return stub("${module.dir}", "ask", "a:${question}", "a:${history}", "a:${context}")
+}
+
+export def doctor(symptom, run_id, run_def, issue, tail, readings) {
+  return stub("${module.dir}", "doctor", "a:${symptom}", "a:${run_id}", "a:${run_def}", "a:${issue}")
+}
+
+# Internal, not contract.
+export def validate_landed(id, base_sha) {
+  return stub("${module.dir}", "validate_landed", "a:${id}", "a:${base_sha}")
+}
+
+export def import_github_issues(project, label, trusted_authors, write_back) {
+  return stub("${module.dir}", "import", "a:github", "a:${project}")
+}
+
+export def import_gitlab_issues(project, label, trusted_authors, write_back) {
+  return stub("${module.dir}", "import", "a:gitlab", "a:${project}")
+}
+
+export def security_audit(profile, budget, scope, readings) {
+  return stub("${module.dir}", "audit", "a:security")
+}
+
+export def docs_parity(docs_paths, readings) {
+  return stub("${module.dir}", "audit", "a:docs")
+}
+
+export def dependency_audit(readings) {
+  return stub("${module.dir}", "audit", "a:deps")
+}
+
+export def code_health(focus, readings) {
+  return stub("${module.dir}", "audit", "a:health")
+}
+
+export def improvement_audit(budget, window, readings) {
+  return stub("${module.dir}", "audit", "a:improvement")
+}
+
+export def chaos_check(readings) {
+  return stub("${module.dir}", "audit", "a:chaos")
+}
+
+export def main() {
+  log "The stub workflow set for tests."
+}

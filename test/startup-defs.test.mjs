@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { Factory } from "../server/factory/index.mjs";
 import { start } from "../server/main.mjs";
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository } from "./stub-flows.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -22,7 +22,7 @@ function scratchRepo() {
   const git = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: repo });
   git("init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(repo, "README.md"), "# defs\n");
-  initRepository(repo, { check: "true" });
+  initStubRepository(repo, { check: "true" });
   git("add", "-A");
   git("commit", "--quiet", "-m", "init");
   return repo;

@@ -10,7 +10,7 @@ import { join, resolve, sep } from "node:path";
 import { after, test } from "node:test";
 
 import { start } from "../server/main.mjs";
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository } from "./stub-flows.mjs";
 import { Worker } from "../server/workers/index.mjs";
 
 const PARENT = "parent-token-for-siblings";
@@ -43,7 +43,7 @@ function workspace(name, file, text) {
   dirs.push(dir);
   git(dir, "init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(dir, file), text);
-  initRepository(dir, { check: "true" });
+  initStubRepository(dir, { check: "true" });
   git(dir, "add", "-A");
   git(dir, "commit", "--quiet", "-m", "init");
   return dir;

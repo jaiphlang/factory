@@ -1,0 +1,10 @@
+#
+# Build's verify step, run by test/build-flow.test.mjs against a stand-in
+# selector whose answer the test sets. The check command fails when it runs:
+# Build runs the trusted selection, never the check command.
+#
+import "./build.jh" as build
+
+test "build runs the trusted selection and never the check command" {
+  build.build_verify("/tmp", "exit 1", "I-1")
+}

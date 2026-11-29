@@ -28,7 +28,7 @@ function snapshot() {
 
 test("a question is answered by the agent, costs one run and changes nothing", async () => {
   const issue = await newIssue("Add a dry-run flag");
-  await waitForState(issue.id, ["plan_review", "ready", "built", "reviewed", "review", "done"]);
+  await waitForState(issue.id, ["done"]);
   await api("/api/pause", { paused: true });
   await waitFor("runs in flight to settle", async () => (await api("/api/status")).json.in_flight.length === 0);
   const before = snapshot();

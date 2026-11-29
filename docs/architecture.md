@@ -117,7 +117,7 @@ Change these deliberately, with their tests.
 ## Tests
 
 - Unit tests sit next to the file they test: `server/*/*.test.mjs`.
-- End-to-end tests are in `test/`, one file per topic, sharing `test/harness.mjs`: the real control plane, a real `jaiph serve` worker, a scratch repository, and the demo agent.
+- End-to-end tests are in `test/`, one file per topic, sharing `test/harness.mjs`: the real control plane, a real `jaiph serve` worker, a scratch repository, and the hand-written stub workflows in `test/fixtures/stub-flows` (README there: the markers that pick an outcome, and where each real-flow assertion went). Every test factory runs the stub set, never the shipped `flows/`; `test/stub-flows.test.mjs` keeps its defs and parameters equal to `contract.json` and `flows/factory.jh` and fails a test that sets up a factory on the shipped flows. The shipped flows are tested by their own `flows/**/*.test.jh`.
 - `test/architecture.test.mjs` enforces the layers, the import and size caps, and the shape of these docs.
 - `jaiph test flows` runs the prompt-mocked workflow tests.
 - `npm run chaos` is the [chaos run](chaos.md): several factories on one repository under seeded faults, checked against invariants. It is slow and not part of `npm test`; `test/chaos.test.mjs` covers its parts.

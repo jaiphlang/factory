@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { start } from "../server/main.mjs";
-import { initRepository } from "../server/workspace/index.mjs";
+import { initStubRepository, stubFlows } from "./stub-flows.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = mkdtempSync(join(tmpdir(), "factory-shipped-"));
@@ -35,7 +35,7 @@ async function waitFor(what, probe, timeoutMs = 60000) {
 before(async () => {
   git("init", "--quiet", "--initial-branch", "main");
   writeFileSync(join(repo, "README.md"), "# shipped\n");
-  initRepository(repo, { check: "true" });
+  initStubRepository(repo, { check: "true" });
   appendFileSync(join(repo, ".jaiph", "factory", "flows", "factory.jh"), "\nthis is not jaiph\n");
   git("add", "-A");
   git("commit", "--quiet", "-m", "init with broken workflows");
@@ -47,6 +47,7 @@ before(async () => {
     FACTORY_TICK_MS: "150",
     FACTORY_ISOLATION: "host",
     FACTORY_DEMO: "1",
+    FACTORY_SHIPPED_FLOWS: stubFlows,
     FACTORY_WORKER_IMAGE: "",
     FACTORY_SUPERVISED: "",
     FACTORY_JAIPH: process.env.FACTORY_JAIPH ?? "jaiph",
@@ -79,7 +80,7 @@ test("with no last good commit the worker serves the shipped host defs until a s
   assert.ok(held.worker.issue, "one issue fixes the workflows");
 
   // You fix the workflows on your branch: the sync takes it, and the worker goes back to the clone.
-  writeFileSync(join(repo, ".jaiph", "factory", "flows", "factory.jh"), readFileSync(join(home, "flows", "factory.jh")));
+  writeFileSync(join(repo, ".jaiph", "factory", "flows", "factory.jh"), readFileSync(join(stubFlows, "factory.jh")));
   git("commit", "--quiet", "-am", "Fix the workflows");
   await waitFor("the worker to serve the clone again", async () => (await status()).worker.problems.length === 0);
   assert.equal(app.workers.host.fallback, null);

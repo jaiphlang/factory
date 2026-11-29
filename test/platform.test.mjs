@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { start } from "../server/main.mjs";
-import { detectCheck, initRepository, loadConfig } from "../server/workspace/index.mjs";
+import { detectCheck, loadConfig } from "../server/workspace/index.mjs";
 import {
   act, api, app, base, cloneGit, cursorFile, saveSettings, git, github, home, inClone, newIssue, repo, save, setPolicy, settings, sleep, usageFile, useFactory, waitFor, waitForState,
 } from "./harness.mjs";
@@ -56,7 +56,7 @@ test("the capacity gate holds new agent work and lets it go again", async () => 
   await gateReaches("open");
 });
 
-test("held Claude work goes to Cursor when agents.jh lists it and it is logged in", async () => {
+test("the capacity gate offers Cursor's agents while Claude is full and Cursor is logged in", async () => {
   writeFileSync(usageFile, "95\n");
   writeFileSync(cursorFile, "");
   const open = await gateReaches("open");
@@ -64,11 +64,6 @@ test("held Claude work goes to Cursor when agents.jh lists it and it is logged i
   assert.equal(open.last.readings.cursor.logged_in, true);
   const { id } = await newIssue("Built while Claude is full");
   await waitForState(id, ["done"]);
-  // The build got the readings and picked its agent in agents.jh.
-  const build = app.store.getIssue(id).runs.find((run) => run.def === "build");
-  const summary = readFileSync(join(app.config.runsDir, app.runs.keyForRunId(build.run_id).replace("~", "/"), "run_summary.jsonl"), "utf8");
-  assert.match(summary, /build_on/);
-  assert.match(summary, /"backend":"cursor"/);
   rmSync(cursorFile, { force: true });
   writeFileSync(usageFile, "20\n");
   await gateReaches("open");
@@ -198,7 +193,7 @@ test("runs are browsable from disk, with steps, output, artifacts and a graph", 
   const build = list.runs.find((run) => run.def === "build" && run.status === "succeeded");
   assert.ok(build, "a build run is listed");
   const { json: detail } = await api(`/api/runs/${encodeURIComponent(build.key)}`);
-  assert.ok(detail.steps.some((step) => step.kind === "prompt"));
+  assert.ok(detail.steps.some((step) => step.kind === "script"));
   assert.ok(detail.artifacts.some((artifact) => artifact.path === "changes.patch"));
   const artifact = await api(`/api/runs/${encodeURIComponent(build.key)}/artifacts/changes.patch`);
   assert.match(artifact.json, /FACTORY_DEMO|OTHER_DEMO/);
@@ -209,7 +204,7 @@ test("runs are browsable from disk, with steps, output, artifacts and a graph", 
   assert.match(graph.json.mermaid, /^flowchart TD/);
   assert.match(graph.json.mermaid, /<b>def<\/b> integrate/);
   assert.equal(graph.json.depth, true);
-  const other = await api(`/api/graph?source=${encodeURIComponent(".jaiph/factory/flows/integrate.jh")}&def=main&depth=1`);
+  const other = await api(`/api/graph?source=${encodeURIComponent(".jaiph/factory/flows/factory.jh")}&def=triage&depth=1`);
   assert.match(other.json.mermaid, /^flowchart TD/);
 });
 
