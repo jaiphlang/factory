@@ -2,4 +2,5 @@
 
 export { calibrationPanel, healthPanel, usagePanel } from "./stats.js";
 export { accountPanel } from "./account.js";
+export { tokensPanel } from "./tokens.js";
 export { appearancePanel } from "./appearance.js";

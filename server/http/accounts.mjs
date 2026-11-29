@@ -8,7 +8,7 @@
 
 import { HttpError } from "../core/errors.mjs";
 import { atLeast, higher, requiredRole } from "../core/roles.mjs";
-import { readClientSecret, sameToken } from "../workspace/index.mjs";
+import { ApiTokens, readClientSecret, sameToken } from "../workspace/index.mjs";
 import { githubProvider } from "./github-login.mjs";
 import { SESSION_COOKIE, SESSION_SECONDS, Sessions, States } from "./sessions.mjs";
 
@@ -38,6 +38,7 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
   const on = () => Boolean(config.accounts?.enabled);
   const secret = () => readClientSecret(config.env ?? {}, config.stateDir);
   const provider = () => context.identityProvider ?? githubProvider({ clientId: config.accounts.clientId, clientSecret: secret(), apiBase: config.githubApi || undefined });
+  const tokens = context.apiTokens ?? new ApiTokens(config.stateDir, { now });
   const teamsMapped = () => Object.keys(config.accounts.teams).length > 0;
 
   // https directly, or by X-Forwarded-Proto from a proxy named in accounts.trusted_proxies.
@@ -110,6 +111,10 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
     if (bearer && sameToken(bearer, config.token)) return { kind: "token", role: "admin", name: "token" };
     if (bearer && sameToken(bearer, config.flowsToken)) return { kind: "flows", role: "" };
+    // An API token: a revoked or expired one is refused, never read as no token.
+    const given = bearer ? tokens.check(bearer) : { status: "unknown" };
+    if (given.status === "ok") return { kind: "api", role: given.record.role, name: given.record.name, login: given.record.user || "", tokenId: given.record.id };
+    if (given.status !== "unknown") return null;
     const legacy = cookieOf(request, "factory_token");
     if (legacy && sameToken(legacy, config.token)) return { kind: "token", role: "admin", name: "token" };
     if (on()) {
@@ -124,6 +129,11 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
   // again: from the configured lists at once, and from GitHub's teams on
   // every write (a read reuses them for a minute).
   async function permit(who, call) {
+    if (who.kind === "api") {
+      const needed = requiredRole(call);
+      if (!atLeast(who.role, needed)) throw new HttpError(403, `This token's role (${who.role}) cannot do this. Use a token with the ${needed} role.`);
+      return;
+    }
     if (who.kind !== "session") return;
     const needed = requiredRole(call);
     const { session } = who;
@@ -155,8 +165,28 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     return `factory_token=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   }
 
+  // Create, list and revoke API tokens (admin only, checked by permit).
+  function tokenRoutes({ method, id, sub, body, principal }) {
+    if (method === "GET" && !id) return { status: 200, body: { tokens: tokens.list() } };
+    if (method === "POST" && !id) {
+      try {
+        const { name, kind, user, role, days } = body;
+        return { status: 200, body: tokens.create({ name, kind, user, role, days }, principal.login || principal.name || "token") };
+      } catch (error) {
+        if (error instanceof TypeError) throw new HttpError(400, error.message);
+        throw error;
+      }
+    }
+    if (method === "POST" && id && sub === "revoke") {
+      if (!tokens.revoke(id)) throw new HttpError(404, "no such token");
+      return { status: 200, body: { ok: true } };
+    }
+    return null;
+  }
+
   // The session routes behind the sign-in: sign out, and end every session.
-  async function routes(request, { method, head, id, principal }) {
+  async function routes(request, { method, head, id, sub, body, principal }) {
+    if (head === "tokens") return tokenRoutes({ method, id, sub, body, principal });
     if (head === "logout" && method === "POST") {
       sessions.destroy(principal?.session);
       return { status: 200, body: { ok: true }, headers: { "set-cookie": [clearing(request, SESSION_COOKIE), clearing(request, "factory_token")] } };

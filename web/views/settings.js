@@ -6,7 +6,7 @@ import { ago, chip } from "../lib/format.js";
 import { paint, ui } from "../lib/state.js";
 import { banners, pauseControl } from "./chrome.js";
 import { saveSetting, select, slider } from "./parts.js";
-import { accountPanel, appearancePanel, calibrationPanel, healthPanel, usagePanel } from "./settings-panels.js";
+import { accountPanel, appearancePanel, calibrationPanel, healthPanel, tokensPanel, usagePanel } from "./settings-panels.js";
 
 // These preselect Save to this machine. Every other edited value preselects the repository.
 const MACHINE = new Set(["max_agents", "max_parallel_builds", "stall_minutes", "max_runs_per_day", "usage_gate", "worker_image"]);
@@ -109,6 +109,7 @@ export async function settingsView() {
           fold("Health", healthPanel(status)),
           fold("Usage", usagePanel(status)),
           fold("Sign-in", accountPanel(status)),
+          fold("API tokens", tokensPanel(status)),
           appearancePanel(gate),
           h("section", { class: "panel" },
             h("details", { class: "more" }, h("summary", {}, "Where things are"),

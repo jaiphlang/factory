@@ -42,6 +42,10 @@ A non-loopback bind requires a token.
 
 With `accounts` in `factory.json`, people sign in with GitHub and get a role (viewer, approver or admin) that every route checks; any write the role table does not name needs admin. Sessions are in memory with an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over https), the sign-in state is single-use and bound to the browser, and a role is checked again on every write. The OAuth client secret comes from the environment or the state directory, never `factory.json`. `FACTORY_TOKEN` stays an admin for calls between factories. Setup and limits: [Configuration](docs/configuration.md#accounts).
 
+## API tokens
+
+Admins can make API tokens for a person or for automation, each with a role and an expiry. The value is 32 random bytes, shown once; only its SHA-256 is stored, in `api-tokens.json` in the state directory (owner-only), and a lookup compares in constant time. A revoked or expired token is `401`, no list or status answer contains a value, and tokens are separate from the keys between factories. [API tokens](docs/api-tokens.md).
+
 ## Reporting a vulnerability
 
 Report privately through [GitHub Security Advisories](https://github.com/jaiphlang/factory/security/advisories/new). Do not open a public issue for a vulnerability.

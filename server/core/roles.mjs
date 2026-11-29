@@ -20,6 +20,8 @@ export const atLeast = (role, needed) => ROLES.indexOf(role ?? "") >= 0 && ROLES
 
 // The role a request needs: `call` is { method, head, id, sub, body }.
 export function requiredRole({ method, head, id, sub, body }) {
+  // Tokens are an admin's to list and manage.
+  if (head === "tokens") return "admin";
   if (method === "GET" || method === "HEAD") return "viewer";
   const action = typeof body?.action === "string" ? body.action : "";
   // Signing out is for anyone signed in.

@@ -171,7 +171,7 @@ By default the [UI token](#the-ui-token) is the only identity: one admin. A team
 | `approver` | Also approve a plan or a patch, request changes, answer, comment, reject, file an issue, attach an image, cancel an issue, and ask the assistant (it spends run budget). |
 | `admin` | Also change settings, workflows, schedules and children, undo, set a token, cancel a run, pause, ship, sync, restart, and end all sessions. Any write not listed here needs `admin`. |
 
-The table is `server/core/roles.mjs`. A login that is not in `users` and not in a mapped team has no access, and a person outside every mapped organisation or team is refused at sign-in. A person in several places gets the highest role.
+The table is `server/core/roles.mjs`; API tokens use the same table ([API tokens](api-tokens.md)). A login that is not in `users` and not in a mapped team has no access, and a person outside every mapped organisation or team is refused at sign-in. A person in several places gets the highest role.
 
 Set up the OAuth app:
 

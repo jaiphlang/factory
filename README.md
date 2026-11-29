@@ -84,6 +84,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Decision: Firecracker](docs/firecracker.md) | Experimental. Whether to move the agent worker to a microVM. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [HTTP API](docs/api.md) | Every route, how to authenticate, and the status codes. |
+| [API tokens](docs/api-tokens.md) | Per-user and automation tokens with a role and an expiry: made by admins, shown once, stored hashed, revocable. |
 | [CI and releases](docs/releases.md) | The checks on every pull request, cutting a release, the worker image a release pins by digest, npm. |
 | [Configuration](docs/configuration.md) | `factory.json` and the environment. |
 | [Running the factory](docs/running.md) | Appearance in this browser, and restarting: a Ship step, or Restart in Settings. |

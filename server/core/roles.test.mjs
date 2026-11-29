@@ -41,3 +41,9 @@ test("roles are ordered, and no role is never enough", () => {
   assert.equal(higher("approver", ""), "approver");
   assert.equal(higher("", ""), "");
 });
+
+test("tokens are an admin's to read and to change", () => {
+  assert.equal(need("GET", "tokens"), "admin");
+  assert.equal(need("POST", "tokens"), "admin");
+  assert.equal(need("POST", "tokens", { id: "abc", sub: "revoke", body: {} }), "admin");
+});
