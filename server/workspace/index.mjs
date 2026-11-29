@@ -26,6 +26,7 @@ export {
   publishDecision, releaseNotes, releaseSigner, verifyAttestation, workerImageInputs,
 } from "./release.mjs";
 // The cached release, the install kind and the reason Update is off (kept in memory for the status).
+export { SIGNERS_FILE, isNewerPatch, signedTagAccepted, tagStillAt, verifyProvenance } from "./provenance.mjs";
 export { ReleaseWatch, installKind } from "./release-check.mjs";
 export { checkNpmRelease, detectInstall, npmUpdate, updateCheckEnabled } from "./npm-update.mjs";
 export { Repo, commitFactoryFile, sha256 } from "./repo.mjs";

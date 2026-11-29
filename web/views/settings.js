@@ -47,7 +47,7 @@ function rowTools(status, key, save) {
 export async function settingsView() {
   const status = await api("/status");
   ui.status = status;
-  paint([status.policy, status.overrides, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote, status.flows], () => {
+  paint([status.policy, status.overrides, status.policy_sources, status.policy_notes, status.policy_held, status.policy_stale, status.agents, status.check, status.agent, status.usage, status.budget, status.isolation, status.worker_image, status.worker_image_saved, status.worker_image_next, status.restartable, status.setup, status.paused, status.health, status.calibration, status.worker_remote, status.flows, status.update], () => {
     const save = (patch, field) => saveSetting(patch, field);
     const policy = status.policy;
     const flows = status.flows || ".jaiph/factory/flows";
@@ -244,7 +244,8 @@ function workerImageRow(status, save) {
     h("form", { class: "row", onsubmit: submit }, input, h("button", { type: "submit" }, "Save")),
     rowTools(status, "worker_image", save),
     h("p", { class: "muted hint" }, "This setting, else FACTORY_WORKER_IMAGE, else jaiph-factory/worker:latest; applies on restart"),
-    status.worker_image_next !== status.worker_image
+    // One banner at a time: the update banner (above) restarts the factory too.
+    status.worker_image_next !== status.worker_image && !status.update
       ? h("div", { class: "banner", role: "status" }, `Agents use ${status.worker_image} until the factory restarts. `,
           status.restartable
             ? h("button", { class: "small", onclick: restartFactory }, "Restart")

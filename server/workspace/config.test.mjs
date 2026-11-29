@@ -133,6 +133,19 @@ test("a factory.json that still sets auto_update or max_drift_minutes loads, and
   }
 });
 
+test("automatic updates are on only for the top-level key auto_update: \"patch\"", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "factory-config-"));
+  try {
+    const read = (raw) => applyBehaviour(loadConfig({ FACTORY_WORKSPACE: workspace }), raw).autoUpdate;
+    assert.equal(read({ auto_update: "patch" }), true);
+    for (const raw of [{}, { auto_update: true }, { auto_update: "minor" }, { auto_update: "Patch" }, { policy: { auto_update: true } }, { policy: { auto_update: "patch" } }]) {
+      assert.equal(read(raw), false, JSON.stringify(raw));
+    }
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
 test("the launcher reads the setting from the clone, else the repository, else FACTORY_CONFIG when set", () => {
   const workspace = mkdtempSync(join(tmpdir(), "factory-config-"));
   const write = (dir, value) => {

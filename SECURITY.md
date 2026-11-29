@@ -26,6 +26,8 @@ SSH workers are experimental and not offered. Isolation is `docker` or `host`.
 
 Whether an update may proceed is decided from the release's [upgrade manifest](docs/updating.md). A missing, malformed or unattested file refuses the update.
 
+An automatic update is off unless `auto_update` is `"patch"` in `factory.json`. It applies only a newer patch, when idle, and only after the release proves who built it: a tag signed by a pinned release key, or a GitHub attestation from the release workflow for that tag and commit. It then moves to that exact commit. Missing tools and no network refuse the update ([Automatic patch updates](docs/updating.md#automatic-patch-updates)).
+
 ## The UI token
 
 `jaiph-factory init` (and `demo`) stores a random token in the state directory, never in `factory.json` or the repository. Every API call needs it. The bind stays loopback (`127.0.0.1`) unless `FACTORY_HOST` says otherwise.

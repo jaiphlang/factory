@@ -15,6 +15,7 @@ export const RELEASE_TAG = /^v(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0
 
 const PENDING = "pending-update.json";
 const RECORD = "update.json";
+const COMMIT = /^[0-9a-f]{40,64}$/;
 const BACKUP_NAME = /^(\d+)-(\d+)-(\d{8}T\d+Z)(?:-(\d+))?$/;
 const DISPATCH = ["at", "kind", "def", "run_id", "issue", "stage", "schedule", "connector", "by", "note"];
 
@@ -231,18 +232,35 @@ function readPending(stateDir) {
   try {
     const data = JSON.parse(readFileSync(path, "utf8"));
     const keys = data && typeof data === "object" && !Array.isArray(data) ? Object.keys(data) : [];
-    if (keys.length !== 1 || keys[0] !== "tag" || !RELEASE_TAG.test(data.tag)) {
+    const shaped = keys.every((key) => key === "tag" || key === "commit") && keys.includes("tag") && (data.commit === undefined || COMMIT.test(data.commit));
+    if (!shaped || !RELEASE_TAG.test(data.tag)) {
       discard(path);
       return { refused: "The update request is not a release tag, so this checkout was not moved." };
     }
-    return { tag: data.tag };
+    return { tag: data.tag, commit: data.commit };
   } catch {
     discard(path);
     return { refused: "The update request could not be read, so this checkout was not moved." };
   }
 }
 
-function begin({ home, stateDir, tag, env, now, git }) {
+function tagCommit(home, tag, git) {
+  try {
+    return git(home, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]);
+  } catch {
+    return null;
+  }
+}
+
+function headIs(home, commit, git) {
+  try {
+    return git(home, ["rev-parse", "HEAD"]) === commit;
+  } catch {
+    return false;
+  }
+}
+
+function begin({ home, stateDir, tag, commit, env, now, git }) {
   const current = releaseTag(home, git);
   if (!current) {
     discard(join(stateDir, PENDING));
@@ -253,6 +271,11 @@ function begin({ home, stateDir, tag, env, now, git }) {
     return { watch: false, refused: `This factory is already on ${tag}, so it was not moved.` };
   }
   updateDeadlineSeconds(env);
+  // A verified commit: the tag must still be on it before anything moves.
+  if (commit && tagCommit(home, tag, git) !== commit) {
+    discard(join(stateDir, PENDING));
+    return { watch: false, refused: `${tag} no longer points at the commit that was verified, so this checkout was not moved.` };
+  }
   let backup = "";
   try {
     backup = snapshot({ stateDir, now });
@@ -264,11 +287,21 @@ function begin({ home, stateDir, tag, env, now, git }) {
   }
   discard(join(stateDir, PENDING));
   try {
-    git(home, ["checkout", "--detach", tag]);
+    git(home, ["checkout", "--detach", commit ?? tag]);
   } catch (error) {
     discard(join(stateDir, RECORD));
     discard(backup);
     throw new Error(`The update to ${tag} did not start (${detail(error)}), so this checkout was not moved.`);
+  }
+  if (commit && !(headIs(home, commit, git) && tagCommit(home, tag, git) === commit)) {
+    discard(join(stateDir, RECORD));
+    discard(backup);
+    try {
+      git(home, ["checkout", "--detach", current]);
+    } catch (error) {
+      throw new Error(`The update to ${tag} was refused after the checkout (${detail(error)}), and ${current} could not be restored.`);
+    }
+    return { watch: false, refused: `After the checkout this factory is not on the commit that was verified for ${tag}, so it went back to ${current}.` };
   }
   return { watch: true, home, stateDir, previous: current, tag, backup };
 }
@@ -278,7 +311,7 @@ function begin({ home, stateDir, tag, env, now, git }) {
 export function openUpdate({ home, stateDir, env, now = () => new Date(), git = defaultGit }) {
   const pending = readPending(stateDir);
   if (pending?.refused) return { watch: false, refused: pending.refused };
-  if (pending?.tag) return begin({ home, stateDir, tag: pending.tag, env, now, git });
+  if (pending?.tag) return begin({ home, stateDir, tag: pending.tag, commit: pending.commit, env, now, git });
   const record = readRecord(stateDir);
   if (!record) return { watch: false };
   const current = releaseTag(home, git);

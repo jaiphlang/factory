@@ -136,8 +136,11 @@ export async function pullReleasedImage({ image, want, version, fetch = globalTh
 // verify` proves the release workflow of RELEASE_REPOSITORY built `subject`
 // (an oci:// reference or a file) for tag v<version>. null when it holds,
 // else one plain reason. Missing gh, offline and a bad attestation all fail.
-export async function verifyAttestation({ subject, version, run = runCommand }) {
-  const verify = await run("gh", ["attestation", "verify", subject, "--repo", RELEASE_REPOSITORY, "--cert-identity", releaseSigner(version)], { timeout: 120000 });
+// With `tag` and `commit` it also pins the ref and the source commit the
+// attestation was built from.
+export async function verifyAttestation({ subject, version, run = runCommand, tag, commit }) {
+  const pins = tag && commit ? ["--source-ref", `refs/tags/${tag}`, "--source-digest", commit] : [];
+  const verify = await run("gh", ["attestation", "verify", subject, "--repo", RELEASE_REPOSITORY, "--cert-identity", releaseSigner(version), ...pins], { timeout: 120000 });
   if (verify.error?.code === "ENOENT") return "gh is not installed, so its attestation cannot be verified";
   if (verify.status !== 0) return `its attestation did not verify (${lastLine(verify.stderr || verify.error?.message) || `gh exited ${verify.status}`})`;
   return null;

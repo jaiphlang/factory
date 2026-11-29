@@ -104,7 +104,7 @@ The release pipeline (I-0202) writes `upgrade.json`. It does not call these func
 
 The automatic update comes after this module, and so do the banner and the npm update check below; they call it. Their workflows are not edited here.
 
-- The automatic patch update (I-0200) must call `readUpgradeManifest(text, { attested: true })` only after its provenance check has passed. It refuses when `refuseUpgradeFrom` returns a sentence. It must call `allowsAutoUpdate` and not apply the release when that is false.
+- The automatic patch update ([below](#automatic-patch-updates)) reads the manifest with `attested: true` only after its provenance check has passed. It refuses when `refuseUpgradeFrom` returns a sentence, and when `allowsAutoUpdate` is false.
 - The update banner shows the release, its changelog and the reason Update is off, and refuses a factory older than `upgrades_from` with the sentence from `refuseUpgradeFrom` ([The release check](#the-release-check)). A release that needs a person still offers Update to that person; only the automatic path waits. Update writes the request in [Rollback](#rollback) and restarts; it does not check out the tag itself.
 - The npm update check calls `refuseUpgradeFrom` when it was given a manifest this reader returned, and only for a release version, which is what that function reads. It never moves a git checkout. `allowsAutoUpdate` false does not hide the npm command, because this path runs nothing.
 
@@ -127,6 +127,21 @@ A newer release shows a banner on every page, after any error and never folded u
 
 Shipped workflows are never overwritten: they keep the notice on the Flows page.
 
+## Automatic patch updates
+
+Off unless `auto_update` in [factory.json](configuration.md) is exactly `"patch"`. Each tick, on a supervised release install with no changes to tracked files, a newer patch of the same major.minor is verified, then applied when no run is in flight; a busy factory waits and holds nothing back. A minor or major release is never applied, and neither is a development checkout or an npm install. `update_check: false` sends no request, so nothing is found to apply.
+
+**Provenance, before anything of the new tree is read.** Either proof is enough, and each is judged by exit status, never by the words of git, OpenSSH or `gh`:
+
+- A signed tag: `git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=release/allowed_signers verify-tag` exits 0, the annotation names that tag, and the tag peels to the release commit. The keys are pinned in the running checkout.
+- An attestation: `gh attestation verify` of `worker-image.json` for this tag, signed by `release.yml` at that tag, with `--source-ref refs/tags/<tag>` and `--source-digest <commit>`, so it must have been built from the commit the tag peels to.
+
+Missing `git`, `ssh-keygen` or `gh`, and no network, fail closed. A refusal is one sentence in Activity and on Settings, such as `v0.1.1 is not signed by the trusted release key, so this version stays in place.`; it is tried again after an hour.
+
+**Then** the manifest is read with `attested: true`; the update is refused when `refuseUpgradeFrom` gives a sentence or `allowsAutoUpdate` is false. The tag is peeled again just before the restart. The factory then writes `pending-update.json` with the tag and the verified commit and exits 75; the launcher moves to that commit ([Rollback](#rollback)). The running process never checks out or runs the new tag.
+
+What is sent: the release check above, one fetch of the tag from `origin` when it is not in the checkout, the release's `worker-image.json` and `upgrade.json`, and `gh`'s own requests to GitHub. No id, path or token of yours.
+
 ## An npm install
 
 `detectInstall` in [server/workspace/npm-update.mjs](../server/workspace/npm-update.mjs) reads the install from the directory. A work tree is `git` when the install is its top directory: a release install, a development checkout, or a checkout linked under `node_modules`. It is also `git` when the install lies elsewhere in that work tree, except an npm package of this factory. A directory named `jaiph-factory` whose parent is `node_modules` is `npm` when that directory is not the work tree top. An unrelated repository does not hide that package, including when the path is gitignored. Anything else stays other. The kind is not inferred from a name alone.
@@ -147,7 +162,7 @@ An update writes `pending-update.json` in the state directory, then restarts (ex
 { "tag": "v0.2.0" }
 ```
 
-The file has that one key. The tag is `v` and a release version. The launcher (`bin/factory`) reads it before it starts the factory. On a development checkout it deletes the request, prints one sentence, and starts the checkout it is already on.
+The file has that key, and an automatic update adds `commit`, the full id of the commit its provenance check proved: `{ "tag": "v0.2.1", "commit": "<40 hex>" }`. The tag is `v` and a release version. The launcher (`bin/factory`) reads it before it starts the factory. On a development checkout it deletes the request, prints one sentence, and starts the checkout it is already on. With a `commit` it first confirms the tag still points at it, checks out that commit (not the tag name), and confirms HEAD is that commit; otherwise it goes back to the previous tag and prints one sentence.
 
 On a release install it records the current tag and copies the ledger (including `state.json`), `version.json` and the clone's `factory.json` into `state/backups/<schema>-<schema>-<time>/`. The schema in the directory name is the one `version.json` holds, because the next schema is not known yet. It writes `update.json` with the previous tag, the new tag and that path, then checks out the new tag and starts it. While `update.json` names the copy, a migration keeps it even past the newest five snapshots.
 

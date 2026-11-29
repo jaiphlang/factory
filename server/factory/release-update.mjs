@@ -29,7 +29,7 @@ export function stopReleaseWatch(factory) {
   factory.releaseWatch?.stop();
 }
 
-const note = (factory, text, by = "factory") => factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: text, by });
+export const noteUpdate = (factory, text, by = "factory") => factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: text, by });
 
 // The status: the release with its changelog and the reason Update is off,
 // the wait in progress, and what the last wait ended with. null: no newer release.
@@ -37,7 +37,12 @@ export function updateStatus(factory) {
   const release = factory.releaseWatch?.snapshot() ?? null;
   if (!release) return null;
   const wait = factory.updateWait;
-  return { ...release, waiting: wait ? { since: new Date(wait.since).toISOString() } : null, note: wait ? "" : factory.updateNote ?? "" };
+  return {
+    ...release,
+    waiting: wait ? { since: new Date(wait.since).toISOString() } : null,
+    note: wait ? "" : factory.updateNote ?? "",
+    auto_refused: factory.autoUpdate?.tag === release.tag ? factory.autoUpdate.refused ?? "" : "",
+  };
 }
 
 // Update clicked: wait for the factory to be idle. Refused with the plain
@@ -49,13 +54,13 @@ export function requestUpdate(factory, by = "human") {
   if (factory.updateWait) return;
   factory.updateNote = "";
   factory.updateWait = { since: factory.clock.wall() };
-  note(factory, `update to ${release.version} requested; it waits until no run is in flight and nothing new starts meanwhile`, by);
+  noteUpdate(factory, `update to ${release.version} requested; it waits until no run is in flight and nothing new starts meanwhile`, by);
 }
 
 export function cancelUpdate(factory, by = "human") {
   if (!factory.updateWait) return;
   factory.updateWait = null;
-  note(factory, "update cancelled; work resumes", by);
+  noteUpdate(factory, "update cancelled; work resumes", by);
 }
 
 // Called each tick before new work starts. True while an update holds new
@@ -68,7 +73,7 @@ export async function driveUpdate(factory, nowMs) {
     if (nowMs - wait.since < UPDATE_WAIT_MS) return true;
     factory.updateWait = null;
     factory.updateNote = GAVE_UP;
-    note(factory, "update gave up waiting after 30 minutes; runs were still in flight");
+    noteUpdate(factory, "update gave up waiting after 30 minutes; runs were still in flight");
     return false;
   }
   return applyUpdate(factory, wait);
@@ -78,7 +83,7 @@ async function applyUpdate(factory, wait) {
   const stop = (reason) => {
     factory.updateWait = null;
     factory.updateNote = reason;
-    note(factory, `update stopped: ${reason}`);
+    noteUpdate(factory, `update stopped: ${reason}`);
     return false;
   };
   // The install may have changed while waiting: read it again, here, off the request path.
@@ -89,20 +94,27 @@ async function applyUpdate(factory, wait) {
   if (release.blocker) return stop(release.blocker);
   wait.restarting = true;
   try {
-    if (factory.config.isolation === "docker") {
-      const pin = await prefetchReleasedImage({ version: release.version, ...(factory.releaseOptions ?? {}) });
-      if (pin.note) factory.log(pin.note);
-      if (pin.pulled) note(factory, `pulled the worker image of ${release.version}`);
-    }
-    await factory.prepareRestart("update");
-    const file = join(factory.config.stateDir, "pending-update.json");
-    writeFileSync(`${file}.tmp`, `${JSON.stringify({ tag: release.tag })}\n`);
-    renameSync(`${file}.tmp`, file);
+    await restartForRelease(factory, release);
   } catch (error) {
     wait.restarting = false;
     return stop(`${String(error.message).split("\n")[0]}`);
   }
-  note(factory, `updating to ${release.version}: restarting for the launcher to check it out`);
+  noteUpdate(factory, `updating to ${release.version}: restarting for the launcher to check it out`);
   factory.requestRestart?.();
   return true;
+}
+
+// Pulls the worker image pin under Docker isolation, then writes the request
+// for the launcher (the caller restarts). With `commit` (the automatic update) the
+// launcher moves to that exact commit, not to the tag name.
+export async function restartForRelease(factory, release, commit) {
+  if (factory.config.isolation === "docker") {
+    const pin = await prefetchReleasedImage({ version: release.version, ...(factory.releaseOptions ?? {}) });
+    if (pin.note) factory.log(pin.note);
+    if (pin.pulled) noteUpdate(factory, `pulled the worker image of ${release.version}`);
+  }
+  await factory.prepareRestart("update");
+  const file = join(factory.config.stateDir, "pending-update.json");
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(commit ? { tag: release.tag, commit } : { tag: release.tag })}\n`);
+  renameSync(`${file}.tmp`, file);
 }

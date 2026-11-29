@@ -1,0 +1,5 @@
+# The keys that sign release tags, in ssh-keygen's allowed-signers format:
+#   git namespaces="git" ssh-ed25519 AAAA...
+# One line per key. While there is no key here, no tag verifies by signature
+# and an automatic update needs the release attestation instead.
+# See docs/updating.md, "Automatic patch updates".

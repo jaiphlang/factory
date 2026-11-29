@@ -379,6 +379,7 @@ export function applyBehaviour(config, raw) {
   config.policySet = config.ownFile === false ? [] : ["risk_threshold", "auto_land", "auto_land_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
   config.retention = validateRetention(raw);
   config.updateCheck = raw.update_check !== false;
+  config.autoUpdate = raw.auto_update === "patch"; // exactly "patch"; policy.auto_update is not consent
   if (!Array.isArray(raw.schedules ?? [])) throw new Error("schedules must be a list");
   config.schedules = (raw.schedules ?? []).map(validateSchedule);
   config.legacyBuildFloor = raw.policy?.build_floor_percent !== undefined;

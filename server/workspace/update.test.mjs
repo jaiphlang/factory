@@ -179,6 +179,50 @@ test("a healthy update keeps the new version", async () => {
   assert.equal(readFileSync(join(ctx.state, "ledger", "dispatch.csv"), "utf8").includes("rolled back"), false);
 });
 
+function verified(commit, extra = {}) {
+  const home = releaseRepo();
+  const state = fresh();
+  layout(state);
+  const target = commit ?? git(home, "rev-parse", "v0.2.0");
+  writeFileSync(join(state, "pending-update.json"), `${JSON.stringify({ tag: "v0.2.0", commit: target, ...extra })}\n`);
+  return { home, state, target };
+}
+
+test("a request with a verified commit moves to that commit", () => {
+  const { home, state, target } = verified();
+  const update = openUpdate({ home, stateDir: state, env: {}, now: clock().date });
+  assert.equal(update.watch, true);
+  assert.equal(head(home), target);
+  assert.equal(existsSyncSafe(join(state, "pending-update.json")), false);
+});
+
+test("a tag that moved after it was verified is not checked out", () => {
+  const { home, state } = verified(git(releaseRepo(), "rev-parse", "HEAD"));
+  const update = openUpdate({ home, stateDir: state, env: {}, now: clock().date });
+  assert.equal(update.watch, false);
+  assert.match(update.refused, /v0\.2\.0 no longer points at the commit that was verified, so this checkout was not moved\./);
+  assert.equal(releaseTag(home), "v0.1.0");
+  assert.equal(existsSyncSafe(join(state, "update.json")), false);
+  assert.equal(existsSyncSafe(join(state, "pending-update.json")), false);
+});
+
+test("a checkout that does not end on the verified commit goes back to the previous tag", () => {
+  const { home, state, target } = verified();
+  const wrong = (cwd, args) => git(cwd, ...(args[0] === "checkout" && args[2] === target ? ["checkout", "--quiet", "--detach", "v0.1.0"] : args));
+  const update = openUpdate({ home, stateDir: state, env: {}, now: clock().date, git: wrong });
+  assert.equal(update.watch, false);
+  assert.match(update.refused, /not on the commit that was verified for v0\.2\.0, so it went back to v0\.1\.0\./);
+  assert.equal(releaseTag(home), "v0.1.0");
+  assert.equal(existsSyncSafe(join(state, "update.json")), false);
+});
+
+test("a request whose commit is not a full commit id is refused without moving", () => {
+  const { home, state } = verified("v0.2.0");
+  const update = openUpdate({ home, stateDir: state, env: {}, now: clock().date });
+  assert.match(update.refused, /not a release tag/);
+  assert.equal(releaseTag(home), "v0.1.0");
+});
+
 test("a development checkout is not moved", () => {
   const home = fresh();
   git(home, "init", "--quiet", "--initial-branch", "main");

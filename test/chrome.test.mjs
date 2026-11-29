@@ -558,6 +558,23 @@ test("saving the worker image sends it trimmed; an empty one is refused before s
   assert.match(imageInput().nextElementSibling.textContent, /Enter an image such as registry\/name:tag/);
 });
 
+test("Settings shows one restart banner: the update's, not also the worker image's", async () => {
+  const update = { version: "0.1.1", current: "0.1.0", url: "https://github.com/jaiphlang/factory/releases/tag/v0.1.1", notes: "", can_update: true, blocker: null, note: "", summary: "", manual_steps: [], waiting: null };
+  await drawImage({ worker_image_saved: "example/worker:10", worker_image_next: "example/worker:10", update });
+  try {
+    assert.match(view.textContent, /A new version of the factory is available\./);
+    assert.equal(view.textContent.includes("Agents use example/worker:9 until the factory restarts"), false);
+    assert.equal(buttonsNamed(view, "Restart").length, 0);
+    await drawImage({ update: { ...update, can_update: false, auto_refused: "v0.1.1 is not signed by the trusted release key, so this version stays in place." } });
+    assert.match(view.textContent, /v0\.1\.1 is not signed by the trusted release key, so this version stays in place\./);
+    assert.equal(view.textContent.includes("A new version of the factory is available."), false, "the refusal replaces the generic sentence");
+  } finally {
+    delete status.update;
+  }
+  await drawImage({ worker_image_saved: "example/worker:10", worker_image_next: "example/worker:10" });
+  assert.match(view.textContent, /Agents use example\/worker:9 until the factory restarts/, "without an update the image notice returns");
+});
+
 test("a refused worker image stays in the field with the server's message under it", async () => {
   await drawImage({});
   refuse = "worker_image must be one image reference like registry/name:tag";

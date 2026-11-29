@@ -15,7 +15,7 @@ export function releaseBanner(status, act) {
       : null;
   const text = waiting
     ? "The update waits for running work to finish; nothing new starts until then."
-    : ["A new version of the factory is available.", update.blocker, update.note].filter(Boolean).join(" ");
+    : update.auto_refused || ["A new version of the factory is available.", update.blocker, update.note].filter(Boolean).join(" ");
   return h("div", { class: "banner release", role: "status" }, text, " ", action,
     h("details", { class: "banner-details" }, h("summary", {}, "What's new"),
       h("p", {}, `Version ${update.version}, this factory runs ${update.current}.`),
