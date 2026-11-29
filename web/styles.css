@@ -1610,6 +1610,31 @@ table.calibrate .num {
   white-space: nowrap;
 }
 
+.tabs-row {
+  display: flex;
+  gap: var(--space-8);
+  align-items: flex-end;
+  margin-bottom: var(--space-16);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs-row .tabs {
+  flex: 1;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.tabs-row .list-tools {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  padding-bottom: var(--space-4);
+}
+
+.tabs-row .list-tools input {
+  width: 16em;
+}
+
 .tabs button[aria-selected="true"] {
   color: var(--navy);
   border-bottom-color: var(--tab-active-line);

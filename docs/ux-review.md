@@ -73,7 +73,7 @@ Do not file these again. I-0236–I-0240 and I-0183 have landed. Ready or buildi
 ## Page notes
 
 - **Floor.** Job: what needs you, what is running, what to ship. Line + legend, Needs you, Activity, Running now, Ready to ship, stats = 6 groups (at the expert cap). Activity load-more is I-0240. Empty copy is specific except U-04/U-09.
-- **Issues.** Line, New (`n` or +), filters, 25-row pages. Default Needs you matches the daily job (U-04 is the empty case). Form open-on-return is I-0348. No `h1` (U-18).
+- **Issues.** Line, New (`n` or +), filters, a date sort (newest first) and a text filter on the tabs row (in the browser, 250 ms debounce), 25-row pages. Default Needs you matches the daily job (U-04 is the empty case). Form open-on-return is I-0348. No `h1` (U-18).
 - **Issue.** Decision first, then patch / plan / request, History on the right. Relations and priority chip are I-0236. Pager is U-01. History is U-10.
 - **Flows.** List + editor, compile errors under Save, Discard, prompt form with Esc. Drift banner is U-15.
 - **Runs.** Table newest first, empty "No runs yet." Missing run is a heading plus Go to Runs. Def column is U-24; missing Issue column is U-14.

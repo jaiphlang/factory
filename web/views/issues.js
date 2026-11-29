@@ -4,11 +4,29 @@
 import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, h, icon, tabAttrs, tabKeys, toast } from "../lib/dom.js";
+import { debounce } from "../lib/debounce.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
+import { arrange } from "./issue-filter.js";
 import { commandButton, issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, OLD_STATION_HREFS, positions, prioritySelect, STATIONS } from "./parts.js";
 
 const PAGE = 25;
+
+// Typing waits for a pause, then redraws the list with the new filter.
+const applyQuery = debounce((text) => {
+  ui.issueQuery = text;
+  ui.issueLimit = PAGE;
+  hooks.refresh(true);
+});
+
+function listTools() {
+  const newest = (ui.issueSort ?? "desc") === "desc";
+  return h("div", { class: "list-tools" },
+    h("button", { type: "button", class: "small", "aria-label": "Sort by date", onclick: () => { ui.issueSort = newest ? "asc" : "desc"; hooks.refresh(true); } },
+      newest ? "Newest first" : "Oldest first"),
+    h("input", { type: "search", "data-keep": "issue-query", "aria-label": "Filter issues", placeholder: "Filter issues", value: ui.issueQuery ?? "",
+      oninput: (event) => applyQuery(event.target.value) }));
+}
 
 function emptyYou() {
   if (ui.listFilter !== "you") return emptyState("No issues here.");
@@ -72,8 +90,8 @@ export async function issuesView(arg = "") {
   const [status, { issues }] = await Promise.all([api("/status"), api("/issues")]);
   ui.status = status;
   const station = STATIONS.find((entry) => entry.href === `#/issues/${OLD_STATION_HREFS[arg] ?? arg}`);
-  paint([issues, arg, ui.listFilter, ui.issueLimit, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing, status.lane_hold], () => {
-    const shown = issues.filter(FILTERS[ui.listFilter][1]);
+  paint([issues, arg, ui.listFilter, ui.issueLimit, ui.issueSort, ui.issueQuery, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing, status.lane_hold], () => {
+    const shown = arrange(issues.filter(FILTERS[ui.listFilter][1]), ui.issueQuery ?? "", ui.issueSort);
     const submit = (event) => {
       event.preventDefault();
       const form = event.target;
@@ -122,14 +140,16 @@ export async function issuesView(arg = "") {
             "Create another")),
         ) : null,
       h("section", { class: "panel" },
-        h("div", { class: "tabs", role: "tablist", onkeydown: tabKeys }, Object.entries(FILTERS).map(([key, [label, test]]) =>
-          h("button", { ...tabAttrs(!station && ui.listFilter === key, "issues-panel"), onclick: () => {
-            ui.listFilter = key;
-            ui.issueLimit = PAGE;
-            if (station) location.hash = "#/issues";
-            else hooks.refresh(true);
-          } }, `${label} ${issues.filter(test).length}`)),
-          station ? h("button", { ...tabAttrs(true, "issues-panel") }, `${station.label} ${issuesAt(station, issues).length}`) : null),
+        h("div", { class: "tabs-row" },
+          h("div", { class: "tabs", role: "tablist", onkeydown: tabKeys }, Object.entries(FILTERS).map(([key, [label, test]]) =>
+            h("button", { ...tabAttrs(!station && ui.listFilter === key, "issues-panel"), onclick: () => {
+              ui.listFilter = key;
+              ui.issueLimit = PAGE;
+              if (station) location.hash = "#/issues";
+              else hooks.refresh(true);
+            } }, `${label} ${issues.filter(test).length}`)),
+            station ? h("button", { ...tabAttrs(true, "issues-panel") }, `${station.label} ${issuesAt(station, issues).length}`) : null),
+          station ? null : listTools()),
         h("div", { id: "issues-panel", role: "tabpanel" }, station ? atStation(station, issues, status.policy)
           : shown.length ? [
             h("div", { class: "list" }, shown.slice(0, ui.issueLimit ?? PAGE).map((issue) => issueItem(issue))),
@@ -137,7 +157,7 @@ export async function issuesView(arg = "") {
               ? h("div", { class: "row gap-top" }, h("span", { class: "muted" }, `Showing ${ui.issueLimit ?? PAGE} of ${shown.length}`),
                 h("button", { class: "small", onclick: () => { ui.issueLimit = (ui.issueLimit ?? PAGE) + PAGE; hooks.refresh(true); } }, "Load more"))
               : null,
-          ] : emptyYou())),
+          ] : ui.issueQuery ? emptyState("No issues match.") : emptyYou())),
     ];
   });
   if (ui.focusNewIssue) {
