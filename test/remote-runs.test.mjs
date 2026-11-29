@@ -16,6 +16,7 @@ import { COPY_SCRIPT, PRUNE_SCRIPT, rewriteDockerArgs, rewriteProcess } from "..
 import { Workers } from "../server/workers/index.mjs";
 import { RemoteRuns } from "../server/workspace/index.mjs";
 import { fakeSsh, until } from "./fake-ssh.mjs";
+import { tracedKill } from "./kill.mjs";
 
 const RUN_ID = "3f2a9c1e-0000-4000-8000-000000000001";
 const DIR = "/runs/2026-11-27/10-00-00-factory.jh";
@@ -236,7 +237,7 @@ test("a dropped connection mid-run keeps the copy, and the run is read again by 
   const hosted = { run: running(), events: [event("RUN_START", { def: "build", source: "factory.jh" })] };
   fake.set({ runs: { [RUN_ID]: hosted } });
   await runs.pull(entry, hosted.run);
-  process.kill(fake.calls().filter((call) => call.tunnel).at(-1).pid, "SIGTERM");
+  tracedKill("remote-runs dropped tunnel", fake.calls().filter((call) => call.tunnel).at(-1).pid, "SIGTERM");
   await until(async () => !(await agent.health()));
   await assert.rejects(runs.pull(entry, hosted.run), (error) => error.timeout === true, "no answer: the caller leaves the run alone");
   assert.equal(runs.journal(KEY).events.length, 1, "what was copied stays");

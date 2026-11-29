@@ -46,3 +46,21 @@ The workflows run from the clone and change when a patch lands. The factory's ow
 2. If it names a missing flow env grant: add that key to the worker grants, or remove the `use` from the flow.
 3. If the same error repeats, one issue is opened; do not expect a second.
 4. If a worker cannot start, the UI is still up. A worker whose workflows do not load serves the last ones that did (a local worker with none serves the shipped ones, for the host defs only), and otherwise the banner says what waits. A schedule whose def the served workflows lack, or defs that cannot be read, are then logged, not fatal; with every worker healthy, defs that cannot be read stop the start with one sentence, after stopping the workers it started. See [when the workflows do not load](pipeline.md#when-the-workflows-do-not-load).
+
+## A SIGTERM nobody sent
+
+**Not solved.** On 2026-11-28 a draining agent `jaiph serve` and an Integrate check each received a SIGTERM that no log explained. The cause was not reproduced. Node cannot report who sent a signal, so every place that signals a process now logs a `kill-trace:` line (caller, its own pid, parent and group, the target pid or group, the signal), and each receiver logs its own pid, parent and group:
+
+- The factory log has the `kill-trace:` lines from `worker.stop`, the container retire (`docker stop`), the tunnel and `docker rm -f`, a `started: serve pid=…` line for each serve, and `exited on SIGTERM` when a serve dies on a signal.
+- The check output has the `factory: check killed by a signal` line (I-0408): the check shell's pid, group and parent.
+- Test helpers (`test/kill.mjs`) print the same line to stderr.
+
+To trace a SIGTERM, take the receiver's pid from its line and search for that pid in the `kill-trace:` lines. A match names the sender. No match means the sender is outside the factory's code.
+
+Suspects, none proven:
+
+1. **`docker stop` of a retiring agent container.** It signals the container's main process, the serve; a draining serve stops listening on it. Known: [I-0385](isolation.md) stopped the old container while it still held runs, which fits the serve; that is fixed, so a retire is a suspect only if a container still held a run. Not ruled out for a container stopped by an earlier factory process (`stopOrphans`).
+2. **A test that signals a pid or group it did not start.** The restart, launcher-ctl and remote-worker tests signal launchers and tunnels, and the end-to-end cleanup (`reap`) kills by command line. Known: they signal only pids they spawned or processes whose command line names their own scratch directory. Not ruled out: a pid reused after exit, or a group shared with a check that ran at the same time.
+3. **`jaiph run` cancel or a second signal to the serve.** `worker.stop` sends a second SIGTERM after 3 s, which makes the serve cancel its runs. Known: this explains a check killed while the factory stops or restarts; it does not explain a kill with no stop in the log.
+
+The next occurrence should be traced from the logs and recorded here; a new issue fixes the cause once it is named.

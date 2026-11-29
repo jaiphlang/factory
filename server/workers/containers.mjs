@@ -8,6 +8,8 @@
 
 import { execFile } from "node:child_process";
 
+import { stopLine } from "../core/kill-trace.mjs";
+
 export const PREFIX = "jaiph-factory-";
 export const STATE_LABEL = "jaiph-factory.state";
 export const PROCESS_LABEL = "jaiph-factory.process";
@@ -28,6 +30,7 @@ export function labelArgs(config, owner = PROCESS) {
 
 // Stops `name`. True when it is stopped or already gone.
 export async function stopContainer(docker, name, reason, log) {
+  log(stopLine(`stopContainer (${reason})`, name));
   const result = await docker(["stop", name]);
   if (result.ok || /no such container/i.test(result.stderr)) {
     log(`stopped agent container ${name}: ${reason}`);

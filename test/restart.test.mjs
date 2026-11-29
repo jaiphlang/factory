@@ -12,6 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { initRepository } from "../server/workspace/index.mjs";
+import { tracedKill } from "./kill.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = mkdtempSync(join(tmpdir(), "factory-restart-"));
@@ -131,10 +132,10 @@ before(async () => {
 after(async () => {
   if (launcher && launcher.exitCode === null && launcher.signalCode === null) {
     const exited = new Promise((done) => launcher.once("exit", () => done(true)));
-    launcher.kill("SIGTERM");
+    tracedKill("restart after", launcher.pid, "SIGTERM");
     if (!(await within(exited, 30000))) {
       try {
-        process.kill(-launcher.pid, "SIGKILL");
+        tracedKill("restart after", -launcher.pid, "SIGKILL");
       } catch {
         // Already gone.
       }
@@ -171,7 +172,7 @@ test("Restart starts the factory again with the saved worker image, and clearing
 test("stopping the launcher stops the factory cleanly", async () => {
   await waitFor("the factory to answer", status);
   const exited = new Promise((done) => launcher.once("exit", (code, signal) => done({ code, signal })));
-  launcher.kill("SIGTERM");
+  tracedKill("restart stop test", launcher.pid, "SIGTERM");
   const result = await within(exited, 30000);
   assert.ok(result, `the launcher did not exit after SIGTERM:\n${tail()}`);
   assert.deepEqual(result, { code: 0, signal: null }, tail());

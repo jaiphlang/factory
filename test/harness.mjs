@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { start } from "../server/main.mjs";
 import { initRepository } from "../server/workspace/index.mjs";
+import { tracedKill } from "./kill.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const home = resolve(here, "..");
@@ -197,13 +198,7 @@ export function reap(dirs) {
     .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
     .filter((match) => match && Number(match[1]) !== process.pid && dirs.some((dir) => match[3].includes(dir)))
     .map(([, pid, pgid, args]) => ({ pid: Number(pid), pgid: Number(pgid), args }));
-  const kill = (target) => {
-    try {
-      process.kill(target, "SIGKILL");
-    } catch {
-      // Already gone.
-    }
-  };
+  const kill = (target) => tracedKill("harness reap", target, "SIGKILL");
   for (const { pid, pgid } of named()) {
     // A run leads its own group; serve shares the test's group, which stays.
     if (pgid === pid) kill(-pgid);

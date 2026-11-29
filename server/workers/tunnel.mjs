@@ -6,6 +6,8 @@
 import { spawn } from "node:child_process";
 import { createConnection, createServer } from "node:net";
 
+import { traceKill } from "../core/kill-trace.mjs";
+
 export const OPEN_TIMEOUT_MS = 15000;
 
 // A port free on this machine's loopback now.
@@ -76,10 +78,15 @@ export class Tunnel {
       await waitForPort(this.port, { timeout: this.timeout, gone: () => exited });
     } catch (error) {
       if (this.child === child) this.child = null;
-      child.kill("SIGTERM");
+      this.send(child, "tunnel.open failed");
       throw error;
     }
     this.drops = 0;
+  }
+
+  send(child, caller) {
+    if (child.pid) traceKill(this.log, caller, child.pid, "SIGTERM");
+    child.kill("SIGTERM");
   }
 
   // The tunnel exited: open it again while the worker runs.
@@ -100,7 +107,7 @@ export class Tunnel {
     this.closed = true;
     clearTimeout(this.timer);
     this.timer = null;
-    this.child?.kill("SIGTERM");
+    if (this.child) this.send(this.child, "tunnel.close");
     this.child = null;
   }
 

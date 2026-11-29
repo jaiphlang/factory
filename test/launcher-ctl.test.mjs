@@ -13,6 +13,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { initRepository } from "../server/workspace/index.mjs";
+import { tracedKill } from "./kill.mjs";
 import { classifyLauncher, processCommand, recordPath } from "../server/workspace/launcher.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -119,11 +120,11 @@ async function boot(argv, { cwd = home } = {}) {
       try {
         cli(repo, "stop", env);
       } catch {
-        child.kill("SIGTERM");
+        tracedKill("launcher-ctl stop fallback", child.pid, "SIGTERM");
       }
       if (!(await within(exited, 30000))) {
         try {
-          process.kill(-child.pid, "SIGKILL");
+          tracedKill("launcher-ctl cleanup", -child.pid, "SIGKILL");
         } catch {
           // Already gone.
         }

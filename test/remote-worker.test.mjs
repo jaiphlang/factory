@@ -10,6 +10,7 @@ import { afterEach, test } from "node:test";
 
 import { RemoteWorker, Workers } from "../server/workers/index.mjs";
 import { fakeSsh, until } from "./fake-ssh.mjs";
+import { tracedKill } from "./kill.mjs";
 
 const SECRET = "sk-ant-remote-test-secret-0123456789";
 const GH = "ghp_remote_test_tracker_token_0123";
@@ -215,7 +216,7 @@ test("a dropped tunnel is opened again while the worker runs", async () => {
   await trust(workers);
   await agent.start();
   const first = fake.calls().filter((call) => call.tunnel).at(-1);
-  process.kill(first.pid, "SIGTERM");
+  tracedKill("remote-worker dropped tunnel", first.pid, "SIGTERM");
   await until(async () => !(await agent.health()));
   await until(() => fake.calls().filter((call) => call.tunnel).length === 2);
   await until(async () => Boolean(await agent.health()));

@@ -2,12 +2,14 @@
 // starts from the clone's workflows, or from the last good ones when those
 // do not load (fallback.mjs), restarts after a crash, and answers requests.
 
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
+import { selfTrace, traceKill } from "../core/kill-trace.mjs";
 import { redactRun } from "../core/ship-env.mjs";
 import { dockerCommand, localCommand } from "./commands.mjs";
+import { alive, descendants, signal } from "./procs.mjs";
 import { checkoutLastGood, cloneFlows, flowsTree, loadError, readLastGood, recordGood } from "./fallback.mjs";
 
 export class WorkerBusy extends Error {}
@@ -23,51 +25,6 @@ function exec(command, args) {
   return new Promise((done) => {
     execFile(command, args, { timeout: 30000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr }));
   });
-}
-
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function signal(pid, sig) {
-  if (!pid || pid === 1 || pid === process.pid) return;
-  try {
-    process.kill(pid, sig);
-  } catch {
-    // Already gone.
-  }
-}
-
-function descendants(root) {
-  let text = "";
-  try {
-    text = execFileSync("ps", ["-eo", "pid=,ppid="], { encoding: "utf8" });
-  } catch {
-    return [];
-  }
-  const kids = new Map();
-  for (const line of text.split("\n")) {
-    const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
-    if (!match) continue;
-    const pid = Number(match[1]);
-    const ppid = Number(match[2]);
-    if (!kids.has(ppid)) kids.set(ppid, []);
-    kids.get(ppid).push(pid);
-  }
-  const out = [];
-  const walk = (pid) => {
-    for (const kid of kids.get(pid) ?? []) {
-      out.push(kid);
-      walk(kid);
-    }
-  };
-  walk(root);
-  return out;
 }
 
 // Whether Docker has `image` on this machine. Nothing is pulled.
@@ -225,7 +182,7 @@ export class Worker {
       this.child = child;
       if (input !== undefined) { child.stdin.on("error", () => {}); child.stdin.write(input); }
       let resolved = false;
-      const giveUp = setTimeout(() => { if (!resolved) child.kill("SIGKILL"); }, 120000); // serve lists past runs first
+      const giveUp = setTimeout(() => { if (!resolved) this.send(child, "SIGKILL", "worker.launch give-up"); }, 120000); // serve lists past runs first
       child.stderr.setEncoding("utf8");
       child.stderr.on("data", (chunk) => {
         const clean = redactRun(chunk, this.config.shipSecrets ?? []);
@@ -245,8 +202,10 @@ export class Worker {
         if (!resolved && this.child === child) this.child = null;
         if (!resolved) reject(new Error(`cannot start "${command}": ${error.message}`));
       });
-      child.on("exit", (code) => {
+      this.log(`${this.label} started: serve pid=${child.pid}; the factory is ${selfTrace()}`);
+      child.on("exit", (code, sig) => {
         clearTimeout(giveUp);
+        if (sig) this.log(`${this.label} (pid ${child.pid}) exited on ${sig}${this.stopping ? " after the factory stopped it" : ", not sent by this worker's stop; match the pid in a kill-trace line"}`);
         if (this.child === child) this.child = null;
         if (!resolved) {
           const error = new Error(`${this.label} exited with code ${code} before listening:\n${loadError(attempt) || "(no output)"}`);
@@ -277,6 +236,12 @@ export class Worker {
     this.log(`${this.label} listening on ${this.url}, ready ${((Date.now() - launched) / 1000).toFixed(1)} s after launch`);
   }
 
+  // Signals the serve child, with a kill-trace line naming the caller.
+  send(child, sig, caller) {
+    if (child.pid) traceKill(this.log, caller, child.pid, sig);
+    child.kill(sig);
+  }
+
   async stop() {
     this.stopping = true;
     clearTimeout(this.timer);
@@ -293,16 +258,19 @@ export class Worker {
     };
     const killKnown = () => {
       harvest();
-      for (const kid of known) if (alive(kid)) signal(kid, "SIGKILL");
+      for (const kid of known) if (alive(kid)) signal(kid, "SIGKILL", this.log, "worker.stop descendant");
     };
     harvest();
     await new Promise((done) => {
       if (child.exitCode !== null || child.signalCode !== null) return done();
       // A second signal makes jaiph serve cancel in-flight runs.
-      const again = setTimeout(() => child.kill("SIGTERM"), 3000);
+      const again = setTimeout(() => this.send(child, "SIGTERM", "worker.stop second"), 3000);
       const force = setTimeout(() => {
-        if (container) exec("docker", ["rm", "-f", container]);
-        child.kill("SIGKILL");
+        if (container) {
+          this.log(`kill-trace: worker.stop (${selfTrace()}) runs docker rm -f ${container}`);
+          exec("docker", ["rm", "-f", container]);
+        }
+        this.send(child, "SIGKILL", "worker.stop force");
         killKnown();
       }, 8000);
       child.once("exit", () => {
@@ -310,7 +278,7 @@ export class Worker {
         clearTimeout(force);
         done();
       });
-      child.kill("SIGTERM");
+      this.send(child, "SIGTERM", "worker.stop");
     });
     killKnown();
     const deadline = Date.now() + 2000;
