@@ -6,12 +6,12 @@
 // Line numbers are the new side of the file, or the old side when the file
 // is deleted. They are never rewritten when the patch is replayed.
 
-const MAX_ITEMS = 8;
+const MAX_ITEMS = 5;
 // An excerpt is the few lines that carry a change, never a whole file: a
 // longer range is dropped (cutting it would misquote it), and the excerpts
 // stop once their lines reach the total.
-export const MAX_RANGE_LINES = 40;
-export const MAX_TOTAL_LINES = 120;
+export const MAX_RANGE_LINES = 15;
+export const MAX_TOTAL_LINES = 50;
 const NOTE_LIMIT = 300;
 
 const oneLine = (text) => {

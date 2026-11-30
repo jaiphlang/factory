@@ -2515,6 +2515,7 @@ pre,
 
 .diff-excerpt {
   margin-top: var(--space-12);
+  margin-bottom: var(--space-16);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -2525,6 +2526,20 @@ pre,
   padding: var(--space-8) var(--space-12);
   font: 600 12.5px var(--mono);
   background: var(--sunken);
+}
+
+/* One row per line, so every row keeps its number: a long line scrolls
+   sideways instead of wrapping into a row with no number. */
+.diff-excerpt .diff-body {
+  overflow-x: auto;
+}
+
+.diff-excerpt .diff-body div {
+  white-space: pre;
+  overflow-wrap: normal;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
 }
 
 .diff-desc {

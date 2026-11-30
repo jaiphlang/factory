@@ -260,6 +260,14 @@ test("the box shows line numbers, blank on the new side for a deleted line", () 
   assert.ok(numbers.includes("9"));
 });
 
+test("every box row with a new-side line has its number; only deleted lines are blank", () => {
+  const rows = cited(oneCited())[0].all((node) => node.tag === "div" && node.className.includes("full"));
+  for (const row of rows) {
+    if (row.className.includes("del")) assert.equal(row.children[0].textContent, "");
+    else assert.match(row.children[0].textContent, /^\d+$/);
+  }
+});
+
 test("All changes is open for a small patch and collapsed when the line limit applies; Key changes stays visible", () => {
   const small = oneCited();
   assert.equal(small.all(byClass("diff-all"))[0].attrs.open, "");

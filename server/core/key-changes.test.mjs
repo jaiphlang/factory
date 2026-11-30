@@ -41,9 +41,9 @@ test("a deleted file is cited on the old side", () => {
   assert.equal(out.dropped, 1);
 });
 
-test("the list is capped at 8, duplicates collapse, and a bad list is null", () => {
+test("the list is capped at 5, duplicates collapse, and a bad list is null", () => {
   const items = Array.from({ length: 9 }, (_, i) => ({ path: "a.js", start: i + 1, end: i + 1, note: "n" }));
-  assert.equal(readCited(items).length, 8);
+  assert.equal(readCited(items).length, 5);
   assert.equal(readCited([{ path: "a.js", start: 1, end: 1, note: "a" }, { path: "a.js", start: 1, end: 1, note: "again" }]).length, 1);
   assert.deepEqual(readCited("[]"), []);
   for (const bad of [undefined, "", "not json", "{}", { path: "a.js" }, 42, [{ path: 3 }], [{ path: "a.js", start: 0, end: 1 }]]) {
@@ -92,16 +92,16 @@ test("a range longer than the limit is dropped, even a whole new file", () => {
 
 test("excerpts stop at the total line limit, most important first", () => {
   const text = newFile("a.js", 400);
-  const items = Array.from({ length: 6 }, (_, i) => ({ path: "a.js", start: 1 + i * 50, end: 30 + i * 50, note: `item ${i + 1}` }));
+  const items = Array.from({ length: 5 }, (_, i) => ({ path: "a.js", start: 1 + i * 50, end: 12 + i * 50, note: `item ${i + 1}` }));
   const out = keyChangesFrom(items, text);
   assert.equal(out.kept.reduce((sum, item) => sum + item.end - item.start + 1, 0) <= MAX_TOTAL_LINES, true);
   assert.deepEqual(out.kept.map((item) => item.note), ["item 1", "item 2", "item 3", "item 4"]);
-  assert.equal(out.dropped, 2);
+  assert.equal(out.dropped, 1);
 });
 
 test("a list stored before the limits is cut to them when shown", () => {
-  const stored = { cited: [], kept: [{ path: "t.mjs", start: 1, end: 206, note: "whole" }, { path: "a.mjs", start: 40, end: 65, note: "core" }], dropped: 1 };
-  assert.deepEqual(limitKeyChanges(stored), { cited: [], kept: [{ path: "a.mjs", start: 40, end: 65, note: "core" }], dropped: 2 });
+  const stored = { cited: [], kept: [{ path: "t.mjs", start: 1, end: 206, note: "whole" }, { path: "a.mjs", start: 40, end: 50, note: "core" }], dropped: 1 };
+  assert.deepEqual(limitKeyChanges(stored), { cited: [], kept: [{ path: "a.mjs", start: 40, end: 50, note: "core" }], dropped: 2 });
   const fine = { cited: [], kept: [{ path: "a.mjs", start: 1, end: 10, note: "" }], dropped: 0 };
   assert.equal(limitKeyChanges(fine), fine);
   assert.equal(limitKeyChanges(null), null);

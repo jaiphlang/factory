@@ -199,7 +199,7 @@ test("an issue lists the issues that wait for it, and reject passes the dependen
 test("the issue payload shows key changes within the line limits, also a list stored before them", async () => {
   const issue = {
     id: "I-1", title: "Old", state: "done", history: [], thread: [], runs: [],
-    key_changes: { cited: [], kept: [{ path: "t.test.mjs", start: 1, end: 206, note: "whole test" }, { path: "a.mjs", start: 40, end: 65, note: "core" }], dropped: 1 },
+    key_changes: { cited: [], kept: [{ path: "t.test.mjs", start: 1, end: 206, note: "whole test" }, { path: "a.mjs", start: 40, end: 50, note: "core" }], dropped: 1 },
   };
   const factory = { waitReason: () => null, dependentsOf: () => [], baseBranch: "main" };
   factory.shownKeyChanges = (one) => shownKeyChanges(factory, one);

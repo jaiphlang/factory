@@ -12,7 +12,7 @@ const wholeDiffs = new Set();
 // The most rows a highlighted file shows before "Show whole diff".
 export const EXCERPT_ROWS = 20;
 // Lines of the diff shown on either side of a cited range.
-export const EXCERPT_CONTEXT = 3;
+export const EXCERPT_CONTEXT = 2;
 
 const MEDIA = {
   img: /\.(png|jpe?g|gif|webp|svg)$/i,
