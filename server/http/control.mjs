@@ -17,6 +17,7 @@ export function status({ config, store, factory, workers, runs, repo, context, a
   const issues = store.listIssues();
   const counts = {};
   for (const issue of issues) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
+  const waits = factory.allWaits();
   const gate = factory.policyGate();
   const local = factory.localStatus?.() ?? { overrides: [], loose: [] };
   const body = {
@@ -103,8 +104,8 @@ export function status({ config, store, factory, workers, runs, repo, context, a
     budget: factory.budget(),
     counts,
     // How many issues wait, by kind; a blocked issue is never a slot wait.
-    waiting: factory.waitCounts(issues),
-    needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map((issue) => issueCard(issue, factory.waitReason(issue))),
+    waiting: factory.waitCounts(issues, waits),
+    needs_you: issues.filter((issue) => HUMAN_STATES.includes(issue.state)).map((issue) => issueCard(issue, waits[issue.id] ?? null)),
     in_flight: inFlight(store.state.active, issues, runs),
     // Why nothing runs ({ code, text }), or null.
     idle: factory.idleReason(),

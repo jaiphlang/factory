@@ -92,7 +92,7 @@ test("an issue, the dispatch log and status do not keep the value", () => {
     factory: {
       paused: false, policy: {}, policyGate: () => ({ policy: {}, sources: null, notes: {}, held: false, stale: false }), agentSlots: () => ({}), baseBranch: "main", check: "", children: () => [],
       setup: () => [], usage: () => ({}), shipInfo: () => ({ def: "ship", description: "" }), landedWaiting: () => [], lastShip: () => null, laneBusy: () => false, laneHoldStatus: () => null,
-      codeStatus: () => null, missingDefs: [], missingDefNote: () => "", waitCounts: () => ({}), waitReason: () => null,
+      codeStatus: () => null, missingDefs: [], missingDefNote: () => "", waitCounts: () => ({}), allWaits: () => ({}), waitReason: () => null,
       idleReason: () => null, symptoms: () => [], lastError: `failed ${SECRET}`, lastErrorDetails: SECRET,
       budget: () => ({ used: 0, limit: 1, exhausted: false }), syncProblem: () => "", lastPause: () => null,
       nextWorkerImage: () => "", loadIssue: () => null, conflictIssue: () => null, updateStatus: () => null,

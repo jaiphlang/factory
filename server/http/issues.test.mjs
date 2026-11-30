@@ -209,3 +209,21 @@ test("the issue payload shows key changes within the line limits, also a list st
   assert.equal(value.key_changes.dropped, 2);
   assert.equal(issue.key_changes.kept.length, 2, "the stored list is left as it is");
 });
+
+test("the issue list takes every wait from one allWaits call, also when filtered", async () => {
+  const issues = [
+    { id: "I-2", title: "B", state: "queued", external: { type: "github" } },
+    { id: "I-1", title: "A", state: "ready" },
+  ];
+  let calls = 0;
+  const factory = {
+    allWaits: () => { calls += 1; return { "I-2": { kind: "blocked", text: "waiting for I-1 (ready)" } }; },
+    waitReason: () => { throw new Error("per-issue scheduler run"); },
+  };
+  const { value } = await issueRoutes(
+    { store: { listIssues: () => issues }, factory },
+    { method: "GET", head: "issues", url: new URL("http://x/api/issues?external=github"), send: (_code, body) => ({ value: body }) },
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(value.issues.map((issue) => issue.waiting), ["waiting for I-1 (ready)"]);
+});

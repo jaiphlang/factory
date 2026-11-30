@@ -38,9 +38,18 @@ export function waitReason(factory, issue) {
   return reason ? { kind: reason.kind, text: reason.text } : null;
 }
 
-export function waitCounts(factory, issues) {
+// Every wait in the ledger from one scheduler run, as { id: { kind, text } }.
+// A list or status request takes this once and looks each issue up, instead
+// of running the scheduler per issue with waitReason.
+export function allWaits(factory) {
+  const waits = waitsOf(factory, oldestFirst(factory)).waits;
+  return Object.fromEntries(Object.entries(waits).map(([id, wait]) => [id, { kind: wait.kind, text: wait.text }]));
+}
+
+// `waits` is an allWaits result to count instead of running the scheduler.
+export function waitCounts(factory, issues, waits) {
   const counts = { blocked: 0, slot: 0, lane: 0, capacity: 0 };
-  for (const reason of Object.values(waitsOf(factory, issues ? [...issues].reverse() : oldestFirst(factory)).waits)) {
+  for (const reason of Object.values(waits ?? waitsOf(factory, issues ? [...issues].reverse() : oldestFirst(factory)).waits)) {
     if (reason.kind) counts[reason.kind] += 1;
   }
   return counts;

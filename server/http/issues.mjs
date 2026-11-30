@@ -236,8 +236,12 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       const ended = (issue) => Boolean(factory?.unreported?.(issue));
       if (onlyUnreported) issues = issues.filter(ended);
       const marks = factory?.shippedMarks?.(issues);
+      // One scheduler run for the whole ledger, not the filtered list: a
+      // wait depends on the other issues.
+      const waits = factory?.allWaits?.();
+      const waitOf = (issue) => (waits ? waits[issue.id] ?? null : factory?.waitReason?.(issue));
       return send(200, { issues: issues.map((issue) => ({
-        ...issueCard(issue, factory?.waitReason?.(issue)),
+        ...issueCard(issue, waitOf(issue)),
         ...shippedField(marks, issue),
         ...(ended(issue) ? { outcome: factory.outcomeMessage(issue) } : {}),
       })) });

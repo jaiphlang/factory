@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { noteWaitReasons, waitCounts, waitReason } from "./waiting.mjs";
+import { allWaits, noteWaitReasons, waitCounts, waitReason } from "./waiting.mjs";
 
 function fake({ issues = [], active = [], paused = false, budget = false, usage = "open", why = "", lane = false, slots = 3 } = {}) {
   return {
@@ -112,4 +112,20 @@ test("a patch Integrate is working on is not waiting; the other approved ones wa
   assert.equal(waitReason(factory, issues[0]), null);
   assert.deepEqual(waitReason(factory, issues[2]), { kind: "lane", text: "waiting for the lane: a batch of 2 is being integrated" });
   assert.deepEqual(waitCounts(factory, issues), { blocked: 0, slot: 0, lane: 1, capacity: 0 });
+});
+
+test("allWaits runs the scheduler once and matches waitReason and waitCounts", () => {
+  const issues = [
+    issue("I-0187", "ready"),
+    issue("I-1", "ready", { after: "I-0187" }),
+    issue("I-2", "queued"),
+  ];
+  const factory = fake({ issues, active: [agent("I-0210"), agent("I-0152"), agent("I-0182")], slots: 3 });
+  let runs = 0;
+  const listIssues = factory.store.listIssues;
+  factory.store.listIssues = () => { runs += 1; return listIssues(); };
+  const waits = allWaits(factory);
+  assert.equal(runs, 1);
+  for (const one of issues) assert.deepEqual(waits[one.id] ?? null, waitReason(factory, one));
+  assert.deepEqual(waitCounts(factory, issues, waits), waitCounts(factory, issues));
 });
