@@ -366,8 +366,8 @@ function scoreLine(title, value) {
   return h("div", { class: "score-row" },
     h("div", { class: "rec-line" },
       h("span", { class: "rec-label" }, `${title}:`),
-      h("span", { class: scored ? `score-value s-${step}` : "score-value" }, scored ? `${value.score}/10` : "not scored"),
-      note ? h("span", { class: "score-note" }, `- ${note}`) : null),
+      h("span", { class: scored ? `score-value s-${step}` : "score-value" }, scored ? `${value.score}/10` : "not scored")),
+    note ? h("p", { class: "score-note" }, note) : null,
     guesses);
 }
 

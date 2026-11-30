@@ -106,7 +106,10 @@ test("the merge card shows summary, recommendation, scores, why, then Patch deta
   before(card, "Why it was not merged automatically", "Patch details");
   before(card, "Patch details", "Small notes.");
   const [confidence, quality] = rows(card);
-  assert.equal(confidence.querySelector("div").textContent, "Confidence:8/10- Covered by tests.");
+  assert.equal(confidence.querySelector("div").textContent, "Confidence:8/10");
+  const note = confidence.all().find((node) => hasClass(node, "score-note"));
+  assert.equal(note.tag, "p");
+  assert.equal(note.textContent, "Covered by tests.");
   const value = confidence.all().find((node) => hasClass(node, "score-value"));
   assert.ok(hasClass(value, "s-8"), "coloured like the tag");
   assert.equal(quality.textContent, "Quality:not scored");

@@ -2023,6 +2023,7 @@ table.calibrate .num {
 }
 
 .score-note {
+  margin: var(--space-4) 0 0;
   color: var(--text);
 }
 
