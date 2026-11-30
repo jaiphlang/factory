@@ -18,7 +18,7 @@ export async function schedulesView() {
   ui.status = status;
   const form = ui.scheduleForm;
   const editing = form?.id ? schedules.find((schedule) => schedule.id === form.id) : null;
-  const open = (id, preset) => { ui.scheduleForm = { id, preset }; hooks.refresh(true); };
+  const open = (id, preset) => { ui.scheduleForm = { id, preset }; hooks.redraw(); };
   const suggestions = choices.suggestions ?? [];
   paint([schedules, choices, status.paused, form?.id, form?.preset?.id], () => [
     banners(),

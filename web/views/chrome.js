@@ -1,7 +1,7 @@
 // The frame around every page: the top bar, the banners that say why the
 // factory is not moving or is not guarded, and the login form.
 
-import { api, attempt, Unauthorized } from "../lib/api.js";
+import { api, attempt, NotCached, Unauthorized } from "../lib/api.js";
 import { applyBackground, savedBackground } from "../lib/background.js";
 import { fieldError, h, notice, pageError } from "../lib/dom.js";
 import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
@@ -24,7 +24,7 @@ export function toggleTheme(theme) {
   else document.documentElement.removeAttribute("data-theme");
   try { localStorage.setItem("jaiph-theme", theme); } catch { /* Storage can be blocked; the change lasts until reload. */ }
   applyBackground(savedBackground(theme));
-  hooks.refresh(true);
+  hooks.redraw();
 }
 
 function navLabel(label, key) {
@@ -199,6 +199,8 @@ export async function loginFromLink() {
 // paint); any other error is a banner on first paint, or a page error that
 // leaves the last good page in place.
 export function showRefreshError(error) {
+  // A draw from the cache met an answer it does not hold yet; the network draw follows.
+  if (error instanceof NotCached) return;
   if (error instanceof Unauthorized) {
     showLogin();
     return;
@@ -231,7 +233,7 @@ export function setLegendShown(shown, storage = globalThis.localStorage) {
 }
 
 // The legend under the stages, with its Hide/Show link at the bottom right.
-export function legend(issues, redraw = () => hooks.refresh(true)) {
+export function legend(issues, redraw = () => hooks.redraw()) {
   const shown = legendShown();
   return [
     shown ? legendRow(issues) : null,

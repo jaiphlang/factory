@@ -30,7 +30,7 @@ export async function skillsView() {
   const busyNow = (value) => { state.saving = value; };
   paint([data, state.form, state.saving, state.draft, status.clone.busy, status.paused], () => {
     const busy = state.saving || status.clone.busy;
-    const open = (form) => () => { state.form = state.form === form ? "" : form; state.draft = null; hooks.refresh(true); };
+    const open = (form) => () => { state.form = state.form === form ? "" : form; state.draft = null; hooks.redraw(); };
     const close = (ok) => { if (ok) { state.form = ""; state.draft = null; hooks.refresh(true); } };
 
     const newForm = state.form === "new" ? h("form", { class: "panel", onsubmit: (event) => {

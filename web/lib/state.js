@@ -30,6 +30,8 @@ export const issueIdsOf = (issues) => (issues ?? []).map((entry) => entry.id);
 // importing the router.
 export const hooks = {
   refresh: () => {},
+  // Draws again from cached answers, for a change only this page knows about.
+  redraw: () => hooks.refresh(true, "redraw"),
   login: () => {},
   commands: [],
   afterPaint: () => {},
@@ -51,6 +53,13 @@ export function arriveAtIssues(previousRoute) {
 }
 
 let lastSignature = "";
+// Set while a draw from the cache has missed an answer: the page would be
+// half drawn, so it is left as it is until the draw from the network.
+let held = false;
+
+export function holdPaint(on) {
+  held = on;
+}
 
 export function forgetSignature() {
   lastSignature = "";
@@ -87,6 +96,7 @@ function keepInputs(render) {
 // Draws a view, but only when what it shows has changed: the page polls,
 // and redrawing identical content would drop selections and scroll.
 export function paint(signatureSource, build) {
+  if (held) return;
   // An event notice that has expired changes the page, so it counts too.
   if (JSON.stringify([signatureSource, noticeClock.due()]) === lastSignature) return;
   lastSignature = JSON.stringify([signatureSource, 0]);

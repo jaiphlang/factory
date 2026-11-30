@@ -79,7 +79,7 @@ async function saveFile() {
     else {
       // The error stays next to Save and the draft is untouched.
       flow.saveError = error.message;
-      hooks.refresh(true);
+      hooks.redraw();
     }
   }
 }
@@ -126,7 +126,7 @@ async function loadShipped(item) {
     flow.diagnostics = null;
     flow.version += 1;
     if (location.hash !== `#/flows/${item.path}`) location.hash = `#/flows/${item.path}`;
-    else hooks.refresh(true);
+    else hooks.redraw();
   } catch (error) {
     pageError(error.message);
   }
@@ -158,7 +158,7 @@ export async function flowsView(arg) {
       flow.timer = setTimeout(checkDraft, 500);
     };
     flow.onSave = saveFile;
-    const tab = (key, label) => h("button", { ...tabAttrs(flow.tab === key, "flow-panel"), onclick: () => { flow.tab = key; hooks.refresh(true); } }, label);
+    const tab = (key, label) => h("button", { ...tabAttrs(flow.tab === key, "flow-panel"), onclick: () => { flow.tab = key; hooks.redraw(); } }, label);
     let body;
     if (flow.error) body = emptyState(flow.error);
     else if (!flow.loaded) body = emptyState("Loading…");
@@ -169,10 +169,10 @@ export async function flowsView(arg) {
       body = [
         h("div", { class: "row between heading" },
           h("span", { class: "row" },
-            h("label", { class: "inline" }, "Flow ", h("select", { onchange: (event) => { flow.def = event.target.value; hooks.refresh(true); } }, defs.map((def) => h("option", { value: def.name, selected: def.name === flow.def }, def.name)))),
+            h("label", { class: "inline" }, "Flow ", h("select", { onchange: (event) => { flow.def = event.target.value; hooks.redraw(); } }, defs.map((def) => h("option", { value: def.name, selected: def.name === flow.def }, def.name)))),
             h("span", { class: "mono muted" }, `(${chosen?.params ?? ""})`)),
           h("span", { class: "row" },
-            h("label", { class: "depth-control inline" }, "Depth ", h("select", { onchange: (event) => { flow.depth = event.target.value; hooks.refresh(true); } }, ["1", "2", "3", "all"].map((depth) => h("option", { value: depth, selected: depth === flow.depth }, depth)))),
+            h("label", { class: "depth-control inline" }, "Depth ", h("select", { onchange: (event) => { flow.depth = event.target.value; hooks.redraw(); } }, ["1", "2", "3", "all"].map((depth) => h("option", { value: depth, selected: depth === flow.depth }, depth)))),
             zoomButtons())),
         graphLegend(false),
         holder,
@@ -187,7 +187,7 @@ export async function flowsView(arg) {
           h("div", { id: "diagnostics", class: "grow" }),
           h("span", { class: "row" },
             flow.save?.status === "running" ? chip("validating and committing", "run", true) : null,
-            h("button", { class: "small", onclick: () => { flow.draft = flow.content; flow.version += 1; flow.save = null; flow.saveError = ""; flow.diagnostics = null; hooks.refresh(true); } }, "Discard"),
+            h("button", { class: "small", onclick: () => { flow.draft = flow.content; flow.version += 1; flow.save = null; flow.saveError = ""; flow.diagnostics = null; hooks.redraw(); } }, "Discard"),
             h("button", { class: "primary", id: "save-file", onclick: saveFile }, "Save"))),
         h("div", { id: "save-error" }, saveFailure ? h("div", { class: "field-error", role: "alert" }, saveFailure,
           failed && !flow.saveError ? failureText(flow.save.error) : flow.saveError ? " Your edits are kept." : null) : null),
@@ -212,14 +212,14 @@ export async function flowsView(arg) {
       h("p", { class: "note" }, "An agent may change only .jaiph/. Its patch comes to you for review."),
       h("textarea", { name: "instruction", required: true, "data-keep": "flow-prompt", placeholder: "What should the workflows do differently?" }),
       h("div", { class: "row actions" }, h("button", { type: "submit" }, "Start"),
-        commandButton({ type: "button", "data-cancel": "", onclick: () => { flow.prompting = false; hooks.refresh(true); } }, "Cancel", "cancel"))) : null;
+        commandButton({ type: "button", "data-cancel": "", onclick: () => { flow.prompting = false; hooks.redraw(); } }, "Cancel", "cancel"))) : null;
 
     return [
       banners(),
       h("div", { class: "head" },
         h("div", {},
           h("p", {}, "The factory's workflows, in .jaiph. Agents working on issues cannot edit them.")),
-        h("button", { onclick: () => { flow.prompting = true; hooks.refresh(true); } }, "Edit with a prompt")),
+        h("button", { onclick: () => { flow.prompting = true; hooks.redraw(); } }, "Edit with a prompt")),
       listing.drift.length ? h("details", { class: "notice-fold" },
         h("summary", {}, `${listing.drift.length} shipped workflow file(s) differ from yours`),
         h("p", { class: "muted hint" }, "The factory runs your copies. Keep yours, or open a shipped version as a draft to compare and save it."),

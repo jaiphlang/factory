@@ -40,7 +40,7 @@ export function floorStatsTab() {
 
 function setTab(id) {
   try { localStorage.setItem(TAB_KEY, id); } catch { /* The choice lasts until reload. */ }
-  hooks.refresh(true);
+  hooks.redraw();
 }
 
 export function cellTone(value, { kind, column, median } = {}) {

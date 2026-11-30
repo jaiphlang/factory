@@ -63,12 +63,12 @@ export async function runView(key) {
     : null;
 
   paint([run, ui.runTab, ui.step, output?.map((part) => part?.size)], () => {
-    const tab = (name, label) => h("button", { ...tabAttrs(ui.runTab === name, "run-panel"), onclick: () => { ui.runTab = name; hooks.refresh(true); } }, label);
+    const tab = (name, label) => h("button", { ...tabAttrs(ui.runTab === name, "run-panel"), onclick: () => { ui.runTab = name; hooks.redraw(); } }, label);
     const stepRow = (step) => {
       const tone = step.status === null ? (run.status === "running" ? "run" : "bad") : step.status === 0 ? "ok" : "bad";
       const mark = { ok: "✓", bad: "✗", run: "●" }[tone];
       const args = step.kind === "prompt" ? [step.backend, step.model].filter(Boolean).join(" ") : step.params.map(([, value]) => String(value).replace(/\s+/g, " ").slice(0, 28)).join(", ");
-      return h("button", { class: "step", style: `--depth:${step.depth}`, "aria-pressed": String(ui.step === step.seq), onclick: () => { ui.step = step.seq; hooks.refresh(true); } },
+      return h("button", { class: "step", style: `--depth:${step.depth}`, "aria-pressed": String(ui.step === step.seq), onclick: () => { ui.step = step.seq; hooks.redraw(); } },
         h("span", { class: `mark ${tone}` }, mark), h("span", { class: `kind ${step.kind}` }, step.kind),
         h("span", { class: "name" }, step.name, args ? h("span", { class: "args" }, ` (${args})`) : null),
         h("span", { class: "took" }, typeof step.elapsed_ms === "number" ? took(step.elapsed_ms) : live(step.started_at)));

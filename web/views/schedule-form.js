@@ -91,7 +91,7 @@ export function scheduleForm(schedule, choices) {
     return hooks.refresh(true);
   }
 
-  const cancel = () => { ui.scheduleForm = null; hooks.refresh(true); };
+  const cancel = () => { ui.scheduleForm = null; hooks.redraw(); };
   // Esc is for a form that holds nothing new: any edit (even to the cron) leaves Cancel to the mouse.
   const texts = () => [...[title, id, worker, cron.raw, ...params.querySelectorAll("input")].map((node) => node.value), enabled.checked];
   const untouched = JSON.stringify(texts());

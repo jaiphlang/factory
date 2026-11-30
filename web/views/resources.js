@@ -44,7 +44,7 @@ export async function resourcesView() {
 
 function setForm(form) {
   ui.resources.form = form;
-  hooks.refresh(true);
+  hooks.redraw();
 }
 
 // Add (form "new") or edit (form = the entry's name) one repository.

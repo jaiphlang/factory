@@ -88,7 +88,7 @@ function openNewIssue() {
   }
   ui.newIssue = true;
   ui.focusNewIssue = true;
-  if (/^#\/issues(\/|$)/.test(location.hash)) hooks.refresh(true);
+  if (/^#\/issues(\/|$)/.test(location.hash)) hooks.redraw();
   else location.hash = "#/issues";
 }
 

@@ -326,7 +326,7 @@ function largePatch(issue, large) {
     `This patch is ${MB(large.bytes)}, more than the ${MB(large.limit)} the page shows by default, so it is not shown and it never lands without you. Largest: `,
     large.largest.map((file, index) => [index ? ", " : "", h("span", { class: "mono" }, file.path), ` (${MB(file.bytes)})`]),
     ". ",
-    h("button", { class: "small", onclick: () => { ui.showLargePatch = `${issue.id}:${issue.patch.id}`; hooks.refresh(true); } }, "Show anyway"));
+    h("button", { class: "small", onclick: () => { ui.showLargePatch = `${issue.id}:${issue.patch.id}`; hooks.redraw(); } }, "Show anyway"));
 }
 
 // No note on a landed or closed issue: it would not reopen it.

@@ -16,13 +16,13 @@ const PAGE = 25;
 const applyQuery = debounce((text) => {
   ui.issueQuery = text;
   ui.issueLimit = PAGE;
-  hooks.refresh(true);
+  hooks.redraw();
 });
 
 function listTools() {
   const newest = (ui.issueSort ?? "desc") === "desc";
   return h("div", { class: "list-tools" },
-    h("button", { type: "button", class: "small", "aria-label": "Sort by date", onclick: () => { ui.issueSort = newest ? "asc" : "desc"; hooks.refresh(true); } },
+    h("button", { type: "button", class: "small", "aria-label": "Sort by date", onclick: () => { ui.issueSort = newest ? "asc" : "desc"; hooks.redraw(); } },
       newest ? "Newest first" : "Oldest first"),
     h("input", { type: "search", "data-keep": "issue-query", "aria-label": "Filter issues", placeholder: "Filter issues", value: ui.issueQuery ?? "",
       oninput: (event) => applyQuery(event.target.value) }));
@@ -31,8 +31,8 @@ function listTools() {
 function emptyYou() {
   if (ui.listFilter !== "you") return emptyState("No issues here.");
   return emptyState("Nothing is waiting for you.", h("div", { class: "row" },
-    h("button", { class: "small", onclick: () => { ui.listFilter = "open"; ui.issueLimit = PAGE; hooks.refresh(true); } }, "Show open"),
-    h("button", { class: "small", onclick: () => { ui.newIssue = true; ui.createAnother = true; ui.focusNewIssue = true; hooks.refresh(true); } }, "New issue")));
+    h("button", { class: "small", onclick: () => { ui.listFilter = "open"; ui.issueLimit = PAGE; hooks.redraw(); } }, "Show open"),
+    h("button", { class: "small", onclick: () => { ui.newIssue = true; ui.createAnother = true; ui.focusNewIssue = true; hooks.redraw(); } }, "New issue")));
 }
 
 const FILTERS = {
@@ -83,7 +83,7 @@ function patchControl() {
 const toggleForm = () => {
   ui.newIssue = !ui.newIssue;
   ui.createAnother = true;
-  hooks.refresh(true);
+  hooks.redraw();
 };
 
 export async function issuesView(arg = "") {
@@ -147,7 +147,7 @@ export async function issuesView(arg = "") {
               ui.listFilter = key;
               ui.issueLimit = PAGE;
               if (station) location.hash = "#/issues";
-              else hooks.refresh(true);
+              else hooks.redraw();
             } }, `${label} ${issues.filter(test).length}`)),
             station ? h("button", { ...tabAttrs(true, "issues-panel") }, `${station.label} ${issuesAt(station, issues).length}`) : null),
           station ? null : listTools()),
@@ -156,7 +156,7 @@ export async function issuesView(arg = "") {
             h("div", { class: "list" }, shown.slice(0, ui.issueLimit ?? PAGE).map((issue) => issueItem(issue))),
             shown.length > (ui.issueLimit ?? PAGE)
               ? h("div", { class: "row gap-top" }, h("span", { class: "muted" }, `Showing ${ui.issueLimit ?? PAGE} of ${shown.length}`),
-                h("button", { class: "small", onclick: () => { ui.issueLimit = (ui.issueLimit ?? PAGE) + PAGE; hooks.refresh(true); } }, "Load more"))
+                h("button", { class: "small", onclick: () => { ui.issueLimit = (ui.issueLimit ?? PAGE) + PAGE; hooks.redraw(); } }, "Load more"))
               : null,
           ] : ui.issueQuery ? emptyState("No issues match.") : emptyYou())),
     ];

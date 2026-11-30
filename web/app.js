@@ -2,6 +2,7 @@
 // the refresh loop; each page is a module under views/, and what they share
 // is under lib/.
 
+import { NotCached, fromCache } from "./lib/api.js";
 import { clearRefreshError } from "./lib/dom.js";
 import { arriveAtIssues, forgetSignature, hooks, route, ui } from "./lib/state.js";
 import { CHORD_TIMEOUT_MS, matchKey, pendingScope } from "./lib/shortcuts.js";
@@ -10,10 +11,15 @@ import { renderAccount, signIn } from "./views/account.js";
 import { buildCommands } from "./views/commands.js";
 import { VIEWS } from "./views/index.js";
 
+const POLL_MS = 2500;
 let refreshing = false;
 let currentRoute = "";
 
-async function refresh(force = false) {
+// Puts the route's view on screen. The poll and `force` ("fresh") ask the
+// network. "navigate" draws from the cached answers at once and asks the
+// network only when they are older than one poll; "redraw" (a change only
+// this page knows about) never asks unless something is not cached yet.
+async function refresh(force = false, mode = "fresh") {
   if (refreshing && !force) return;
   refreshing = true;
   const { name, arg } = route();
@@ -28,11 +34,24 @@ async function refresh(force = false) {
     window.scrollTo(0, 0);
   }
   if (force) forgetSignature();
-  try {
+  const draw = async () => {
     await (VIEWS[name] ?? VIEWS.floor)(arg);
     renderChrome();
     clearRefreshError();
     renderAccount(ui.status);
+  };
+  try {
+    if (force && mode !== "fresh") {
+      const age = await fromCache(draw).catch((error) => {
+        if (error instanceof NotCached) return null;
+        throw error;
+      });
+      if (age !== null && (mode === "redraw" || age < POLL_MS)) return;
+      // Something was missing or old: fetch only that, reuse what is recent.
+      await fromCache(draw, { maxAge: POLL_MS, strict: false });
+      return;
+    }
+    await draw();
   } catch (error) {
     showRefreshError(error);
   } finally {
@@ -67,8 +86,8 @@ window.addEventListener("keydown", (event) => {
   result.command?.run();
 });
 
-window.addEventListener("hashchange", () => refresh(true));
+window.addEventListener("hashchange", () => refresh(true, "navigate"));
 setInterval(() => {
   if (document.visibilityState === "visible") refresh();
-}, 2500);
+}, POLL_MS);
 loginFromLink().finally(() => refresh(true));

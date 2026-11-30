@@ -127,7 +127,7 @@ function activityFeed(events) {
             event.issue ? `${event.text} · ${byName(event.by)} · ${ago(event.at)}` : [event.text, h("span", { class: "muted" }, ` · ${byName(event.by)} · ${ago(event.at)}`)]))))),
     events.length > limit
       ? h("div", { class: "feed-more" },
-          h("button", { class: "link", onclick: () => { ui.activityLimit = limit + ACTIVITY_PAGE; hooks.refresh(true); } }, "Load more"))
+          h("button", { class: "link", onclick: () => { ui.activityLimit = limit + ACTIVITY_PAGE; hooks.redraw(); } }, "Load more"))
       : null,
   ];
 }

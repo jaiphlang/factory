@@ -1,11 +1,78 @@
 // Calls to the factory's API.
 
 import { clearPageError, pageError, toast } from "./dom.js";
-import { hooks } from "./state.js";
+import { holdPaint, hooks } from "./state.js";
 
 export class Unauthorized extends Error {}
 
-export async function api(path, body) {
+// A GET the cache does not hold, asked for while drawing from the cache only.
+export class NotCached extends Error {}
+
+// The last answer to each GET, oldest first: path → { data, at }. Views draw
+// from it at once and the network answer replaces it (stale-while-revalidate).
+const CACHE_MAX = 64;
+const cache = new Map();
+// GETs on the wire, so two views asking for the same path share one request.
+const inflight = new Map();
+// Bumped by every write: a GET that started before it is not cached.
+let generation = 0;
+// Set while fromCache() runs a view: how a GET is answered then.
+let policy = null;
+
+// Runs `draw` with each GET answered from a cached answer at most `maxAge` ms
+// old. On a miss, `strict` rejects with NotCached; otherwise the GET goes to
+// the network. Resolves to the age in ms of the oldest cached answer used.
+// A miss fails the strict pass even when the view caught it.
+export async function fromCache(draw, { maxAge = Infinity, strict = true } = {}, now = Date.now()) {
+  const own = { maxAge, strict, now, oldest: now, missed: "" };
+  policy = own;
+  try {
+    await draw();
+    if (own.missed) throw new NotCached(own.missed);
+    return now - own.oldest;
+  } finally {
+    if (policy === own) policy = null;
+    holdPaint(false);
+  }
+}
+
+export function api(path, body) {
+  if (body !== undefined) {
+    // A write can change any answer: drop them all.
+    generation += 1;
+    cache.clear();
+    inflight.clear();
+    return request(path, body);
+  }
+  const hit = cache.get(path);
+  if (policy) {
+    if (hit && policy.now - hit.at <= policy.maxAge) {
+      policy.oldest = Math.min(policy.oldest, hit.at);
+      return Promise.resolve(hit.data);
+    }
+    if (policy.strict) {
+      policy.missed ||= path;
+      holdPaint(true);
+      return Promise.reject(new NotCached(path));
+    }
+  }
+  if (inflight.has(path)) return inflight.get(path);
+  const started = generation;
+  const pending = request(path).then((data) => {
+    if (started === generation) {
+      cache.delete(path);
+      cache.set(path, { data, at: Date.now() });
+      if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+    }
+    return data;
+  }).finally(() => {
+    if (inflight.get(path) === pending) inflight.delete(path);
+  });
+  inflight.set(path, pending);
+  return pending;
+}
+
+async function request(path, body) {
   const response = await fetch(`/api${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? {} : { "content-type": "application/json" },

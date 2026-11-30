@@ -39,10 +39,10 @@ function runCard(run) {
       api(`/runs/${encodeURIComponent(run.key)}`).then((detail) => {
         stepErrors.delete(run.key);
         stepsOf.set(run.key, detail.steps);
-        hooks.refresh(true);
+        hooks.redraw();
       }).catch((error) => {
         stepErrors.set(run.key, error.message);
-        hooks.refresh(true);
+        hooks.redraw();
       });
     }
   } },

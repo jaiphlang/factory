@@ -22,7 +22,7 @@ function dismiss(entry) {
   dismissedHere = noticeKey(entry);
   try { localStorage.setItem(DISMISSED_KEY, dismissedHere); } catch (error) { /* Storage can be blocked; the dismissal lasts until reload. */ }
   forgetSignature();
-  hooks.refresh();
+  hooks.redraw();
 }
 
 export function healthBanner(status) {

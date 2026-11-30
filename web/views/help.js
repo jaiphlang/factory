@@ -30,7 +30,7 @@ function entries(section, searching) {
 
 function results(sections) {
   const found = filterSections(sections, query);
-  if (!found.length) return emptyState(`Nothing in Help matches "${query.trim()}".`, h("button", { class: "small", onclick: () => { query = ""; hooks.refresh(true); } }, "Clear search"));
+  if (!found.length) return emptyState(`Nothing in Help matches "${query.trim()}".`, h("button", { class: "small", onclick: () => { query = ""; hooks.redraw(); } }, "Clear search"));
   return h("div", { class: "stack" }, found.map((section) =>
     h("section", { class: "panel help-section" }, h("h2", {}, section.title), entries(section, Boolean(query.trim())))));
 }
