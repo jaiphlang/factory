@@ -189,7 +189,7 @@ test("plan-approval meta chips drop the state and label risk, type, agent, and a
   await load();
   const meta = view.all().find((node) => node.className.includes("meta"));
   assert.deepEqual(chips(meta), ["Risk: 5", "Type: feature", "Agent: deep · high", "Created by: human"]);
-  assert.ok(!meta.textContent.includes("Plan to approve"));
+  assert.ok(!meta.textContent.includes("Needs your approval"));
 });
 
 test("typing feedback swaps Approve for Send feedback", async () => {

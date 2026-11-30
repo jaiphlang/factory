@@ -14,7 +14,7 @@ export const STATE = {
   queued: ["Queued", "", "triage"],
   triaging: ["Triaging", "phase phase-triage", "triage"],
   needs_info: ["Needs your answer", "phase phase-triage ask", "triage"],
-  plan_review: ["Plan to approve", "phase phase-plan", "plan"],
+  plan_review: ["Needs your approval", "phase phase-plan ask", "plan"],
   ready: ["Ready to build", "", "build"],
   building: ["Building", "phase phase-build", "build"],
   delegated: ["Delegated", "run delegated", "build"],

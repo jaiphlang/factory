@@ -148,7 +148,7 @@ const settleFields = (at) => [
 ];
 
 const settleCases = [
-  ["plan review", "plan_review", "planned; plan needs approval (risk 7)", "Plan to approve", null],
+  ["plan review", "plan_review", "planned; plan needs approval (risk 7)", "Needs your approval", null],
   ["needs an answer", "needs_info", "triage needs an answer", "Needs your answer", { kind: "question", text: "Which database?" }],
   ["split", "split", "split into I-0002, I-0003", "Split", { kind: "split", text: "Split into two issues." }],
   ["a decline", "rejected", "declined at triage", "Rejected", { kind: "declined", text: "Out of scope." }],

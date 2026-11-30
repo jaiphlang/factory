@@ -74,7 +74,7 @@ A state that names its phase takes that phase's tag style; the rest keep their o
 | --- | --- |
 | Queued, Ready to build, Waiting for agent review, Changes approved, Undone, Rejected, Split | plain grey |
 | Triaging, Needs your answer | Triage |
-| Plan to approve | Plan |
+| Needs your approval | Plan |
 | Building | Build |
 | Agent review, Needs your review | Review |
 | Integrating | Integrate |
@@ -82,7 +82,7 @@ A state that names its phase takes that phase's tag style; the rest keep their o
 | Delegated | the running blue, white text, darker border, drop shadow |
 | Needs attention | solid red-6, red-8 border, white text, drop and text shadow |
 
-Needs your answer and Needs your review lead with **?** in a ring, Needs attention with **!** in a ring: 14px, the ring in the text colour, a bold 12px mark, still. A state with a run in flight (Triaging, Building, Delegated, Agent review, Integrating) shows a 6px solid dot in the text colour, pulsing gently (still under `prefers-reduced-motion`).
+Needs your answer, Needs your approval and Needs your review lead with **?** in a ring, Needs attention with **!** in a ring: 14px, the ring in the text colour, a bold 12px mark, still. A state with a run in flight (Triaging, Building, Delegated, Agent review, Integrating) shows a 6px solid dot in the text colour, pulsing gently (still under `prefers-reduced-motion`).
 
 ### Other tags
 
@@ -110,7 +110,7 @@ Each card is shown on the issue page in one state, with its heading in uppercase
 | Card | State | Border and left edge | Buttons |
 | --- | --- | --- | --- |
 | The agent has a question | Needs your answer | Triage | Approve (green) until text or a comment is added, then Send answer (Triage); Reject issue |
-| Approve this plan? | Plan to approve | violet | Approve plan (approve green), Edit plan, Send feedback (violet), Reject |
+| Approve this plan? | Needs your approval | violet | Approve plan (approve green), Edit plan, Send feedback (violet), Reject |
 | Merge this patch? | Needs your review | Review | Approve and merge (approve green), Request changes (Review), Reject |
 | Accept the child's result? | Needs your review, delegated | Review | Approve (approve green), Reject |
 | Needs attention | Needs attention | red | Retry (black), Send back to build, Reject issue, Retry on clean base |
