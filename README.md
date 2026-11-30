@@ -62,6 +62,8 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | | `--port <n>` | UI port; sets `FACTORY_PORT`. |
 | `demo` | `--isolation docker\|host` | As for `start`. |
 | | `--port <n>` | UI port; sets `FACTORY_PORT`. |
+| `restart` | `--workspace <repo>` | Initialised repository the factory runs on. Asks the running launcher to restart the factory and returns at once; prints `no factory is running` (exit 1) when nothing is running. See [Restarting](docs/running.md#restarting). |
+| `stop` | `--workspace <repo>` | Initialised repository the factory runs on. Asks the running launcher to stop and returns at once; prints `no factory is running` (exit 1) when nothing is running. See [Restarting](docs/running.md#restarting). |
 | any | `-h`, `--help` | Print the usage text. |
 
 ## Documentation
