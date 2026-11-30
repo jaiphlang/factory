@@ -140,7 +140,7 @@ const { Unauthorized } = await import("../web/lib/api.js");
 const { settingsView } = await import("../web/views/settings.js");
 const { slider } = await import("../web/views/parts.js");
 const { forgetSignature, hooks, paint, ui, view } = await import("../web/lib/state.js");
-const { clearRefreshError, h, pageError } = await import("../web/lib/dom.js");
+const { clearPageError, clearRefreshError, h, pageError, pageNotes, placePageError } = await import("../web/lib/dom.js");
 
 hooks.refresh = async () => {};
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -225,6 +225,47 @@ test("a successful refresh does not dismiss an action error", () => {
   clearRefreshError();
   assert.match(slots["page-error"].textContent, /Could not save/);
   assert.match(slots["page-error"].textContent, /Dismiss/);
+});
+
+test("a page that draws its notices shows the error among them, not above the page", () => {
+  clearPageError();
+  ui.status = { ...status };
+  let repaints = 0;
+  const draw = () => {
+    forgetSignature();
+    paint(["notices", repaints], () => [h("div", { class: "stack" }, banners())]);
+    placePageError();
+  };
+  pageNotes.repaint = () => { repaints += 1; draw(); };
+  pageError("Could not save");
+  assert.equal(repaints, 1, "setting the error repaints the page");
+  const shown = view.querySelector("[data-page-error]");
+  assert.ok(shown, "the error is in the page's notices");
+  assert.match(shown.textContent, /Could not save/);
+  assert.equal(slots["page-error"].textContent, "", "and not above the page");
+  // The same error again changes nothing.
+  pageError("Could not save");
+  assert.equal(repaints, 1);
+  // Dismiss clears it from the notices.
+  shown.querySelector("button").click();
+  assert.equal(view.querySelector("[data-page-error]"), null);
+  assert.equal(slots["page-error"].textContent, "");
+  pageNotes.repaint = () => {};
+});
+
+test("a page without notices keeps the error above the page", () => {
+  forgetSignature();
+  paint(["plain"], () => [h("p", {}, "a run")]);
+  pageError("Could not cancel");
+  assert.match(slots["page-error"].textContent, /Could not cancel/);
+  clearPageError();
+  assert.equal(slots["page-error"].textContent, "");
+});
+
+test("refresh repaints from the cache when a page error changes and never asks the server for it", () => {
+  const app = readFileSync(new URL("../web/app.js", import.meta.url), "utf8");
+  assert.match(app, /pageNotes\.repaint = \(\) => refresh\(true, "repaint"\)/);
+  assert.match(app, /if \(mode === "repaint" \|\| /);
 });
 
 test("refresh clears the refresh error after a successful paint", () => {

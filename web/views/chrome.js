@@ -3,7 +3,7 @@
 
 import { api, attempt, NotCached, Unauthorized } from "../lib/api.js";
 import { applyBackground, savedBackground } from "../lib/background.js";
-import { fieldError, h, notice, pageError } from "../lib/dom.js";
+import { fieldError, h, notice, pageError, pageErrorNotice } from "../lib/dom.js";
 import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
 import { forgetSignature, goTo, hooks, painted, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
@@ -78,7 +78,8 @@ export function placeNotices(items) {
 // Everything that stops the factory from starting work, said once, on top.
 export function banners(...extra) {
   const status = ui.status;
-  const out = [];
+  // An action or refresh error goes with the other notices, not above the page.
+  const out = [pageErrorNotice()];
   if (status.paused) out.push(notice("warning", "The factory is paused. Runs in flight finish; nothing new starts until you resume. ", pauseControl(true)));
   for (const item of status.setup) out.push(notice("warning", item.text, " ", h("a", { href: "#/settings" }, "Open settings")));
   if (status.usage.state === "holding") {

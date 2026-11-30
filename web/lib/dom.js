@@ -143,23 +143,55 @@ export function failureText(text) {
   return reason ? [h("p", {}, reason), h("details", {}, h("summary", {}, "Details"), out)] : [out];
 }
 
-// The one page-level error: it stays, above the page, until it is dismissed
-// or the next action starts. A failed refresh marks the banner so a later
-// successful poll can remove it without dismissing an action error.
-export function pageError(message, refresh = false) {
+// The one page-level error, { message, refresh }: it stays until it is
+// dismissed or the next action starts. A failed refresh marks it so a later
+// successful poll can remove it without dismissing an action error. It is
+// drawn with the page's other notices (banners() in views/chrome.js); a
+// page that draws none shows it above the page instead (#page-error).
+let pageNote = null;
+
+// Set by app.js: draws the page again from cached answers, so the notices
+// pick up a new or cleared error without asking the server.
+export const pageNotes = { repaint: () => {} };
+
+export function pageErrorNotice() {
+  if (!pageNote) return null;
+  const line = notice("error", pageNote.message, " ", h("button", { class: "link", onclick: clearPageError }, "Dismiss"));
+  line.setAttribute("data-page-error", "true");
+  if (pageNote.refresh) line.setAttribute("data-refresh-error", "true");
+  return line;
+}
+
+// Shows the error above the page only when the page did not draw it.
+export function placePageError() {
   const slot = document.getElementById("page-error");
-  const line = notice("error", message, " ", h("button", { class: "link", onclick: clearPageError }, "Dismiss"));
-  if (refresh) line.setAttribute("data-refresh-error", "true");
-  slot.replaceChildren(line);
+  if (!slot) return;
+  const drawn = pageNote && document.getElementById("view")?.querySelector?.("[data-page-error]");
+  slot.replaceChildren(...(pageNote && !drawn ? [pageErrorNotice()] : []));
+}
+
+function pageNoteChanged() {
+  for (const old of document.getElementById("view")?.querySelectorAll?.("[data-page-error]") ?? []) old.remove();
+  placePageError();
+  pageNotes.repaint();
+}
+
+export function pageError(message, refresh = false) {
+  if (pageNote?.message === message && pageNote.refresh === refresh) return;
+  pageNote = { message, refresh };
+  pageNoteChanged();
 }
 
 export function clearPageError() {
-  document.getElementById("page-error")?.replaceChildren();
+  if (!pageNote) return;
+  pageNote = null;
+  pageNoteChanged();
 }
 
 export function clearRefreshError() {
-  const slot = document.getElementById("page-error");
-  if (slot?.querySelector("[data-refresh-error]")) slot.replaceChildren();
+  if (!pageNote?.refresh) return;
+  pageNote = null;
+  pageNoteChanged();
 }
 
 // Attributes for one tab of a role=tablist: roving tabindex, and aria-controls

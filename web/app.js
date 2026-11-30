@@ -3,7 +3,7 @@
 // is under lib/.
 
 import { NotCached, fromCache } from "./lib/api.js";
-import { clearRefreshError } from "./lib/dom.js";
+import { clearRefreshError, pageNotes, placePageError } from "./lib/dom.js";
 import { arriveAtIssues, forgetSignature, hooks, route, ui } from "./lib/state.js";
 import { CHORD_TIMEOUT_MS, matchKey, pendingScope } from "./lib/shortcuts.js";
 import { loginFromLink, renderChrome, showLogin, showRefreshError } from "./views/chrome.js";
@@ -18,7 +18,8 @@ let currentRoute = "";
 // Puts the route's view on screen. The poll and `force` ("fresh") ask the
 // network. "navigate" draws from the cached answers at once and asks the
 // network only when they are older than one poll; "redraw" (a change only
-// this page knows about) never asks unless something is not cached yet.
+// this page knows about) never asks unless something is not cached yet;
+// "repaint" (a page error was set or cleared) never asks at all.
 async function refresh(force = false, mode = "fresh") {
   if (refreshing && !force) return;
   refreshing = true;
@@ -37,6 +38,7 @@ async function refresh(force = false, mode = "fresh") {
     await (VIEWS[name] ?? VIEWS.floor)(arg);
     renderChrome();
     clearRefreshError();
+    placePageError();
     renderAccount(ui.status);
   };
   try {
@@ -45,7 +47,9 @@ async function refresh(force = false, mode = "fresh") {
         if (error instanceof NotCached) return null;
         throw error;
       });
-      if (age !== null && (mode === "redraw" || age < POLL_MS)) return;
+      // "repaint" (a page notice changed) never asks the server.
+      if (mode === "repaint" && age === null) placePageError();
+      if (mode === "repaint" || (age !== null && (mode === "redraw" || age < POLL_MS))) return;
       // Something was missing or old: fetch only that, reuse what is recent.
       await fromCache(draw, { maxAge: POLL_MS, strict: false });
       return;
@@ -59,6 +63,7 @@ async function refresh(force = false, mode = "fresh") {
 }
 
 hooks.refresh = refresh;
+pageNotes.repaint = () => refresh(true, "repaint");
 hooks.login = (note) => signIn(note, showLogin);
 
 // One listener for every shortcut; the registry lives in views/commands.js.
