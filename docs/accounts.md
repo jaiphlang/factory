@@ -1,6 +1,6 @@
 # Accounts, roles and attribution
 
-**Summary.** A factory used by a team can know who is acting: people sign in with GitHub, each has a role, and every write records who made it, down to the landed commit. This page is the overview, the owner of how a caller is recorded (attribution), and the way to turn accounts on. The role table and the setup steps are in [Configuration](configuration.md#accounts); API tokens are in [API tokens](api-tokens.md); the limits of the model are in [SECURITY.md](../SECURITY.md#accounts-roles-and-tokens).
+**Summary.** A factory used by a team can know who is acting: people sign in with GitHub, each has a role, and every write records who made it, down to the landed commit. This page is the overview, the owner of how a caller is recorded (attribution), and the way to turn accounts on. The role table is in [Configuration](configuration.md#accounts); API tokens are in [API tokens](api-tokens.md); the limits of the model are in [SECURITY.md](../SECURITY.md#accounts-roles-and-tokens).
 
 ## The three ways to call
 
@@ -31,8 +31,16 @@ The code is `server/core/actor.mjs`; `server/http/index.mjs` works out the calle
 
 ## Turning accounts on
 
-1. Create the OAuth app and add `accounts` to `factory.json`, with yourself under `users` as `admin` ([steps](configuration.md#accounts)).
+1. Create the OAuth app and add `accounts` to `factory.json`, with yourself under `users` as `admin` (the steps are below).
 2. Restart and sign in with GitHub. The first admin is that login.
 3. Make API tokens for the people and automation that call the API; hand `FACTORY_TOKEN` only to other factories ([authentication between factories](factory-auth.md)).
+
+Set up the OAuth app:
+
+1. On GitHub, open Developer settings, OAuth Apps, New OAuth App (your account's or the organisation's).
+2. Set the callback URL to the one Settings shows under Sign-in: `http://127.0.0.1:7433/api/auth/github/callback` on this machine, or `https://<your host>/api/auth/github/callback` on a server. GitHub accepts the loopback address with any port.
+3. Put the Client ID in `accounts.github.client_id`. Put the client secret in `FACTORY_GITHUB_CLIENT_SECRET` or in the file `github-client-secret` in the state directory, never in `factory.json`.
+4. The factory asks for `read:user`, and `read:org` only when `teams` is set. An organisation that restricts OAuth apps must approve this one.
+5. Restart and choose **Sign in with GitHub**. The first admin is a login listed in `users`.
 
 A factory with only a token works as before: one admin, history says `human`, commits say `Approved-by: human`. Turning accounts on changes who is recorded from then on and nothing recorded earlier.

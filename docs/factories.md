@@ -8,6 +8,10 @@ A request that spans children is split into one issue per child, ordered with `a
 
 A child's token is sent only to that child, as a bearer header from the control plane. It is never returned by the API (the Factories tab shows only whether one is set), never logged, and never written to an issue. `factory.json` lives in the clone, which is mounted into the agent container, so an inline token there would be readable by the agent; name [`token_env`](configuration.md) instead. That variable is removed from the worker's environment, and so is the parent's `token_env`. A token added on the Factories tab stays in the ledger's `state.json`, which is not mounted into the agent container.
 
+## Child factories in factory.json
+
+Each entry of `children` in [factory.json](configuration.md) has an `id` (lowercase letters, digits, `-`, `_`), the child's `url` (`http` or `https`, no credentials in it), and `token_env`, the name of the environment variable that holds the child's [UI token](configuration.md#the-ui-token). Ids must be unique, and a child cannot be this factory. A `token` in this file is refused. Children can also be added and removed on the Factories tab; a child listed in this file is removed by editing the file. A child's token is never stored in this file: [child tokens](#child-tokens).
+
 ## What the tab shows
 
 One row per factory: its name (and the id this factory knows it by, when that differs), a stage pill, and its controls. The row of the factory you are on is marked "this factory". Each level is indented under its parent. The list refreshes like the other pages.
