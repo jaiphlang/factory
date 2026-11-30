@@ -49,6 +49,7 @@ export function queueShip(factory, { by = "human", schedule = "" } = {}) {
 // pull; the steps did not run), or failed (a step, or the flow itself).
 // Status, Activity and a schedule's last run all show it.
 function finish(factory, pull, fields, runId = "") {
+  factory.repo?.invalidate?.();
   const at = new Date().toISOString();
   const { by = "human", schedule } = pull ?? {};
   const earlier = ships(factory);

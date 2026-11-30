@@ -1,5 +1,6 @@
 // The last sync result kept in state, with when a failing error first appeared.
 export function recordSync(factory, record) {
+  factory.repo?.invalidate?.();
   const prior = factory.store.state.sync;
   const at = new Date().toISOString();
   const next = { at, ok: false, status: "", error: "", summary: "", ...record };

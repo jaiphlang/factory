@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
 import { applyFlowsSetting } from "./config.mjs";
+import { AheadCache, aheadOf, cloneHead } from "./refs.mjs";
 
 // What `jaiph-factory init` copies into a repository.
 export const SHIPPED = ["flows", "skills"];
@@ -45,6 +46,7 @@ export class Repo {
     this.config = config;
     this.log = log;
     this.branch = "";
+    this.aheadCache = new AheadCache();
   }
 
   git(cwd, ...args) {
@@ -130,7 +132,7 @@ export class Repo {
   // ---- read-only questions ------------------------------------------------
 
   head() {
-    return this.git(this.config.cloneDir, "rev-parse", "HEAD");
+    return cloneHead(this.config.cloneDir) ?? this.git(this.config.cloneDir, "rev-parse", "HEAD");
   }
 
   // The tree of `commit` in the clone, or "" when it is not there.
@@ -149,37 +151,35 @@ export class Repo {
     return match ? `${match[1]}/${match[2]}` : "";
   }
 
+  // The four answers about how far the clone is ahead of your branch, from
+  // one upstreamHead() and cached until either branch moves (refs.mjs).
+  aheadState() {
+    return this.aheadCache.get(this.config, this.branch, () => aheadOf(this));
+  }
+
+  // Forget the cached answers after the factory wrote to the clone or your branch.
+  invalidate() {
+    this.aheadCache.invalidate();
+  }
+
   // True when your branch has a commit the clone does not contain.
   needsSync() {
-    const upstream = this.upstreamHead();
-    if (!upstream) return false;
-    return this.tryGit(this.config.cloneDir, "merge-base", "--is-ancestor", upstream, "HEAD") === null;
+    return this.aheadState().needsSync;
   }
 
   // Commits in the clone that your branch does not have yet.
   ahead() {
-    const upstream = this.upstreamHead();
-    if (!upstream) return 0;
-    const count = this.tryGit(this.config.cloneDir, "rev-list", "--count", `${upstream}..HEAD`);
-    return count === null ? 0 : Number(count);
+    return this.aheadState().ahead;
   }
 
   // The SHAs behind ahead(), newest first.
   aheadCommits() {
-    const upstream = this.upstreamHead();
-    if (!upstream) return [];
-    return (this.tryGit(this.config.cloneDir, "rev-list", `${upstream}..HEAD`) ?? "").split("\n").filter(Boolean);
+    return [...this.aheadState().commits];
   }
 
   // The same commits with their subjects, newest first.
   aheadLog() {
-    const upstream = this.upstreamHead();
-    if (!upstream) return [];
-    const out = this.tryGit(this.config.cloneDir, "log", "--format=%H%x09%s", `${upstream}..HEAD`) ?? "";
-    return out.split("\n").filter(Boolean).map((line) => {
-      const [sha, ...subject] = line.split("\t");
-      return { sha, subject: subject.join("\t") };
-    });
+    return this.aheadState().log.map((entry) => ({ ...entry }));
   }
 
   // The commits `to` has and `from` does not, newest first; all of `to`'s

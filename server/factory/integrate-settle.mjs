@@ -99,6 +99,7 @@ function dropHandoff(factory, issue) {
 // validates them first (validate_landed), and rolls the clone back when
 // they would not load.
 async function landed(factory, issue, commit, base) {
+  factory.repo?.invalidate?.();
   issue.limit_retries = 0;
   issue.interruptions = 0;
   delete issue.conflict_note;

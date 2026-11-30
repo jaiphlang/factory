@@ -249,6 +249,7 @@ function fileUndoIssue(factory, issue, entry, run, result) {
 }
 
 export async function settleUndo(factory, entry, run, status, text) {
+  factory.repo?.invalidate?.();
   const issue = factory.store.getIssue(entry.issue);
   if (!issue) return;
   if (status !== "succeeded") {
