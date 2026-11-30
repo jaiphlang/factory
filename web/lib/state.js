@@ -42,14 +42,34 @@ export function route() {
   return { name: name || "floor", arg: rest.map(decodeURIComponent).join("/") };
 }
 
-// Arriving at Issues from elsewhere closes the New issue form. Entry points
-// (n, the + lamp) set focusNewIssue first so that navigation keeps it open.
-// A poll on the same page does not call this, so typing is undisturbed.
-export function arriveAtIssues(previousRoute) {
-  if (String(previousRoute || "").startsWith("issues/")) return;
-  if (ui.focusNewIssue) return;
+// Closes the New issue form. A typed message is kept and comes back the next
+// time the form opens, so closing never loses it.
+export function closeNewIssue() {
+  if (!ui.newIssue) return;
+  const typed = view?.querySelector?.("#body")?.value ?? "";
+  if (typed.trim()) ui.newIssueDraft = typed;
   ui.newIssue = false;
   ui.createAnother = true;
+}
+
+// Every arrival at Issues closes the New issue form: from another page, from
+// a pipeline station, or another station. Entry points (n, the + lamp, New
+// issue) set focusNewIssue first so that their navigation keeps it open. A
+// poll on the same page does not call this, so typing is undisturbed.
+export function arriveAtIssues() {
+  if (ui.focusNewIssue) return;
+  closeNewIssue();
+}
+
+// Goes to `hash`. Asking for the page already shown counts as arriving there
+// again (Issues closes its New issue form) and redraws it from the cache.
+export function goTo(hash) {
+  if (location.hash === hash || (hash === "#/" && !location.hash.replace(/^#\/?/, ""))) {
+    if (route().name === "issues") arriveAtIssues();
+    hooks.redraw();
+    return;
+  }
+  location.hash = hash;
 }
 
 let lastSignature = "";

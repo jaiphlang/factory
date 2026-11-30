@@ -1,7 +1,7 @@
 // Flows: browse everything under .jaiph, edit a file with compile errors as
 // you type, see its graph, and ask an agent to change the workflows.
 
-import { api, attempt, commitChange, Unauthorized } from "../lib/api.js";
+import { api, attempt, commitChange, live, Unauthorized } from "../lib/api.js";
 import { emptyState, failureText, h, pageError, tabAttrs, tabKeys, toast } from "../lib/dom.js";
 import { chip } from "../lib/format.js";
 import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
@@ -87,7 +87,7 @@ async function saveFile() {
 async function pollSave() {
   const flow = ui.flow;
   if (flow.save?.status !== "running") return;
-  const record = await api(`/files/saves/${flow.save.run_id}`);
+  const record = await live(`/files/saves/${flow.save.run_id}`);
   if (record.status === "running") return;
   flow.save = { ...flow.save, ...record };
   if (record.status === "succeeded") {

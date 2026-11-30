@@ -365,12 +365,50 @@ test("a poll redraw while the New issue form is open keeps it open", async () =>
   forgetSignature();
   await issuesView();
   assert.ok(view.querySelector("#body"));
-  arriveAtIssues("issues/");
-  assert.equal(ui.newIssue, true);
+  // A poll draws the same route again without arriving: nothing closes.
   forgetSignature();
   await issuesView();
   assert.ok(view.querySelector("#body"));
   assert.equal(ui.createAnother, true);
+});
+
+test("another station, a list tab or Issues again closes the form and keeps the message", async () => {
+  const { goTo } = await import("../web/lib/state.js");
+  const open = async () => {
+    ui.newIssue = true;
+    ui.focusNewIssue = false;
+    forgetSignature();
+    await issuesView();
+  };
+  // A pipeline station (another Issues route) is an arrival.
+  await open();
+  view.querySelector("#body").value = "half a thought";
+  arriveAtIssues();
+  assert.equal(ui.newIssue, false);
+  assert.equal(ui.newIssueDraft, "half a thought");
+  // Opening it again brings the message back.
+  ui.newIssue = true;
+  forgetSignature();
+  await issuesView();
+  assert.equal(view.querySelector("#body").value, "half a thought");
+  assert.equal(ui.newIssueDraft, "");
+  // A list tab closes it.
+  view.all().find((node) => node.tag === "button" && node.attrs.role === "tab" && /^Open/.test(node.textContent)).click();
+  assert.equal(ui.newIssue, false);
+  // Issues again (nav link or g i) on Issues closes it and redraws without the network.
+  await open();
+  let redrawn = 0;
+  const before = hooks.redraw;
+  hooks.redraw = () => { redrawn += 1; };
+  location.hash = "#/issues";
+  goTo("#/issues");
+  hooks.redraw = before;
+  assert.equal(ui.newIssue, false);
+  assert.equal(redrawn, 1);
+  // Leave no message behind for the tests that follow.
+  ui.newIssueDraft = "";
+  forgetSignature();
+  await issuesView();
 });
 
 test("Cancel's Esc hint is struck through while the New issue form holds typed text", async () => {

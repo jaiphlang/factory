@@ -25,12 +25,11 @@ async function refresh(force = false, mode = "fresh") {
   const { name, arg } = route();
   const here = `${name}/${arg}`;
   if (here !== currentRoute) {
-    const previous = currentRoute;
     currentRoute = here;
     forgetSignature();
     ui.step = null;
     if (name === "run") ui.runTab = "steps";
-    if (name === "issues") arriveAtIssues(previous);
+    if (name === "issues") arriveAtIssues();
     window.scrollTo(0, 0);
   }
   if (force) forgetSignature();

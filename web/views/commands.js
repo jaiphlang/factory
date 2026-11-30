@@ -5,7 +5,7 @@
 
 import { closeDialog, openCheatSheet, openPalette, paletteOpen } from "./palette.js";
 import { ariaKeys, GO_KEYS, LINKS, neighbourIssue, STATION_KEYS } from "../lib/shortcuts.js";
-import { hooks, route, ui, view } from "../lib/state.js";
+import { goTo, hooks, route, ui, view } from "../lib/state.js";
 import { currentTheme } from "../lib/background.js";
 import { toggleTheme } from "./chrome.js";
 import { STATIONS } from "./parts.js";
@@ -111,10 +111,10 @@ export function buildCommands() {
     { id: "prev-issue", label: "Previous issue", keys: "mod+arrowleft", when: hasIssue(-1), run: goIssue(-1) },
     { id: "next-issue", label: "Next issue", keys: "mod+arrowright", when: hasIssue(1), run: goIssue(1) });
   for (const [name, label] of LINKS) {
-    if (GO_KEYS[name]) commands.push({ id: `go-${name}`, label: `Go to ${label}`, keys: ["g", GO_KEYS[name]], run: () => { location.hash = `#/${name === "floor" ? "" : name}`; } });
+    if (GO_KEYS[name]) commands.push({ id: `go-${name}`, label: `Go to ${label}`, keys: ["g", GO_KEYS[name]], run: () => goTo(`#/${name === "floor" ? "" : name}`) });
   }
   for (const station of STATIONS.filter((entry) => entry.href)) {
-    commands.push({ id: `flow-${station.key}`, label: `Open ${station.label}`, keys: ["f", STATION_KEYS[station.key]], run: () => { location.hash = station.href; } });
+    commands.push({ id: `flow-${station.key}`, label: `Open ${station.label}`, keys: ["f", STATION_KEYS[station.key]], run: () => goTo(station.href) });
   }
   // The label is read each time the palette opens, so it names the theme the switch would go to now.
   commands.push({ id: "theme", get label() { return currentTheme() === "dark" ? "Switch to light mode" : "Switch to dark mode"; }, aliases: "theme dark light colour",

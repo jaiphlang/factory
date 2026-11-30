@@ -5,7 +5,7 @@ import { api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, h, icon, tabAttrs, tabKeys, toast } from "../lib/dom.js";
 import { debounce } from "../lib/debounce.js";
-import { hooks, issueIdsOf, paint, ui, view } from "../lib/state.js";
+import { closeNewIssue, hooks, issueIdsOf, paint, ui, view } from "../lib/state.js";
 import { banners, legend } from "./chrome.js";
 import { arrange } from "./issue-filter.js";
 import { commandButton, issueItem, keyAttrs, keyHint, issuesAt, line, lineOrder, OLD_STATION_HREFS, positions, prioritySelect, STATIONS } from "./parts.js";
@@ -146,6 +146,7 @@ export async function issuesView(arg = "") {
             h("button", { ...tabAttrs(!station && ui.listFilter === key, "issues-panel"), onclick: () => {
               ui.listFilter = key;
               ui.issueLimit = PAGE;
+              closeNewIssue();
               if (station) location.hash = "#/issues";
               else hooks.redraw();
             } }, `${label} ${issues.filter(test).length}`)),
@@ -161,8 +162,13 @@ export async function issuesView(arg = "") {
           ] : ui.issueQuery ? emptyState("No issues match.") : emptyYou())),
     ];
   });
+  const body = ui.newIssue && (ui.newIssueDraft || ui.focusNewIssue) ? view.querySelector("#body") : null;
+  if (body && ui.newIssueDraft) {
+    if (!body.value) body.value = ui.newIssueDraft;
+    ui.newIssueDraft = "";
+  }
   if (ui.focusNewIssue) {
     ui.focusNewIssue = false;
-    view.querySelector("#body")?.focus();
+    body?.focus();
   }
 }

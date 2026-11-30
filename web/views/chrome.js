@@ -5,7 +5,7 @@ import { api, attempt, NotCached, Unauthorized } from "../lib/api.js";
 import { applyBackground, savedBackground } from "../lib/background.js";
 import { fieldError, h, notice, pageError } from "../lib/dom.js";
 import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
-import { forgetSignature, hooks, painted, route, ui, view } from "../lib/state.js";
+import { forgetSignature, goTo, hooks, painted, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
 import { commandButton, keyAttrs, legendRow } from "./parts.js";
 import { healthBanner, releaseBanner } from "./health.js";
@@ -48,8 +48,15 @@ export function renderChrome() {
     if (name === "floor" && status.in_flight.length) return chip(String(status.in_flight.length), "phase phase-build", true);
     return null;
   };
+  // A click on the page already shown arrives there again (goTo), where the
+  // browser would do nothing; a click with a modifier keeps its usual meaning.
   const navLink = ([name, label]) =>
-    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label) },
+    h("a", { href: `#/${name === "floor" ? "" : name}`, "aria-current": current === name ? "page" : null, ...keyAttrs(`go-${name}`, label),
+      onclick: (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
+        event.preventDefault();
+        goTo(`#/${name === "floor" ? "" : name}`);
+      } },
       h("span", {}, ...navLabel(label, GO_KEYS[name])), badge(name));
   document.getElementById("nav").replaceChildren(...LINKS.map(navLink));
 

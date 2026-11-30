@@ -3,7 +3,7 @@
 // is read-only. The chat lives in this page only (never saved); the last
 // turns go along with each question.
 
-import { api, Unauthorized } from "../lib/api.js";
+import { api, live, Unauthorized } from "../lib/api.js";
 import { h } from "../lib/dom.js";
 import { prose } from "../lib/format.js";
 import { hooks } from "../lib/state.js";
@@ -39,7 +39,7 @@ function update() {
 async function answerOf(runId) {
   for (let tries = 0; tries < POLL_TRIES; tries += 1) {
     await new Promise((next) => setTimeout(next, wait.ms));
-    const result = await api(`/assistant/${runId}`);
+    const result = await live(`/assistant/${runId}`);
     if (result.state !== "running") return result;
   }
   return { state: "failed", error: "No answer after six minutes. Ask again." };

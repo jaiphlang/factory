@@ -1,7 +1,7 @@
 // The command palette (Ctrl/Cmd+K, or /) and the shortcut cheat-sheet (?).
 // Both are one modal dialog; closing it puts focus back where it was.
 
-import { api } from "../lib/api.js";
+import { api, live } from "../lib/api.js";
 import { h } from "../lib/dom.js";
 import { commandText, filterItems, isMac as MAC, keyLabel } from "../lib/shortcuts.js";
 import { ui } from "../lib/state.js";
@@ -98,7 +98,7 @@ export function openPalette(commands) {
     searching = new Promise((settle) => {
       timer = setTimeout(async () => {
         try {
-          const { results } = await api(`/search?q=${encodeURIComponent(text)}`);
+          const { results } = await live(`/search?q=${encodeURIComponent(text)}`);
           if (query === text) {
             issues = results;
             answered = text;

@@ -72,6 +72,12 @@ export function api(path, body) {
   return pending;
 }
 
+// A GET that always asks the server and is not cached: polls for a run's
+// progress and searches, whose answers change from one call to the next.
+export function live(path) {
+  return request(path);
+}
+
 async function request(path, body) {
   const response = await fetch(`/api${path}`, {
     method: body === undefined ? "GET" : "POST",
@@ -111,7 +117,7 @@ export async function awaitSave(runId) {
   let record = { status: "running" };
   for (let tries = 0; tries < 120 && record.status === "running"; tries += 1) {
     await new Promise((next) => setTimeout(next, 500));
-    record = await api(`/files/saves/${runId}`);
+    record = await live(`/files/saves/${runId}`);
   }
   return record;
 }

@@ -73,3 +73,14 @@ test("changes only the page knows about redraw from the cache; writes refresh", 
   // After a write the next draw asks the network.
   assert.match(read("web/lib/api.js"), /await work\(\);[\s\S]*await hooks\.refresh\(true\);/);
 });
+
+test("polls and searches always ask the server, even while a view draws from the cache", async () => {
+  const { live } = await import("../web/lib/api.js");
+  await api("/files/saves/r1");
+  calls.length = 0;
+  await fromCache(async () => { await live("/files/saves/r1"); await live("/search?q=x"); });
+  assert.deepEqual(calls, ["GET /api/files/saves/r1", "GET /api/search?q=x"]);
+  for (const path of ["web/lib/api.js", "web/views/flows.js"]) assert.match(read(path), /live\(`\/files\/saves\//);
+  assert.match(read("web/views/assistant.js"), /live\(`\/assistant\//);
+  assert.match(read("web/views/palette.js"), /live\(`\/search\?q=/);
+});
