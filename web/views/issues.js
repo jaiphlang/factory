@@ -6,9 +6,9 @@ import { imageField } from "../lib/attach.js";
 import { emptyState, h, icon, tabAttrs, tabKeys, toast } from "../lib/dom.js";
 import { debounce } from "../lib/debounce.js";
 import { hooks, issueIdsOf, paint, ui, view } from "../lib/state.js";
-import { banners } from "./chrome.js";
+import { banners, legend } from "./chrome.js";
 import { arrange } from "./issue-filter.js";
-import { commandButton, issueItem, keyAttrs, legend, keyHint, issuesAt, line, lineOrder, OLD_STATION_HREFS, positions, prioritySelect, STATIONS } from "./parts.js";
+import { commandButton, issueItem, keyAttrs, keyHint, issuesAt, line, lineOrder, OLD_STATION_HREFS, positions, prioritySelect, STATIONS } from "./parts.js";
 
 const PAGE = 25;
 
@@ -91,7 +91,7 @@ export async function issuesView(arg = "") {
   ui.status = status;
   ui.issueIds = issueIdsOf(issues);
   const station = STATIONS.find((entry) => entry.href === `#/issues/${OLD_STATION_HREFS[arg] ?? arg}`);
-  paint([issues, arg, ui.listFilter, ui.issueLimit, ui.issueSort, ui.issueQuery, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing, status.lane_hold], () => {
+  paint([issues, arg, ui.listFilter, ui.issueLimit, ui.issueSort, ui.issueQuery, ui.newIssue, ui.createAnother, status.paused, status.setup, status.usage.state, status.usage.probing, status.lane_hold, ui.legendHidden], () => {
     const shown = arrange(issues.filter(FILTERS[ui.listFilter][1]), ui.issueQuery ?? "", ui.issueSort);
     const submit = (event) => {
       event.preventDefault();

@@ -5,8 +5,8 @@ import { api, attempt } from "../lib/api.js";
 import { emptyState, h, notice } from "../lib/dom.js";
 import { ago, byName, live, phaseChip, phaseOf, runTag } from "../lib/format.js";
 import { hooks, issueIdsOf, paint, ui } from "../lib/state.js";
-import { banners } from "./chrome.js";
-import { issueItem, legend, line } from "./parts.js";
+import { banners, legend } from "./chrome.js";
+import { issueItem, line } from "./parts.js";
 import { floorStatsPanel, floorStatsTab, usagePanel } from "./stats.js";
 
 export { usagePanel };
@@ -140,7 +140,7 @@ export async function floorView(arg = "") {
   ]);
   ui.status = status;
   ui.issueIds = issueIdsOf(issues);
-  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.failed_from, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats], () => {
+  paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.failed_from, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats, ui.legendHidden], () => {
     return [
       h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues)),
       h("div", { class: "grid cols-2" },

@@ -297,7 +297,7 @@ function legendTone(issue, tone) {
 }
 
 // Each entry counts the issues drawn in its tone, from the same positions the line uses.
-export function legend(issues) {
+export function legendRow(issues) {
   const place = positions(issues);
   const tones = issues.map((issue) => legendTone(issue, place.get(issue.id)?.tone));
   return h("p", { class: "line-legend muted" },

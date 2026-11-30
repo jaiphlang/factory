@@ -16,7 +16,7 @@ class Element extends FakeNode {
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   setAttribute(key, value) { this.attrs[key] = String(value); }
-  addEventListener() {}
+  addEventListener(type, fn) { (this.handlers ??= {})[type] = fn; }
   all(test, out = []) {
     for (const child of this.children) if (child instanceof Element) { if (test(child)) out.push(child); child.all(test, out); }
     return out;
@@ -53,7 +53,8 @@ globalThis.fetch = async (path) => {
 
 const { ui } = await import("../web/lib/state.js");
 const { issuesView } = await import("../web/views/issues.js");
-const { issueItem, legend, line, positions, priorityField, STATIONS, issuesAt } = await import("../web/views/parts.js");
+const { issueItem, legendRow, line, positions, priorityField, STATIONS, issuesAt } = await import("../web/views/parts.js");
+const { legend, legendShown } = await import("../web/views/chrome.js");
 const { STATION_KEYS } = await import("../web/lib/shortcuts.js");
 
 const tabs = () => root.all((node) => node.attrs.role === "tab");
@@ -221,7 +222,7 @@ test("the line has no text labels and the legend counts each tone, zeros include
     { id: "I-5", state: "ready", created_at: "5" },
     { id: "I-6", state: "ready", created_at: "6", after: "I-4" },
   ];
-  const entries = (list) => legend(list).children.map((node) => node.textContent);
+  const entries = (list) => legendRow(list).children.map((node) => node.textContent);
   assert.deepEqual(entries(mix), ["agent working (2)", "waiting for you (1)", "waiting for another issue (1)", "waiting for a slot (2)"]);
   assert.deepEqual(entries([]), ["agent working (0)", "waiting for you (0)", "waiting for another issue (0)", "waiting for a slot (0)"]);
 });
@@ -235,7 +236,7 @@ test("a blocked issue shows waiting for the other id and is not counted as waiti
   assert.match(issueItem(mix[1]).textContent, /waiting for I-0187 \(building\)/);
   assert.equal(positions(mix).get("I-1").tone, "blocked");
   assert.equal(positions(mix).get("I-2").tone, "queued");
-  const entries = legend(mix).children.map((node) => node.textContent);
+  const entries = legendRow(mix).children.map((node) => node.textContent);
   assert.deepEqual(entries, ["agent working (1)", "waiting for you (0)", "waiting for another issue (1)", "waiting for a slot (1)"]);
 });
 
@@ -306,7 +307,7 @@ test("the line draws one dot per issue, classed by what the issue waits for", ()
   const classes = (chart) => chart.all((node) => node.tag === "i").map((node) => node.className);
   assert.ok(classes(line(list, status.policy)).includes("running"));
   assert.ok(classes(line(list, status.policy)).includes("yours"));
-  assert.deepEqual(legend(list).all((node) => node.tag === "i").map((node) => node.className), ["running", "yours", "blocked", "queued"]);
+  assert.deepEqual(legendRow(list).all((node) => node.tag === "i").map((node) => node.className), ["running", "yours", "blocked", "queued"]);
 });
 
 test("the indicators are grey: a pulsing dot, a ringed ?, a dotted ring", () => {
@@ -318,4 +319,39 @@ test("the indicators are grey: a pulsing dot, a ringed ?, a dotted ring", () => 
   assert.doesNotMatch(rule(".dots i.yours"), /animation/);
   assert.match(rule(".dots i.blocked"), /dotted/);
   assert.doesNotMatch(css, /\.(dots|line-legend) i\.(running|yours)[^{]*\{[^}]*var\(--(blue|amber)\)/);
+});
+
+test("the legend is shown by default, toggles at once and survives blocked storage", () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  globalThis.localStorage = storage;
+  try {
+    assert.equal(legendShown(storage), true);
+    let drawn = 0;
+    const button = (nodes) => nodes.find((n) => n?.className === "legend-toggle").children[0];
+    let nodes = legend(issues, () => drawn++);
+    assert.ok(nodes[0].className.includes("line-legend"));
+    assert.equal(button(nodes).textContent, "Hide legend");
+    button(nodes).handlers.click();
+    assert.equal(drawn, 1);
+    nodes = legend(issues, () => drawn++);
+    assert.equal(nodes[0], null);
+    assert.equal(button(nodes).textContent, "Show legend");
+    assert.equal(legendShown(storage), false);
+    button(nodes).handlers.click();
+    assert.equal(legendShown(storage), true);
+    const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+    assert.equal(legendShown(blocked), true);
+    globalThis.localStorage = blocked;
+    nodes = legend(issues, () => drawn++);
+    button(nodes).handlers.click();
+    assert.equal(legendShown(blocked), false);
+    nodes = legend(issues, () => drawn++);
+    assert.equal(nodes[0], null);
+    assert.equal(button(nodes).textContent, "Show legend");
+    button(nodes).handlers.click();
+    assert.equal(legendShown(blocked), true);
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

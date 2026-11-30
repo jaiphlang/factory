@@ -103,6 +103,8 @@ A run card in History leads with its phase tag (Review, Build, Integrate), or a 
 
 The markers under the phase circles and in the legend are 14px and grey: agent working is a ringed dot whose fill pulses between 70% and 20%, waiting for you is a ring with a bold **?** (still), waiting for another issue is a dotted ring, waiting for a slot a plain ring. Only running work moves.
 
+The legend is a row below the stages at every width. A **Hide legend** link at the bottom right hides it and turns into **Show legend**; the choice is kept in this browser (`jaiph-legend`) and applies on the Floor and Issues pages.
+
 ## Decision cards
 
 Each card is shown on the issue page in one state, with its heading in uppercase grey 18px:

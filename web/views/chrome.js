@@ -7,7 +7,7 @@ import { fieldError, h, notice, pageError } from "../lib/dom.js";
 import { NO_FALLBACK, chip, noFallback, until } from "../lib/format.js";
 import { forgetSignature, hooks, painted, route, ui, view } from "../lib/state.js";
 import { GO_KEYS, LINKS, underlineKey } from "../lib/shortcuts.js";
-import { commandButton, keyAttrs } from "./parts.js";
+import { commandButton, keyAttrs, legendRow } from "./parts.js";
 import { healthBanner, releaseBanner } from "./health.js";
 
 // Pages that belong under another entry in the navigation.
@@ -209,4 +209,33 @@ export function showRefreshError(error) {
   }
   const what = String(error.message || "The page could not refresh").replace(/\.+$/, "");
   pageError(`${what}. Try again, or reload.`, true);
+}
+
+// The legend's Hide/Show link and the choice behind it.
+const LEGEND_KEY = "jaiph-legend";
+
+let legendHere = "";
+
+// Shown unless the person hid it in this browser.
+export function legendShown(storage = globalThis.localStorage) {
+  let value = legendHere;
+  try { value = storage.getItem(LEGEND_KEY) ?? legendHere; } catch { /* blocked: use the value kept in memory */ }
+  return value !== "hidden";
+}
+
+// Storage can be blocked; the choice then lasts until reload.
+export function setLegendShown(shown, storage = globalThis.localStorage) {
+  legendHere = shown ? "shown" : "hidden";
+  ui.legendHidden = !shown; // part of the views' redraw key
+  try { storage.setItem(LEGEND_KEY, legendHere); } catch { /* blocked */ }
+}
+
+// The legend under the stages, with its Hide/Show link at the bottom right.
+export function legend(issues, redraw = () => hooks.refresh(true)) {
+  const shown = legendShown();
+  return [
+    shown ? legendRow(issues) : null,
+    h("div", { class: "legend-toggle" },
+      h("button", { class: "link muted", type: "button", onclick: () => { setLegendShown(!shown); redraw(); } }, shown ? "Hide legend" : "Show legend")),
+  ];
 }

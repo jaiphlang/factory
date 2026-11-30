@@ -1919,23 +1919,11 @@ table.calibrate .num {
   gap: var(--space-4);
 }
 
-/* Wide screens: the legend is a column at the right of the stages. */
-@media (min-width: 1200px) {
-  .panel:has(> .line + .line-legend) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 200px;
-    column-gap: var(--space-16);
-    align-items: start;
-  }
-
-  .panel:has(> .line + .line-legend) > .line-legend {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    justify-content: flex-start;
-    margin: 0;
-    padding-top: var(--space-4);
-  }
+.legend-toggle {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-4);
+  font-size: 12px;
 }
 
 .station-bar {
