@@ -1,6 +1,6 @@
 # HTTP API
 
-**Summary.** Every route the control plane serves under `/api`, how to authenticate, and the status codes to expect. This page is a reference, derived from the router in `server/http/` (`index.mjs` is the guard and dispatcher; `control.mjs`, `issues.mjs`, `files.mjs`, `runs.mjs` and `stats.mjs` hold the routes). What a route means is on the page that owns the feature, linked per area; the UI uses nothing else.
+**Summary.** Every route the control plane serves under `/api`, how to authenticate, and the status codes to expect. This page is a reference, derived from the router in `server/http/` (`index.mjs` is the guard and dispatcher; `control.mjs`, `issues.mjs`, `files.mjs`, `runs.mjs`, `stats.mjs` and `accounts.mjs` hold the routes). What a route means is on the page that owns the feature, linked per area; the UI uses nothing else.
 
 ## Authentication and guards
 
@@ -47,6 +47,12 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 | `GET /api/clone` | | `200 {commits, branch}`: the last 12 commits. |
 | `POST /api/clone/ship` | | `202 {queued: true}`. `/api/clone/pull` is the old name. [Where the work lands](checking-and-landing.md#where-the-work-lands) |
 | `POST /api/clone/sync` | `{feedback?}` | `202 {run_id}`: retries the sync. `feedback` is a note for the agent that resolves a conflict. `clone.sync` in `/api/status` is the last sync (`status`: `in-sync`, `fast-forwarded`, `rebased`, `unresolved`, `failed` or `invalid`, with `error` and `summary`; `at` is the latest attempt and `since` is when a failing error first appeared), and `clone.sync_error` is set while it holds Integrate. [Taking your commits](checking-and-landing.md#taking-your-commits) |
+| `POST /api/worker/retry` | | `202 {retrying: true}`: the remote agent worker tries again now. |
+| `POST /api/worker/trust` | `{fingerprint}` | `202 {trusted: true}`: accepts the remote worker's host key. |
+| `GET /api/needs` | | `200 {children}`: what waits for you in the factories below. [Factories](factories.md#reading-the-factories-below) |
+| `GET /api/tokens`, `POST /api/tokens`, `POST /api/tokens/<id>/revoke` | | Admin only: list, create and revoke [API tokens](api-tokens.md). |
+| `POST /api/logout` | | `200 {ok: true}`: ends the caller's session and clears its cookies. |
+| `POST /api/sessions/end-all` | | Admin only. `200 {ended}`: ends every signed-in session. |
 
 ## Issues
 
