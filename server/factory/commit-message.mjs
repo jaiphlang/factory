@@ -6,7 +6,7 @@
 
 import { approverName } from "../core/actor.mjs";
 
-export const DEFAULT_AUTHOR = { name: "Jaiph Factory", email: "factory@jaiph.org" };
+export const DEFAULT_AUTHOR = { name: "Jaiph Factory", email: "no-reply@jaiph.org" };
 
 // "Name <email>" as { name, email }, or null when it is not that form.
 export function parseAuthor(text) {

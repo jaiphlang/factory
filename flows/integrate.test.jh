@@ -42,7 +42,7 @@ script scratch = python3'''
       git("checkout", "--quiet", "--detach", base)
       write(path, text)
       git("add", "-A")
-      git("-c", "user.name=Jaiph Factory", "-c", "user.email=factory@jaiph.org", "commit", "--quiet",
+      git("-c", "user.name=Jaiph Factory", "-c", "user.email=no-reply@jaiph.org", "commit", "--quiet",
           "-m", f"Change {name}", "-m", f"Issue: {name}\nRequested-by: inbox")
       with open(os.path.join(root, f"{name}.mail"), "w", encoding="utf-8") as handle:
           handle.write(git("format-patch", "--stdout", "-1", "HEAD") + "\n")
@@ -115,7 +115,7 @@ test "a batch that replays cleanly and passes lands one commit per issue, publis
   const out = run_clean()
   expect_contain out "pending= count=2"
   expect_contain out "status=landed landed=I-1,I-2 bundle=ok failed= changed="
-  expect_contain out "first=Jaiph Factory <factory@jaiph.org>|Change I-1|I-1"
+  expect_contain out "first=Jaiph Factory <no-reply@jaiph.org>|Change I-1|I-1"
 }
 
 def run_conflict(line) {

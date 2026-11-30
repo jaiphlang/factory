@@ -377,7 +377,7 @@ test("the patch Integrate gets is authored by Jaiph Factory, or commit_author, w
   assert.equal(sent.link.base_sha, w.base);
   assert.equal(issue.state, "merging");
   const mail = execFileSync("cat", [sent.args.patches], { encoding: "utf8" });
-  assert.match(mail, /^From: Jaiph Factory <factory@jaiph\.org>$/m);
+  assert.match(mail, /^From: Jaiph Factory <no-reply@jaiph\.org>$/m);
   assert.match(mail, /^Subject: \[PATCH\] Title of I-1$/m);
   assert.match(mail, /^Issue: I-1\nRequested-by: inbox$/m);
   assert.equal(inspectPatch(mail).id, issue.patch.id, "the change itself is the same");
