@@ -452,8 +452,9 @@ textarea.edge-approve { border-color: var(--btn-approve-line); }
 .decision .rec { margin-top: var(--space-12); }
 .decision .rec > .chip { padding: var(--space-4) var(--space-12); }
 .decision .rec .prose { margin: var(--space-8) 0 0; }
-.decision .why { margin-top: var(--space-16); }
-.decision .why h3, .details h3 { margin-bottom: var(--space-4); font-size: 12px; font-weight: 600; color: var(--muted); }
+.decision .why { margin-top: var(--block-gap); }
+.decision .why h3, .details h3 { margin-bottom: var(--space-4); font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+.decision .field.requested { margin-top: var(--space-24); padding-top: var(--space-16); border-top: 1px solid var(--line); }
 .decision .anno-body .prose, .anno-body .prose > * { margin: 0; }
 .decision .actions, .after { margin-top: var(--space-12); }
 .decision .ignore-reject { display: flex; margin-top: var(--space-12); }

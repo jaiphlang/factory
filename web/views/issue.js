@@ -220,7 +220,7 @@ function decision(issue) {
         rec ? h("header", { class: "rec" },
           reviewBlock(issue, { recommended, why }),
           review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : why,
-        h("div", { class: "field" }, h("label", { for: "note-changes" }, "Requested changes"), feedback),
+        h("div", { class: "field requested" }, h("label", { for: "note-changes" }, "Requested changes"), feedback),
         checkOk ? null : h("p", { class: "note" }, "The tests that cover this patch fail."),
         ignore,
         buttons(approve, send,

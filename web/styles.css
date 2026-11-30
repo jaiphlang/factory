@@ -1096,7 +1096,7 @@ body[data-chord="f"] .line .nav-key {
 /* Run statuses: Running and Succeeded stay soft. */
 .chip.run-status.run { background: var(--run-running-bg); color: var(--run-running-ink); border-color: var(--run-running-line); }
 .chip.run-status.ok { background: var(--run-succeeded-bg); color: var(--run-succeeded-ink); border-color: var(--run-succeeded-line); }
-.rec-line { display: flex; align-items: center; gap: var(--space-8); margin: var(--space-12) 0; }
+.rec-line { display: flex; align-items: center; gap: var(--space-8); margin: var(--block-gap) 0 0; }
 .verdict-text { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .verdict-text.verdict-approve { color: var(--verdict-approve-ink); }
 .verdict-text.verdict-reject { color: var(--verdict-reject-ink); }
@@ -1995,8 +1995,12 @@ table.calibrate .num {
   margin: var(--space-8) 0 0;
 }
 
+:root {
+  --block-gap: var(--space-16);
+}
+
 .decision .why {
-  margin-top: var(--space-16);
+  margin-top: var(--block-gap);
 }
 
 .decision .why h3,
@@ -2005,14 +2009,21 @@ table.calibrate .num {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+  text-transform: uppercase;
 }
 
 .details {
-  margin-top: var(--space-16);
+  margin-top: var(--block-gap);
+}
+
+.decision .field.requested {
+  margin-top: var(--space-24);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--line);
 }
 
 .score-row .rec-line {
-  margin: var(--space-8) 0 0;
+  margin: var(--block-gap) 0 0;
 }
 
 .score-value {
