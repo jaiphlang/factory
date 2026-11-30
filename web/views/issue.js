@@ -212,15 +212,14 @@ function decision(issue) {
       const sync = swapOnFeedback(feedback, "changes", approve, send);
       // The page restores kept drafts after it builds the card.
       setTimeout(sync, 0);
+      const recommended = rec ? h("div", { class: "rec-line" }, h("span", { class: "rec-label" }, "Recommended:"), verdictText(rec, rec === "approve" ? "approve and merge" : rec)) : null;
+      const why = issue.merge?.reasons?.length ? h("div", { class: "why" },
+        h("h3", {}, "Why it was not merged automatically"),
+        h("ul", { class: "plain-list" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null;
       return kindCard("merge", null, "Merge this patch?", "",
         rec ? h("header", { class: "rec" },
-          h("div", { class: "rec-line" }, h("span", { class: "rec-label" }, "Recommended:"), verdictText(rec, rec === "approve" ? "approve and merge" : rec)),
-          review.reason ? h("p", { class: "verdict-reason" }, review.reason) : null,
-          reviewBlock(issue),
-          review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : null,
-        issue.merge?.reasons?.length ? h("div", { class: "why" },
-          h("h3", {}, "Why it was not merged automatically"),
-          h("ul", { class: "plain-list" }, issue.merge.reasons.map((reason) => h("li", {}, reason)))) : null,
+          reviewBlock(issue, { recommended, why }),
+          review.conflicts === "resolved" ? h("p", { class: "after" }, chip("conflicts were resolved by an agent", "you")) : null) : why,
         h("div", { class: "field" }, h("label", { for: "note-changes" }, "Requested changes"), feedback),
         checkOk ? null : h("p", { class: "note" }, "The tests that cover this patch fail."),
         ignore,

@@ -451,10 +451,9 @@ textarea.edge-approve { border-color: var(--btn-approve-line); }
 .decision .prose { margin: var(--space-8) 0; }
 .decision .rec { margin-top: var(--space-12); }
 .decision .rec > .chip { padding: var(--space-4) var(--space-12); }
-.decision .rec .verdict-reason { margin: var(--space-8) 0 0; font-weight: 600; }
 .decision .rec .prose { margin: var(--space-8) 0 0; }
 .decision .why { margin-top: var(--space-16); }
-.decision .why h3, .scores h3 { margin-bottom: var(--space-4); font-size: 12px; font-weight: 600; color: var(--muted); }
+.decision .why h3, .details h3 { margin-bottom: var(--space-4); font-size: 12px; font-weight: 600; color: var(--muted); }
 .decision .anno-body .prose, .anno-body .prose > * { margin: 0; }
 .decision .actions, .after { margin-top: var(--space-12); }
 .decision .ignore-reject { display: flex; margin-top: var(--space-12); }

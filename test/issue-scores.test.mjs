@@ -1,4 +1,4 @@
-// Scores sit in the reviewer's write-up: summary, then Scores, then the rest.
+// The review write-up: summary, recommendation, two score rows, why it waited, then Patch details.
 // Drawn by the real issue view on a small fake DOM with the API stubbed.
 
 import assert from "node:assert/strict";
@@ -57,7 +57,7 @@ const SCORED = {
 const issue = {
   id: "I-1", title: "Add a thing", state: "review", risk: 5,
   patch: { files: 1, insertions: 2, deletions: 0, check: "passed", base_sha: "abc1234567" },
-  review: { status: "approve", summary: "Looks fine.", notes: "Small notes." },
+  review: { status: "approve", summary: "Looks fine.", reason: "Bold reason.", notes: "Small notes." },
   merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "change", kind: "feature",
   tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
@@ -83,8 +83,8 @@ const load = async (extra = {}) => {
 };
 const rec = () => view.all().find((node) => node.className.split(/\s+/).includes("rec"));
 const patch = () => view.all().filter((node) => node.tag === "section" && node.className.split(/\s+/).includes("panel") && /file\(s\)/.test(node.textContent)).at(-1);
-const scores = (root) => root?.all().find((node) => node.className.split(/\s+/).includes("scores"));
-const bullets = (root) => scores(root)?.querySelector("ul").children.filter((node) => node.tag === "li") ?? [];
+const hasClass = (node, name) => node.className.split(/\s+/).includes(name);
+const rows = (root) => root?.all().filter((node) => hasClass(node, "score-row")) ?? [];
 const before = (root, a, b) => {
   const all = root.all();
   const one = all.find((node) => node.textContent === a);
@@ -92,47 +92,60 @@ const before = (root, a, b) => {
   assert.ok(one && two, `${a} and ${b}`);
   assert.ok(all.indexOf(one) < all.indexOf(two), `${a} before ${b}`);
 };
+const headings = (root) => root.all().filter((node) => node.tag === "h3").map((node) => node.textContent);
 
-test("the merge card shows summary, then Scores, then the rest", async () => {
+test("the merge card shows summary, recommendation, scores, why, then Patch details", async () => {
   await load({ state: "review", ...SCORED });
   const card = rec();
   assert.ok(card);
-  before(card, "Looks fine.", "Scores");
-  before(card, "Scores", "Small notes.");
-  const block = scores(card);
-  assert.equal(block.querySelector("h3").textContent, "Scores");
-  const items = bullets(card);
-  assert.equal(items[0].children[0].textContent, "Confidence: 8/10 - Covered by tests.");
-  assert.equal(items[1].textContent, "Quality: not scored");
-  assert.equal(view.all().some((node) => node.tag === "h2" && node.textContent === "Scores"), false);
-  assert.equal(scores(patch()), undefined);
+  before(card, "Bold reason.", "Recommended:");
+  before(card, "Patch details", "Looks fine.");
+  before(card, "Recommended:", "Confidence:");
+  before(card, "Confidence:", "Quality:");
+  before(card, "Quality:", "Why it was not merged automatically");
+  before(card, "Why it was not merged automatically", "Patch details");
+  before(card, "Patch details", "Small notes.");
+  const [confidence, quality] = rows(card);
+  assert.equal(confidence.querySelector("div").textContent, "Confidence:8/10- Covered by tests.");
+  const value = confidence.all().find((node) => hasClass(node, "score-value"));
+  assert.ok(hasClass(value, "s-8"), "coloured like the tag");
+  assert.equal(quality.textContent, "Quality:not scored");
+  assert.equal(confidence.all().some((node) => node.tag === "li" && node.parent.parent === confidence), true);
+  assert.equal(card.all().some((node) => node.tag === "li" && /^(Confidence|Quality)/.test(node.textContent)), false);
+  assert.equal(headings(view).includes("Scores"), false);
+  assert.equal(rows(patch()).length, 0);
 });
 
-test("outside review the Patch panel uses the same order", async () => {
+test("outside review the Patch panel uses the same score rows and order", async () => {
   await load({ state: "approved", commit: "deadbeef1234", ...SCORED });
   assert.equal(rec(), undefined);
   const panel = patch();
-  before(panel, "Looks fine.", "Scores");
-  before(panel, "Scores", "Small notes.");
-  const items = bullets(panel);
-  assert.equal(items[0].children[0].textContent, "Confidence: 8/10 - Covered by tests.");
-  assert.equal(items[1].textContent, "Quality: not scored");
-  assert.equal(view.all().some((node) => node.tag === "h2" && node.textContent === "Scores"), false);
+  before(panel, "Bold reason.", "Confidence:");
+  before(panel, "Patch details", "Looks fine.");
+  before(panel, "Quality:", "Patch details");
+  before(panel, "Patch details", "Small notes.");
+  assert.equal(rows(panel).length, 2);
 });
 
-test("an assumption is a nested bullet under confidence", async () => {
+test("an assumption is a nested bullet under the Confidence row", async () => {
   await load({ state: "review", ...SCORED });
-  const nested = scores(rec()).querySelector("ul").querySelector("ul").querySelector("li");
+  const nested = rows(rec())[0].querySelector("ul").querySelector("li");
   assert.equal(nested.textContent, "The line goes at the end.");
 });
 
-test("no Scores block when there are no scores", async () => {
+test("a score without a note shows just the label and score", async () => {
+  await load({ state: "review", confidence: { score: 6, note: "" }, quality: { score: 9 } });
+  const [confidence, quality] = rows(rec());
+  assert.equal(confidence.textContent, "Confidence:6/10");
+  assert.equal(quality.textContent, "Quality:9/10");
+});
+
+test("no score rows when there are no scores", async () => {
   await load({ state: "review", confidence: null, quality: null });
   assert.ok(rec().textContent.includes("Looks fine."));
   assert.ok(rec().textContent.includes("Small notes."));
-  assert.equal(scores(view), undefined);
-  assert.equal(view.all().some((node) => node.tag === "h3" && node.textContent === "Scores"), false);
+  assert.equal(rows(view).length, 0);
   await load({ state: "approved", commit: "deadbeef1234", confidence: null, quality: null });
   assert.ok(patch().textContent.includes("Looks fine."));
-  assert.equal(scores(patch()), undefined);
+  assert.equal(rows(patch()).length, 0);
 });

@@ -1124,6 +1124,16 @@ body[data-chord="f"] .line .nav-key {
 .chip.score.s-8 { background: var(--chip-score-bg-8); color: var(--chip-score-ink-8); border-color: var(--chip-score-line-8); }
 .chip.score.s-9 { background: var(--chip-score-bg-9); color: var(--chip-score-ink-9); border-color: var(--chip-score-line-9); }
 .chip.score.s-10 { background: var(--chip-score-bg-10); color: var(--chip-score-ink-10); border-color: var(--chip-score-line-10); }
+.score-value.s-1 { color: var(--chip-score-ink-1); }
+.score-value.s-2 { color: var(--chip-score-ink-2); }
+.score-value.s-3 { color: var(--chip-score-ink-3); }
+.score-value.s-4 { color: var(--chip-score-ink-4); }
+.score-value.s-5 { color: var(--chip-score-ink-5); }
+.score-value.s-6 { color: var(--chip-score-ink-6); }
+.score-value.s-7 { color: var(--chip-score-ink-7); }
+.score-value.s-8 { color: var(--chip-score-ink-8); }
+.score-value.s-9 { color: var(--chip-score-ink-9); }
+.score-value.s-10 { color: var(--chip-score-ink-10); }
 
 /* Status and phase hues for what is not a chip (banners, Floor stations,
    dots). Chips do not read them. */
@@ -1976,7 +1986,7 @@ table.calibrate .num {
   padding: var(--space-4) var(--space-12);
 }
 
-.decision .rec .verdict-reason {
+.verdict-reason {
   margin: var(--space-8) 0 0;
   font-weight: 600;
 }
@@ -1990,24 +2000,35 @@ table.calibrate .num {
 }
 
 .decision .why h3,
-.scores h3 {
+.details h3 {
   margin-bottom: var(--space-4);
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
 
-.scores {
-  margin-top: var(--space-8);
+.details {
+  margin-top: var(--space-16);
 }
 
-.scores ul {
-  margin: 0;
+.score-row .rec-line {
+  margin: var(--space-8) 0 0;
+}
+
+.score-value {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.score-note {
+  color: var(--text);
+}
+
+.score-row > ul {
+  margin: var(--space-4) 0 0;
   padding-left: var(--space-16);
-}
-
-.scores li ul {
-  margin-top: var(--space-4);
 }
 
 /* The plan on its approval card. A comment highlight is pale yellow with a

@@ -353,27 +353,37 @@ export function imageControl(gate) {
   return gate("Background image", h("div", { class: "row" }, file, mode, remove), "Replaces the gradient; kept in this browser only");
 }
 
-// One bullet per score that exists; the builder's guesses nest under confidence.
+// One row per score that exists, in the style of the recommendation row; the
+// score takes the colour of its tag, and the builder's guesses nest under confidence.
 function scoreLine(title, value) {
   if (!value) return null;
-  const amount = value.score != null && Number.isFinite(Number(value.score)) ? `${value.score}/10` : "not scored";
+  const scored = value.score != null && Number.isFinite(Number(value.score));
+  const step = Math.min(Math.max(Math.round(Number(value.score)), 1), 10);
   const note = String(value.note ?? "").trim();
   const guesses = value.assumptions?.length
     ? h("ul", {}, value.assumptions.map((line) => h("li", {}, line)))
     : null;
-  return h("li", {}, note ? `${title}: ${amount} - ${note}` : `${title}: ${amount}`, guesses);
+  return h("div", { class: "score-row" },
+    h("div", { class: "rec-line" },
+      h("span", { class: "rec-label" }, `${title}:`),
+      h("span", { class: scored ? `score-value s-${step}` : "score-value" }, scored ? `${value.score}/10` : "not scored"),
+      note ? h("span", { class: "score-note" }, `- ${note}`) : null),
+    guesses);
 }
 
-function scoresOf(issue) {
-  const items = [scoreLine("Confidence", issue.confidence), scoreLine("Quality", issue.quality)].filter(Boolean);
-  return items.length ? h("div", { class: "scores" }, h("h3", {}, "Scores"), h("ul", {}, items)) : null;
-}
-
-// Bold summary, then Scores, then the rest. The merge card and the Patch
-// panel both use this, so the order lives in one place.
-export function reviewBlock(issue) {
+// Bold summary (the reviewer's one-line reason), then `recommended`, the two scores, `why`, and the rest under
+// "Patch details". The merge card and the Patch panel both use this, so the
+// order lives in one place; each passes only the parts it has.
+export function reviewBlock(issue, { recommended = null, why = null } = {}) {
   const review = issue.review ?? {};
-  const parts = [review.summary ? prose(review.summary) : null, scoresOf(issue), review.notes ? prose(review.notes) : null].filter(Boolean);
+  const parts = [
+    review.reason ? h("p", { class: "verdict-reason" }, review.reason) : null,
+    recommended,
+    scoreLine("Confidence", issue.confidence),
+    scoreLine("Quality", issue.quality),
+    why,
+    review.summary || review.notes ? h("div", { class: "details" }, h("h3", {}, "Patch details"), review.summary ? prose(review.summary) : null, review.notes ? prose(review.notes) : null) : null,
+  ].filter(Boolean);
   return parts.length ? parts : null;
 }
 

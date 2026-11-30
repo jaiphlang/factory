@@ -31,7 +31,7 @@ The fields are optional results in [contract.json](../contract.json) (`optional_
 
 The issue keeps `confidence` (`score`, `reason`, `note`, `assumptions`) and `quality` (`score`, `note`, `agreement`) in its file in [the ledger](ledger.md). A new build replaces the confidence and clears the quality; a review that scores replaces the quality.
 
-On the issue page the numbers stay as chips; the notes sit in the reviewer's write-up after the summary (a Scores heading with one bullet each, the builder's guesses nested under confidence, then the rest). There is no separate Scores panel.
+On the issue page the numbers stay as chips; the notes sit in the reviewer's write-up. The merge card reads: the bold one-line reason, the recommendation, a Confidence row and a Quality row (the score coloured like its tag, then the note; the builder's guesses nested under confidence; "not scored" when missing), why it was not merged automatically, then the summary and review notes under Patch details. The Patch panel uses the same rows. There is no separate Scores panel.
 
 ## What the scores decide
 
