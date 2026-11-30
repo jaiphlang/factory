@@ -43,4 +43,6 @@ Set up the OAuth app:
 4. The factory asks for `read:user`, and `read:org` only when `teams` is set. An organisation that restricts OAuth apps must approve this one.
 5. Restart and choose **Sign in with GitHub**. The first admin is a login listed in `users`.
 
+A parent factory reaches a child with the child's factory token (or with no token when the child is open); only those calls may send `via: "parent"` and are recorded as `parent`, shown in the trailer as `Approved-by: parent factory`. If a parent is given a scoped API token for a child instead, its actions are recorded under that token's name. Any other caller sending `via` is still served and recorded under their own login.
+
 A factory with only a token works as before: one admin, history says `human`, commits say `Approved-by: human`. Turning accounts on changes who is recorded from then on and nothing recorded earlier.

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Store } from "../ledger/index.mjs";
+import { act } from "../factory/actions.mjs";
+import { commitMessage } from "../factory/commit-message.mjs";
 import { mergeDecision } from "../factory/gates.mjs";
 import { shownKeyChanges } from "../factory/integrate-settle.mjs";
 import { issueCard, issueRoutes } from "./issues.mjs";
@@ -226,4 +228,34 @@ test("the issue list takes every wait from one allWaits call, also when filtered
   );
   assert.equal(calls, 1);
   assert.deepEqual(value.issues.map((issue) => issue.waiting), ["waiting for I-1 (ready)"]);
+});
+
+test("via parent is honoured only from the factory token or an open factory", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
+  try {
+    const store = new Store(dir);
+    const factory = { baseBranch: "main", store, act: (...args) => act(factory, ...args) };
+    // Approves a fresh issue in review the way the route does, and returns the stored issue.
+    const approve = async (principal) => {
+      const issue = store.createIssue({ title: "A" });
+      issue.patch = { id: "p1" };
+      store.transition(issue, "review", "factory", "ready");
+      const { code } = await issueRoutes({ store, factory, runs: {} }, { method: "POST", head: "issues", id: issue.id, sub: "action", body: { action: "approve", via: "parent" }, send: (code) => ({ code }), by: "alice", principal });
+      assert.equal(code, 200);
+      return store.getIssue(issue.id);
+    };
+    const by = (issue) => issue.history.findLast((entry) => entry.to === "approved").by;
+    for (const principal of [{ kind: "session", login: "alice" }, { kind: "api", login: "alice" }, undefined]) {
+      const issue = await approve(principal);
+      assert.equal(by(issue), "alice");
+      assert.match(commitMessage({ store }, issue), /\nApproved-by: alice\n?/);
+    }
+    for (const principal of [{ kind: "token" }, { kind: "open" }]) {
+      const issue = await approve(principal);
+      assert.equal(by(issue), "parent");
+      assert.match(commitMessage({ store }, issue), /\nApproved-by: parent factory\n?/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

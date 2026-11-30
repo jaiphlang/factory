@@ -199,7 +199,7 @@ function submitted(factory, fields) {
   }
 }
 
-export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url, by: actor = "human" }) {
+export async function issueRoutes({ store, factory, runs, repo }, { method, head, id, sub, body, send, image, url, by: actor = "human", principal }) {
   if (head === "attachments") {
     if (!id && method === "POST") {
       const bytes = Buffer.from(String(body.data ?? ""), "base64");
@@ -325,9 +325,11 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       return send(200, store.getIssue(issue.id));
     }
     if (sub === "action" && method === "POST") {
-      // The parent proxy sends via "parent". That is the only actor a request
-      // may name; anything else is whoever the caller is at this factory.
-      const by = body.via === "parent" ? "parent" : actor;
+      // The parent proxy sends via "parent", with the factory token (or with no
+      // token at all when this factory is open). That is the only actor a request
+      // may name; anyone else is whoever the caller is at this factory.
+      const fromParent = principal?.kind === "token" || principal?.kind === "open";
+      const by = body.via === "parent" && fromParent ? "parent" : actor;
       if (body.action === "cancel") await factory.cancelIssue(issue.id, by);
       else if (body.action === "undo") await factory.undo(issue.id, by);
       else await factory.act(issue.id, body.action, { ...body, by });
