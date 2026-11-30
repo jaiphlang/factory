@@ -240,3 +240,11 @@ test("Esc: close wins while the palette is open, cancel otherwise, nothing when 
   assert.equal(matchKey(list, key("Escape")).handled, false);
   assert.equal(keyLabel(list[1]), "Esc");
 });
+
+test("prev/next follow the cached issue order and are off before a list loads", () => {
+  const ids = ["I-2", "I-1", "I-3"];
+  assert.equal(neighbourIssue(ids, "I-1", -1), "I-2");
+  assert.equal(neighbourIssue(ids, "I-1", 1), "I-3");
+  assert.equal(neighbourIssue(ids, "I-3", 1), null);
+  assert.equal(neighbourIssue([], "I-1", 1), null);
+});

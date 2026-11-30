@@ -4,7 +4,7 @@
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h, notice } from "../lib/dom.js";
 import { ago, byName, live, phaseChip, phaseOf, runTag } from "../lib/format.js";
-import { hooks, paint, ui } from "../lib/state.js";
+import { hooks, issueIdsOf, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { issueItem, legend, line } from "./parts.js";
 import { floorStatsPanel, floorStatsTab, usagePanel } from "./stats.js";
@@ -139,6 +139,7 @@ export async function floorView(arg = "") {
     api("/stats?hours=24").catch(() => null),
   ]);
   ui.status = status;
+  ui.issueIds = issueIdsOf(issues);
   paint([status, activity, issues.map((issue) => [issue.id, issue.state, issue.failed_from, issue.after, issue.waiting, issue.wait_kind]), ui.activityLimit, floorStatsTab(), stats], () => {
     return [
       h("section", { class: "panel" }, line(issues, status.policy, "", status.lane_hold), legend(issues)),

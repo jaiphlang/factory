@@ -23,6 +23,9 @@ export const ui = {
   openRuns: {},
 };
 
+// The ids in server order, as the list the prev/next shortcuts walk.
+export const issueIdsOf = (issues) => (issues ?? []).map((entry) => entry.id);
+
 // Set by app.js, so a view can ask for a redraw or the login form without
 // importing the router.
 export const hooks = {

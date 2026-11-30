@@ -2,12 +2,12 @@
 // happened to it in one timeline: state changes, the conversation, and every
 // run, each of which opens to show its steps.
 
-import { api, attempt } from "../lib/api.js";
+import { Unauthorized, api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
 import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, riskChip, shippedChip, stateChip, suggestedRiskChip, reviewChip } from "../lib/format.js";
-import { hooks, paint, ui, view } from "../lib/state.js";
-import { banners } from "./chrome.js";
+import { hooks, issueIdsOf, paint, ui, view } from "../lib/state.js";
+import { banners, showRefreshError } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
 import { rejectIssue, stepErrors, stepsOf, timeline } from "./timeline.js";
 
@@ -346,7 +346,8 @@ export async function issueView(id) {
   const shown = ui.showLargePatch === `${issue.id}:${issue.patch?.id}`;
   const patch = issue.has_patch && (!large || shown) ? await api(`/issues/${id}/patch`) : null;
   ui.status = await api("/status");
-  ui.issueIds = ((await api("/issues")).issues ?? []).map((entry) => entry.id);
+  // Prev/next ids refresh in the background; a failed refresh keeps the old ids.
+  api("/issues").then((list) => { ui.issueIds = issueIdsOf(list.issues); }).catch((error) => (error instanceof Unauthorized ? hooks.login() : showRefreshError(error)));
   paint([issue, patch?.length, shown, ui.openRuns, [...stepsOf.keys()], [...stepErrors.entries()], ui.status.setup, ui.status.usage.state, ui.status.usage.probing, ui.status.paused, ui.status.children], () => {
     const facts = issue.patch;
     const copy = issue.state === "review" ? null : reviewBlock(issue);
