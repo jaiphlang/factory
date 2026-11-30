@@ -7,6 +7,7 @@ The stages an issue goes through: New, Triage, Plan, Build, Review, Integrate, t
 ## Authenticate
 
 - Send the factory token on every call: `authorization: Bearer <token>`. A person finds it in the factory's state directory or in the login link the factory printed at its first start. Never paste the token into an issue, a comment or a commit.
+- An admin can make a revocable API token (`fct_...`) with its own role for a person or an automation instead of sharing the factory token; see docs/api-tokens.md. Writes are recorded under the user or token that made them (docs/accounts.md).
 - Every request must use a `Host` the factory serves (the address you were given) and no foreign `Origin`.
 - Every POST sends `content-type: application/json` and a JSON object.
 - Errors come back as `{"error": "<sentence>"}`. 401 means no or wrong token, 409 means the factory refuses that action in the issue's current state (the sentence says why), 404 an unknown route or id.
@@ -26,6 +27,7 @@ curl -H "$T" $F/api/issues/I-0042     # one issue: state, plan, review, runs, hi
 curl -H "$T" $F/api/issues/I-0042/patch
 curl -H "$T" "$F/api/search?q=login"
 curl -H "$T" $F/api/activity          # the newest 80 events
+curl -H "$T" $F/api/needs             # what waits for a person in the factories below (docs/api.md)
 ```
 
 ## File work
