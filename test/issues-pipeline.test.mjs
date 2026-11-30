@@ -331,12 +331,12 @@ test("the legend is shown by default, toggles at once and survives blocked stora
     const button = (nodes) => nodes.find((n) => n?.className === "legend-toggle").children[0];
     let nodes = legend(issues, () => drawn++);
     assert.ok(nodes[0].className.includes("line-legend"));
-    assert.equal(button(nodes).textContent, "Hide legend");
+    assert.equal(button(nodes).attrs["aria-label"], "Hide legend");
     button(nodes).handlers.click();
     assert.equal(drawn, 1);
     nodes = legend(issues, () => drawn++);
     assert.equal(nodes[0], null);
-    assert.equal(button(nodes).textContent, "Show legend");
+    assert.equal(button(nodes).attrs["aria-label"], "Show legend");
     assert.equal(legendShown(storage), false);
     button(nodes).handlers.click();
     assert.equal(legendShown(storage), true);
@@ -348,7 +348,7 @@ test("the legend is shown by default, toggles at once and survives blocked stora
     assert.equal(legendShown(blocked), false);
     nodes = legend(issues, () => drawn++);
     assert.equal(nodes[0], null);
-    assert.equal(button(nodes).textContent, "Show legend");
+    assert.equal(button(nodes).attrs["aria-label"], "Show legend");
     button(nodes).handlers.click();
     assert.equal(legendShown(blocked), true);
   } finally {

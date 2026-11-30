@@ -64,7 +64,7 @@ The phase tag and the phase circle on the Floor share one set of tokens, `--phas
 | Integrate | orange-6 | orange-8 | white |
 | Done | green-7 | green-8 | white |
 
-Phase tags and filled circles carry a soft drop shadow (`--phase-shadow`) and text shadow (`--phase-text-shadow`). An empty circle is grey for every phase, Done included. New and Closed keep their own look.
+Phase circles are 46px, wide enough for a four-digit count. Phase tags and filled circles carry a soft drop shadow (`--phase-shadow`) and text shadow (`--phase-text-shadow`). An empty circle is grey for every phase, Done included. New and Closed keep their own look.
 
 ### Issue states
 
@@ -103,7 +103,7 @@ A run card in History leads with its phase tag (Review, Build, Integrate), or a 
 
 The markers under the phase circles and in the legend are 14px and grey: agent working is a ringed dot whose fill pulses between 70% and 20%, waiting for you is a ring with a bold **?** (still), waiting for another issue is a dotted ring, waiting for a slot a plain ring. Only running work moves.
 
-The legend is a row below the stages at every width. A **Hide legend** link at the bottom right hides it and turns into **Show legend**; the choice is kept in this browser (`jaiph-legend`) and applies on the Floor and Issues pages.
+The legend is a row below the stages at every width. A gray **?** button at the panel's top right (no underline, a 32px round target; its label and tooltip say **Hide legend** or **Show legend**) toggles it; the choice is kept in this browser (`jaiph-legend`) and applies on the Floor and Issues pages.
 
 ## Decision cards
 

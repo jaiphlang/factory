@@ -220,7 +220,7 @@ export function showRefreshError(error) {
   pageError(`${what}. Try again, or reload.`, true);
 }
 
-// The legend's Hide/Show link and the choice behind it.
+// The legend's "?" toggle and the choice behind it.
 const LEGEND_KEY = "jaiph-legend";
 
 let legendHere = "";
@@ -239,12 +239,16 @@ export function setLegendShown(shown, storage = globalThis.localStorage) {
   try { storage.setItem(LEGEND_KEY, legendHere); } catch { /* blocked */ }
 }
 
-// The legend under the stages, with its Hide/Show link at the bottom right.
+// The legend under the stages; its "?" toggle sits at the panel's top right.
 export function legend(issues, redraw = () => hooks.redraw()) {
   const shown = legendShown();
+  const label = shown ? "Hide legend" : "Show legend";
   return [
     shown ? legendRow(issues) : null,
     h("div", { class: "legend-toggle" },
-      h("button", { class: "link muted", type: "button", onclick: () => { setLegendShown(!shown); redraw(); } }, shown ? "Hide legend" : "Show legend")),
+      h("button", {
+        class: "legend-q", type: "button", "aria-label": label, title: label,
+        onclick: () => { setLegendShown(!shown); redraw(); },
+      }, "?")),
   ];
 }
