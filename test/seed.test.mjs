@@ -109,6 +109,39 @@ test("before a run, a container seeded with an older commit is replaced; the run
   assert.equal(refreshed.length, 1);
 });
 
+test("a sync's fetched commit the seeded copy lacks moves the sync to a fresh container; one HEAD holds does not", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const clone = mkdtempSync(join(tmpdir(), "seed-sync-"));
+  const git = (...args) => execFileSync("git", ["-C", clone, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" }).trim();
+  git("init", "--quiet", "--initial-branch", "main");
+  git("commit", "--quiet", "--allow-empty", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+  git("commit", "--quiet", "--allow-empty", "-m", "landed by the factory");
+  const head = git("rev-parse", "HEAD");
+  // Your branch moved on from base, apart from the factory's commit.
+  git("checkout", "--quiet", "-b", "yours", base);
+  git("commit", "--quiet", "--allow-empty", "-m", "your commit");
+  const yours = git("rev-parse", "HEAD");
+  git("checkout", "--quiet", "main");
+  git("branch", "--quiet", "-D", "yours");
+
+  const agent = { running: true, remote: false, seeded: head, config: { workerRuns: "api" } };
+  const { ctx, refreshed } = ctxWith(agent, head);
+  ctx.config.cloneDir = clone;
+  const connector = new DockerConnector(agent, ctx);
+  assert.equal(await connector.beforeRun(), false, "seeded at HEAD, nothing fetched: kept");
+
+  git("update-ref", "refs/factory/upstream", base);
+  assert.equal(await connector.beforeRun(), false, "a fetched commit already in HEAD's history: kept");
+
+  git("update-ref", "refs/factory/upstream", yours);
+  assert.equal(await connector.beforeRun(), true, "the copy predates your fetched commit: replaced");
+  assert.deepEqual(refreshed, [["r1"]]);
+
+  agent.seeded = `${head}^${yours}`;
+  assert.equal(await connector.beforeRun(), false, "seeded after the fetch: kept");
+});
+
 test("a container with no seeded commit mounts the clone, and is never replaced for it", async () => {
   const agent = { running: true, remote: false, seeded: "", config: { workerRuns: "api" } };
   const { ctx, refreshed } = ctxWith(agent, "x");

@@ -221,7 +221,8 @@ export class DockerConnector extends Connector {
 
   // The container was seeded with the clone at one commit (seed.mjs): a new
   // run never starts on an older one. When the clone moved (a landing, a
-  // sync, an undo), new runs go to a fresh container seeded at the new HEAD;
+  // sync, an undo), or a sync fetched a commit of yours it lacks, new runs go
+  // to a fresh container seeded at the new HEAD (containers.mjs cloneSeed);
   // a run in flight keeps the container, and the /repo, it started on.
   beforeRun() {
     return this.moveToHead();

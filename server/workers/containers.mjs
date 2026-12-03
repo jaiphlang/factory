@@ -131,17 +131,36 @@ export async function imageReady(workers, agent = workers.agent) {
   throw new Error(agent.error);
 }
 
-// A checkout's HEAD, or "" when git cannot say.
-function headOf(dir) {
+const gitIn = (dir, args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "ignore"] });
+
+// A checkout's commit at `ref`, or "" when git cannot say.
+function headOf(dir, ref = "HEAD") {
   try {
-    return execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return gitIn(dir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).trim();
   } catch {
     return "";
   }
 }
 
-export function cloneHead(config) {
-  return headOf(config.cloneDir);
+// Whether `commit` is in the history of HEAD in `dir`.
+function inHistory(dir, commit) {
+  try {
+    gitIn(dir, ["merge-base", "--is-ancestor", commit, "HEAD"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The clone's HEAD, and after it your branch's commit when a sync fetched one
+// HEAD does not contain (refs/factory/upstream, server/factory/clone.mjs). The
+// sync runs on the seeded copy, so a copy made before that fetch lacks the
+// commit; naming it here moves the sync to a fresh container. Once HEAD holds
+// your commit, the key is HEAD alone again.
+export function cloneSeed(config) {
+  const head = headOf(config.cloneDir);
+  const upstream = head ? headOf(config.cloneDir, "refs/factory/upstream") : "";
+  return upstream && !inHistory(config.cloneDir, upstream) ? `${head}^${upstream}` : head;
 }
 
 // The related repositories a local container is seeded with: each checkout
@@ -161,11 +180,12 @@ export function contextEntries(config) {
   return [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([name, dir]) => ({ name, dir }));
 }
 
-// What a local container is seeded with, as one string: the clone's commit,
-// then a hash of each related repository's commit (a sibling's snapshot has
-// none, so its time instead). It changes whenever any of them moves.
+// What a local container is seeded with, as one string: the clone's commit
+// (cloneSeed: with your fetched commit when HEAD lacks it), then a hash of
+// each related repository's commit (a sibling's snapshot has none, so its
+// time instead). It changes whenever any of them moves.
 export function seedKey(config, entries = contextEntries(config)) {
-  const head = cloneHead(config);
+  const head = cloneSeed(config);
   if (!entries.length) return head;
   const hash = createHash("sha256");
   for (const { name, dir } of entries) hash.update(`${name}\0${headOf(dir) || statSync(dir).mtimeMs}\0`);

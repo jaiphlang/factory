@@ -43,6 +43,10 @@ The release workflow publishes the section of a version as its release notes ([d
 - Landed work is now Ready to ship: one row per commit your checkout lacks (factory commits such as Settings saves included), the Ship button, and one status line. Issues show a Shipped mark once a ship carries their commit; the running commits moved to Settings.
 - Scores on an issue sit in the reviewer's write-up (summary, then Scores, then the rest), not a separate panel.
 
+### Fixed
+
+- A sync of a new commit on your branch no longer fails with "the factory's clone does not have your commit" when Docker isolation is on. The agent container's copy of the clone was made before the factory fetched your commit, and the container was kept because the clone's own commit had not moved. A fetched commit the clone does not hold now moves the sync to a freshly seeded container ([isolation](docs/isolation.md#how-a-local-container-gets-the-clone-and-the-factorys-files)).
+
 ## [0.1.0] - 2026-11-25
 
 The first public release of Jaiph Factory.
