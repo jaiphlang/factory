@@ -1,7 +1,7 @@
 // How agent containers leave a factory process: an idle one is stopped through
-// Docker, one with a live run is never stopped, and at start the ones an
-// earlier process left up are stopped or adopted. Each function takes the
-// Workers it acts on.
+// Docker, one with a live run is never stopped (DockerConnector.stop), and at
+// start the ones an earlier process left up are stopped or adopted. Each
+// function takes the Workers it acts on.
 
 import { listLeft, readContainer, removeStale, stopContainer } from "./containers.mjs";
 
@@ -15,19 +15,8 @@ export async function stopRetired(workers, worker, reason) {
 }
 
 // Whether `worker` serves a run that is still in flight.
-function holdsLiveRun(workers, worker) {
+export function holdsLiveRun(workers, worker) {
   return (worker.runs?.size ?? 0) > 0 || workers.activeRuns().some((entry) => entry.role !== "host" && workers.byRun(entry) === worker);
-}
-
-// When the factory stops: a container with a live run is let go of by ending
-// only its `docker run` client, so it keeps running and the next process
-// adopts it. An idle one is stopped through Docker first.
-export async function letGo(workers, worker) {
-  if (workers.remote || !worker.container) return worker.stop();
-  if (holdsLiveRun(workers, worker)) return worker.stop({ release: true });
-  if (await stopContainer(workers.runDocker, worker.container, "the factory stops", workers.log)) return worker.stop({ escalate: false });
-  // Docker did not stop it, so it may still hold work: only the client goes.
-  return worker.stop({ release: true });
 }
 
 // Each container an earlier process of this factory left up: with no agent

@@ -23,13 +23,12 @@
 // Each agent worker has a connector (connector.mjs) that says where it runs.
 
 import { shipGrantMap } from "../core/ship-env.mjs";
-import { AGENT_SECRETS, keepsRuns, runsViaApi, startAgent } from "./commands.mjs";
-import { adoptOrphans, letGo, stopRetired } from "./drain.mjs";
+import { AGENT_SECRETS, keepsRuns, runsViaApi } from "./commands.mjs";
+import { adoptOrphans, stopRetired } from "./drain.mjs";
 import { cloneFlows, flowsTree, stampProblems, workerProblems } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
-import { HostKeys } from "./host-key.mjs";
-import { RemoteWorker, attachConnector } from "./connector.mjs";
-import { DockerGate, NOT_RESPONDING_NOTICE, Worker, WorkerBusy, imageExists } from "./worker.mjs";
+import { RemoteWorker, agentKeys, hostRole, makeAgent } from "./connector.mjs";
+import { DockerGate, Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
 export { RemoteWorker, Worker, WorkerBusy, imageExists, keepsRuns, runsViaApi };
 
@@ -49,20 +48,16 @@ export class Workers {
   constructor(config, log = () => {}, gate = null) {
     this.config = config;
     this.log = log;
-    this.docker = config.isolation === "docker";
-    // A remote agent worker splits the work like Docker does: agents there,
-    // the defs that write the clone here.
-    this.remote = Boolean(config.workerHost);
-    this.split = this.docker || this.remote;
-    this.keys = this.remote ? new HostKeys(config) : null;
+    // The host key store, only for an agent worker that needs one.
+    this.keys = agentKeys(config);
     // Every local docker call goes through this gate (docker-gate.mjs).
     this.gate = gate ?? new DockerGate({ log });
     // The daemon answers again: the next start is tried at once, with no backoff.
     this.gate.onCleared = () => this.dockerBack();
     // The in-flight runs (run_id, role), set by the owner of the ledger.
     this.activeRuns = () => [];
-    this.host = new Worker(config, this.split ? "host" : "all", log, this.gate);
-    this.agent = this.split ? this.newAgent(log) : attachConnector(this.host);
+    this.host = new Worker(config, hostRole(config), log, this.gate);
+    this.agent = makeAgent(this, log);
     // Agent containers replaced while they had runs in flight. Each keeps
     // only the runs it is serving (worker.runs) until they settle, then stops.
     this.retired = [];
@@ -76,12 +71,23 @@ export class Workers {
     // the run each one is serving.
     this.scheduled = new Map();
     this.scheduledRuns = new Map();
-    // One docker command: a stand-in in tests; on the host for a remote worker.
-    this.runDocker = this.remote ? (args) => this.agent.docker(args) : (args) => this.gate.call(args);
+    // One docker command: a stand-in in tests; on the agent's host for a remote worker.
+    this.runDocker = (args) => this.agent.connector.docker(args);
+  }
+
+  // The agent work goes to its own worker (a container, or a process over
+  // ssh) rather than to the host worker.
+  get split() {
+    return this.agent !== this.host;
+  }
+
+  // Whether the agent worker is reached over the network (an ssh host).
+  get remote() {
+    return this.agent.connector.facts.overNetwork;
   }
 
   newAgent(log = this.agent.log) {
-    return attachConnector(this.remote ? new RemoteWorker(this.config, log, this.keys) : new Worker(this.config, "agent", log, this.gate));
+    return makeAgent(this, log);
   }
 
   for(def) {
@@ -92,8 +98,7 @@ export class Workers {
   // is started on the first ship that needs it. Every other def uses the
   // ordinary worker, which does not have the values.
   async invoke(def, args, key) {
-    // A remote agent never starts on a mirror older than the clone.
-    if (this.remote && this.for(def) === this.agent) await this.moveMirror();
+    if (this.for(def) === this.agent) await this.agent.connector.beforeRun();
     const worker = await this.prepare(def);
     const run = await worker.invoke(def, args, key);
     worker.invoked?.add(run.run_id);
@@ -197,7 +202,7 @@ export class Workers {
       if (worker.runs.size) continue;
       await stopRetired(this, worker, "its last run settled");
     }
-    if (this.remote && this.retired.length < before && this.agent.running) await this.serialMirror(() => this.pruneMirrors());
+    if (this.retired.length < before) await this.agent.connector.afterRetire();
     this.capRetired();
   }
 
@@ -242,14 +247,14 @@ export class Workers {
   }
 
   startAgent() {
-    return startAgent(this);
+    return this.agent.connector.start();
   }
 
   // A worker that cannot start stops neither the other one nor the factory:
   // its error stays for the status, and revive() tries again. Containers an
   // earlier process left up are stopped or adopted first.
   async start() {
-    if (this.docker && !this.remote) await adoptOrphans(this);
+    if (this.agent.connector.facts.survivesFactoryRestart) await adoptOrphans(this);
     await this.host.start().catch((error) => this.log(`${this.host.label} could not start: ${error.message}`));
     if (this.split) await this.startAgent().catch((error) => this.log(`${this.agent.label} could not start: ${error.message}`));
   }
@@ -263,7 +268,7 @@ export class Workers {
       if (worker.running || worker.restarting || !worker.error || now - worker.triedAt < (worker.retryMs ?? (worker.backoffMs || REVIVE_MS))) continue;
       await (worker === this.agent && this.split ? this.startAgent() : worker.start())
         .then(() => { revived = true; })
-        .catch((error) => { if (!(worker instanceof RemoteWorker)) this.log(`${worker.label} still cannot start: ${error.message}`); });
+        .catch((error) => { if (!worker.connector?.facts.overNetwork) this.log(`${worker.label} still cannot start: ${error.message}`); });
     }
     return revived;
   }
@@ -273,66 +278,25 @@ export class Workers {
     for (const worker of this.serving) if (!worker.running && worker.error && !worker.retryMs) Object.assign(worker, { triedAt: 0, failures: 0, backoffMs: 0 });
   }
 
-  // Retry now: the remote agent worker's next attempt is due at once. An
-  // attempt already in flight finishes, then the next one starts with no
-  // backoff. False when there is no remote worker or it is already up.
+  // Retry now: the agent worker's next attempt is due at once (the ssh
+  // connector). False when it is not waiting to try again.
   retryNow() {
-    if (!this.remote || this.agent.running) return false;
-    if (this.agent.starting) this.agent.immediate = true;
-    else this.agent.triedAt = 0;
-    return true;
+    return this.agent.connector.retryNow();
   }
 
-  // After a landing or a sync moved the clone: new runs go to a fresh agent
-  // worker on a mirror of the new HEAD. A run in flight keeps the worker, and
-  // the mirror, it started on. A worker that is down copies the clone when it
-  // starts.
-  async refreshMirror() {
-    if (!this.remote) return false;
-    try {
-      return await this.moveMirror();
-    } catch (error) {
-      this.log(`the copy of the clone on ${this.agent.host} is out of date: ${error.message}`);
-      return false;
-    }
+  // After a landing or a sync moved the clone (the ssh connector's mirror).
+  refreshMirror() {
+    return this.agent.connector.refresh();
   }
 
-  // One mirror change at a time. True when the agent worker was replaced.
-  moveMirror() {
-    return this.serialMirror(async () => {
-      if (!this.agent.running) return false;
-      const moved = await this.agent.behind();
-      if (moved) await this.refreshAgent([...this.agent.invoked]);
-      await this.pruneMirrors();
-      return moved;
-    });
-  }
-
-  serialMirror(task) {
-    const next = (this.mirrorQueue ?? Promise.resolve()).then(task, task);
-    this.mirrorQueue = next.catch(() => {});
-    return next;
-  }
-
-  // Removes the mirror directories no worker serving a run has mounted: only
-  // the newest and those of the current and retired workers stay.
-  async pruneMirrors() {
-    const keep = [this.agent, ...this.retired].flatMap((worker) => [worker.mirrorDir, worker.mounted]).filter(Boolean).map((dir) => dir.split("/").pop());
-    await this.agent.prune([...new Set(keep)]).catch((error) => this.log(`old copies of the clone on ${this.agent.host} were not removed: ${error.message}`));
-  }
-
-  // Accepts the remote host's key on offer when `fingerprint` is the one
-  // shown. The backoff starts over: the next failure is a new problem.
+  // Accepts the remote host's key on offer when `fingerprint` is the one shown.
   trustHost(fingerprint) {
-    if (!this.remote) throw new Error("This factory has no remote worker host.");
-    const accepted = this.keys.accept(fingerprint);
-    this.agent.failures = 0;
-    return accepted;
+    return this.agent.connector.trust(fingerprint);
   }
 
-  // What Settings shows about the remote worker, or null without one.
+  // What Settings shows about the agent worker, or null when it shows nothing.
   remoteInfo() {
-    return this.remote ? this.agent.connector?.info() ?? null : null;
+    return this.agent.connector.info();
   }
 
   // Goes back to the clone's workflows once they changed since they failed
@@ -357,7 +321,7 @@ export class Workers {
   // Why a worker does not serve the clone's workflows (fallback.mjs). When
   // Docker hangs, an agent container that is down says so, whatever its last start said.
   problemList() {
-    return workerProblems(this.serving, this.docker && !this.remote && this.gate.suspect ? NOT_RESPONDING_NOTICE : "");
+    return workerProblems(this.serving, this.agent.connector.notice());
   }
 
   // Each worker that is down, in one sentence.
@@ -377,7 +341,7 @@ export class Workers {
   // A container with a live run keeps running (drain.mjs letGo).
   async stop() {
     const ship = [...(this.ship ? [this.ship] : []), ...this.scheduled.values()].map((worker) => worker.stop());
-    const agents = this.split ? [this.agent, ...this.retired].map((worker) => letGo(this, worker)) : [];
+    const agents = this.split ? [this.agent, ...this.retired].map((worker) => worker.connector.stop({ drain: true })) : [];
     await Promise.all([this.host.stop(), ...agents, ...ship]);
     this.gate.close();
   }

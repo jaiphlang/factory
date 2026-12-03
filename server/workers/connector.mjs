@@ -4,8 +4,9 @@
 // more connector, not another set of checks in Workers.
 //
 //   start()        starts the worker; resolves { url, token, label }.
-//   stop({drain})  ends it. With `drain`, a container that holds live runs
-//                  keeps running for the next factory process to adopt.
+//   stop({drain})  ends it. With `drain`, an idle container is stopped and
+//                  one that holds a live run keeps running for the next
+//                  factory process to adopt.
 //   health()       { up: true }, or { up: false, reason, retryAt }: one
 //                  sentence on why it is down and when (ms since the epoch)
 //                  the next start is tried.
@@ -27,44 +28,48 @@
 // worker as `worker.connector` by attachConnector, called where the workers
 // are made (index.mjs), so worker.mjs does not know about connectors.
 //
-// Still checked in Workers (index.mjs) by `remote`, `docker` or `split`,
-// the next issue's work to replace with the interface:
-//   - constructor: `docker`, `remote` and `split`; HostKeys only when
-//     `remote`; the host worker's role ("host" when `split`, else "all"); the
-//     agent worker is the host worker unless `split`; runDocker is the
-//     host's docker when `remote`, else the gate.
-//   - newAgent: RemoteWorker when `remote`, else Worker.
-//   - invoke: moveMirror before an agent run when `remote`.
-//   - retire: pruneMirrors when `remote`.
-//   - capRetired, current, serving: `split` decides which workers count.
-//   - start: adoptOrphans when `docker` and not `remote`; the agent starts
-//     separately when `split`.
-//   - revive: `split` picks startAgent; `instanceof RemoteWorker` picks
-//     which failures are logged.
-//   - dockerBack, problemList: `docker` and `remote` choose the notice.
-//   - retryNow, refreshMirror, moveMirror, pruneMirrors, trustHost: `remote`
-//     only; the ssh mirror and the host key are not behind the interface.
-//   - remoteInfo: `remote` chooses whether Settings shows anything.
-//   - stop, restarting, restarts, lines: `split` includes the agent worker.
-// and in the modules Workers calls:
-//   - commands.mjs: dockerCommand mounts, and the `remote` and `docker`
-//     checks of the runs directory in the fallback of keepsRuns / runsViaApi.
-//   - containers.mjs startAgent, noteFailure and abandonStart: `remote`.
-//   - drain.mjs letGo: `remote`.
-//   - worker.mjs start: `remote` for the "not responding" notice.
-// Outside the package, `worker.remote` is read by settle.mjs, the factory's
-// tick (index.mjs), workflows.mjs and the start banner in main.mjs.
+// Nothing in Workers (index.mjs) or the code around it asks whether the agent
+// worker is `remote`, `docker` or `split`: it calls the connector or reads its
+// facts. What stays, and why:
+//   - makeAgent, hostRole, agentKeys (below) read the configuration to choose
+//     the connector. That choice is the one place that has to know the kinds.
+//   - keepsRuns / runsViaApi (commands.mjs) fall back to the configuration for
+//     a worker made without a connector (tests, and the role "host" worker,
+//     which has none); with a connector they read `facts`.
+//   - dockerCommand (commands.mjs) builds the container's bind mounts, and
+//     RemoteWorker keeps the ssh mirror: both are inputs of the wrapped worker,
+//     not behind the interface (the next issue moves the handoff files).
+//   - Workers.split is `agent !== host`, and Workers.remote is
+//     `facts.overNetwork`: derived, kept because tests read them.
+//   - dockerBack and revive read the worker's own `retryMs` / `backoffMs`
+//     (the ssh worker spaces its attempts itself); they check no kind.
+// Beyond the five facts above a connector states: overNetwork (reached through
+// a tunnel: a silent worker may be unreachable rather than gone, and a run lost
+// there is failed, not run again) and freshOnChange (it reads workflows and
+// mounts when it starts, so a change needs a fresh worker).
+// The ssh connector also owns the mirror's moves (beforeRun, afterRetire,
+// refresh), retryNow and trust; the docker connector owns the image check at
+// start, the notice for a Docker that does not answer, and the drain at stop.
 
+import { NOT_RESPONDING_NOTICE } from "./docker-gate.mjs";
+import { holdsLiveRun } from "./drain.mjs";
+import { imageReady, stopContainer } from "./containers.mjs";
+import { HostKeys } from "./host-key.mjs";
 import { RemoteWorker } from "./remote.mjs";
+import { Worker } from "./worker.mjs";
 
 export { RemoteWorker };
 
 const RETRY_MS = 60000;
 
+// `ctx` is the Workers that made the worker: its docker call, log, keys and
+// the runs in flight. Without one (a worker made alone) the docker call is the
+// worker's gate and no run is live.
 class Connector {
-  constructor(worker, facts) {
+  constructor(worker, facts, ctx = null) {
     this.worker = worker;
-    this.facts = Object.freeze({ needsHostKey: false, survivesFactoryRestart: false, ...facts });
+    this.ctx = ctx;
+    this.facts = Object.freeze({ needsHostKey: false, survivesFactoryRestart: false, overNetwork: false, freshOnChange: false, ...facts });
   }
 
   async start() {
@@ -73,54 +78,189 @@ class Connector {
     return { url, token, label };
   }
 
-  stop({ drain = false } = {}) {
-    const { worker } = this;
-    return worker.stop(drain && worker.container ? { release: true } : {});
+  stop() {
+    return this.worker.stop();
   }
 
   health() {
     const { worker } = this;
     if (worker.running) return { up: true };
     const reason = worker.error || `The ${worker.label} is not running.`;
-    return { up: false, reason, retryAt: (worker.triedAt || Date.now()) + (worker.retryMs ?? (worker.backoffMs || RETRY_MS)) };
+    // triedAt 0: a retry was asked for (retryNow, Docker answering again).
+    const retryAt = worker.triedAt ? worker.triedAt + (worker.retryMs ?? (worker.backoffMs || RETRY_MS)) : Date.now();
+    return { up: false, reason, retryAt };
   }
 
   info() {
     return null;
   }
+
+  // One docker command on the machine that runs the worker's container.
+  docker(args) {
+    return (this.ctx?.gate ?? this.worker.gate).call(args);
+  }
+
+  // Said in place of a down worker's own reason while Docker does not answer.
+  notice() {
+    return "";
+  }
+
+  // Before an agent run starts, after a retired worker stopped, after a
+  // landing moved the clone: the ssh mirror needs all three.
+  async beforeRun() {}
+  async afterRetire() {}
+  async refresh() {
+    return false;
+  }
+
+  // Next attempt due at once. False when it is not waiting to try again.
+  retryNow() {
+    return false;
+  }
+
+  trust() {
+    throw new Error("This factory has no remote worker host.");
+  }
 }
 
 // Host isolation: the agent worker is the one local process that runs every def.
 export class ProcessConnector extends Connector {
-  constructor(worker) {
-    super(worker, { keepsRuns: false, deletesRuns: false, sharesRunsDirectory: true });
+  constructor(worker, ctx) {
+    super(worker, { keepsRuns: false, deletesRuns: false, sharesRunsDirectory: true }, ctx);
   }
 }
 
 // Docker isolation: the agent worker is a local container. Its runs stay in
 // the container (and are deleted once copied) unless FACTORY_WORKER_RUNS=mount.
 export class DockerConnector extends Connector {
-  constructor(worker) {
+  constructor(worker, ctx) {
     const own = worker.config?.workerRuns === "api";
-    super(worker, { keepsRuns: own, deletesRuns: own, sharesRunsDirectory: !own, survivesFactoryRestart: true });
+    super(worker, { keepsRuns: own, deletesRuns: own, sharesRunsDirectory: !own, survivesFactoryRestart: true, freshOnChange: true }, ctx);
+  }
+
+  // The image must be on this machine and Docker must answer (containers.mjs).
+  async start() {
+    if (this.ctx) await imageReady(this.ctx, this.worker);
+    return super.start();
+  }
+
+  // An idle container is stopped through Docker (`docker stop`, never -f); one
+  // with a live run is let go of by ending only its `docker run` client, so
+  // the next process adopts it. A stop Docker fails also leaves the container.
+  async stop({ drain = false } = {}) {
+    const { worker } = this;
+    if (!drain || !worker.container) return worker.stop();
+    const ctx = this.ctx ?? { runDocker: (args) => worker.gate.call(args), log: worker.log, activeRuns: () => [], byRun: () => null };
+    if (holdsLiveRun(ctx, worker)) return worker.stop({ release: true });
+    if (await stopContainer(ctx.runDocker, worker.container, "the factory stops", ctx.log)) return worker.stop({ escalate: false });
+    return worker.stop({ release: true });
+  }
+
+  notice() {
+    return (this.ctx?.gate ?? this.worker.gate).suspect ? NOT_RESPONDING_NOTICE : "";
   }
 }
 
 // A host over ssh: a container or a process there, reached through a tunnel.
 // Its runs are read through the API; the factory does not delete them.
 export class SshConnector extends Connector {
-  constructor(worker) {
-    super(worker, { keepsRuns: false, deletesRuns: false, sharesRunsDirectory: false, needsHostKey: true });
+  constructor(worker, ctx) {
+    super(worker, { keepsRuns: false, deletesRuns: false, sharesRunsDirectory: false, needsHostKey: true, overNetwork: true, freshOnChange: worker.config?.isolation === "docker" }, ctx);
   }
 
   info() {
     return this.worker.info();
   }
+
+  docker(args) {
+    return this.worker.docker(args);
+  }
+
+  // A remote agent never starts on a mirror older than the clone.
+  beforeRun() {
+    return this.moveMirror();
+  }
+
+  async afterRetire() {
+    if (this.worker.running) await this.serial(() => this.pruneMirrors());
+  }
+
+  // After a landing or a sync moved the clone: new runs go to a fresh agent
+  // worker on a mirror of the new HEAD. A run in flight keeps the worker, and
+  // the mirror, it started on. A worker that is down copies the clone when it
+  // starts.
+  async refresh() {
+    try {
+      return await this.moveMirror();
+    } catch (error) {
+      this.ctx.log(`the copy of the clone on ${this.worker.host} is out of date: ${error.message}`);
+      return false;
+    }
+  }
+
+  // One mirror change at a time. True when the agent worker was replaced.
+  moveMirror() {
+    return this.serial(async () => {
+      const { ctx } = this;
+      if (!ctx.agent.running) return false;
+      const moved = await ctx.agent.behind();
+      if (moved) await ctx.refreshAgent([...ctx.agent.invoked]);
+      await this.pruneMirrors();
+      return moved;
+    });
+  }
+
+  serial(task) {
+    const { ctx } = this;
+    const next = (ctx.mirrorQueue ?? Promise.resolve()).then(task, task);
+    ctx.mirrorQueue = next.catch(() => {});
+    return next;
+  }
+
+  // Removes the mirror directories no worker serving a run has mounted: only
+  // the newest and those of the current and retired workers stay.
+  async pruneMirrors() {
+    const { ctx } = this;
+    const keep = [ctx.agent, ...ctx.retired].flatMap((worker) => [worker.mirrorDir, worker.mounted]).filter(Boolean).map((dir) => dir.split("/").pop());
+    await ctx.agent.prune([...new Set(keep)]).catch((error) => ctx.log(`old copies of the clone on ${ctx.agent.host} were not removed: ${error.message}`));
+  }
+
+  // Retry now: the next attempt is due at once. An attempt already in flight
+  // finishes, then the next one starts with no backoff.
+  retryNow() {
+    const { worker } = this;
+    if (worker.running) return false;
+    if (worker.starting) worker.immediate = true;
+    else worker.triedAt = 0;
+    return true;
+  }
+
+  // Accepts the host's key on offer when `fingerprint` is the one shown. The
+  // backoff starts over: the next failure is a new problem.
+  trust(fingerprint) {
+    const accepted = this.ctx.keys.accept(fingerprint);
+    this.worker.failures = 0;
+    return accepted;
+  }
 }
 
 // Puts the connector that matches `worker` on it and returns the worker.
-export function attachConnector(worker) {
+export function attachConnector(worker, ctx = null) {
   const Kind = worker instanceof RemoteWorker ? SshConnector : worker.config?.isolation === "docker" ? DockerConnector : ProcessConnector;
-  worker.connector = new Kind(worker);
+  worker.connector = new Kind(worker, ctx);
   return worker;
+}
+
+// The host key store, only where an agent worker needs one.
+export const agentKeys = (config) => (config.workerHost ? new HostKeys(config) : null);
+
+// The host worker's role: "all" when the agent worker is that same process.
+export const hostRole = (config) => (config.workerHost || config.isolation === "docker" ? "host" : "all");
+
+// The agent worker of `workers` (a Workers), with its connector: over ssh, a
+// container, or the host worker itself.
+export function makeAgent(workers, log) {
+  const { config, keys, gate, host } = workers;
+  if (config.workerHost) return attachConnector(new RemoteWorker(config, log, keys), workers);
+  return attachConnector(config.isolation === "docker" ? new Worker(config, "agent", log, gate) : host, workers);
 }

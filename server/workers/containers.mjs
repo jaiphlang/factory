@@ -76,7 +76,7 @@ export const START_BACKOFF = [60000, 120000, 300000, 600000, 900000];
 
 // Another failed start of `worker`: its next try waits longer.
 export function noteFailure(worker) {
-  if (worker.remote) return;
+  if (worker.connector?.facts.overNetwork) return;
   worker.failures += 1;
   worker.backoffMs = START_BACKOFF[Math.min(worker.failures, START_BACKOFF.length) - 1];
 }
@@ -86,7 +86,7 @@ export function noteFailure(worker) {
 // give-up Docker is also asked whether it answers at all. `error.dockerHung`
 // says it does not. Returns `error`.
 export async function abandonStart(worker, error, gaveUp) {
-  if (worker.role !== "agent" || worker.remote || worker.adopted || !worker.container) return error;
+  if (worker.role !== "agent" || worker.connector?.facts.overNetwork || worker.adopted || !worker.container) return error;
   const { config } = worker;
   error.dockerHung = await worker.gate.abandon(worker.container, { gaveUp, image: config.workerImage, labels: labelArgs(config) });
   return error;
@@ -103,16 +103,15 @@ export async function removeStale(docker, stale, log) {
   }
 }
 
-// Starts the agent worker once its image is on this machine. Docker not
-// answering, or no image, is a failed start: it backs off and says why.
-export async function startAgent(workers) {
-  const { agent, gate } = workers;
-  // A remote worker checks the image on its host.
-  if (workers.remote) return agent.start();
+// Throws unless the agent worker's image is on this machine (a remote worker
+// checks it on its host). Docker not answering, or no image, is a failed
+// start: it backs off and says why.
+export async function imageReady(workers, agent = workers.agent) {
+  const { gate } = workers;
   const image = workers.config.workerImage;
   const found = await gate.call(["image", "inspect", "--format", "{{.Id}}", image]);
   if (found.timedOut) gate.markSuspect("docker image inspect");
-  if (found.ok && !gate.suspect) return agent.start();
+  if (found.ok && !gate.suspect) return;
   agent.triedAt = Date.now();
   noteFailure(agent);
   agent.error = gate.suspect

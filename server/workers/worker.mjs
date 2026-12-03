@@ -127,7 +127,7 @@ export class Worker {
     try {
       await this.launch(this.config.cloneDir);
     } catch (error) {
-      this.error = this.role === "agent" && !this.remote && (this.gate.suspect || error.dockerHung)
+      this.error = this.role === "agent" && !this.connector?.facts.overNetwork && (this.gate.suspect || error.dockerHung)
         ? NOT_RESPONDING_NOTICE
         : `The ${this.label} could not start: ${error.summary || error.message.split("\n")[0]}`.replace(/[\s:.]*$/, ".");
       if (this.stopping) throw error;

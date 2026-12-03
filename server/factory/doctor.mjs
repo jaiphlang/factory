@@ -228,7 +228,7 @@ async function restartWorker(factory, issue, target, finding) {
     return;
   }
   finding.worker = "kept";
-  if (workers.docker && worker === workers.agent) {
+  if (worker === workers.agent && worker.connector?.facts.freshOnChange) {
     const running = factory.store.state.active.filter((entry) => entry.role !== "host" && workers.byRun(entry) === worker).map((entry) => entry.run_id);
     try {
       await stopRun(factory, target, "doctor");

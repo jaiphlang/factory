@@ -331,7 +331,7 @@ test("a remote worker's failed start neither touches local Docker nor counts twi
   const calls = [];
   const gate = { suspect: null, abandon: async (...args) => { calls.push(args); return true; } };
   const worker = new Worker(config, "agent", () => {}, gate);
-  Object.defineProperty(worker, "remote", { value: true });
+  worker.connector = { facts: { overNetwork: true } };
   worker.container = "jaiph-factory-remote";
   worker.failures = 0;
   const error = await abandonStart(worker, new Error("x"), true);

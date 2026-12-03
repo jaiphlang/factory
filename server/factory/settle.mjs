@@ -289,7 +289,7 @@ export async function settle(factory, entry) {
   } catch (error) {
     if (!workerSilent(error)) throw error;
     factory.log(`${worker.label} did not answer for ${entry.run_id}: ${error.message}`);
-    if (worker.remote) {
+    if (worker.connector?.facts.overNetwork) {
       factory.remoteUnreached(entry);
       return;
     }
@@ -300,7 +300,7 @@ export async function settle(factory, entry) {
     if (!refused(error) || worker.restarting || (await worker.health?.())) return;
     run = null;
   }
-  if (worker.remote) factory.remoteMisses?.delete(entry.run_id);
+  if (worker.connector?.facts.overNetwork) factory.remoteMisses?.delete(entry.run_id);
   factory.incompleteCopies?.delete(entry.run_id);
   if (run && run.status === "running") return;
   // A run the doctor is treating ends with its finding (doctor.mjs).
@@ -344,7 +344,7 @@ export async function settle(factory, entry) {
     }
     // The text is only trusted on a failed run: a finished one may mention it.
     // A run lost on a remote worker is failed, never run again here.
-    if (worker.remote && (!run || status === "interrupted")) return factory.remoteLost(entry);
+    if (worker.connector?.facts.overNetwork && (!run || status === "interrupted")) return factory.remoteLost(entry);
     if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text)) || factory.cutOffByShutdown(status, text)) {
       factory.requeueInterrupted(issue, stage, text);
       return;

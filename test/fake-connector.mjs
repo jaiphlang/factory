@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 export class FakeConnector {
   constructor({ token = "fake-token" } = {}) {
     this.token = token;
-    this.facts = { keepsRuns: true, deletesRuns: true, needsHostKey: false, survivesFactoryRestart: false, sharesRunsDirectory: false };
+    this.facts = { keepsRuns: true, deletesRuns: true, needsHostKey: false, survivesFactoryRestart: false, sharesRunsDirectory: false, overNetwork: false, freshOnChange: false };
     // Run id -> { run, events, artifacts: { path: text } }, and what was asked.
     this.runs = new Map();
     this.calls = [];

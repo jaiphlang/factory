@@ -84,7 +84,7 @@ export async function start(env = process.env) {
   // mount is fixed when the container starts. The first list is published
   // before that, so this does not restart a container that is not up yet.
   context.onMounts = () => {
-    if (!workers.docker || !workers.agent?.running) return;
+    if (!workers.agent?.connector.facts.freshOnChange || !workers.agent.running) return;
     const running = store.state.active.filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
     workers.refreshAgent(running).catch((error) => log(`sibling mounts changed; the agent worker stays as it is: ${error.message}`));
   };
@@ -209,7 +209,7 @@ export async function start(env = process.env) {
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);
   if (config.context.length) log(`related repositories (read-only): ${config.context.map((entry) => entry.name).join(", ")}`);
-  log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}${workers.remote ? `, agents on ${config.workerHost} over ssh (experimental)` : ""}, ${config.schedules.length} schedule(s), risk threshold ${factory.policy.risk_threshold}, auto-land "${factory.policy.auto_land}"${config.demo ? ", DEMO agent" : ""}`);
+  log(`isolation "${config.isolation}"${config.isolation === "docker" ? ` (worker image ${config.workerImage})` : ""}${workers.remoteInfo() ? `, agents on ${config.workerHost} over ssh (experimental)` : ""}, ${config.schedules.length} schedule(s), risk threshold ${factory.policy.risk_threshold}, auto-land "${factory.policy.auto_land}"${config.demo ? ", DEMO agent" : ""}`);
   if (!factory.check) log("no check command is set; nothing is built until you set one (Settings page)");
   announceToken(config, address(), log);
   if (config.accounts.enabled) {

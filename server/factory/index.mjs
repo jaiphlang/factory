@@ -260,7 +260,7 @@ export class Factory {
         if (worker.running) await this.settle(entry);
         else {
           unsettled = true;
-          if (worker.remote) this.remoteUnreached(entry);
+          if (worker.connector?.facts.overNetwork) this.remoteUnreached(entry);
         }
       }
       // The runs a restart cut off are settled by now: the marker has done its job.

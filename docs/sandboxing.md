@@ -58,7 +58,7 @@ How each connector puts files in:
 
 Each step ships alone, and Docker keeps working throughout.
 
-0. **The connector interface.** Built: `server/workers/connector.mjs` defines `start`, `stop`, `health`, `info` and `facts`, with a process, a Docker and an ssh connector around the existing workers. Nothing changes for users. Its header lists the `remote`, `docker` and `split` checks in `Workers` that the interface will replace.
+0. **The connector interface.** Built: `server/workers/connector.mjs` defines `start`, `stop`, `health`, `info` and `facts`, with a process, a Docker and an ssh connector around the existing workers. Nothing changes for users. `Workers`, the doctor, the workflows, `main.mjs` and the remote-runs reader call the connector or read its `facts` instead of checking `remote`, `docker` or `split`; the header lists the few checks that stay and why.
 
 1. **Runs through the API for local Docker.** Built: the agent container keeps its runs at `/jaiph-runs` and the factory copies them into `<state>/runs` ([isolation](isolation.md#how-the-factory-reads-an-agents-runs)). `FACTORY_WORKER_RUNS=mount` falls back to the shared directory while this proves itself.
 2. **Delete settled runs from the worker.** Built in the factory; needs jaiph 0.16.4 (`DELETE /runs/{id}`) in the worker image.

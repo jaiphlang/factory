@@ -45,7 +45,7 @@ export class RemoteRuns extends RunsReader {
   // it says which worker serves a run. `viaApi(worker)`: whether that
   // worker keeps its runs, so they are copied from its API.
   // `deletes(worker)`: whether that worker's copy of a settled run is deleted.
-  constructor(dir, archive, { cacheDir, workers = null, viaApi = (worker) => Boolean(worker?.remote), deletes = () => false, log = () => {} }) {
+  constructor(dir, archive, { cacheDir, workers = null, viaApi = (worker) => worker?.connector?.facts.sharesRunsDirectory === false, deletes = () => false, log = () => {} }) {
     super(dir, archive);
     this.cacheDir = cacheDir;
     this.workers = workers;

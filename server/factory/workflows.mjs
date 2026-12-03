@@ -59,7 +59,7 @@ export async function reviveWorkers(factory) {
 // current reason, replaced in place.
 function noteRemoteWorker(factory) {
   const { workers } = factory;
-  if (!workers.remote) return;
+  if (!workers.agent?.connector?.facts.overNetwork) return;
   const down = workers.problems().find((problem) => problem.role === "agent" && problem.kind === "down");
   const was = factory.remoteDown ?? false;
   if (down && !was) factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `cannot use the ${down.label}: ${down.error}`, by: "factory" });
@@ -96,7 +96,7 @@ export async function applyFlowChanges(factory, now = Date.now()) {
   const { workers } = factory;
   // A local worker reloads its files on change, and an agent container that
   // is not running reads the clone's workflows when it starts again.
-  if (!workers.docker || !workers.agent.running) {
+  if (!workers.agent.connector?.facts.freshOnChange || !workers.agent.running) {
     factory.flowsChanged = false;
     factory.refresh = null;
     await readDefs(factory);
