@@ -281,7 +281,7 @@ export async function releaseInput(workers, worker) {
     return;
   }
   holds.delete(worker);
-  await worker.connector.remove("handoff");
+  await queueInput(workers, worker, () => worker.connector.remove("handoff"));
 }
 
 export function releaseTracked(workers, runId) {

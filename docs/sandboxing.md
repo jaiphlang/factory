@@ -38,7 +38,7 @@ The host worker is not part of this. It writes the factory's clone during sync, 
 | Partial work of a run cut off by its budget | Read from `<state>/scratch` | Written by the run as an artifact |
 | Credentials | `-e` at `docker run`, or ssh stdin | Unchanged: the connector's job |
 
-A content-addressed input is never changed once put in, and is named by what it holds (`repo@<commit>`, `context-web@<commit>`). The factory removes one when no worker serving a run still uses it, as the ssh mirror does today. Handoff is the shared tree those runs read at `/handoff`: a put while one of them holds it adds files and deletes nothing, and the tree is removed only when the last of them ends.
+A content-addressed input is never changed once put in, and is named by what it holds (`repo@<commit>`, `context-web@<commit>`). The factory removes one when no worker serving a run still uses it, as the ssh mirror does today. Handoff is the shared tree those runs read at `/handoff`: a put while one of them holds it adds files and deletes nothing, and the tree is removed only when the last of them ends. The remove goes through the same per-worker queue as the puts, so a new run never starts while the old files are still being deleted, and a failing remove does not block the queue.
 
 How each connector puts files in:
 

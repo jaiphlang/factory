@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { DockerGate } from "./docker-gate.mjs";
-import { DROP, GUARD, PREP, SEAL, dropContainer, putContainer } from "./inputs.mjs";
+import { DROP, GUARD, PREP, SEAL, dropContainer, holdInput, putContainer, releaseInput } from "./inputs.mjs";
 
 function bind(script, root) {
   return script.replaceAll("/inputs/", `${root}/inputs/`).replaceAll("/handoff", `${root}/handoff`);
@@ -182,4 +182,48 @@ test("an agent in a capability-dropped container cannot change handoff files, a 
   await dropContainer(run, name, "handoff");
   const gone = await gate.call(["exec", "-u", "0", name, "sh", "-c", "test ! -e /handoff/I-1.patch && test ! -e /handoff/notes.txt && test ! -e /handoff/.sealed && test ! -d /inputs/handoff"]);
   assert.equal(gone.ok, true, gone.stderr);
+});
+
+// A fake connector whose files live in a map. remove is slow, put is instant.
+function fakeWorker({ failRemove = false } = {}) {
+  const files = new Set();
+  const log = [];
+  const connector = {
+    async put(name, dir, mode) {
+      log.push("put:start");
+      if (mode === "replace") files.clear();
+      files.add(dir);
+      log.push("put:end");
+    },
+    async remove() {
+      log.push("remove:start");
+      await new Promise((r) => setTimeout(r, 30));
+      if (failRemove) { log.push("remove:fail"); throw new Error("remove failed"); }
+      files.clear();
+      log.push("remove:end");
+    },
+  };
+  return { worker: { connector }, files, log };
+}
+
+test("a put waits for a remove on the same worker, so the new run sees only its own files", async () => {
+  const { worker, files, log } = fakeWorker();
+  const workers = { config: { handoffDir: "old" } };
+  await holdInput(workers, worker);
+  const released = releaseInput(workers, worker);
+  assert.equal(workers.inputHolds.has(worker), false, "the hold count is zero while the remove runs");
+  workers.config.handoffDir = "new";
+  await holdInput(workers, worker);
+  await released;
+  assert.deepEqual(log.slice(2), ["remove:start", "remove:end", "put:start", "put:end"]);
+  assert.deepEqual([...files], ["new"], "the new file is there and the old one is gone");
+});
+
+test("a failing remove does not block the next put", async () => {
+  const { worker, log } = fakeWorker({ failRemove: true });
+  const workers = { config: { handoffDir: "d" } };
+  await holdInput(workers, worker);
+  await assert.rejects(releaseInput(workers, worker), /remove failed/);
+  await holdInput(workers, worker);
+  assert.deepEqual(log.slice(-2), ["put:start", "put:end"]);
 });
