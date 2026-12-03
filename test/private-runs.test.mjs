@@ -6,7 +6,7 @@
 // keeps the old shared directory.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -123,12 +123,15 @@ test("a finished run of a local container is copied into the runs directory thro
   const run = { run_id: RUN_ID, status: "succeeded", run_dir: `${PRIVATE_RUNS}/${DATE}/${NAME}` };
   assert.equal(await runs.pull(entry, run), true);
 
-  const dir = join(runsDir, DATE, NAME);
+  // The folder carries the run id, so no other run shares it.
+  const OWN = `${NAME}-7c1d2e3f`;
+  const dir = join(runsDir, DATE, OWN);
   assert.match(readFileSync(join(dir, "run_summary.jsonl"), "utf8"), /RUN_END/);
   assert.equal(readFileSync(join(dir, "artifacts", "changes.patch"), "utf8"), PATCH);
-  assert.equal(runs.resolve(`${DATE}~${NAME}`), dir);
+  assert.equal(runs.resolve(`${DATE}~${OWN}`), dir);
+  assert.equal(entry.key, `${DATE}~${OWN}`, "settle reads the run's own folder");
   const keys = runs.keys();
-  assert.equal(keys.filter((key) => key === `${DATE}~${NAME}`).length, 1, "listed once");
+  assert.equal(keys.filter((key) => key === `${DATE}~${OWN}`).length, 1, "listed once");
   assert.ok(keys.includes(`${DATE}~09-00-00-sync.jh`), "the host worker's runs are still listed");
 });
 
@@ -237,10 +240,10 @@ test("a run in flight is copied though its worker has not reported its directory
   const runs = new RemoteRuns(runsDir, null, { cacheDir: runsDir, workers: { byRun: () => worker }, viaApi: runsViaApi, log: () => {} });
 
   assert.equal(await runs.pull({ run_id: id }, { run_id: id, status: "running", run_dir: null }), true);
-  const dir = join(runsDir, "2026-12-03", "08-12-40-factory.jh");
+  const dir = join(runsDir, "2026-12-03", "08-12-40-factory.jh-9e8d7c6b");
   assert.match(readFileSync(join(dir, "run_summary.jsonl"), "utf8"), /STEP_START/);
   assert.ok(existsSync(join(dir, "heartbeat")), "a run in flight has a heartbeat");
-  assert.deepEqual(runs.keys(), ["2026-12-03~08-12-40-factory.jh"], "listed while it runs");
+  assert.deepEqual(runs.keys(), ["2026-12-03~08-12-40-factory.jh-9e8d7c6b"], "listed while it runs");
 });
 
 test("a journal with no usable start gives no directory", () => {
@@ -336,4 +339,88 @@ test("a missing patch says where it looked", async () => {
   assert.throws(() => takePatch(make("k", dir), {}, run, {}, "built"), /run directory k, which exists; its artifacts folder does not exist/);
   mkdirSync(join(dir, "artifacts"));
   assert.throws(() => takePatch(make("k", dir), {}, run, {}, "built"), /artifacts folder exists but has no changes.patch/);
+});
+
+// Two container runs and a host worker's run all start in the same second.
+const ID_A = "aaaaaaaa-0000-4000-8000-00000000000a";
+const ID_B = "bbbbbbbb-0000-4000-8000-00000000000b";
+const START = "2026-12-04T10:00:00.000Z";
+
+async function sameSecond(t, ids) {
+  const hosted = Object.fromEntries(ids.map((id) => [id, {
+    journal: [
+      { type: "RUN_START", def: "build", source: "factory.jh", ts: START, run_id: id },
+      { type: "RUN_END", ts: START, run_id: id, status: "succeeded" },
+    ].map((line) => JSON.stringify(line)).join("\n") + "\n",
+    patch: `patch of ${id}\n`,
+  }]));
+  const deleted = [];
+  const server = createServer((req, res) => {
+    if (req.method === "DELETE") return deleted.push(req.url), res.writeHead(204).end();
+    const [, , id, what, file] = req.url.split("/");
+    const run = hosted[id];
+    if (!run) return res.writeHead(404).end();
+    if (what === "events") return res.writeHead(200).end(run.journal);
+    if (what === "artifacts" && !file) return res.writeHead(200).end(JSON.stringify({ artifacts: [{ path: "changes.patch", size: run.patch.length }] }));
+    if (file === "changes.patch") return res.writeHead(200).end(run.patch);
+    res.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const worker = new Worker(config(), "agent");
+  worker.url = `http://127.0.0.1:${server.address().port}`;
+  const runsDir = join(mkdtempSync(join(tmpdir(), "private-same-")), "runs");
+  const lines = [];
+  const runs = new RemoteRuns(runsDir, null, { cacheDir: runsDir, workers: { byRun: () => worker }, viaApi: runsViaApi, deletes: keepsRuns, log: (line) => lines.push(line) });
+  return { worker, runs, runsDir, hosted, lines, deleted };
+}
+const inFlight = (id) => ({ run_id: id, status: "running", run_dir: null });
+const done = (id) => ({ run_id: id, status: "succeeded", run_dir: `${PRIVATE_RUNS}/2026-12-04/10-00-00-factory.jh` });
+
+test("two container runs of the same second end in two folders, each with its own journal and patch", async (t) => {
+  const { runs, runsDir } = await sameSecond(t, [ID_A, ID_B]);
+  const entries = [{ run_id: ID_A }, { run_id: ID_B }];
+  for (const id of [ID_A, ID_B]) await runs.pull({ run_id: id }, inFlight(id));
+  assert.deepEqual(readdirSync(join(runsDir, "2026-12-04")).sort(), ["10-00-00-factory.jh-aaaaaaaa", "10-00-00-factory.jh-bbbbbbbb"], "in flight");
+  for (const [at, id] of [ID_A, ID_B].entries()) assert.equal(await runs.pull(entries[at], done(id)), true);
+  assert.deepEqual(readdirSync(join(runsDir, "2026-12-04")).sort(), ["10-00-00-factory.jh-aaaaaaaa", "10-00-00-factory.jh-bbbbbbbb"], "finished: the same two folders");
+  for (const [short, id] of [["aaaaaaaa", ID_A], ["bbbbbbbb", ID_B]]) {
+    const dir = join(runsDir, "2026-12-04", `10-00-00-factory.jh-${short}`);
+    assert.match(readFileSync(join(dir, "run_summary.jsonl"), "utf8"), new RegExp(id));
+    assert.equal(readFileSync(join(dir, "artifacts", "changes.patch"), "utf8"), `patch of ${id}\n`);
+  }
+  assert.equal(entries[0].key, "2026-12-04~10-00-00-factory.jh-aaaaaaaa");
+});
+
+test("a container run does not touch the folder of a host worker's run of the same second", async (t) => {
+  const { runs, runsDir } = await sameSecond(t, [ID_A]);
+  const host = join(runsDir, "2026-12-04", "10-00-00-factory.jh");
+  mkdirSync(host, { recursive: true });
+  const hostJournal = `${JSON.stringify({ type: "RUN_START", run_id: "host-run", ts: START })}\n`;
+  writeFileSync(join(host, "run_summary.jsonl"), hostJournal);
+  assert.equal(await runs.pull({ run_id: ID_A }, inFlight(ID_A)), true);
+  assert.equal(await runs.pull({ run_id: ID_A }, done(ID_A)), true);
+  assert.deepEqual(readdirSync(host), ["run_summary.jsonl"], "nothing added");
+  assert.equal(readFileSync(join(host, "run_summary.jsonl"), "utf8"), hostJournal);
+  assert.match(readFileSync(join(runsDir, "2026-12-04", "10-00-00-factory.jh-aaaaaaaa", "run_summary.jsonl"), "utf8"), /RUN_END/);
+});
+
+test("a folder that holds another run is never written to, and its run is not released", async (t) => {
+  const { worker, runs, runsDir, hosted, lines, deleted } = await sameSecond(t, [ID_A]);
+  const dir = join(runsDir, "2026-12-04", "10-00-00-factory.jh-aaaaaaaa");
+  mkdirSync(dir, { recursive: true });
+  const other = `${JSON.stringify({ type: "RUN_START", run_id: ID_B, ts: START })}\n`;
+  writeFileSync(join(dir, "run_summary.jsonl"), other);
+  assert.equal(await runs.pull({ run_id: ID_A }, done(ID_A)), false);
+  assert.equal(readFileSync(join(dir, "run_summary.jsonl"), "utf8"), other);
+  assert.match(lines.join("\n"), /holds run/);
+  // A verified copy whose folder is later taken over is not released either.
+  rmSync(dir, { recursive: true });
+  assert.equal(await runs.pull({ run_id: ID_A }, done(ID_A)), true);
+  writeFileSync(join(dir, "run_summary.jsonl"), other);
+  assert.equal(await runs.release(worker, done(ID_A)), false);
+  assert.deepEqual(deleted, []);
+  writeFileSync(join(dir, "run_summary.jsonl"), hosted[ID_A].journal);
+  assert.equal(await runs.release(worker, done(ID_A)), true);
+  assert.equal(deleted.length, 1);
 });

@@ -32,6 +32,15 @@ function write(file, data) {
   renameSync(part, file);
 }
 
+// The run id a copied journal belongs to, or "" when there is none yet.
+function journalRunId(file) {
+  try {
+    return parseLines(readFileSync(file, "utf8").slice(0, 64 * 1024)).find((event) => event.run_id)?.run_id ?? "";
+  } catch {
+    return "";
+  }
+}
+
 const safe = (path) => path && !path.startsWith("/") && !path.includes("\\") && path.split("/").every((part) => part && part !== "." && part !== "..");
 
 // The whole lines of `text`: one still being written is left for the next pull.
@@ -57,7 +66,8 @@ export class RemoteRuns extends RunsReader {
     this.flights = new Map();
     // Run ids whose finished copy was verified whole in this process: only
     // these are ever deleted from their worker.
-    this.pulled = new Set();
+    // Run id -> the directory of that copy.
+    this.pulled = new Map();
     // The directory of a run in flight, worked out from its journal: jaiph
     // reports run_dir only once a run has ended. Run id -> key.
     this.keysById = new Map();
@@ -132,12 +142,19 @@ export class RemoteRuns extends RunsReader {
     // A journal cut by `until` or the limit is a partial copy of a finished run.
     let whole = !got.cut && !got.truncated;
     const text = wholeLines(got.data.toString("utf8"));
-    const key = this.keyOfDir(run.run_dir) ?? entry?.key ?? this.keysById.get(run.run_id) ?? this.keyFromJournal(text, run.run_id);
+    const key = this.ownKey(this.keyOfDir(run.run_dir) ?? entry?.key ?? this.keysById.get(run.run_id) ?? this.keyFromJournal(text, run.run_id), run.run_id);
     if (!key) return false;
     this.keysById.set(run.run_id, key);
     if (finished) this.keysById.delete(run.run_id);
     const parts = this.parse(key);
     const dir = join(this.cacheDir, parts.date, parts.name);
+    // A folder that holds another run is never written to.
+    const holder = journalRunId(join(dir, "run_summary.jsonl"));
+    if (holder && holder !== run.run_id) {
+      this.log(`${worker.label}: the folder ${key} holds run ${holder}, so run ${run.run_id} was not copied into it`);
+      this.pulled.delete(run.run_id);
+      return false;
+    }
     const journal = join(dir, "run_summary.jsonl");
     let before = "";
     try {
@@ -154,14 +171,26 @@ export class RemoteRuns extends RunsReader {
     this.measure(key, events, run);
     if (!finished) return true;
     whole = (await this.artifactsOf(worker, run, dir)) && whole;
+    // Settle reads the directory this copy went to.
+    if (entry) entry.key = key;
     if (whole) {
-      this.pulled.add(run.run_id);
-      // Settle reads the directory this copy went to.
-      if (entry && !entry.key) entry.key = key;
+      this.pulled.set(run.run_id, dir);
     } else {
       this.pulled.delete(run.run_id);
     }
     return whole;
+  }
+
+  // The folder a copied container run lives in, from first copy to last:
+  // <HH-MM-SS>-<source>-<first 8 hex of the run id>. Two runs that start in
+  // the same second, or a host worker's run of that second, never share one.
+  // A name that already ends so is kept. Null when `key` is.
+  ownKey(key, runId) {
+    const parts = key && this.parse(key);
+    if (!parts) return null;
+    const suffix = String(runId).replaceAll("-", "").slice(0, 8);
+    if (!/^[0-9a-f]{8}$/.test(suffix)) return key;
+    return parts.name.endsWith(`-${suffix}`) ? key : `${parts.date}~${parts.name}-${suffix}`;
   }
 
   // jaiph names a run's directory <date>/<HH-MM-SS>-<source> from the
@@ -184,8 +213,13 @@ export class RemoteRuns extends RunsReader {
   // is missing, it stays. Never throws.
   async release(worker, run) {
     if (!worker || !run?.run_id || !this.deletes(worker)) return false;
-    if (!this.pulled.has(run.run_id)) {
+    const copy = this.pulled.get(run.run_id);
+    if (!copy) {
       this.log(`${worker.label} keeps run ${run.run_id}: its copy here was not verified complete in this session`);
+      return false;
+    }
+    if (journalRunId(join(copy, "run_summary.jsonl")) !== run.run_id) {
+      this.log(`${worker.label} keeps run ${run.run_id}: the folder of its copy does not hold that run`);
       return false;
     }
     try {

@@ -16,7 +16,7 @@ import { FakeConnector } from "./fake-connector.mjs";
 
 const RUN_ID = "7c1d2e3f-0000-4000-8000-000000000009";
 const DIR = "/jaiph-runs/2026-12-03/10-00-00-factory.jh";
-const KEY = "2026-12-03~10-00-00-factory.jh";
+const KEY = "2026-12-03~10-00-00-factory.jh-7c1d2e3f";
 const base = { env: {}, children: [], home: "/factory", stateDir: "/state", cloneDir: "/state/clone", handoffDir: "/state/handoff", runsDir: "/state/runs", jaiph: ["jaiph"], workerHost: "box" };
 
 test("a run goes through settle with a fake connector behind the worker", async (t) => {
@@ -67,7 +67,7 @@ test("a run goes through settle with a fake connector behind the worker", async 
 
   assert.deepEqual(settled, ["ok"], "the run settled");
   assert.equal(readFileSync(join(state, "runs", KEY.replace("~", "/"), "artifacts", "changes.patch"), "utf8"), "diff --git a/a b/a\n", "copied through the API");
-  assert.ok(existsSync(join(state, "runs", "2026-12-03", "10-00-00-factory.jh", "run_summary.jsonl")));
+  assert.ok(existsSync(join(state, "runs", "2026-12-03", "10-00-00-factory.jh-7c1d2e3f", "run_summary.jsonl")));
   assert.equal(releases.length, 1, "settle released the run");
   assert.equal(await releases[0], true);
   assert.equal(connector.runs.has(RUN_ID), false, "then deleted from the worker");

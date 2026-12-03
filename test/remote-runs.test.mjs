@@ -22,7 +22,7 @@ import { tracedKill } from "./kill.mjs";
 
 const RUN_ID = "3f2a9c1e-0000-4000-8000-000000000001";
 const DIR = "/runs/2026-11-27/10-00-00-factory.jh";
-const KEY = "2026-11-27~10-00-00-factory.jh";
+const KEY = "2026-11-27~10-00-00-factory.jh-3f2a9c1e";
 const PATCH = "diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..e69de29\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+hello\n";
 const opened = [];
 const sh = (cwd, ...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd, encoding: "utf8" }).trim();
