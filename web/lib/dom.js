@@ -128,6 +128,7 @@ export function notice(severity, ...children) {
   const flat = children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false);
   const tail = flat.filter((child) => NOTICE_TAIL.has(String(child?.tagName ?? child?.tag ?? "").toLowerCase()));
   const text = flat.filter((child) => !tail.includes(child));
+  if (!text.some((child) => typeof child === "object" || String(child).trim())) text.push("Something needs your attention, but no details were given.");
   const box = h("div", { class: `notice notice-${level}`, role: "status" });
   const line = h("span", { class: "notice-text", title: "Show the whole message", onclick: () => box.classList.toggle("open") }, ...text);
   const at = stamped ? given : seenAt(`${level}:${line.textContent}`);

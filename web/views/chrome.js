@@ -96,12 +96,13 @@ export function banners(...extra) {
     out.push(notice({ severity: "error", at: status.clone.sync?.since ?? status.clone.sync?.at, kind: "condition" }, `The factory's copy of your repository could not take the new commits from your ${status.base_branch}: ${status.clone.sync_error} Checking and landing wait until this is fixed.`,
       h("button", { class: "link", onclick: () => attempt(() => api("/clone/sync", {}), "Trying the sync again") }, "Try again")));
   }
-  for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker));
+  for (const problem of status.worker?.problems ?? []) out.push(workerBanner(problem, status.worker, status.last_error));
   const done = healthBanner(status);
   if (done) out.push(done);
   for (const text of status.missing_defs ?? []) out.push(notice("error", text));
   if (status.wait_cycle) out.push(notice("warning", status.wait_cycle));
-  if (status.last_error) {
+  const shownAsWorker = (status.worker?.problems ?? []).some((problem) => problem.kind === "down" && !problem.error);
+  if (status.last_error && !shownAsWorker) {
     out.push(notice({ severity: "error", at: status.last_error_at, kind: "condition" }, status.last_error,
       status.last_error_details ? h("details", {}, h("summary", {}, "Details"), h("pre", {}, status.last_error_details)) : null));
   }
@@ -142,16 +143,16 @@ const retrying = (problem) => (problem.retry_at
 // What fixes a remote worker that is down: its host key in Settings, else
 // trying again now.
 function remoteAction(problem) {
-  if (!problem.retry_at) return null;
+  if (!problem.reason) return null;
   if (problem.reason === "untrusted" || problem.reason === "changed") return [" ", h("a", { href: "#/settings" }, "Open settings")];
   return [" ", h("button", { class: "link", onclick: () => attempt(() => api("/worker/retry", {}), "Trying the agent worker again") }, "Retry now")];
 }
 
 // A worker on older or shipped workflows, or down: one sentence, the raw text behind Details.
-function workerBanner(problem, worker) {
+function workerBanner(problem, worker, lastError) {
   const short = (sha) => String(sha ?? "").slice(0, 7);
   const down = problem.kind === "down";
-  const text = down ? `${problem.error} ${WAITS[problem.role] ?? WAITS.all} until it starts; ${retrying(problem)}`
+  const text = down ? `${problem.error || lastError || "Unknown error: the agent worker (container) is down."} ${WAITS[problem.role] ?? WAITS.all} until it starts; ${retrying(problem)}`
     : problem.kind === "fallback" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)}, so it runs the last ones that loaded (${short(problem.commit)}).`
     : problem.kind === "shipped" ? `The ${problem.label} could not load the workflows at ${short(problem.failed)} and none loaded before, so it runs the shipped ones, for syncing and landing only.`
     : `The ${problem.label} could not load the changed workflows, so it keeps the ones it had.`;

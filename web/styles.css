@@ -942,6 +942,7 @@ body[data-chord="f"] .line .nav-key {
 .notice {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-12);
   margin-bottom: var(--space-12);
@@ -954,16 +955,12 @@ body[data-chord="f"] .line .nav-key {
 
 /* One line, cut with an ellipsis; .open shows the whole message. */
 .notice > .notice-text {
-  flex: 1;
+  flex: 1 1 12em;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   cursor: pointer;
-}
-
-.notice.open {
-  flex-wrap: wrap;
 }
 
 .notice.open > .notice-text {

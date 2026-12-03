@@ -141,7 +141,7 @@ In light mode the page background is a 135° gradient from white (`#ffffff`, the
 
 ## Notices
 
-Every notice is built by `notice(severity, …)` in `web/lib/dom.js` (severity may be `{ severity, at, kind }`): a box coloured by severity, never a phase colour, from flat uchu steps in its own `--notice-*` tokens per theme. Its text stays on one line, cut with an ellipsis; clicking the text shows the whole message. Buttons (Dismiss and the like) and Details sit after the text.
+Every notice is built by `notice(severity, …)` in `web/lib/dom.js` (severity may be `{ severity, at, kind }`): a box coloured by severity, never a phase colour, from flat uchu steps in its own `--notice-*` tokens per theme. Its text comes first, on one line cut with an ellipsis; clicking the text shows the whole message. A notice wraps: Buttons (Dismiss and the like) and Details sit after the text, and drop to their own line below it when the row is narrow. A notice with no text says "Something needs your attention, but no details were given.", never only buttons.
 
 Inside a `.stack` (the Floor), notices drop their bottom margin (`.stack > .notice, .stack > .notice-fold, .stack > .more-notices`) so the gap below them equals the stack gap.
 

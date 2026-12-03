@@ -403,6 +403,23 @@ test("the worker-down idle line and a warning banner are one plain notice, above
   Object.assign(status, saved);
 });
 
+test("the worker_down idle notice stays hidden while the worker banner shows, and the notice row wraps", async () => {
+  const saved = { idle: status.idle, paused: status.paused, worker: status.worker };
+  status.idle = { code: "worker_down", text: "The agent worker could not start. Agent work waits until it starts." };
+  status.paused = false;
+  status.worker = { ...(status.worker ?? {}), log: [], problems: [{ kind: "down", role: "agent" }] };
+  forgetSignature();
+  await floorView();
+  const notices = view.all().filter((node) => node.className.startsWith("notice "));
+  assert.equal(notices.filter((node) => /could not start/.test(node.textContent)).length, 0, "idle notice hidden");
+  assert.equal(notices.filter((node) => /Unknown error: the agent worker \(container\) is down\./.test(node.textContent)).length, 1);
+  Object.assign(status, saved);
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const at = css.indexOf("\n.notice {");
+  assert.match(css.slice(at, css.indexOf("}", at)), /flex-wrap: wrap/, "details drop to their own line, not squeeze the text");
+});
+
 test("a notice is a box coloured by severity, its text on one line until opened", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");

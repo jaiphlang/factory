@@ -330,9 +330,8 @@
 --chip-shipped-line: var(--ship-bg);
 # rules
 .page-error .notice { margin-bottom: 0; }
-.notice { display: flex; min-width: 0; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-12); padding: var(--space-8) var(--space-16); border-radius: var(--radius); border: 1px solid var(--notice-info-line); background: var(--notice-info-bg); color: var(--notice-info-ink); }
-.notice > .notice-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-.notice.open { flex-wrap: wrap; }
+.notice { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: var(--space-12); margin-bottom: var(--space-12); padding: var(--space-8) var(--space-16); border-radius: var(--radius); border: 1px solid var(--notice-info-line); background: var(--notice-info-bg); color: var(--notice-info-ink); }
+.notice > .notice-text { flex: 1 1 12em; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .notice.open > .notice-text { white-space: normal; }
 .notice-error { border-color: var(--notice-error-line); background: var(--notice-error-bg); color: var(--notice-error-ink); }
 .notice-warning { border-color: var(--notice-warning-line); background: var(--notice-warning-bg); color: var(--notice-warning-ink); }

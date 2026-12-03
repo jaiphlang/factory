@@ -140,7 +140,7 @@ const { Unauthorized } = await import("../web/lib/api.js");
 const { settingsView } = await import("../web/views/settings.js");
 const { slider } = await import("../web/views/parts.js");
 const { forgetSignature, hooks, paint, ui, view } = await import("../web/lib/state.js");
-const { clearPageError, clearRefreshError, h, pageError, pageNotes, placePageError } = await import("../web/lib/dom.js");
+const { clearPageError, clearRefreshError, h, notice, pageError, pageNotes, placePageError } = await import("../web/lib/dom.js");
 
 hooks.refresh = async () => {};
 // The time every notice ends in.
@@ -698,6 +698,27 @@ test("a worker banner says what waits, and the shipped workflows in plain words"
   const [down, shipped] = h("div", {}, banners()).all().filter((node) => node.attrs.role === "status");
   assert.match(down.textContent, /^The worker image x is not on this machine\. Agent work waits until it starts/);
   assert.match(shipped.textContent, /^The host worker could not load the workflows at abcdef1 and none loaded before, so it runs the shipped ones, for syncing and landing only\. I-0007 fixes them\./);
+});
+
+test("a down worker banner always has a message, and last_error is not shown twice", () => {
+  const worker = { issue: "", log: ["line one", "line two"] };
+  const down = { role: "agent", label: "agent worker (container)", kind: "down" };
+  const shown = () => h("div", {}, banners()).all().filter((node) => node.attrs.role === "status");
+  ui.status = { ...status, paused: false, setup: [], last_error: "", worker: { ...worker, problems: [down] } };
+  let [banner, ...rest] = shown();
+  assert.equal(rest.length, 0);
+  assert.match(banner.textContent, /^Unknown error: the agent worker \(container\) is down\. Agent work waits/);
+  assert.equal(buttonsNamed(banner, "Retry now").length, 0, "a local container shows no button");
+  assert.match(banner.textContent, /line two/);
+  ui.status = { ...status, paused: false, setup: [], last_error: "Docker said no.", worker: { ...worker, problems: [down] } };
+  [banner, ...rest] = shown();
+  assert.equal(rest.length, 0, "last_error shows once");
+  assert.match(banner.textContent, /^Docker said no\. Agent work waits/);
+});
+
+test("a notice with no text shows the fallback sentence", () => {
+  const box = notice("error", h("button", { class: "link" }, "Retry now"));
+  assert.match(box.textContent, /^Something needs your attention, but no details were given\./);
 });
 
 test("a wait cycle is one warning notice, and none without a cycle", () => {
