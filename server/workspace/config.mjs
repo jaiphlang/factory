@@ -248,7 +248,6 @@ export function loadConfig(env = process.env) {
     throw new Error("FACTORY_TOKEN is required when FACTORY_HOST is not loopback; set it, or run jaiph-factory init to store one");
   }
   const isolation = oneOf(env.FACTORY_ISOLATION ?? "host", ISOLATION, "FACTORY_ISOLATION");
-
   return {
     ...DEFAULTS,
     project: env.FACTORY_PROJECT || basename(workspace),
@@ -278,6 +277,7 @@ export function loadConfig(env = process.env) {
     workerImage: resolveWorkerImage("", env),
     workerImageSetting: "",
     workerMemory: env.FACTORY_WORKER_MEMORY ?? "",
+    workerRuns: oneOf(env.FACTORY_WORKER_RUNS ?? "api", ["api", "mount"], "FACTORY_WORKER_RUNS"), // workers/commands.mjs keepsRuns
     host,
     port: Number(env.FACTORY_PORT ?? 7433),
     token,

@@ -1,9 +1,11 @@
-// Runs that live on a remote worker host. The worker keeps each run's
-// journal and artifacts on its own disk; this reader copies what it needs
-// through the worker's API (over the ssh tunnel) into a cache directory
-// shaped like the runs directory, and reads that with RunsReader's own code,
-// so the runs page, the watchdog and the gates see them as any other run.
-// Runs of a worker on this machine are read from the runs directory as ever.
+// Runs that a worker keeps itself: on a remote host, or inside a local
+// Docker agent container (runsViaApi in workers/commands.mjs). This reader copies what it
+// needs through the worker's API (over the ssh tunnel, or to the container's
+// local port) into a directory shaped like the runs directory, and reads
+// that with RunsReader's own code, so the runs page, the watchdog and the
+// gates see them as any other run. A remote worker's copies go to their own
+// cache directory; a local container's go into the runs directory itself.
+// Runs of a worker that shares the runs directory are read from it as ever.
 //
 // A run in flight is copied again on every pull, so its journal and the
 // size of what it has printed follow the run. A run that has finished is
@@ -40,11 +42,15 @@ function wholeLines(text) {
 
 export class RemoteRuns extends RunsReader {
   // `cacheDir`: where the copies go. `workers`: Workers, set by the caller;
-  // it says which worker serves a run and does the reads (rawGet).
-  constructor(dir, archive, { cacheDir, workers = null, log = () => {} }) {
+  // it says which worker serves a run. `viaApi(worker)`: whether that
+  // worker keeps its runs, so they are copied from its API.
+  // `deletes(worker)`: whether that worker's copy of a settled run is deleted.
+  constructor(dir, archive, { cacheDir, workers = null, viaApi = (worker) => Boolean(worker?.remote), deletes = () => false, log = () => {} }) {
     super(dir, archive);
     this.cacheDir = cacheDir;
     this.workers = workers;
+    this.viaApi = viaApi;
+    this.deletes = deletes;
     this.log = log;
     // What each remote run has printed: key -> { bytes, at }.
     this.printed = new Map();
@@ -53,7 +59,9 @@ export class RemoteRuns extends RunsReader {
   }
 
   // Copies older than two weeks are dropped; the worker has the originals.
+  // Copies kept in the runs directory itself are archived like any run.
   prune() {
+    if (this.cacheDir === this.dir) return;
     const limit = new Date(Date.now() - KEEP_DAYS * 86400000).toISOString().slice(0, 10);
     for (const key of this.keysIn(this.cacheDir)) {
       const date = key.split("~")[0];
@@ -62,6 +70,7 @@ export class RemoteRuns extends RunsReader {
   }
 
   keys() {
+    if (this.cacheDir === this.dir) return super.keys();
     return [...new Set([...this.keysIn(this.dir), ...this.keysIn(this.cacheDir)])].sort().reverse();
   }
 
@@ -85,6 +94,11 @@ export class RemoteRuns extends RunsReader {
     return this.printed.get(key) ?? super.output(key);
   }
 
+  // Whether `worker` keeps its runs, so settle copies them here first.
+  keeps(worker) {
+    return Boolean(worker) && this.viaApi(worker);
+  }
+
   // Copies run `run` (what the worker reports) of active `entry` from its
   // worker. Resolves true when it did. A run in flight is copied in the
   // background and a second call joins it; a finished one waits for the one
@@ -93,7 +107,7 @@ export class RemoteRuns extends RunsReader {
   pull(entry, run) {
     const worker = this.workers?.byRun(entry);
     const key = this.keyOfDir(run?.run_dir) ?? entry.key ?? null;
-    if (!worker?.remote || !key || !run) return Promise.resolve(false);
+    if (!this.keeps(worker) || !key || !run) return Promise.resolve(false);
     const finished = run.status !== "running";
     const flight = this.flights.get(key);
     if (flight && !finished) return flight;
@@ -106,7 +120,7 @@ export class RemoteRuns extends RunsReader {
   async copy(worker, run, key, finished) {
     const parts = this.parse(key);
     const dir = join(this.cacheDir, parts.date, parts.name);
-    const got = await worker.rawGet(`/runs/${encodeURIComponent(run.run_id)}/events`, { limit: EVENTS_LIMIT, until: finished ? 30000 : 6000 });
+    const got = await rawGet(worker, `/runs/${encodeURIComponent(run.run_id)}/events`, { limit: EVENTS_LIMIT, until: finished ? 30000 : 6000 });
     if (!got) return false;
     const text = wholeLines(got.data.toString("utf8"));
     const journal = join(dir, "run_summary.jsonl");
@@ -125,6 +139,21 @@ export class RemoteRuns extends RunsReader {
     this.measure(key, events, run);
     if (finished) await this.artifactsOf(worker, run, dir);
     return true;
+  }
+
+  // After run `run` has settled, the copy here is the one the factory uses:
+  // `worker` is told to delete its own (DELETE /runs/{id}, jaiph 0.16.4 and
+  // later). An older jaiph answers 404 or 405; any failure leaves the run on
+  // the worker, to go when its container does. Never throws.
+  async release(worker, run) {
+    if (!worker || !run?.run_id || !this.deletes(worker)) return false;
+    try {
+      const status = await rawDelete(worker, `/runs/${encodeURIComponent(run.run_id)}`);
+      if (![204, 404, 405].includes(status)) this.log(`${worker.label} did not delete run ${run.run_id}: ${status}`);
+      return status === 204;
+    } catch {
+      return false;
+    }
   }
 
   // The captures of each finished step, so a step's output shows in the run.
@@ -148,7 +177,7 @@ export class RemoteRuns extends RunsReader {
 
   async artifactsOf(worker, run, dir) {
     const id = encodeURIComponent(run.run_id);
-    const listed = await worker.rawGet(`/runs/${id}/artifacts`, { limit: 5_000_000 });
+    const listed = await rawGet(worker, `/runs/${id}/artifacts`, { limit: 5_000_000 });
     if (!listed) return;
     let list = [];
     try {
@@ -162,7 +191,7 @@ export class RemoteRuns extends RunsReader {
       if (!safe(path)) continue;
       const file = join(dir, "artifacts", path);
       if (typeof item?.size === "number" && existsSync(file) && statSync(file).size === item.size) continue;
-      const got = await worker.rawGet(`/runs/${id}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`, { limit: ARTIFACT_LIMIT, until: 300000 });
+      const got = await rawGet(worker, `/runs/${id}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`, { limit: ARTIFACT_LIMIT, until: 300000 });
       if (!got) continue;
       if (got.truncated) {
         this.log(`artifact ${path} of run ${run.run_id} is over ${Math.round(ARTIFACT_LIMIT / 1e6)} MB and was not copied`);
@@ -171,4 +200,53 @@ export class RemoteRuns extends RunsReader {
       write(file, got.data);
     }
   }
+}
+
+// One GET on `worker`'s API, as bytes. `until`: stop reading after this many
+// ms and keep what came (a journal still being written). `limit`: stop at
+// this many bytes and say so. Returns null on a 404. A connection that fails
+// throws an error with `timeout` set, the way a call that got no answer
+// does, so the caller leaves the run alone.
+export async function rawGet(worker, path, { limit = 2_000_000, until = 8000 } = {}) {
+  if (!worker.url) throw Object.assign(new Error(worker.error || `${worker.label} is not running`), { timeout: true });
+  const chunks = [];
+  let size = 0;
+  let truncated = false;
+  let timer;
+  try {
+    const response = await fetch(`${worker.url}${path}`, {
+      headers: worker.token ? { authorization: `Bearer ${worker.token}` } : {},
+      signal: AbortSignal.timeout(until + 5000),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw Object.assign(new Error(`${worker.label} GET ${path}: ${response.status}`), { status: response.status });
+    const reader = response.body.getReader();
+    const late = new Promise((wake) => { timer = setTimeout(() => wake({ done: true }), until); });
+    for (;;) {
+      const { value, done } = await Promise.race([reader.read(), late]);
+      if (done) break;
+      size += value.length;
+      if (size > limit) { truncated = true; break; }
+      chunks.push(value);
+    }
+    reader.cancel().catch(() => {});
+  } catch (error) {
+    if (error.status) throw error;
+    throw Object.assign(new Error(`${worker.label} did not answer ${path}: ${error.cause?.message ?? error.message}`), { timeout: true });
+  } finally {
+    clearTimeout(timer);
+  }
+  return { data: Buffer.concat(chunks), truncated };
+}
+
+// One DELETE on `worker`'s API. Resolves the status; throws when there is no answer.
+async function rawDelete(worker, path) {
+  if (!worker.url) throw new Error(`${worker.label} is not running`);
+  const response = await fetch(`${worker.url}${path}`, {
+    method: "DELETE",
+    headers: worker.token ? { authorization: `Bearer ${worker.token}` } : {},
+    signal: AbortSignal.timeout(10000),
+  });
+  await response.arrayBuffer().catch(() => {});
+  return response.status;
 }

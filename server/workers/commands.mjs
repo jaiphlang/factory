@@ -17,6 +17,23 @@ import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs
 export { abandonStart, noteFailure, startAgent };
 export const AGENT_SECRETS = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "OPENAI_API_KEY"];
 
+// Where a container that keeps its own runs writes them (keepsRuns). A
+// tmpfs: gone with the container, after the factory has copied each run.
+export const PRIVATE_RUNS = "/jaiph-runs";
+
+// A local Docker agent worker keeps its runs inside its container; the
+// factory reads them through the worker's API, as it does a remote one's
+// (workspace/remote-runs.mjs). FACTORY_WORKER_RUNS=mount shares the runs
+// directory instead, as before.
+export function keepsRuns(worker) {
+  return worker?.role === "agent" && !worker.remote && worker.config?.isolation === "docker" && worker.config?.workerRuns === "api";
+}
+
+// Whether the factory reads this worker's runs through its API.
+export function runsViaApi(worker) {
+  return Boolean(worker?.remote) || keepsRuns(worker);
+}
+
 function freePort() {
   return new Promise((done, fail) => {
     const probe = createServer();
@@ -188,7 +205,14 @@ export async function dockerCommand(worker, root) {
     ...(lastGood ? ["-v", `${root}:/last-good:ro`] : []),
     "-v", `${config.handoffDir}:/handoff:ro`,
     "-v", `${config.scratchDir}:/scratch`,
-    "-v", `${config.runsDir}:/runs`,
+    // Runs: the container keeps its own at /jaiph-runs and the factory reads
+    // them through the worker's API (workspace/remote-runs.mjs). The
+    // factory's runs directory, which holds the copies, is read-only at
+    // /runs, for audits that read recent runs. With FACTORY_WORKER_RUNS=mount
+    // (and on a remote host) the runs directory is shared read-write.
+    ...(keepsRuns(worker)
+      ? ["--tmpfs", `${PRIVATE_RUNS}:mode=1777,size=4g`, "-e", `JAIPH_RUNS_DIR=${PRIVATE_RUNS}`, "-v", `${config.runsDir}:/runs:ro`]
+      : ["-v", `${config.runsDir}:/runs`]),
     // Related repositories: read-only, like the clone. Mounted even when
     // none is listed, so one added while the factory runs is seen too.
     "-v", `${config.contextDir}:/context:ro`,

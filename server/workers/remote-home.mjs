@@ -214,41 +214,4 @@ export class RemoteHome extends Worker {
     await this.sendHandoff();
     return super.invoke(def, args, key);
   }
-
-  // One GET on the worker's API, as bytes. `until`: stop reading after this
-  // many ms and keep what came (a journal still being written). `limit`:
-  // stop at this many bytes and say so. Returns null on a 404. A connection
-  // that fails throws an error with `timeout` set, the way a call that got
-  // no answer does, so the caller leaves the run alone.
-  async rawGet(path, { limit = 2_000_000, until = 8000 } = {}) {
-    if (!this.url) throw Object.assign(new Error(this.error || `${this.label} is not running`), { timeout: true });
-    const chunks = [];
-    let size = 0;
-    let truncated = false;
-    let timer;
-    try {
-      const response = await fetch(`${this.url}${path}`, {
-        headers: this.token ? { authorization: `Bearer ${this.token}` } : {},
-        signal: AbortSignal.timeout(until + 5000),
-      });
-      if (response.status === 404) return null;
-      if (!response.ok) throw Object.assign(new Error(`${this.label} GET ${path}: ${response.status}`), { status: response.status });
-      const reader = response.body.getReader();
-      const late = new Promise((wake) => { timer = setTimeout(() => wake({ done: true }), until); });
-      for (;;) {
-        const { value, done } = await Promise.race([reader.read(), late]);
-        if (done) break;
-        size += value.length;
-        if (size > limit) { truncated = true; break; }
-        chunks.push(value);
-      }
-      reader.cancel().catch(() => {});
-    } catch (error) {
-      if (error.status) throw error;
-      throw Object.assign(new Error(`${this.label} did not answer ${path}: ${error.cause?.message ?? error.message}`), { timeout: true });
-    } finally {
-      clearTimeout(timer);
-    }
-    return { data: Buffer.concat(chunks), truncated };
-  }
 }

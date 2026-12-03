@@ -35,9 +35,9 @@ jobs:
 
       # The same Jaiph version as the runtime image in docker/Dockerfile.
       - name: Install Jaiph
-        uses: jaiphlang/jaiph/actions/setup-jaiph@33e114ee82e9e0c7fe6832cb62cca0e1999b1dcf # v0.16.3
+        uses: jaiphlang/jaiph/actions/setup-jaiph@94ca405083b15a31995f1f1cf74f79c70ed90225 # v0.16.4
         with:
-          version: 0.16.3
+          version: 0.16.4
 
       # The tests commit to scratch repositories.
       - name: Git identity

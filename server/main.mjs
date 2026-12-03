@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { ARCHIVE_EVERY_MS, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, openLedger } from "./boot.mjs";
-import { Workers } from "./workers/index.mjs";
+import { Workers, keepsRuns, runsViaApi } from "./workers/index.mjs";
 import {
   ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, readClientSecret, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
 } from "./workspace/index.mjs";
@@ -56,11 +56,17 @@ export async function start(env = process.env) {
   // A container is never stopped under a run the ledger lists as in flight.
   workers.activeRuns = () => store.state.active;
   const archive = { archiveDir: config.archiveDir, cacheDir: config.archiveCacheDir, log };
-  // A remote worker keeps its runs on its host; they are read through its API
-  // into a local copy (workspace/remote-runs.mjs). Otherwise: the directory.
+  // A remote worker keeps its runs on its host, and a local Docker agent
+  // worker inside its container: both are read through the worker's API
+  // (workspace/remote-runs.mjs). A remote one's copies go to their own
+  // directory; a local container's go into the runs directory, beside the
+  // host worker's runs, so spend, the archive and audits see them as before.
+  // Host isolation, or FACTORY_WORKER_RUNS=mount: the directory alone.
   const runs = config.workerHost
-    ? new RemoteRuns(config.runsDir, archive, { cacheDir: join(config.stateDir, "remote-runs"), workers, log })
-    : new RunsReader(config.runsDir, archive);
+    ? new RemoteRuns(config.runsDir, archive, { cacheDir: join(config.stateDir, "remote-runs"), workers, viaApi: runsViaApi, log })
+    : keepsRuns(workers.agent)
+      ? new RemoteRuns(config.runsDir, archive, { cacheDir: config.runsDir, workers, viaApi: runsViaApi, deletes: keepsRuns, log })
+      : new RunsReader(config.runsDir, archive);
   const files = new Files(config);
   const skills = new Skills(config);
   const factory = new Factory({ config, store, workers, runs, repo, log });

@@ -158,13 +158,15 @@ script improvement_digest use FACTORY_CONTRACT = '''
   # The worker sets JAIPH_RUNS_DIR. The default layout also keeps runs three
   # directories above the clone. /runs, /archive and /ledger are the container
   # mounts, used only then: a host that happens to have /runs is not ours.
+  # A container that keeps its own runs writes them to /jaiph-runs and sees
+  # the factory's runs directory, with every copied run, read-only at /runs.
   guess=""
   if [ -n "${JAIPH_WORKSPACE:-}" ]; then
     guess="$(cd "$JAIPH_WORKSPACE/../../.." 2>/dev/null && pwd)/runs"
   fi
   add "${JAIPH_RUNS_DIR:-}" --runs
   add "$guess" --runs
-  if [ "${JAIPH_RUNS_DIR:-}" = /runs ]; then
+  if [ "${JAIPH_RUNS_DIR:-}" = /runs ] || [ "${JAIPH_RUNS_DIR:-}" = /jaiph-runs ]; then
     add /runs --runs
     add /archive --archive
     add /ledger --ledger

@@ -21,7 +21,7 @@
 // isolation, and the host worker stays here. Without it nothing here uses ssh.
 
 import { shipGrantMap } from "../core/ship-env.mjs";
-import { AGENT_SECRETS, startAgent } from "./commands.mjs";
+import { AGENT_SECRETS, keepsRuns, runsViaApi, startAgent } from "./commands.mjs";
 import { adoptOrphans, letGo, stopRetired } from "./drain.mjs";
 import { cloneFlows, flowsTree, stampProblems, workerProblems } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
@@ -29,7 +29,7 @@ import { HostKeys } from "./host-key.mjs";
 import { RemoteWorker } from "./remote.mjs";
 import { DockerGate, NOT_RESPONDING_NOTICE, Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
-export { RemoteWorker, Worker, WorkerBusy, imageExists };
+export { RemoteWorker, Worker, WorkerBusy, imageExists, keepsRuns, runsViaApi };
 
 // Defs the factory runs on the host worker: they write to the clone or
 // your checkout. They never run where agents run. A schedule can run any

@@ -10,6 +10,12 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Added
 
+- Under Docker isolation the agent container keeps its own runs and the factory reads them through the worker's API, as it reads a remote worker's; the copies land in the runs directory, so nothing else changes. The container sees the runs directory read-only. `FACTORY_WORKER_RUNS=mount` restores the shared directory for now. Once a run has settled, the container deletes its copy (jaiph 0.16.4 and later), so its tmpfs holds only runs in flight ([isolation](docs/isolation.md#how-the-factory-reads-an-agents-runs)).
+
+### Removed
+
+- The Firecracker decision record. [Decision: sandboxing](docs/sandboxing.md) replaces it: a microVM or a sandbox service becomes one more way to start the worker, behind one API.
+
 - A factory restart or a retire never stops an agent container that holds a live run: the new process adopts it, and every local docker call has a timeout, a log line and, after a stop or rm that times out, a probe-only suspect state ([isolation](docs/isolation.md)).
 - Every write records who made it: the signed-in user, an API token's user or name, `token` for `FACTORY_TOKEN` with accounts on, `human` for a token-only factory. A landed commit's `Approved-by` trailer names that person. See [Accounts](docs/accounts.md).
 - A GitLab import and write-back example flow, `import_gitlab_issues`, for gitlab.com or a self-managed instance ([docs](docs/schedules.md#the-gitlab-import-and-write-back)).
@@ -23,6 +29,7 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Changed
 
+- The worker image is built on the Jaiph 0.16.4 runtime (`ghcr.io/jaiphlang/jaiph-runtime:0.16.4`, pinned by digest), which can delete a finished run; CI installs the same version. Run `jaiph use 0.16.4` on the host so the two match.
 - Jaiph 0.16.3: CI and the worker image's `jaiph-runtime` base move from 0.16.2. Install the same version on the host (`curl -fsSL https://jaiph.org/install | bash`); the launcher rebuilds the worker image because the Dockerfile changed.
 - Build never runs the full check; Integrate runs it once per patch, on the tree that lands. When the affected-test selection is not trusted, Build runs no tests and logs one line ("the full check runs in Integrate (package.json changed)"); a changed test helper runs the tests that import it. `build_check` and `policy.max_parallel_checks` are removed along with the check slots: an old `factory.json` that sets them loads with one note ([configuration](docs/configuration.md)).
 - `GITHUB_TOKEN` and `FACTORY_GITHUB_API` are no longer granted to every host run: the GitHub schedule lists them in `env`. To keep the GitHub import, add `"env": ["GITHUB_TOKEN", "FACTORY_GITHUB_API"]` to its schedule in `factory.json`; with none, keep a disabled schedule that lists them so the workflows still load.

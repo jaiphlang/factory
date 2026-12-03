@@ -83,7 +83,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Schedules](docs/schedules.md) | Defs of your workflows on a cron clock, the worker each runs on, the API that edits them, how a flow reaches the API, and the shipped examples: the GitHub and GitLab imports and the audits. |
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. A remote agent worker over ssh (`worker_host`) is experimental. |
 | [Decision: authentication between factories](docs/factory-auth.md) | Experimental. Signed requests with pinned keys in place of shared tokens between a parent and its children. |
-| [Decision: Firecracker](docs/firecracker.md) | Experimental. Whether to move the agent worker to a microVM. |
+| [Decision: sandboxing](docs/sandboxing.md) | Proposed. The worker's API as the only channel between the factory and wherever agents run: Docker, ssh or a sandbox service. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [HTTP API](docs/api.md) | Every route, how to authenticate, and the status codes. |
 | [Accounts, roles and attribution](docs/accounts.md) | Signing in with GitHub, the three roles, who each write is recorded as, the `Approved-by` trailer, and turning accounts on. |

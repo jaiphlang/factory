@@ -4,7 +4,7 @@
 
 | Mode | Where agents run | What they can write |
 |---|---|---|
-| `--isolation docker` (default when Docker is running) | In a container, as your uid, read-only root filesystem, no capabilities, `no-new-privileges`. | Only a scratch directory, the run journal, and `/tmp`. The repository is mounted **read-only**. |
+| `--isolation docker` (default when Docker is running) | In a container, as your uid, read-only root filesystem, no capabilities, `no-new-privileges`. | Only a scratch directory, its own run journals (`/jaiph-runs`, kept in the container), and `/tmp`. The repository is mounted **read-only**. |
 | `--isolation host` (default without Docker) | As you, on this machine. | Anything you can. The patch rules below still apply, but there is no sandbox. |
 
 Isolation is `docker` or `host`. With `worker_host` set, agents run on another machine in the same mode; see [the remote agent worker](#a-remote-agent-worker-over-ssh-experimental), which is experimental.
@@ -45,13 +45,19 @@ What Docker mode does not do:
 - **The Claude credential is visible to the agents.** That is inherent.
 - **A prompt-injected agent can still write a bad patch.** The guardrails, the reviewing agent, and your review are the defence; none is a proof.
 
-The container shares the host kernel. [Decision: Firecracker](firecracker.md) weighs a microVM boundary instead.
+The container shares the host kernel. [Decision: sandboxing](sandboxing.md) records where the agent worker is going: one way to reach it, whatever runs it.
+
+### How the factory reads an agent's runs
+
+The agent container keeps its own runs, in a tmpfs at `/jaiph-runs` (up to 4 GB, gone with the container). The factory reads them through the worker's API, as it reads a remote worker's ([below](#where-runs-worktrees-and-the-mirror-live)): on every tick while a run is in flight it copies the run's journal, and when the run finishes, its journal and artifacts, the patch among them, are copied before it settles. The copies go into `<state>/runs`, beside the host worker's own runs, so the runs page, spend, the archive and audits see every run as before. The container sees `<state>/runs` read-only at `/runs`, for audits that read recent runs; it cannot write there. Once a run has settled, the factory asks the worker to delete its own copy (`DELETE /runs/{id}`, jaiph 0.16.4 and later), so the tmpfs holds only runs in flight. An older jaiph answers that it has no such route, and its runs stay until the container goes; a failed delete never affects the run.
+
+`FACTORY_WORKER_RUNS=mount` shares `<state>/runs` with the container read-write instead, and the factory reads runs from disk, as before this change. It is a fallback while the API path proves itself, and will be removed.
 
 ## The worker image
 
 The image agents run in is, in order: the effective Worker image saved in Settings (`worker_image` in [factory.json](configuration.md), or this machine's overlay), else `FACTORY_WORKER_IMAGE`, else `jaiph-factory/worker:latest`. It is chosen when the factory starts. A change saved in Settings does not touch the running factory or its runs: Settings shows the image in use until a restart, with a Restart button (see [restarting](running.md#restarting)). To change it: [Operating the factory](operations.md#change-the-worker-image).
 
-When the default image `jaiph-factory/worker:latest` is missing, or [docker/Dockerfile](../docker/Dockerfile) changed, the launcher first tries the image this version's release published, pinned by digest, and uses it only when its attestation verifies and it was built from the same Dockerfile; otherwise it builds the image here ([releases](releases.md#the-worker-image-of-a-release)). It is the Jaiph runtime image plus Node. The bases are pinned in the Dockerfile to a version tag and the digest of their multi-arch index (`jaiph-runtime:0.16.3@sha256:…`, `node:22.23.5-bookworm-slim@sha256:…`), so a floating upstream tag cannot change the image. To bump, change tag and digest together; the Jaiph version in the runtime must match the one on the host. Set `JAIPH_RUNTIME` to build from another runtime image.
+When the default image `jaiph-factory/worker:latest` is missing, or [docker/Dockerfile](../docker/Dockerfile) changed, the launcher first tries the image this version's release published, pinned by digest, and uses it only when its attestation verifies and it was built from the same Dockerfile; otherwise it builds the image here ([releases](releases.md#the-worker-image-of-a-release)). It is the Jaiph runtime image plus Node. The bases are pinned in the Dockerfile to a version tag and the digest of their multi-arch index (`jaiph-runtime:0.16.4@sha256:…`, `node:22.23.5-bookworm-slim@sha256:…`), so a floating upstream tag cannot change the image. To bump, change tag and digest together; the Jaiph version in the runtime must match the one on the host. Set `JAIPH_RUNTIME` to build from another runtime image.
 
 To add the toolchain your check command needs, build your own image and name it in Settings or `FACTORY_WORKER_IMAGE`. Such an image is never built or pulled for you: when it is not on the machine, the factory does not start, says which image is missing, and does not fall back to the default. Restart refuses to go ahead while it is missing.
 
@@ -77,7 +83,7 @@ With `worker_host` in [factory.json](configuration.md), the agent worker runs on
 |---|---|---|
 | The clone agents read | `<state>/clone`, mounted read-only (Docker) or read through the process | A read-only mirror on the host, one directory per commit under `~/.jaiph-factory/<id>/mirror/`. Agents never write the factory's clone. |
 | Scratch clones (worktrees) | `<state>/scratch` | `~/.jaiph-factory/<id>/scratch` on the host |
-| Run journals and artifacts | `<state>/runs`, read from disk | `~/.jaiph-factory/<id>/runs` on the host, read through the worker's API over the tunnel |
+| Run journals and artifacts | Docker: in the container at `/jaiph-runs`, copied into `<state>/runs` through the worker's API ([above](#how-the-factory-reads-an-agents-runs)). Host isolation: `<state>/runs`, read from disk. | `~/.jaiph-factory/<id>/runs` on the host, read through the worker's API over the tunnel |
 | Handoff files (patches an agent is given) | `<state>/handoff`, mounted read-only | A copy on the host, sent before each run starts |
 
 The `<id>` is a short hash of this factory's state directory, so two factories can share a host.

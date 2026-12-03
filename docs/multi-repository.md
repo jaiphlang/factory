@@ -1,6 +1,6 @@
 # Decision record: several repositories in one factory
 
-**Summary.** Status: **decided: parent and child factories**, experimental (record written in 2026-11-23; decision in [Decision](#decision)). This record asks how one factory should serve several repositories, and whether the request holds: factory config per factory, Jaiph flows per repository with a fallback to the factory root. Short answer: yes, with three changes. Flows are chosen as a whole set, not def by def. A repository's own flows run only when the factory config allows it for that repository. The defs that run on the host worker always come from the factory. Repositories that depend on each other share one factory. Independent ones with their own owners stay on [child factories](factories.md). The recommendation below was not taken: the decision is option (b), and option (a) is not built for now.
+**Summary.** Status: **decided: parent and child factories**, experimental (record written in 2026-11-23; decision in [Decision](#decision)). This record asks how one factory should serve several repositories, and whether the request holds: factory config per factory, Jaiph flows per repository with a fallback to the factory root. Short answer: yes, with three changes. Flows are chosen as a whole set, not def by def. A repository's own flows run only when the factory config allows it for that repository. The defs that run on the host worker always come from the factory. Repositories that depend on each other share one factory. Independent ones with their own owners stay on [child factories](factories.md). The recommendation below was not taken: the decision is option (b), and option (a) is not built for now. A smaller form of (a), [writable related repositories](#a-smaller-a-writable-related-repositories), is recorded and not pursued for now either.
 
 ## The request
 
@@ -113,6 +113,30 @@ Revisit (a) if any of these holds:
 - Several repositories need to land together as one change.
 - The number of children makes running one factory per repository too costly.
 - One daily budget and one capacity gate across repositories is needed, and the parent cannot provide it.
+
+### A smaller (a): writable related repositories
+
+Considered on 2026-12-02 and **not pursued for now**. Recorded so a revisit of (a) starts here.
+
+The idea: keep one set of flows, from the root, and let some [related repositories](configuration.md) (`context`) also receive patches. Agents already read related repositories and never write any repository; they only produce patches. So the sandbox needs nothing new: one agent container serves every repository, and a run makes its scratch copy from whichever one the issue targets. With no repository-supplied flows there are no new trust rules either. That removes follow-up drafts 5 and 6 (one container per repository, flow lookup) from (a).
+
+What it still needs is everything after the patch, all of which assumes one repository today:
+
+| Part | Today | For each writable repository |
+|---|---|---|
+| The factory's copy | One clone keeps landed, unshipped commits. A related repository is a throwaway checkout, reset every 15 minutes. | A real clone that keeps landed commits, takes your pushes (sync), and supports Undo and Ship |
+| Integrate | Replays the patch on the clone and runs `check` | A `check` per repository, and that repository's toolchain in the worker image |
+| Patch gates | `.jaiph/`, `sensitive_paths` and `auto_land_max_lines`, relative to one repository | Per repository; a patch names its repository |
+| Ledger | One patch per issue | A `repo` field on the issue (a stored-format change), or several patches per issue |
+| Landing queue, Undo, Ship | One of each | One per repository |
+| Triage | Plans for one repository | Picks the target repository, or splits the issue |
+
+How much work it is depends on one choice:
+
+- **One issue, one repository.** Triage splits cross-repository work into issues linked with `after`. Each issue keeps one patch, one gate run and one Undo. This is drafts 1-4 and 7 with one container and root flows.
+- **One issue, several repositories.** Several patches per issue, an Integrate that applies them together and runs a combined check (a client's tests against the new API), and an Undo that reverts all of them. This is what (b) cannot give, and the expensive part.
+
+A config sketch, with no key final: a related repository opts in with `"writable": true` and brings its own `base_branch` and `check`. Entries without it stay read-only, as now.
 
 ## Migration and backward compatibility
 

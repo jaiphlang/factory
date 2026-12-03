@@ -279,8 +279,9 @@ export async function settle(factory, entry) {
   try {
     run = await worker.getRun(entry.run_id);
     noteRunDir(factory, entry, run);
-    // A remote run's journal and artifacts are copied here first (workspace/remote-runs.mjs).
-    if (worker.remote && run) {
+    // A run kept by its worker (remote, or inside a local container) has its
+    // journal and artifacts copied here first (workspace/remote-runs.mjs).
+    if (run && factory.runs?.keeps?.(worker)) {
       const pulled = factory.runs.pull(entry, run);
       if (run.status === "running") pulled.catch(() => {});
       else await pulled;
@@ -306,6 +307,8 @@ export async function settle(factory, entry) {
   // The result waits for a writer of the clone that is still running.
   if (waitsForWriter(factory, entry)) return;
   factory.store.removeActive(entry.run_id);
+  // Settled: the factory's copy is the run now, so a worker that kept it frees its own.
+  if (run) void factory.runs?.release?.(worker, run);
   if (run) run.key = entry.key ?? null;
   const status = run ? run.status : "interrupted";
   const text = run ? run.result_text : "The worker no longer knows this run. It was probably restarted mid-run.";
