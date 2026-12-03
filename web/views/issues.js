@@ -22,7 +22,7 @@ const applyQuery = debounce((text) => {
 function listTools() {
   const newest = (ui.issueSort ?? "desc") === "desc";
   return h("div", { class: "list-tools" },
-    h("button", { type: "button", class: "small", "aria-label": "Sort by date", onclick: () => { ui.issueSort = newest ? "asc" : "desc"; hooks.redraw(); } },
+    h("button", { type: "button", "aria-label": "Sort by date", onclick: () => { ui.issueSort = newest ? "asc" : "desc"; hooks.redraw(); } },
       newest ? "Newest first" : "Oldest first"),
     h("input", { type: "search", "data-keep": "issue-query", "aria-label": "Filter issues", placeholder: "Filter issues", value: ui.issueQuery ?? "",
       oninput: (event) => applyQuery(event.target.value) }));

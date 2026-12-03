@@ -65,6 +65,6 @@ export function tokensPanel(status) {
   draw();
   return h("div", {},
     box,
-    h("div", { class: "row" }, name, kind, login, role, days, h("button", { class: "small", onclick: create }, "Create")),
+    h("div", { class: "row" }, name, kind, login, role, days, h("button", { onclick: create }, "Create")),
     shown);
 }

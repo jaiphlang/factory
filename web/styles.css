@@ -1263,6 +1263,7 @@ button.small,
 select.small {
   padding: var(--space-4) var(--space-8);
   font-size: 13px;
+  line-height: 1.4;
 }
 
 button:focus-visible,
@@ -1283,7 +1284,7 @@ textarea,
 select {
   width: 100%;
   padding: var(--space-8) var(--space-12);
-  font: inherit;
+  font: 14px/1.4 var(--sans);
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--line);
