@@ -131,12 +131,14 @@ test("a failed upload keeps the typed text and shows an inline error, not a toas
   assert.equal(slots.toast.className, "");
 });
 
-test("notices of every severity are all shown, info first, then errors, then warnings", async () => {
+test("notices of every severity are all shown in the order they were posted, ties in the order given", async () => {
   const { placeNotices } = await import("../web/views/chrome.js");
-  const info = h("div", { class: "notice notice-info" }, "note");
-  const warn = h("div", { class: "notice notice-warning" }, "paused");
-  const bad = h("div", { class: "notice notice-error" }, "sync failed");
-  assert.deepEqual(placeNotices([warn, null, bad, info]), [info, bad, warn]);
+  const posted = (node, postedAt) => Object.assign(node, { postedAt });
+  const info = posted(h("div", { class: "notice notice-info" }, "note"), 3000);
+  const warn = posted(h("div", { class: "notice notice-warning" }, "paused"), 1000);
+  const bad = posted(h("div", { class: "notice notice-error" }, "sync failed"), 2000);
+  const tie = posted(h("div", { class: "notice notice-error" }, "tie"), 2000);
+  assert.deepEqual(placeNotices([info, tie, null, warn, bad]), [warn, tie, bad, info]);
 });
 
 test("the issue screen keeps spacing in the scale and no disabled action buttons", async () => {

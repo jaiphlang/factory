@@ -145,13 +145,13 @@ Every notice is built by `notice(severity, …)` in `web/lib/dom.js` (severity m
 
 Inside a `.stack` (the Floor), notices drop their bottom margin (`.stack > .notice, .stack > .notice-fold, .stack > .more-notices`) so the gap below them equals the stack gap.
 
-**Time and placement.** With `at`, an `event` notice ends in a muted relative time ("12 min ago", the exact `YYYY-MM-DD HH:MM` as its title) and is hidden once `NOTICE_EXPIRY_MS` (one hour, in `web/lib/dom.js`) has passed, unless its condition still holds; a `condition` notice ends in "(since HH:MM)" and stays while it holds. Dismiss hides at once. `placeNotices` in `web/views/chrome.js` places every notice of every severity, none folded: info, then errors, then warnings. They sit at the top of the page, directly below the flow widget on pages that show it; on the Floor they are the first children of the left column, below the flow and above Needs you; the issue page puts them above its header. The page-level error (an action that failed, or a refresh that failed after the first paint, with **Dismiss**) is one of these notices and sits with them; only a page that draws no notices (Runs, a run, Help) shows it above the page instead.
+**Time and placement.** Every notice ends in a muted relative time ("12 min ago", the exact `YYYY-MM-DD HH:MM` as its title): the time in `at` when it has one, else when the same message was first drawn. An info `event` notice (the watchdog's routine ones) is hidden once `NOTICE_EXPIRY_MS` (ten minutes, in `web/lib/dom.js`) has passed, unless its condition still holds; errors, warnings and `condition` notices never expire and stay while they hold. Dismiss hides at once. `placeNotices` in `web/views/chrome.js` places every notice of every severity, none folded, in the order they were posted, oldest first (ties keep the order drawn). They sit at the top of the page, directly below the flow widget on pages that show it; on the Floor they are the first children of the left column, below the flow and above Needs you; the issue page puts them above its header. The page-level error (an action that failed, or a refresh that failed after the first paint, with **Dismiss**) is one of these notices and sits with them; only a page that draws no notices (Runs, a run, Help) shows it above the page instead.
 
 | Severity | Light (fill / border / text) | Dark (subtle) | Use |
 | --- | --- | --- | --- |
 | `error` | red-1 / red-6 / red-8 | yin-8 / red-7 / red-2 | Something stops work: worker down, a stopped sync, the last error, missing workflows, a failed refresh |
 | `warning` | yellow-1 / yellow-7 / yellow-9 | yin-8 / yellow-8 / yellow-4 | Work waits or needs a look: paused, setup, capacity, budget, no token |
-| `info` | blue-1 / blue-6 / blue-8 | yin-8 / blue-7 / blue-2 | Everything else |
+| `info` | gray-1 / gray-4 / gray-9 | yin-8 / yin-6 / gray-4 | Everything else |
 
 ## Diffs
 

@@ -143,6 +143,8 @@ const { forgetSignature, hooks, paint, ui, view } = await import("../web/lib/sta
 const { clearPageError, clearRefreshError, h, pageError, pageNotes, placePageError } = await import("../web/lib/dom.js");
 
 hooks.refresh = async () => {};
+// The time every notice ends in.
+const AGO = / (just now|\d+ (min|h) ago)$/;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const buttonsNamed = (root, name) => root.all().filter((node) => node.tag === "button" && node.textContent === name);
 
@@ -703,7 +705,7 @@ test("a wait cycle is one warning notice, and none without a cycle", () => {
   ui.status = { ...status, paused: false, setup: [], wait_cycle: text };
   const shown = h("div", {}, banners()).all().filter((node) => node.attrs.role === "status");
   assert.equal(shown.length, 1);
-  assert.equal(shown[0].textContent, text);
+  assert.equal(shown[0].textContent.replace(AGO, ""), text);
   assert.ok(shown[0].classList.contains("notice-warning"));
   ui.status = { ...status, paused: false, setup: [], wait_cycle: "" };
   assert.equal(h("div", {}, banners()).all().filter((node) => node.attrs.role === "status").length, 0);
@@ -732,7 +734,7 @@ test("a remote agent worker that is down says when it tries again, with Retry no
   try {
     const wrap = h("div", {}, banners());
     const [banner] = wrap.all().filter((node) => node.attrs.role === "status");
-    assert.match(banner.textContent, /^Cannot reach build@box over ssh \(Connection refused\)\. Check worker_host in factory\.json and that the host is up\. Agent work waits until it starts; the factory tries again in under a minute\. Retry now/);
+    assert.match(banner.textContent, /^Cannot reach build@box over ssh \(Connection refused\)\. Check worker_host in factory\.json and that the host is up\. Agent work waits until it starts; the factory tries again in under a minute\.[^]*Retry now/);
     assert.doesNotMatch(banner.textContent, /every minute/);
     buttonsNamed(banner, "Retry now")[0].click();
     await flush();
@@ -803,20 +805,20 @@ test("a Settings slider saves once after the last move, or at once on blur", asy
   assert.deepEqual(calls, [8, 3, 9], "and the timer does not save again");
 });
 
-test("the release notice comes first as info, then the errors, then the warnings, none folded", async () => {
+test("the release notice, the errors and the warnings are all shown, none folded", async () => {
   const update = { version: "0.2.0", current: "0.1.0", url: "https://github.com/jaiphlang/factory/releases/tag/v0.2.0", notes: "- Faster.", can_update: true, blocker: null, note: "", summary: "", manual_steps: [], waiting: null };
   const withUpdate = { ...status, paused: true, setup: [{ text: "No check command is set." }], last_error: "tick failed", update };
   ui.status = withUpdate;
   const wrap = h("div", {}, banners());
   const kids = wrap.children;
-  assert.match(kids[0].textContent, /A new version of the factory is available\./, "info comes first");
-  assert.equal(kids[0].classList.contains("release"), true);
-  assert.match(kids[1].textContent, /tick failed/, "then the error");
   assert.equal(kids.length, 4, "no notice is folded");
-  assert.match(kids[2].textContent, /The factory is paused/);
-  assert.match(kids[3].textContent, /No check command is set\./);
-  assert.equal(buttonsNamed(kids[0], "Update").length, 1);
-  assert.match(kids[0].textContent, /What's new.*Version 0\.2\.0, this factory runs 0\.1\.0\..*- Faster\./);
+  const release = kids.find((node) => node.classList.contains("release"));
+  assert.match(release.textContent, /A new version of the factory is available\./);
+  assert.ok(kids.some((node) => /tick failed/.test(node.textContent)));
+  assert.ok(kids.some((node) => /The factory is paused/.test(node.textContent)));
+  assert.ok(kids.some((node) => /No check command is set\./.test(node.textContent)));
+  assert.equal(buttonsNamed(release, "Update").length, 1);
+  assert.match(release.textContent, /What's new.*Version 0\.2\.0, this factory runs 0\.1\.0\..*- Faster\./);
 
   ui.status = { ...status, update };
   assert.equal(h("div", {}, banners()).children.length, 1, "alone, it is the only banner");
@@ -882,6 +884,6 @@ test("the sync-error notice shows since when the error began, not the latest att
   const text = shown.textContent;
   const start = new Date("2026-05-01T06:49:00.000Z");
   const hhmm = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`;
-  assert.match(text, new RegExp(`since ${hhmm}`));
+  assert.equal(shown.all().find((node) => /notice-time/.test(node.className)).attrs.title.slice(11), hhmm);
   ui.status = status;
 });

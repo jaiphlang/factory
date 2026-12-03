@@ -66,13 +66,13 @@ export function renderChrome() {
   ].filter(Boolean));
 }
 
-// Where notices go: the one rule for every notice of every severity. All are
-// shown, info first, then errors, then warnings. A page puts the result at the
-// top, or directly below its flow widget when it has one.
-const ORDER = ["notice-info", "notice-error", "notice-warning"];
-const rank = (node) => Math.max(0, ORDER.findIndex((name) => node.classList.contains(name)));
+// Where notices go: every notice of every severity is shown, in the order it
+// was posted, oldest first; notices posted at the same time keep their order.
+// A page puts the result at the top, or directly below its flow widget when it
+// has one.
+const postedOf = (node) => node.postedAt ?? Infinity;
 export function placeNotices(items) {
-  return items.filter(Boolean).map((node, at) => [node, at]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([node]) => node);
+  return items.filter(Boolean).map((node, at) => [node, at]).sort(([a, i], [b, j]) => postedOf(a) - postedOf(b) || i - j).map(([node]) => node);
 }
 
 // Everything that stops the factory from starting work, said once, on top.

@@ -431,40 +431,47 @@ test("a notice keeps its text in .notice-text and its buttons after it", async (
   const box = notice("error", "A long message that does not fit on one line", button);
   const [text, tail] = box.children;
   assert.match(String(text.className), /notice-text/);
-  assert.equal(text.textContent, "A long message that does not fit on one line");
+  assert.equal(text.textContent, "A long message that does not fit on one line just now");
   assert.equal(tail, button);
 });
 
 test("an event notice shows how long ago, with the exact time as its title, and is gone after the expiry", async () => {
   const { notice, NOTICE_EXPIRY_MS, exactTime, h: make } = await import("../web/lib/dom.js");
   const real = Date.now;
-  const at = new Date(real() - 12 * 60000).toISOString();
+  const at = new Date(real() - 7 * 60000).toISOString();
   try {
     const shown = notice({ severity: "info", at, kind: "event" }, "Stopped a run.", make("button", { class: "link" }, "Dismiss"));
     const stamp = shown.children[0].all().find((node) => node.tag === "span" && /notice-time/.test(node.className));
-    assert.equal(stamp.textContent.trim(), "12 min ago");
+    assert.equal(stamp.textContent.trim(), "7 min ago");
     assert.equal(stamp.attrs.title, exactTime(at));
     assert.match(stamp.attrs.title, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
     assert.equal(shown.children[0].children.at(-1), stamp, "the time follows the text, before the buttons");
     assert.equal(shown.children[1].tag, "button");
-    assert.equal(NOTICE_EXPIRY_MS, 60 * 60000);
-    Date.now = () => real() + NOTICE_EXPIRY_MS;
+    assert.equal(NOTICE_EXPIRY_MS, 10 * 60000);
+    const young = new Date(real() - 2 * 60000).toISOString();
+    assert.ok(notice({ severity: "info", at: young, kind: "event" }, "Younger than ten minutes."));
+    Date.now = () => real() + 4 * 60000;
     assert.equal(notice({ severity: "info", at, kind: "event" }, "Stopped a run."), null, "gone after the expiry");
     assert.ok(notice({ severity: "info", at, kind: "event", holds: true }, "Still true."), "kept while its condition holds");
+    for (const severity of ["warning", "error"]) assert.ok(notice({ severity, at, kind: "event" }, "Stays."), `${severity} never expires`);
+    Date.now = () => real() + 24 * 3600000;
+    assert.equal(notice({ severity: "info", at: young, kind: "event" }, "Later."), null, "a fake clock a day on");
+    assert.ok(notice({ severity: "error", at, kind: "event" }, "Still here a day on."));
   } finally {
     Date.now = real;
   }
 });
 
-test("a condition notice says since when and stays beyond an hour", async () => {
+test("a condition notice shows how long ago and stays however old it is", async () => {
   const { notice, exactTime } = await import("../web/lib/dom.js");
   const real = Date.now;
   const at = new Date(real() - 5 * 3600000).toISOString();
   const shown = notice({ severity: "error", at, kind: "condition" }, "Docker is not responding");
-  assert.equal(shown.textContent, `Docker is not responding (since ${exactTime(at).slice(11)})`);
+  assert.equal(shown.textContent, "Docker is not responding 5 h ago");
+  assert.equal(shown.all().find((node) => /notice-time/.test(node.className)).attrs.title, exactTime(at));
 });
 
-test("asleep is info, a budget stop a warning, worker down an error, all shown in that order", async () => {
+test("worker down, a budget stop and asleep are all shown, oldest first", async () => {
   const { banners } = await import("../web/views/chrome.js");
   const saved = { health: status.health, worker: status.worker, paused: status.paused };
   const now = Date.now();
@@ -475,11 +482,11 @@ test("asleep is info, a budget stop a warning, worker down an error, all shown i
   const slept = { at: at(1), by: "watchdog", text: "The machine was asleep or paused for 52 minutes, so the watchdog resumes later.", level: "info" };
   status.health = { findings: [], idle: null, pause: null, interventions: [slept, stop] };
   ui.status = status;
-  assert.deepEqual(banners().map((node) => node.className), ["notice notice-info", "notice notice-error"], "asleep is info, worker down an error");
+  assert.deepEqual(banners().map((node) => node.className), ["notice notice-error", "notice notice-info"], "oldest first: worker down, then asleep");
   status.health.interventions = [stop];
   const all = banners();
   assert.deepEqual(all.map((node) => node.className), ["notice notice-error", "notice notice-warning"]);
-  assert.match(all[0].textContent, /since \d\d:\d\d/);
+  assert.match(all[0].textContent, /3 min ago/);
   assert.match(all[1].textContent, /2 min ago/);
   Object.assign(status, saved);
 });
@@ -494,7 +501,7 @@ test("with an info, an error and a warning notice, none is folded and they follo
   await floorView();
   const left = view.all().find((node) => node.className === "stack");
   const kids = left.children;
-  assert.deepEqual(kids.slice(0, 3).map((node) => node.className), ["notice notice-info", "notice notice-error", "notice notice-warning"]);
+  assert.deepEqual(kids.slice(0, 3).map((node) => node.className).sort(), ["notice notice-error", "notice notice-info", "notice notice-warning"]);
   assert.match(kids[3].textContent, /Needs you/);
   const flow = view.children[0];
   assert.equal(flow.tag, "section", "the flow stays first");

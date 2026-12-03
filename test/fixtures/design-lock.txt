@@ -115,9 +115,9 @@
 --notice-warning-bg: var(--uchu-yellow-1);
 --notice-warning-line: var(--uchu-yellow-7);
 --notice-warning-ink: var(--uchu-yellow-9);
---notice-info-bg: var(--uchu-blue-1);
---notice-info-line: var(--uchu-blue-6);
---notice-info-ink: var(--uchu-blue-8);
+--notice-info-bg: var(--uchu-gray-1);
+--notice-info-line: var(--uchu-gray-4);
+--notice-info-ink: var(--uchu-gray-9);
 --chip-delegated-line: var(--uchu-yin-7);
 --chip-run-bg: var(--uchu-blue-1);
 --btn-go-bg: var(--uchu-green-9);
@@ -281,8 +281,8 @@
 --notice-warning-line: var(--uchu-yellow-8);
 --notice-warning-ink: var(--uchu-yellow-4);
 --notice-info-bg: var(--uchu-yin-8);
---notice-info-line: var(--uchu-blue-7);
---notice-info-ink: var(--uchu-blue-2);
+--notice-info-line: var(--uchu-yin-6);
+--notice-info-ink: var(--uchu-gray-4);
 --chip-delegated-line: var(--uchu-blue-7);
 --chip-run-bg: var(--chip-blue-bg);
 --btn-go-bg: var(--uchu-green-9);
