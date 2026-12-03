@@ -58,10 +58,13 @@ function renderDiagnostics() {
   const save = view.querySelector("#save-file");
   if (save) save.disabled = !dirty || Boolean(list?.length) || flow.save?.status === "running";
   const state = view.querySelector("#file-state");
-  if (state) state.replaceChildren(dirty ? chip("unsaved changes", "you") : chip("saved", "ok"));
-  if (!flow.path.endsWith(".jh")) return box.replaceChildren();
-  if (list === null) return box.replaceChildren(h("span", { class: "muted" }, "Compiling…"));
-  if (list.length === 0) return box.replaceChildren(chip("compiles", "ok"));
+  const saved = dirty ? chip("unsaved changes", "you") : chip("saved", "ok");
+  const isFlow = flow.path.endsWith(".jh");
+  const compile = !isFlow ? null
+    : list === null ? h("span", { class: "muted" }, "Compiling…")
+    : list.length === 0 ? chip("compiles", "ok") : chip("Does not compile", "bad");
+  if (state) state.replaceChildren(...[saved, compile].filter(Boolean));
+  if (!isFlow || list === null || list.length === 0) return box.replaceChildren();
   return box.replaceChildren(h("ul", { class: "problems" }, list.map((item) =>
     h("li", {}, h("code", {}, `${item.here ? "" : `${item.path}:`}${item.line}:${item.col}`), " ", item.code ? h("strong", {}, `${item.code} `) : null, item.message))));
 }
@@ -273,7 +276,7 @@ export async function flowsView(arg) {
             h("h2", { class: "mono flat" }, flow.path),
             // Filled here, not only by the editor, so the header keeps its height on
             // both tabs.
-            h("span", { id: "file-state" }, flow.loaded ? (flow.draft !== flow.content ? chip("unsaved changes", "you") : chip("saved", "ok")) : null)),
+            h("span", { id: "file-state", class: "row" }, flow.loaded ? (flow.draft !== flow.content ? chip("unsaved changes", "you") : chip("saved", "ok")) : null)),
           defs.length ? h("div", { class: "tabs", role: "tablist", onkeydown: tabKeys }, tab("edit", "Editor"), tab("graph", `Graph (${defs.length} flows)`)) : null,
           h("div", { id: "flow-panel", role: "tabpanel" }, body))),
     ];

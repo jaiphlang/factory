@@ -103,12 +103,13 @@ const stats = {
   },
 };
 
+let checkProblems = [];
 globalThis.fetch = async (url) => {
   const body = url === "/api/issues" ? { issues: [] }
     : url === "/api/activity" ? { events: [] }
     : url === "/api/status" ? status
     : url.startsWith("/api/stats") ? stats
-    : url === "/api/files/check" ? { diagnostics: [] }
+    : url === "/api/files/check" ? { diagnostics: checkProblems }
     : url === "/api/files" ? { files: [], head: "h", drift: [], flows: ".jaiph" }
     : url.startsWith("/api/files?") ? { content: "export def build(id) {\n}\n" }
     : {};
@@ -175,4 +176,38 @@ test("the Floor stats tabs are a tablist: roles, selected state, arrows move foc
   await pending;
   assert.equal(stored["jaiph-floor-stats"], "e2e");
   hooks.refresh = previous;
+});
+
+test("the Workflows header shows Saved with Compiles, and a red chip when the draft does not compile", async () => {
+  const { ui } = await import("../web/lib/state.js");
+  const header = () => view.querySelectorAll("span").find((node) => node.attrs.id === "file-state");
+  const chips = () => header().all().filter((node) => node.className.includes("chip")).map((node) => [node.textContent, node.className]);
+  const save = () => view.all().find((node) => node.attrs.id === "save-file");
+  const problems = () => view.querySelectorAll("ul").filter((node) => node.className === "problems");
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  checkProblems = [];
+  ui.flow.path = "";
+  forgetSignature();
+  await flowsView(".jaiph/factory/flows/a.jh");
+  await settle();
+  assert.deepEqual(chips().map(([label]) => label.toLowerCase()), ["saved", "compiles"]);
+  assert.ok(chips().every(([, cls]) => cls.includes("ok")));
+
+  checkProblems = [{ here: true, line: 1, col: 1, path: ui.flow.path, code: "E_PARSE", message: "bad" }];
+  ui.flow.diagnostics = null;
+  forgetSignature();
+  await flowsView();
+  await settle();
+  assert.deepEqual(chips().map(([label]) => label), ["Saved", "Does not compile"]);
+  assert.match(chips()[1][1], /bad/);
+  assert.equal(problems().length, 1);
+  assert.ok(save().disabled);
+
+  checkProblems = [];
+  forgetSignature();
+  await flowsView(".jaiph/factory/flows/notes.md");
+  await settle();
+  assert.deepEqual(chips().map(([label]) => label), ["Saved"]);
+  assert.equal(problems().length, 0);
 });
