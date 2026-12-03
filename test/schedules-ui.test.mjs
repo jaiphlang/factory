@@ -340,3 +340,17 @@ test("Run now on a Ship schedule queues the ship: no run id comes back, and the 
   assert.ok(!view.querySelectorAll("button").some((node) => text(node) === "Run now"));
   assert.match(text(view), /Refused.*ship refused: your checkout has uncommitted changes/);
 });
+
+test("the Last run tag is the same tag the Runs page shows, for every status", async () => {
+  const { runChip } = await import("../web/lib/format.js");
+  const tag = (node) => `${node.className}|${node.all().map((child) => child.className).join(",")}|${text(node)}`;
+  for (const status of ["succeeded", "failed", "interrupted", "cancelled", "running"]) {
+    schedules = [{ ...nightly, last: { at: new Date().toISOString(), run_id: "r1", status, summary: "done" } }];
+    ui.scheduleForm = null;
+    await schedulesView();
+    const cell = view.querySelectorAll("td")[4];
+    const shown = cell.all().find((node) => node.className.split(/\s+/).includes("run-status"));
+    assert.ok(shown, `${status} has the run-status class`);
+    assert.equal(tag(shown), tag(runChip(status)), status);
+  }
+});

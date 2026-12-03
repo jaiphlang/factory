@@ -3,7 +3,7 @@
 import { api, attempt } from "../lib/api.js";
 import { describe } from "../lib/cron.js";
 import { emptyState, h } from "../lib/dom.js";
-import { ago, chip, clock, RUN_TONE, until } from "../lib/format.js";
+import { ago, chip, clock, runChip, until } from "../lib/format.js";
 import { hooks, paint, ui } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { saved, scheduleForm } from "./schedule-form.js";
@@ -37,7 +37,7 @@ export async function schedulesView() {
             h("td", {}, toggle(schedule.title, schedule.enabled, (on) => attempt(() => saved(`/schedules/${schedule.id}`, { enabled: on }), on ? "Enabled" : "Disabled"))),
             h("td", {}, schedule.running ? chip("running", "run", true) : schedule.enabled ? (schedule.next_run_at ? h("span", { title: clock(schedule.next_run_at) }, until(schedule.next_run_at)) : "paused") : h("span", { class: "muted" }, "off")),
             h("td", {}, last
-              ? h("div", {}, h("div", { class: "row" }, chip(last.status, RUN_TONE[last.status] ?? "bad"), last.findings === undefined ? null : h("span", {}, `${last.findings} finding(s), ${last.filed} new`), h("span", { class: "muted" }, ago(last.at))),
+              ? h("div", {}, h("div", { class: "row" }, runChip(last.status), last.findings === undefined ? null : h("span", {}, `${last.findings} finding(s), ${last.filed} new`), h("span", { class: "muted" }, ago(last.at))),
                   h("div", { class: "muted clip" }, last.summary.slice(0, 220)))
               : h("span", { class: "muted" }, "never")),
             h("td", {}, h("div", { class: "row" },
