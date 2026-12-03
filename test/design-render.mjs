@@ -1,5 +1,5 @@
-// Renders the design preview (web/design-preview.html?static) with a local
-// Chrome: reduced motion forced and every animation stopped, so the same
+// Renders the design preview (web/design-preview.html?static) with the worker
+// image's headless Chrome: reduced motion forced and every animation stopped, so the same
 // stylesheet always gives the same PNG. Shared by test/design-pixels.test.mjs
 // and scripts/design-check.mjs.
 import { execFileSync } from "node:child_process";
