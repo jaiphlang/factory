@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { apiFile } from "../core/api-file.mjs";
 import { applyShipGrants, heldEnvNames, shipRunsDir } from "../core/ship-env.mjs";
-import { abandonStart, imageReady, labelArgs, noteFailure } from "./containers.mjs";
+import { COMMIT_LABEL, SEED_WAIT, abandonStart, cloneHead, imageReady, labelArgs, noteFailure, seedLater } from "./containers.mjs";
 import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
 
 export { abandonStart, imageReady, noteFailure };
@@ -187,12 +187,16 @@ export async function dockerCommand(worker, root) {
   const uid = typeof process.getuid === "function" ? `${process.getuid()}:${process.getgid()}` : "10001:10001";
   // The last good workflows are mounted beside the clone, read-only too.
   const lastGood = root !== config.cloneDir;
+  // A worker on this machine is seeded (seed.mjs); one on an ssh host mounts.
+  const local = !worker.remote;
+  const commit = local ? cloneHead(config) : "";
   const args = [
     // A missing image fails the start; it is never pulled in its place.
     "run", "--rm", "--init", "--pull", "never",
     "--name", worker.container,
     // Which factory and process own it, so a later start stops it (containers.mjs).
     ...labelArgs(config),
+    ...(local ? ["--label", `${COMMIT_LABEL}=${commit}`] : []),
     "--read-only",
     "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges",
@@ -206,12 +210,19 @@ export async function dockerCommand(worker, root) {
     // Handoff files are put in before a run (inputs.mjs), not bind-mounted,
     // so a hung file share cannot freeze the factory. Root writes the tmpfs;
     // the agent user can only read. /handoff is where workflows already look.
-    "--tmpfs", "/inputs:mode=755,size=1g",
+    // /inputs is exec: the seeded entrypoint and the demo agent run from it.
+    "--tmpfs", "/inputs:exec,mode=755,size=1g",
     "--tmpfs", "/handoff:mode=755,size=1g",
     "-p", `127.0.0.1:${worker.port}:5247`,
-    // The clone is read-only: agents can read the code, and nothing else of ours.
-    "-v", `${config.cloneDir}:/repo:ro`,
-    ...(lastGood ? ["-v", `${root}:/last-good:ro`] : []),
+    // The clone (and the last good workflows) at /repo and /last-good,
+    // read-only to agents. A local container is seeded with them after it
+    // starts, on its own volumes (seed.mjs): volume-nocopy, so each starts
+    // empty and owned by root, which writes it without CAP_DAC_OVERRIDE (the
+    // image's /repo belongs to its own user). A container on an ssh host
+    // still mounts them, from the host's mirror (remote-home.mjs rewrites).
+    ...(local
+      ? ["--mount", "type=volume,dst=/repo,volume-nocopy", ...(lastGood ? ["--mount", "type=volume,dst=/last-good,volume-nocopy"] : [])]
+      : ["-v", `${config.cloneDir}:/repo:ro`, ...(lastGood ? ["-v", `${root}:/last-good:ro`] : [])]),
     "-v", `${config.scratchDir}:/scratch`,
     // Runs: the container keeps its own at /jaiph-runs and the factory reads
     // them through the worker's API (workspace/remote-runs.mjs). The
@@ -232,20 +243,26 @@ export async function dockerCommand(worker, root) {
     "-v", `${config.archiveDir}:/archive:ro`,
     // history.csv, runs.csv and issues/ only. Not the ledger, and not state.json.
     ...ledgerView(config.stateDir),
-    // The digest the audit's pre-pass runs, beside the contract it is found from.
-    "-v", `${join(config.home, "server", "factory", "improvement-digest.mjs")}:/opt/factory/server/factory/improvement-digest.mjs:ro`,
-    "-v", `${join(config.home, "server", "factory", "improvement-journals.mjs")}:/opt/factory/server/factory/improvement-journals.mjs:ro`,
-    "-v", `${join(config.home, "server", "core", "redact.mjs")}:/opt/factory/server/core/redact.mjs:ro`,
-    "-v", `${join(config.home, "server", "core", "csv.mjs")}:/opt/factory/server/core/csv.mjs:ro`,
-    // The factory's own files come from this installation; the image holds
-    // only the toolchain, so a new grant or contract needs no rebuild.
-    "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
-    "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
-    // Beside the contract, where Build's verify finds it (flows/build.jh).
-    // The selector has to be mounted or a Docker build cannot see it and
-    // runs no tests.
-    "-v", `${join(config.home, "server", "workspace", "affected-tests.mjs")}:/opt/factory/server/workspace/affected-tests.mjs:ro`,
-    "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
+    // The factory's own files (entrypoint, contract, the audit digest, the
+    // test selector, the demo agent): seeded into a local container at
+    // /inputs/factory (seed.mjs); mounted from this installation on an ssh
+    // host, whose paths match this machine's.
+    ...(local ? [] : [
+      // The digest the audit's pre-pass runs, beside the contract it is found from.
+      "-v", `${join(config.home, "server", "factory", "improvement-digest.mjs")}:/opt/factory/server/factory/improvement-digest.mjs:ro`,
+      "-v", `${join(config.home, "server", "factory", "improvement-journals.mjs")}:/opt/factory/server/factory/improvement-journals.mjs:ro`,
+      "-v", `${join(config.home, "server", "core", "redact.mjs")}:/opt/factory/server/core/redact.mjs:ro`,
+      "-v", `${join(config.home, "server", "core", "csv.mjs")}:/opt/factory/server/core/csv.mjs:ro`,
+      // The factory's own files come from this installation; the image holds
+      // only the toolchain, so a new grant or contract needs no rebuild.
+      "-v", `${join(config.home, "docker", "worker-entrypoint.sh")}:/opt/factory/worker-entrypoint.sh:ro`,
+      "-v", `${join(config.home, "contract.json")}:/opt/factory/contract.json:ro`,
+      // Beside the contract, where Build's verify finds it (flows/build.jh).
+      // The selector has to be mounted or a Docker build cannot see it and
+      // runs no tests.
+      "-v", `${join(config.home, "server", "workspace", "affected-tests.mjs")}:/opt/factory/server/workspace/affected-tests.mjs:ro`,
+      "-v", `${join(config.home, "demo")}:/opt/factory/demo:ro`,
+    ]),
     ...pass.flatMap((key) => ["-e", key]),
     "-e", `JAIPH_SERVE_MAX_CONCURRENT=${config.maxConcurrent}`,
     "-e", `JAIPH_PROMPT_RETRY_DELAYS=${PROMPT_RETRY_DELAYS}`,
@@ -253,7 +270,11 @@ export async function dockerCommand(worker, root) {
     "-e", `FACTORY_USAGE_CMD=${config.demo ? "" : config.usageCommand}`,
     "-e", `FACTORY_DECLARED_ENV=${declaredEnv(join(root, config.flowsRel)).join(" ")}`,
     ...(config.demo ? ["-e", "FACTORY_DEMO=1"] : []),
+    // A local container waits for its seed, then runs the seeded entrypoint.
+    ...(local ? ["--entrypoint", "/bin/sh"] : []),
     config.workerImage,
+    ...(local ? ["-c", SEED_WAIT, "seed-wait"] : []),
   ];
+  if (local) seedLater(worker, root, commit);
   return { command: "docker", args, env, cwd: config.stateDir };
 }

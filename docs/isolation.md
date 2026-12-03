@@ -4,7 +4,7 @@
 
 | Mode | Where agents run | What they can write |
 |---|---|---|
-| `--isolation docker` (default when Docker is running) | In a container, as your uid, read-only root filesystem, no capabilities, `no-new-privileges`. | Only a scratch directory, its own run journals (`/jaiph-runs`, kept in the container), and `/tmp`. The repository is mounted **read-only**. Handoff files are a root-owned, sealed tmpfs, not a bind mount. |
+| `--isolation docker` (default when Docker is running) | In a container, as your uid, read-only root filesystem, no capabilities, `no-new-privileges`. | Only a scratch directory, its own run journals (`/jaiph-runs`, kept in the container), and `/tmp`. The repository is seeded **read-only** at `/repo`, root-owned; handoff files are a root-owned, sealed tmpfs. Neither is a bind mount. |
 | `--isolation host` (default without Docker) | As you, on this machine. | Anything you can. The patch rules below still apply, but there is no sandbox. |
 
 Isolation is `docker` or `host`. With `worker_host` set, agents run on another machine in the same mode; see [the remote agent worker](#a-remote-agent-worker-over-ssh-experimental), which is experimental.
@@ -25,7 +25,13 @@ The [run archive](ledger.md#the-run-archive) is mounted read-only at `/archive` 
 
 The [ledger](ledger.md) is not mounted. The [improvement audit](schedules.md#the-improvement-audit) reads `history.csv`, `runs.csv` and the issue files, and only those three are mounted read-only, at `/ledger/history.csv`, `/ledger/runs.csv` and `/ledger/issues`, when each exists and is not a symlink. `state.json` holds child-factory admin tokens and is not mounted ([configuration](configuration.md)); neither are `patches/`, `dispatch.csv`, attachments or the inbox. A missing file is skipped. In host mode the script reads the ledger beside the clone, and an agent can read `state.json` there. The control plane remains the only writer.
 
-While the clone's workflows do not load, the container serves the last good ones, mounted read-only at `/last-good` ([the pipeline](pipeline.md#when-the-workflows-do-not-load)).
+While the clone's workflows do not load, the container serves the last good ones, seeded read-only at `/last-good` ([the pipeline](pipeline.md#when-the-workflows-do-not-load)).
+
+### How a local container gets the clone and the factory's files
+
+A local agent container is **seeded**, not bind-mounted with the clone or the factory's own files (`server/workers/seed.mjs`). It starts with a short wait in place of its entrypoint. Right after `docker run`, the factory puts in, as root: the factory's files (the entrypoint, `contract.json`, the audit digest and the affected-tests selector, the demo agent) at `/inputs/factory`, a tmpfs; the clone at `/repo`; and, while the workflows do not load, the last good ones at `/last-good`. `/repo` and `/last-good` are the container's own volumes, created empty and owned by root (`volume-nocopy`). The factory checks that the agent user can read every seeded file and change none of them, and only then writes `/inputs/.ready`; the container then starts the entrypoint from `/inputs/factory`. A seed that does not arrive within 120 seconds ends the container with a sentence, and the worker's usual restart takes over. Seeding this repository takes about 3 seconds.
+
+The clone is the one at the commit the container started on, recorded as the container's `jaiph-factory.commit` label. It never changes under a run. When the clone moves (a landing, a sync, an undo), the next run goes to a fresh container seeded at the new commit, and the old one finishes its runs and stops, as the ssh worker does with its mirror. A container adopted after a restart keeps its label. A container on an ssh host still mounts the clone and the factory's files from the host ([below](#a-remote-agent-worker-over-ssh-experimental)).
 
 A schedule runs on the agent worker unless it names the host ([the two workers](schedules.md#the-two-workers)). A schedule on the host worker gets `FACTORY_API` (the factory's API address and the workflows' token, which opens only the issue calls) and no agent credential, plus the values of the names its `env` lists ([per-schedule environment](schedules.md#per-schedule-environment)); the agent container gets none of them.
 
@@ -83,7 +89,7 @@ With `worker_host` in [factory.json](configuration.md), the agent worker runs on
 
 | | Local (no `worker_host`) | Remote (`worker_host`) |
 |---|---|---|
-| The clone agents read | `<state>/clone`, mounted read-only (Docker) or read through the process | A read-only mirror on the host, one directory per commit under `~/.jaiph-factory/<id>/mirror/`. Agents never write the factory's clone. |
+| The clone agents read | Docker: seeded at `/repo` at the commit the container started on, a fresh container per commit ([above](#how-a-local-container-gets-the-clone-and-the-factorys-files)). Host isolation: `<state>/clone`, read through the process | A read-only mirror on the host, one directory per commit under `~/.jaiph-factory/<id>/mirror/`. Agents never write the factory's clone. |
 | Scratch clones (worktrees) | `<state>/scratch` | `~/.jaiph-factory/<id>/scratch` on the host |
 | Run journals and artifacts | Docker: in the container at `/jaiph-runs`, copied into `<state>/runs` through the worker's API ([above](#how-the-factory-reads-an-agents-runs)). Host isolation: `<state>/runs`, read from disk. | `~/.jaiph-factory/<id>/runs` on the host, read through the worker's API over the tunnel |
 | Handoff files (patches an agent is given) | Copied into the container before the run, read at `/handoff`, root-owned. Not a bind mount. A second run on the same container adds files and deletes none. | Sent over ssh before each run: into the container, or a read-only directory a process there reads. A second run adds files the same way |

@@ -30,11 +30,11 @@ The host worker is not part of this. It writes the factory's clone during sync, 
 | What | Today (local Docker) | With one channel |
 |---|---|---|
 | Run journals and artifacts | **API** (built). Copied into `<state>/runs` while the run is in flight and in full before it settles; the worker then deletes its own copy | Same; later on the `/events` stream instead of a poll |
-| The clone | Bind mount `/repo:ro` | Put in by the connector at a fixed path, one directory per commit, so the workflows do not change |
+| The clone | **Seeded** (built): put in as root at `/repo` right after the container starts, sealed, then the entrypoint runs; a fresh container per commit ([isolation](isolation.md#how-a-local-container-gets-the-clone-and-the-factorys-files)) | Same, through the connector's file API |
 | Handoff files | Put in before the run, root-owned and sealed read-only, read at `/handoff` (built). While another run holds them, a put adds files and deletes nothing; otherwise it replaces. Owner write is restored, then the tree is sealed again | Same |
 | Related repositories | Bind mount `/context:ro`, refreshed in place | The factory still fetches them with your credentials, then the connector puts in a tree per changed commit. Each run is pinned to the versions it started with. A sibling factory's landed snapshot travels the same way, so siblings on other machines work too |
 | Audit data (ledger view, archive, recent runs) | Bind mounts | The factory computes the digest the audit needs; the connector puts in only that |
-| The factory's own files (entrypoint, contract, helpers) | Bind mounts from the installation | Put in once per worker start, stamped with the factory's version |
+| The factory's own files (entrypoint, contract, helpers) | **Seeded** (built) at `/inputs/factory` from the installation at each start, so a custom worker image needs none of them | Same |
 | Partial work of a run cut off by its budget | Read from `<state>/scratch` | Written by the run as an artifact |
 | Credentials | `-e` at `docker run`, or ssh stdin | Unchanged: the connector's job |
 
@@ -63,7 +63,7 @@ Each step ships alone, and Docker keeps working throughout.
 1. **Runs through the API for local Docker.** Built: the agent container keeps its runs at `/jaiph-runs` and the factory copies them into `<state>/runs` ([isolation](isolation.md#how-the-factory-reads-an-agents-runs)). `FACTORY_WORKER_RUNS=mount` falls back to the shared directory while this proves itself.
 2. **Delete settled runs from the worker.** Built in the factory; needs jaiph 0.16.4 (`DELETE /runs/{id}`) in the worker image.
 3. **Handoff, audit digest and partial work.** Handoff is built: the connector puts the files in before the run and removes them after, and the `/handoff` bind mount is gone. Still to do: the factory computes the audit digest, and budget-cut runs write partial work as an artifact. That removes `/ledger`, `/archive` and the `/runs` read-only mount, and the factory's reads of `<state>/scratch`.
-4. **The clone and related repositories as inputs.** Removes `/repo` and `/context`, with the git check above for connectors that cannot write as root.
+4. **The clone and related repositories as inputs.** The clone, the last good workflows and the factory's own files are seeded (built: `server/workers/seed.mjs`), which removes the `/repo`, `/last-good` and eight `/opt/factory` mounts. Still to do: related repositories (`/context`).
 5. **The ssh worker on the same path.** Its connector starts the container, opens the tunnel and puts files in; the mount rewriting and the rule that paths must match on the host go away.
 
 After step 5, a microVM (Firecracker), gVisor, or a hosted sandbox is a new connector and nothing else.

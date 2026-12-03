@@ -6,12 +6,19 @@
 // `docker` runs one docker command: (args) => Promise<{ ok, stdout, stderr }>,
 // the gate in docker-gate.mjs. Tests pass a stand-in.
 
+import { execFileSync } from "node:child_process";
+
 import { stopLine } from "../core/kill-trace.mjs";
 import { NOT_RESPONDING_NOTICE } from "./docker-gate.mjs";
+import { seedContainer } from "./seed.mjs";
+
+export { ENTRYPOINT, SEED_WAIT } from "./seed.mjs";
 
 export const PREFIX = "jaiph-factory-";
 export const STATE_LABEL = "jaiph-factory.state";
 export const PROCESS_LABEL = "jaiph-factory.process";
+// The clone's commit a local container was seeded with (seed.mjs).
+export const COMMIT_LABEL = "jaiph-factory.commit";
 // This process: its id and start time, so a later process that gets the
 // same id is still a different owner.
 export const PROCESS = `${process.pid}@${Date.now()}`;
@@ -59,13 +66,14 @@ export async function listLeft(docker, config, log, owner = PROCESS) {
 // The host port and serve token of a running container, read from Docker
 // (the token is in its environment). Null when Docker cannot say. Never logged.
 export async function readContainer(docker, name) {
-  const result = await docker(["inspect", "--format", "{{json .NetworkSettings.Ports}}\t{{json .Config.Env}}", name]);
+  const result = await docker(["inspect", "--format", `{{json .NetworkSettings.Ports}}\t{{json .Config.Env}}\t{{json (index .Config.Labels "${COMMIT_LABEL}")}}`, name]);
   if (!result.ok) return null;
   try {
-    const [ports, env] = result.stdout.trim().split("\t").map((part) => JSON.parse(part));
+    const [ports, env, commit] = result.stdout.trim().split("\t").map((part) => JSON.parse(part));
     const port = Number(ports?.["5247/tcp"]?.[0]?.HostPort);
     const token = (env ?? []).find((entry) => entry.startsWith("JAIPH_SERVE_TOKEN="))?.slice("JAIPH_SERVE_TOKEN=".length);
-    return port && token ? { port, token } : null;
+    // seeded: "" for a container that mounts the clone (or predates seeding).
+    return port && token ? { port, token, seeded: typeof commit === "string" ? commit : "" } : null;
   } catch {
     return null;
   }
@@ -118,4 +126,30 @@ export async function imageReady(workers, agent = workers.agent) {
     ? NOT_RESPONDING_NOTICE
     : `The worker image ${image} is not on this machine: build or pull it, or clear the worker image in Settings (factory.json "worker_image") or FACTORY_WORKER_IMAGE.`;
   throw new Error(agent.error);
+}
+
+// The clone's HEAD, or "" when git cannot say.
+export function cloneHead(config) {
+  try {
+    return execFileSync("git", ["-C", config.cloneDir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 20000 }).trim();
+  } catch {
+    return "";
+  }
+}
+
+// Seeds the container `worker` is launching, in the background: its command
+// waits for the seed (seed.mjs). `root` is the tree its workflows come from:
+// the clone, or the last good workflows. worker.seeded records `commit`, the
+// clone's HEAD (also the container's COMMIT_LABEL), which the connector
+// compares with the clone before each run. A
+// seed that fails is logged; the container then gives up and exits, and the
+// worker's usual restart takes over.
+export function seedLater(worker, root, commit) {
+  const { config, container } = worker;
+  worker.seeded = commit;
+  const run = (args, input, timeoutMs) => worker.gate.call(args, { input, timeoutMs });
+  const lastGood = root !== config.cloneDir ? root : null;
+  const launched = () => Boolean(worker.child) && worker.container === container;
+  seedContainer(run, container, { home: config.home, clone: config.cloneDir, lastGood }, { launched, gone: () => worker.container !== container || !worker.child })
+    .catch((error) => worker.log(`${worker.label} ${container}: ${error.message}`));
 }

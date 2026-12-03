@@ -35,7 +35,10 @@ const config = (workerImage) => ({
 
 test("the agent container runs the resolved image and never pulls it", async () => {
   const { args, env } = await new Worker(config("registry.example/team/worker:7"), "agent").dockerCommand();
-  assert.equal(args.at(-1), "registry.example/team/worker:7");
+  // A local container waits for its seed, then runs the seeded entrypoint.
+  assert.equal(args[args.indexOf("--entrypoint") + 1], "/bin/sh");
+  assert.equal(args[args.indexOf("-c") - 1], "registry.example/team/worker:7");
+  assert.match(args[args.indexOf("-c") + 1], /\/inputs\/\.ready[\s\S]*exec \/inputs\/factory\/docker\/worker-entrypoint\.sh/);
   assert.equal(args[args.indexOf("--pull") + 1], "never");
   assert.equal(env.FACTORY_SUPERVISED, undefined, "a worker is not supervised by our launcher");
   assert.equal(env.FACTORY_TOKEN, undefined);
@@ -45,27 +48,25 @@ test("the agent container runs the resolved image and never pulls it", async () 
   // ledger does not exist, so nothing under it is mounted.
   const mounts = args.filter((arg, index) => args[index - 1] === "-v");
   assert.deepEqual(mounts.filter((mount) => mount.includes("/state/archive")), ["/state/archive:/archive:ro"]);
-  // Beside the contract, so a Docker build can select affected tests.
-  assert.ok(mounts.includes("/factory/contract.json:/opt/factory/contract.json:ro"));
+  // The factory's own files and the clone are seeded (seed.mjs), never mounted.
+  assert.ok(!mounts.some((mount) => mount.includes("/opt/factory") || mount.startsWith("/factory/")), "no factory file is mounted");
+  assert.ok(!mounts.some((mount) => mount.includes("/repo")), "the clone is not mounted");
+  assert.ok(args.includes("type=volume,dst=/repo,volume-nocopy"), "the clone is seeded into the container's own volume");
   assert.ok(!mounts.some((mount) => mount.includes("check-slots")), "check slots are gone");
-  assert.ok(mounts.includes("/factory/server/workspace/affected-tests.mjs:/opt/factory/server/workspace/affected-tests.mjs:ro"));
   assert.ok(!mounts.some((mount) => mount.includes("/ledger") || mount.includes("state.json") || mount.endsWith(":/ledger:ro")), "no ledger, and state.json never");
-  for (const file of [
-    "server/factory/improvement-digest.mjs", "server/factory/improvement-journals.mjs",
-    "server/core/redact.mjs", "server/core/csv.mjs",
-  ]) assert.ok(mounts.some((mount) => mount.endsWith(`/opt/factory/${file}:ro`)), file);
   const sourceOf = (mount) => mount.slice(0, mount.indexOf(":"));
   assert.ok(mounts.every((mount) => sourceOf(mount) !== "/state" && !sourceOf(mount).endsWith("/local.json")), "the state directory and local.json stay unmounted");
   assert.ok(!args.some((arg) => arg.includes("local.json")), "local.json is not an argument");
   assert.equal(args[args.indexOf("--read-only")], "--read-only", "the rest of the container is read-only too");
   assert.ok(!mounts.some((mount) => mount.includes("/handoff") || mount.includes(config("worker:1").handoffDir)), "handoff is not a bind mount");
-  assert.ok(args.includes("/inputs:mode=755,size=1g"), "put files land on a root-writable tmpfs");
+  assert.ok(args.includes("/inputs:exec,mode=755,size=1g"), "put files land on a root-writable tmpfs");
   assert.ok(args.includes("/handoff:mode=755,size=1g"), "workflows still read /handoff");
 
-  // The last good workflows: mounted read-only beside the clone, which stays the workspace.
+  // The last good workflows: seeded beside the clone, which stays the workspace.
   const fallback = (await new Worker(config("worker:1"), "agent").dockerCommand("/state/last-good/abc")).args;
-  assert.ok(fallback.includes("/state/last-good/abc:/last-good:ro"));
-  assert.ok(fallback.includes("/state/clone:/repo:ro"));
+  assert.ok(fallback.includes("type=volume,dst=/last-good,volume-nocopy"));
+  assert.ok(fallback.includes("type=volume,dst=/repo,volume-nocopy"));
+  assert.ok(!fallback.some((arg) => arg.includes("/state/last-good/abc") || arg.includes("/state/clone:")), "neither is mounted");
   assert.ok(fallback.includes("FACTORY_ENTRY=/last-good/.jaiph/factory/flows/factory.jh"));
 });
 
@@ -81,8 +82,8 @@ test("a declared sibling snapshot is mounted read-only, and a bad path is not", 
   assert.ok(mounts.includes("/siblings/sib/landed:/context/sib:ro"));
   assert.ok(mounts.filter((mount) => mount.includes("/context")).every((mount) => mount.endsWith(":ro")));
   assert.ok(!mounts.some((mount) => mount.includes("/tmp/evil") || mount.includes("/siblings/nope") || mount.includes(":rw")));
-  // The factory's own clone stays the workspace mount. The sibling's live clone is absent.
-  assert.deepEqual(mounts.filter((mount) => mount.includes("/state/clone")), ["/state/clone:/repo:ro"]);
+  // The factory's own clone is seeded, not mounted. The sibling's live clone is absent.
+  assert.deepEqual(mounts.filter((mount) => mount.includes("/state/clone")), []);
   assert.equal(args.filter((arg) => arg === "--read-only").length, 1);
 });
 

@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Agent worker entrypoint. Serves the workflows from the read-only clone at
-# /repo. Agents can write to /scratch (throwaway clones), /runs (the run
-# journal), and /tmp; nothing else.
+# /repo. Agents can write to /scratch (throwaway clones), their run journals,
+# and /tmp; nothing else.
 set -euo pipefail
+
+# The factory's files: beside this script when it was seeded into a local
+# container (/inputs/factory, seed.mjs, where it sits in docker/), or the
+# image's /opt/factory when a container on an ssh host mounts them there.
+here="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$here/contract.json" ]; then factory="$here"; else factory="$(dirname "$here")"; fi
 
 : "${JAIPH_SERVE_TOKEN:?JAIPH_SERVE_TOKEN is required: the control plane authenticates with it}"
 
@@ -10,7 +16,7 @@ set -euo pipefail
 # is where init puts the workflows. When the clone's workflows do not load,
 # it names the last good ones, mounted read-only at /last-good.
 entry="${FACTORY_ENTRY:-/repo/.jaiph/factory/flows/factory.jh}"
-[ -f "$entry" ] || { echo "worker: $entry is missing; mount the factory's clone at /repo" >&2; exit 1; }
+[ -f "$entry" ] || { echo "worker: $entry is missing; the factory's clone belongs at /repo" >&2; exit 1; }
 
 # Stage files choose their agent per step in their own config blocks; Jaiph
 # applies agent.backend and the agent flags from an imported module only
@@ -26,8 +32,8 @@ git config --global --add safe.directory '*'
 if [ "${FACTORY_DEMO:-}" = "1" ]; then
   # Stand-in agent: Jaiph's cursor backend in custom-command mode.
   export JAIPH_AGENT_BACKEND=cursor
-  export JAIPH_AGENT_COMMAND=/opt/factory/demo/fake-agent
-  : "${FACTORY_USAGE_CMD:=python3 /opt/factory/demo/fake-usage /scratch/demo-usage-percent}"
+  export JAIPH_AGENT_COMMAND="$factory/demo/fake-agent"
+  : "${FACTORY_USAGE_CMD:=python3 $factory/demo/fake-usage /scratch/demo-usage-percent}"
 fi
 
 oauth="CLAUDE_CODE_OAUTH_TOKEN="
@@ -39,7 +45,7 @@ if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then oauth="CLAUDE_CODE_OAUTH_TOKEN"; 
 grants=(
   --env FACTORY_SCRATCH=/scratch
   --env FACTORY_JAIPH=jaiph
-  --env FACTORY_CONTRACT=/opt/factory/contract.json
+  --env "FACTORY_CONTRACT=$factory/contract.json"
   --env "FACTORY_USAGE_CMD=${FACTORY_USAGE_CMD:-}"
   --env FACTORY_CURSOR_CMD=
   --env "$oauth"

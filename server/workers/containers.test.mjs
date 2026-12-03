@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { PROCESS, PROCESS_LABEL, STATE_LABEL, abandonStart, labelArgs, noteFailure } from "./containers.mjs";
+import { COMMIT_LABEL, PROCESS, PROCESS_LABEL, STATE_LABEL, abandonStart, labelArgs, noteFailure } from "./containers.mjs";
 import { DockerGate } from "./docker-gate.mjs";
 import { Worker, Workers } from "./index.mjs";
 
@@ -37,10 +37,11 @@ function setup(t, fake, extra = {}) {
 
 describe("replaced and orphan agent containers", { concurrency: false }, () => {
 
-test("agent containers are labelled with this factory's state directory and process", async () => {
+test("agent containers are labelled with this factory's state directory, process and seeded commit", async () => {
   const { args } = await new Worker(config, "agent").dockerCommand();
   const labels = args.filter((arg, index) => args[index - 1] === "--label");
-  assert.deepEqual(labels, [`${STATE_LABEL}=/state`, `${PROCESS_LABEL}=${PROCESS}`]);
+  // The commit is the clone's HEAD, "" here: this config's clone is not a repository.
+  assert.deepEqual(labels, [`${STATE_LABEL}=/state`, `${PROCESS_LABEL}=${PROCESS}`, `${COMMIT_LABEL}=`]);
   assert.deepEqual(labelArgs(config, "7@1"), ["--label", `${STATE_LABEL}=/state`, "--label", `${PROCESS_LABEL}=7@1`]);
 });
 

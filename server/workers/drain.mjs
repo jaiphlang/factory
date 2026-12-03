@@ -42,7 +42,7 @@ export async function adoptOrphans(workers) {
       continue;
     }
     const worker = workers.newAgent();
-    Object.assign(worker, { adopted: true, container: name, port: found.port, token: found.token, url: `http://127.0.0.1:${found.port}` });
+    Object.assign(worker, { adopted: true, container: name, port: found.port, token: found.token, url: `http://127.0.0.1:${found.port}`, seeded: found.seeded });
     worker.runs = new Set();
     for (const entry of active) {
       // A run it cannot be asked about is kept: never stop a container on a guess.

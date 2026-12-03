@@ -67,7 +67,7 @@
 
 import { NOT_RESPONDING_NOTICE } from "./docker-gate.mjs";
 import { holdsLiveRun } from "./drain.mjs";
-import { imageReady, stopContainer } from "./containers.mjs";
+import { cloneHead, imageReady, stopContainer } from "./containers.mjs";
 import { HostKeys } from "./host-key.mjs";
 import { copyReadOnly, dropContainer, dropSshDir, localInput, putContainer, putSshDir, removeLocal, sshRunner } from "./inputs.mjs";
 import { RemoteWorker } from "./remote.mjs";
@@ -200,6 +200,41 @@ export class DockerConnector extends Connector {
 
   remove(name) {
     return dropContainer((args) => this.exec(args), this.worker.container, name);
+  }
+
+  // The container was seeded with the clone at one commit (seed.mjs): a new
+  // run never starts on an older one. When the clone moved (a landing, a
+  // sync, an undo), new runs go to a fresh container seeded at the new HEAD;
+  // a run in flight keeps the container, and the /repo, it started on.
+  beforeRun() {
+    return this.moveToHead();
+  }
+
+  async refresh() {
+    try {
+      return await this.moveToHead();
+    } catch (error) {
+      this.ctx?.log(`the agent container still has the clone's old commit: ${error.message}`);
+      return false;
+    }
+  }
+
+  // One move at a time. True when the agent worker was replaced.
+  moveToHead() {
+    const { ctx } = this;
+    if (!ctx) return Promise.resolve(false);
+    const task = async () => {
+      const { agent } = ctx;
+      // A container with no seeded commit mounts the clone (or was adopted
+      // from before seeding): it already sees the clone as it moves.
+      if (!agent.running || agent.remote || !agent.seeded || cloneHead(ctx.config) === agent.seeded) return false;
+      const running = ctx.activeRuns().filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
+      await ctx.refreshAgent(running);
+      return true;
+    };
+    const next = (ctx.mirrorQueue ?? Promise.resolve()).then(task, task);
+    ctx.mirrorQueue = next.catch(() => {});
+    return next;
   }
 
   // The factory's runDocker when this connector was attached there; the
