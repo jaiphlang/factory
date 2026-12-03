@@ -5,6 +5,7 @@
 
 import { h } from "../lib/dom.js";
 import { prose } from "../lib/format.js";
+import { autoGrow, drawLines, watchLines } from "./anno-lines.js";
 import { deleteLink } from "./anno-delete.js";
 import { annotations, flat, planBlocks, toText } from "./anno-text.js";
 
@@ -205,6 +206,8 @@ export function annotatedPlan(id, onChange = () => {}) {
         value: note.comment,
         oninput: () => {
           note.comment = input.value;
+          autoGrow(input);
+          drawLines(root);
           onChange();
         },
         onkeydown: (event) => {
@@ -217,7 +220,8 @@ export function annotatedPlan(id, onChange = () => {}) {
           close(note, false);
         },
       });
-      return h("div", { class: "anno-note", "data-anno": note.id }, input);
+      autoGrow(input);
+      return h("div", { class: "anno-note editing", "data-anno": note.id }, input);
     }
     return h("div", { class: "anno-note", "data-anno": note.id },
       h("p", { "data-anno": `${note.id}-text`, onmousedown: keepFocus, onclick: () => edit(note) }, note.comment.trim()),
@@ -260,6 +264,7 @@ export function annotatedPlan(id, onChange = () => {}) {
       for (const range of ranges) wrap(body, range.at, range.end, markFor(range.note));
       return h("div", { class: "anno-block", "data-kind": block.kind }, ...notesFor(index, block).map(marginNote), body);
     }));
+    drawLines(root);
   };
 
   // The phrase under the caret, when the selection sits inside one block.
@@ -337,6 +342,7 @@ export function annotatedPlan(id, onChange = () => {}) {
   };
 
   bindKeys();
+  watchLines(root);
   active = { onKey, onSelect };
   let drawn = null;
   return {

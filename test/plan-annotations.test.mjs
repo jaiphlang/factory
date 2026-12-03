@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const { annotations, planBlocks, toText } = await import("../web/views/annotate.js");
+const { autoGrow, lineBox } = await import("../web/views/anno-lines.js");
 const { delayedDelete } = await import("../web/views/anno-delete.js");
 
 const PLAN = "### Goal\nShip it.\n\nFirst line\nsecond line\n- change `foo.js`\n  * nested\n\n```js\nnpm test\n```\nAfter.";
@@ -105,4 +106,34 @@ test("a delayed delete counts down, can be cancelled, and fires after 5 s", (t) 
   delayedDelete(5, (left) => ticks.push(left), () => done++);
   t.mock.timers.tick(5000);
   assert.equal(done, 1);
+});
+
+test("the note editor is yellow, outlined and without grey input chrome; lines are gold and hidden when narrow", () => {
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.anno-note textarea \{[^}]*background: var\(--uchu-yellow-1\)/s);
+  assert.match(css, /\.anno-note textarea \{[^}]*color: inherit/s);
+  assert.match(css, /\.anno-note textarea \{[^}]*font: inherit/s);
+  assert.match(css, /\.anno-note textarea \{[^}]*border: 0/s);
+  assert.match(css, /\.anno-note textarea \{[^}]*resize: none/s);
+  assert.match(css, /\.anno-note\.editing \{[^}]*outline: 2px solid var\(--blue\)/s);
+  assert.match(css, /\.annotated \{[^}]*position: relative/s);
+  assert.match(css, /\.anno-lines \{[^}]*pointer-events: none/s);
+  assert.match(css, /\.anno-line \{[^}]*border-top: 1px solid var\(--uchu-yellow-7\)/s);
+  assert.match(css, /@media \(max-width: 900px\) \{[^@]*\.anno-lines \{\s*display: none/);
+});
+
+test("the note editor grows to its text", () => {
+  const input = { style: { height: "" }, scrollHeight: 96 };
+  autoGrow(input);
+  assert.equal(input.style.height, "96px");
+  input.scrollHeight = 140;
+  autoGrow(input);
+  assert.equal(input.style.height, "140px");
+});
+
+test("a connector runs from the phrase end to the note", () => {
+  assert.deepEqual(lineBox({ x: 10, y: 20 }, { x: 40, y: 20 }), { left: 10, top: 20, width: 30, angle: 0 });
+  const slanted = lineBox({ x: 0, y: 0 }, { x: 3, y: 4 });
+  assert.equal(slanted.width, 5);
+  assert.ok(slanted.angle > 50 && slanted.angle < 54);
 });

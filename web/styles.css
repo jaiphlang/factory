@@ -2080,6 +2080,7 @@ table.calibrate .num {
    in dark theme, with dark text on the highlight. A note floats right of its
    block and the text flows around it; under 900px it sits full width above. */
 .annotated {
+  position: relative;
   display: flow-root;
   margin: var(--space-8) 0;
 }
@@ -2165,11 +2166,50 @@ table.calibrate .num {
   overflow-wrap: anywhere;
 }
 
+.anno-note.editing {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.anno-note textarea {
+  min-height: 40px;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
+  font: inherit;
+  line-height: 1.4;
+  color: inherit;
+  background: var(--uchu-yellow-1);
+  border: 0;
+  border-radius: 0;
+}
+
+.anno-note textarea:focus-visible {
+  outline: none;
+}
+
+.anno-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.anno-line {
+  position: absolute;
+  height: 0;
+  border-top: 1px solid var(--uchu-yellow-7);
+  transform-origin: 0 0;
+}
+
 @media (max-width: 900px) {
   .anno-note {
     float: none;
     max-width: none;
     margin-left: 0;
+  }
+
+  .anno-lines {
+    display: none;
   }
 }
 
