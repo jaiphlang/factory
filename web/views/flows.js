@@ -96,13 +96,42 @@ async function pollSave() {
   }
 }
 
-function fileTree(files, current) {
+function prefixes(path) {
+  const parts = path.split("/");
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
+// Directories open by default: the workflows directory and its ancestors (when `flowsDir` is given), and the open file's parents.
+export function openDirs(open, flowsDir, current) {
+  if (flowsDir) for (const dir of prefixes(flowsDir)) open.add(dir);
+  if (current) for (const dir of prefixes(current).slice(0, -1)) open.add(dir);
+  return open;
+}
+
+// The entries whose directories are all open. The .jaiph heading is always open.
+export function visibleEntries(files, open) {
+  return files.filter((entry) => prefixes(entry.path).slice(0, -1).every((dir) => dir === ".jaiph" || open.has(dir)));
+}
+
+export function fileTree(files, current, open = new Set(), toggle = () => {}) {
   const rows = [];
-  for (const entry of files) {
-    const depth = entry.path.split("/").length - 2;
+  for (const entry of visibleEntries(files, open)) {
+    const depth = entry.path.split("/").length - (entry.path.startsWith(".jaiph/") ? 2 : 1);
     const name = entry.path.split("/").pop();
     const pad = `--depth:${depth}`;
-    if (entry.dir) rows.push(h("div", { class: "tree-dir", style: pad }, `${name}/`));
+    if (entry.dir) {
+      const expanded = open.has(entry.path);
+      const flip = () => toggle(entry.path);
+      rows.push(h("div", {
+        class: "tree-dir tree-toggle", style: pad, role: "button", tabindex: "0", "aria-expanded": String(expanded),
+        onclick: flip,
+        onkeydown: (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          flip();
+        },
+      }, `${expanded ? "▾" : "▸"} ${name}/`));
+    }
     else if (entry.editable) rows.push(h("a", { class: "tree-file", style: pad, href: `#/flows/${entry.path}`, "aria-current": entry.path === current ? "page" : null }, name));
     else rows.push(h("span", { class: "tree-file muted", style: pad, title: "Binary or too large to edit here" }, name));
   }
@@ -142,13 +171,21 @@ export async function flowsView(arg) {
   if (flow.head && flow.head !== listing.head && flow.draft === flow.content && flow.save?.status !== "running") flow.loaded = false;
   flow.head = listing.head;
   await openFile(wanted);
+  // Directories open at first and when another file opens; a redraw keeps the user's toggles.
+  if (!flow.open) flow.open = openDirs(new Set(), flow.flowsDir, flow.path);
+  else if (flow.openedFor !== flow.path) openDirs(flow.open, "", flow.path);
+  flow.openedFor = flow.path;
+  const toggleDir = (path) => {
+    if (!flow.open.delete(path)) flow.open.add(path);
+    hooks.redraw();
+  };
   await pollSave();
   const defs = flow.loaded && flow.path.endsWith(".jh")
     ? [...flow.content.matchAll(/^(?:export\s+)?def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/gm)].map((match) => ({ name: match[1], params: match[2] }))
     : [];
   if (!defs.some((def) => def.name === flow.def)) flow.def = defs.find((def) => def.name === "build")?.name ?? defs[0]?.name ?? "";
 
-  paint([listing.files.length, listing.head, listing.drift, flow.path, flow.version, flow.tab, flow.def, flow.depth, flow.save, flow.saveError, flow.error, flow.prompting, status.clone.busy, status.setup, status.usage.state, status.usage.probing], () => {
+  paint([listing.files.length, listing.head, listing.drift, flow.path, [...flow.open].sort(), flow.version, flow.tab, flow.def, flow.depth, flow.save, flow.saveError, flow.error, flow.prompting, status.clone.busy, status.setup, status.usage.state, status.usage.probing], () => {
     flow.onChange = () => {
       flow.diagnostics = null;
       view.querySelector("#save-error")?.replaceChildren();
@@ -230,7 +267,7 @@ export async function flowsView(arg) {
               `${item.shipped}${item.edited_here ? " (you edited this one)" : ""}`))))) : null,
       promptForm,
       h("div", { class: "grid flows-grid" },
-        h("section", { class: "panel" }, h("h2", {}, "Files"), fileTree(listing.files, flow.path)),
+        h("section", { class: "panel" }, h("h2", {}, "Files"), fileTree(listing.files, flow.path, flow.open, toggleDir)),
         h("section", { class: "panel pane" },
           h("div", { class: "row between heading" },
             h("h2", { class: "mono flat" }, flow.path),

@@ -2853,6 +2853,12 @@ dl.facts.spaced {
   color: var(--muted);
 }
 
+.tree-toggle {
+  min-height: 24px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
 .tree-file {
   display: block;
   padding: var(--space-4) var(--space-8);
