@@ -159,6 +159,13 @@ test("only the Floor Activity feed stacks its text; History entries stay inline"
   assert.match(read("web/views/timeline.js"), /class: "what"/);
 });
 
+test("Activity rows without an issue put actor and time on a smaller second line", () => {
+  const css = read("web/styles.css");
+  assert.match(css, /\.feed \.feed-text \{[^}]*font-size: 14px/);
+  assert.match(css, /\.feed \.feed-meta \{[^}]*font-size: 12px/);
+  assert.match(read("web/views/floor.js"), /class: "feed-text" \}, event\.text\), h\("span", \{ class: "feed-meta muted" \}, `\$\{byName\(event\.by\)\} · \$\{ago\(event\.at\)\}`/);
+});
+
 test("Activity rows are tighter than shared list items", () => {
   const css = read("web/styles.css");
   assert.match(css, /\.feed\.activity > li \{[^}]*padding: var\(--space-4\) var\(--space-8\);/);

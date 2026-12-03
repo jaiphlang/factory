@@ -178,7 +178,7 @@ for (const [name, render] of [["Floor", floorView], ["Settings", settingsView]])
   });
 }
 
-test("Floor activity shows an issue event on two lines and a plain event on one", async () => {
+test("Floor activity shows two lines for issue events and plain events", async () => {
   events = [
     { issue: "I-0001", title: "Adapt the workflows", text: "retry", by: "human", at: new Date().toISOString() },
     { text: "paused", by: "human", at: new Date().toISOString() },
@@ -195,7 +195,9 @@ test("Floor activity shows an issue event on two lines and a plain event on one"
   assert.equal(title.textContent, "Adapt the workflows");
   assert.match(title.nextElementSibling.textContent, /^retry · human · /);
   assert.equal(plain.querySelector("a"), null);
-  assert.match(plain.textContent, /^paused · human · /);
+  const meta = plain.querySelectorAll("span").find((s) => s.className.includes("feed-meta"));
+  assert.match(meta.textContent, /^human · /);
+  assert.match(plain.textContent, /^paused/);
 });
 
 test("Floor activity puts a recorded tag in the id column and keeps legacy rows aligned", async () => {
