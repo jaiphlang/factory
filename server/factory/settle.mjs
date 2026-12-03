@@ -11,7 +11,7 @@ import { PATCH_MAX_BYTES, inspectPatch, takeKeyChanges, workflowPaths } from "..
 import { clip, megabytes } from "../core/text.mjs";
 import { DEFAULT_FLOWS, forbiddenPaths, recordPatch } from "./patch-record.mjs";
 import { noteRunDir, runKey } from "./run-dir.mjs";
-import { waitsForWriter } from "./settle-wait.mjs";
+import { copyIncomplete, waitsForWriter, whereLooked } from "./settle-wait.mjs";
 import { STAGES, cancelledByPerson, stageKey, stageLabel, statusOf } from "./stages.mjs";
 
 export { DEFAULT_FLOWS };
@@ -74,7 +74,7 @@ export function failIssue(factory, issue, stage, message) {
 export function takePatch(factory, issue, run, result, stage, artifact = "changes.patch") {
   const key = runKey(factory, run.run_id, run);
   const found = key ? factory.runs.artifactFile(key, artifact) : null;
-  if (!found) throw new Error(`the run finished without writing its ${artifact} artifact`);
+  if (!found) throw new Error(`the run finished without writing its ${artifact} artifact. ${whereLooked(factory, key, run, artifact)}`);
   if (found.size > PATCH_MAX_BYTES) {
     throw new Error(`the patch is ${megabytes(found.size)}, over the ${megabytes(PATCH_MAX_BYTES)} the factory accepts. Download it from the run's artifacts to see what made it so large.`);
   }
@@ -284,7 +284,7 @@ export async function settle(factory, entry) {
     if (run && factory.runs?.keeps?.(worker)) {
       const pulled = factory.runs.pull(entry, run);
       if (run.status === "running") pulled.catch(() => {});
-      else await pulled;
+      else if (!(await pulled) && copyIncomplete(factory, entry)) return;
     }
   } catch (error) {
     if (!workerSilent(error)) throw error;
@@ -301,6 +301,7 @@ export async function settle(factory, entry) {
     run = null;
   }
   if (worker.remote) factory.remoteMisses?.delete(entry.run_id);
+  factory.incompleteCopies?.delete(entry.run_id);
   if (run && run.status === "running") return;
   // A run the doctor is treating ends with its finding (doctor.mjs).
   if (entry.doctor_run && factory.store.state.active.some((item) => item.run_id === entry.doctor_run)) return;

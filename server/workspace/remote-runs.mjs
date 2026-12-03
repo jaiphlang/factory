@@ -55,6 +55,9 @@ export class RemoteRuns extends RunsReader {
     // What each remote run has printed: key -> { bytes, at }.
     this.printed = new Map();
     this.flights = new Map();
+    // Run ids whose finished copy was verified whole in this process: only
+    // these are ever deleted from their worker.
+    this.pulled = new Set();
     // The directory of a run in flight, worked out from its journal: jaiph
     // reports run_dir only once a run has ended. Run id -> key.
     this.keysById = new Map();
@@ -103,10 +106,12 @@ export class RemoteRuns extends RunsReader {
   }
 
   // Copies run `run` (what the worker reports) of active `entry` from its
-  // worker. Resolves true when it did. A run in flight is copied in the
-  // background and a second call joins it; a finished one waits for the one
-  // in flight, then copies again in full. Rejects when the worker cannot be
-  // reached, which the caller treats as no answer.
+  // worker. Resolves true when it did; for a finished run, true means the
+  // journal and every listed artifact arrived whole, false that something is
+  // missing or cut short (the caller pulls again). A run in flight is copied
+  // in the background and a second call joins it; a finished one waits for
+  // the one in flight, then copies again in full. Rejects when the worker
+  // cannot be reached, which the caller treats as no answer.
   pull(entry, run) {
     const worker = this.workers?.byRun(entry);
     if (!this.keeps(worker) || !run?.run_id) return Promise.resolve(false);
@@ -124,6 +129,8 @@ export class RemoteRuns extends RunsReader {
   async copy(worker, run, entry, finished) {
     const got = await rawGet(worker, `/runs/${encodeURIComponent(run.run_id)}/events`, { limit: EVENTS_LIMIT, until: finished ? 30000 : 6000 });
     if (!got) return false;
+    // A journal cut by `until` or the limit is a partial copy of a finished run.
+    let whole = !got.cut && !got.truncated;
     const text = wholeLines(got.data.toString("utf8"));
     const key = this.keyOfDir(run.run_dir) ?? entry?.key ?? this.keysById.get(run.run_id) ?? this.keyFromJournal(text, run.run_id);
     if (!key) return false;
@@ -145,8 +152,16 @@ export class RemoteRuns extends RunsReader {
     }
     if (!finished) write(join(dir, "heartbeat"), String(Date.now()));
     this.measure(key, events, run);
-    if (finished) await this.artifactsOf(worker, run, dir);
-    return true;
+    if (!finished) return true;
+    whole = (await this.artifactsOf(worker, run, dir)) && whole;
+    if (whole) {
+      this.pulled.add(run.run_id);
+      // Settle reads the directory this copy went to.
+      if (entry && !entry.key) entry.key = key;
+    } else {
+      this.pulled.delete(run.run_id);
+    }
+    return whole;
   }
 
   // jaiph names a run's directory <date>/<HH-MM-SS>-<source> from the
@@ -164,12 +179,19 @@ export class RemoteRuns extends RunsReader {
   // After run `run` has settled, the copy here is the one the factory uses:
   // `worker` is told to delete its own (DELETE /runs/{id}, jaiph 0.16.4 and
   // later). An older jaiph answers 404 or 405; any failure leaves the run on
-  // the worker, to go when its container does. Never throws.
+  // the worker, to go when its container does. A run is deleted only after
+  // a verified full pull in this process; after a restart, or when anything
+  // is missing, it stays. Never throws.
   async release(worker, run) {
     if (!worker || !run?.run_id || !this.deletes(worker)) return false;
+    if (!this.pulled.has(run.run_id)) {
+      this.log(`${worker.label} keeps run ${run.run_id}: its copy here was not verified complete in this session`);
+      return false;
+    }
     try {
       const status = await rawDelete(worker, `/runs/${encodeURIComponent(run.run_id)}`);
       if (![204, 404, 405].includes(status)) this.log(`${worker.label} did not delete run ${run.run_id}: ${status}`);
+      if (status === 204) this.pulled.delete(run.run_id);
       return status === 204;
     } catch {
       return false;
@@ -195,36 +217,57 @@ export class RemoteRuns extends RunsReader {
     this.printed.set(key, { bytes, at: last && last.bytes === bytes ? last.at : Date.now() });
   }
 
+  // Copies the artifacts of a finished run. Resolves true when the listing
+  // arrived whole and every listed artifact is here at its listed size. A 200
+  // with an empty list is a run with no artifacts; a 404 on the listing is a
+  // worker that does not know the run.
   async artifactsOf(worker, run, dir) {
     const id = encodeURIComponent(run.run_id);
     const listed = await rawGet(worker, `/runs/${id}/artifacts`, { limit: 5_000_000 });
-    if (!listed) return;
+    if (!listed) {
+      this.log(`${worker.label} has no artifact listing for run ${run.run_id}`);
+      return false;
+    }
+    if (listed.cut || listed.truncated) return false;
     let list = [];
     try {
       const json = JSON.parse(listed.data.toString("utf8"));
       list = Array.isArray(json) ? json : json.artifacts ?? json.files ?? [];
     } catch {
-      return;
+      return false;
     }
-    for (const item of list.slice(0, 500)) {
+    if (!Array.isArray(list)) return false;
+    let whole = true;
+    for (const item of list) {
       const path = typeof item === "string" ? item : String(item?.path ?? item?.name ?? "");
       if (!safe(path)) continue;
       const file = join(dir, "artifacts", path);
-      if (typeof item?.size === "number" && existsSync(file) && statSync(file).size === item.size) continue;
+      const size = typeof item?.size === "number" ? item.size : null;
+      if (size !== null && existsSync(file) && statSync(file).size === size) continue;
       const got = await rawGet(worker, `/runs/${id}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`, { limit: ARTIFACT_LIMIT, until: 300000 });
-      if (!got) continue;
+      if (!got) {
+        whole = false;
+        continue;
+      }
       if (got.truncated) {
         this.log(`artifact ${path} of run ${run.run_id} is over ${Math.round(ARTIFACT_LIMIT / 1e6)} MB and was not copied`);
+        whole = false;
+        continue;
+      }
+      if (got.cut || (size !== null && got.data.length !== size)) {
+        this.log(`artifact ${path} of run ${run.run_id} arrived ${got.data.length} bytes${size === null ? " and was cut short" : ` of ${size}`}`);
+        whole = false;
         continue;
       }
       write(file, got.data);
     }
+    return whole;
   }
 }
 
 // One GET on `worker`'s API, as bytes. `until`: stop reading after this many
 // ms and keep what came (a journal still being written). `limit`: stop at
-// this many bytes and say so. Returns null on a 404. A connection that fails
+// this many bytes and say so; `cut` says `until` ended the read. Returns null on a 404. A connection that fails
 // throws an error with `timeout` set, the way a call that got no answer
 // does, so the caller leaves the run alone.
 export async function rawGet(worker, path, { limit = 2_000_000, until = 8000 } = {}) {
@@ -232,6 +275,7 @@ export async function rawGet(worker, path, { limit = 2_000_000, until = 8000 } =
   const chunks = [];
   let size = 0;
   let truncated = false;
+  let cut = false;
   let timer;
   try {
     const response = await fetch(`${worker.url}${path}`, {
@@ -241,9 +285,10 @@ export async function rawGet(worker, path, { limit = 2_000_000, until = 8000 } =
     if (response.status === 404) return null;
     if (!response.ok) throw Object.assign(new Error(`${worker.label} GET ${path}: ${response.status}`), { status: response.status });
     const reader = response.body.getReader();
-    const late = new Promise((wake) => { timer = setTimeout(() => wake({ done: true }), until); });
+    const late = new Promise((wake) => { timer = setTimeout(() => wake({ done: true, late: true }), until); });
     for (;;) {
-      const { value, done } = await Promise.race([reader.read(), late]);
+      const { value, done, late: ended } = await Promise.race([reader.read(), late]);
+      if (ended) cut = true;
       if (done) break;
       size += value.length;
       if (size > limit) { truncated = true; break; }
@@ -256,7 +301,7 @@ export async function rawGet(worker, path, { limit = 2_000_000, until = 8000 } =
   } finally {
     clearTimeout(timer);
   }
-  return { data: Buffer.concat(chunks), truncated };
+  return { data: Buffer.concat(chunks), truncated, cut };
 }
 
 // One DELETE on `worker`'s API. Resolves the status; throws when there is no answer.

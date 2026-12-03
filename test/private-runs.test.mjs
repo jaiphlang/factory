@@ -151,7 +151,9 @@ test("a settled run is deleted from the container that kept it", async (t) => {
   const deleted = [];
   const worker = await serving(t, { deleted });
   const lines = [];
-  const runs = new RemoteRuns("/state/runs", null, { cacheDir: "/state/runs", workers: { byRun: () => worker }, viaApi: runsViaApi, deletes: keepsRuns, log: (line) => lines.push(line) });
+  const dir = join(mkdtempSync(join(tmpdir(), "private-release-")), "runs");
+  const runs = new RemoteRuns(dir, null, { cacheDir: dir, workers: { byRun: () => worker }, viaApi: runsViaApi, deletes: keepsRuns, log: (line) => lines.push(line) });
+  assert.equal(await runs.pull({ run_id: RUN_ID }, { run_id: RUN_ID, status: "succeeded", run_dir: `${PRIVATE_RUNS}/${DATE}/${NAME}` }), true);
   assert.equal(await runs.release(worker, { run_id: RUN_ID, status: "succeeded" }), true);
   assert.deepEqual(deleted, [`/runs/${RUN_ID}`]);
   assert.deepEqual(lines, []);
@@ -161,7 +163,9 @@ test("a jaiph without DELETE /runs is tolerated quietly", async (t) => {
   for (const deleteStatus of [404, 405]) {
     const worker = await serving(t, { deleteStatus });
     const lines = [];
-    const runs = new RemoteRuns("/state/runs", null, { cacheDir: "/state/runs", workers: { byRun: () => worker }, viaApi: runsViaApi, deletes: keepsRuns, log: (line) => lines.push(line) });
+    const dir = join(mkdtempSync(join(tmpdir(), "private-release-")), "runs");
+    const runs = new RemoteRuns(dir, null, { cacheDir: dir, workers: { byRun: () => worker }, viaApi: runsViaApi, deletes: keepsRuns, log: (line) => lines.push(line) });
+    await runs.pull({ run_id: RUN_ID }, { run_id: RUN_ID, status: "succeeded", run_dir: `${PRIVATE_RUNS}/${DATE}/${NAME}` });
     assert.equal(await runs.release(worker, { run_id: RUN_ID, status: "succeeded" }), false);
     assert.deepEqual(lines, [], `nothing logged for ${deleteStatus}`);
   }
@@ -244,4 +248,92 @@ test("a journal with no usable start gives no directory", () => {
   assert.equal(runs.keyFromJournal("", "x"), null);
   assert.equal(runs.keyFromJournal(`${JSON.stringify({ type: "RUN_START", run_id: "x", ts: "soon", source: "factory.jh" })}\n`, "x"), null);
   assert.equal(runs.keyFromJournal(`${JSON.stringify({ type: "RUN_START", run_id: "other", ts: "2026-12-03T08:12:40Z", source: "factory.jh" })}\n`, "x"), null, "another run's start is not this run's");
+});
+
+// A stand-in whose artifact listing and artifact are set by the test.
+// `listing`: [status, body]; `served`: what the artifact's body is.
+async function limping(t, { listing, served = PATCH }) {
+  const deleted = [];
+  const journal = `${JSON.stringify({ type: "RUN_START", ts: "2026-12-02T10:00:00.000Z", run_id: RUN_ID })}\n`;
+  const server = createServer((req, res) => {
+    if (req.method === "DELETE") {
+      deleted.push(req.url);
+      return res.writeHead(204).end();
+    }
+    if (req.url === `/runs/${RUN_ID}/events`) return res.writeHead(200).end(journal);
+    if (req.url === `/runs/${RUN_ID}/artifacts`) return res.writeHead(listing[0], { "content-type": "application/json" }).end(listing[1] ?? "");
+    if (req.url === `/runs/${RUN_ID}/artifacts/changes.patch`) return res.writeHead(200).end(served);
+    res.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const worker = new Worker(config(), "agent");
+  worker.url = `http://127.0.0.1:${server.address().port}`;
+  const dir = join(mkdtempSync(join(tmpdir(), "private-limp-")), "runs");
+  const lines = [];
+  const runs = new RemoteRuns(dir, null, { cacheDir: dir, workers: { byRun: () => worker }, viaApi: runsViaApi, deletes: keepsRuns, log: (line) => lines.push(line) });
+  const run = { run_id: RUN_ID, status: "succeeded", run_dir: `${PRIVATE_RUNS}/${DATE}/${NAME}` };
+  return { worker, runs, run, deleted, lines, dir };
+}
+const listed = (size) => [200, JSON.stringify({ artifacts: [{ path: "changes.patch", size }] })];
+
+test("an artifact that arrives shorter than listed is not a complete copy, and is never deleted from its worker", async (t) => {
+  const { worker, runs, run, deleted } = await limping(t, { listing: listed(PATCH.length), served: PATCH.slice(0, 20) });
+  assert.equal(await runs.pull({ run_id: RUN_ID }, run), false);
+  assert.equal(await runs.release(worker, run), false);
+  assert.deepEqual(deleted, [], "the run stays on its worker");
+});
+
+test("a listing the worker does not know (404) is not complete, an empty one (200) is", async (t) => {
+  const unknown = await limping(t, { listing: [404] });
+  assert.equal(await unknown.runs.pull({ run_id: RUN_ID }, unknown.run), false);
+  assert.equal(await unknown.runs.release(unknown.worker, unknown.run), false);
+  assert.deepEqual(unknown.deleted, []);
+  const none = await limping(t, { listing: [200, JSON.stringify({ artifacts: [] })] });
+  assert.equal(await none.runs.pull({ run_id: RUN_ID }, none.run), true);
+  assert.equal(await none.runs.release(none.worker, none.run), true);
+});
+
+test("a run not pulled in this process is not deleted", async (t) => {
+  const { worker, runs, run, deleted, lines } = await limping(t, { listing: listed(PATCH.length) });
+  assert.equal(await runs.release(worker, run), false);
+  assert.deepEqual(deleted, []);
+  assert.match(lines.join("\n"), /not verified complete/);
+  assert.equal(await runs.pull({ run_id: RUN_ID }, run), true);
+  assert.equal(await runs.release(worker, run), true);
+});
+
+// settle: an incomplete copy of a finished run is pulled again next tick.
+test("settle leaves a run with an incomplete copy active, and settles it after several tries", async () => {
+  const { settle } = await import("../server/factory/settle.mjs");
+  const entry = { run_id: "r1", def: "selfcheck", role: "agent" };
+  const active = [entry];
+  const worker = { label: "worker", remote: false, getRun: async (id) => ({ run_id: id, status: "succeeded", result_text: "{}" }) };
+  let pulls = 0;
+  const factory = {
+    workers: { byRun: () => worker },
+    runs: { keys: () => [], keeps: () => true, pull: async () => (pulls += 1, false), release: async () => false },
+    store: { removeActive: (id) => active.splice(active.findIndex((item) => item.run_id === id), 1), state: { active, env: null }, saveState() {} },
+    log() {},
+    parseResult: () => ({}),
+  };
+  for (let tick = 1; tick <= 4; tick++) {
+    await settle(factory, entry);
+    assert.equal(active.length, 1, `still active after try ${tick}`);
+  }
+  await settle(factory, entry);
+  assert.equal(active.length, 0, "settled once it stayed incomplete");
+  assert.equal(pulls, 5);
+});
+
+test("a missing patch says where it looked", async () => {
+  const { takePatch } = await import("../server/factory/settle.mjs");
+  const make = (key, resolved) => ({ runs: { keyForRunId: () => key, resolve: () => resolved, artifactFile: () => null } });
+  const run = { run_id: "r1" };
+  assert.throws(() => takePatch(make(null, null), {}, run, {}, "built"), /No run directory was found for run r1/);
+  assert.throws(() => takePatch(make("k", null), {}, run, {}, "built"), /Looked in run directory k, which does not exist/);
+  const dir = mkdtempSync(join(tmpdir(), "no-artifacts-"));
+  assert.throws(() => takePatch(make("k", dir), {}, run, {}, "built"), /run directory k, which exists; its artifacts folder does not exist/);
+  mkdirSync(join(dir, "artifacts"));
+  assert.throws(() => takePatch(make("k", dir), {}, run, {}, "built"), /artifacts folder exists but has no changes.patch/);
 });
