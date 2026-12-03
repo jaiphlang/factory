@@ -9,17 +9,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CANDIDATES = [
-  process.env.CHROME,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-].filter(Boolean);
+export const CONTAINER_CHROME = "/opt/chrome-headless-shell/chrome-headless-shell";
+export const NO_CHROME_MESSAGE = "no worker-image Chrome here; run it through the worker image: docker run --rm -v \"$PWD\":/repo -w /repo --entrypoint npm jaiph-factory/worker:latest run design:check";
 
 export const PAGE = fileURLToPath(new URL("../web/design-preview.html", import.meta.url));
 export const REFERENCE = fileURLToPath(new URL("../docs/design/design.png", import.meta.url));
 
-export function findChrome() {
-  return CANDIDATES.find((path) => existsSync(path)) ?? null;
+// The reference is rendered by the worker image's pinned headless Chrome, so
+// only that one is used: FACTORY_CHROME first, then the container path. A
+// desktop Chrome renders differently and can never match the reference.
+export function findChrome(env = process.env, exists = existsSync) {
+  return [env.FACTORY_CHROME, CONTAINER_CHROME].filter(Boolean).find((path) => exists(path)) ?? null;
 }
 
 // The PNG bytes of a fresh render.
@@ -27,7 +27,7 @@ export function renderPreview(chrome) {
   const dir = mkdtempSync(join(tmpdir(), "design-render-"));
   const shot = join(dir, "design.png");
   try {
-    execFileSync(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-prefers-reduced-motion",
+    execFileSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--force-prefers-reduced-motion",
       "--force-device-scale-factor=1", "--window-size=1600,5000", `--screenshot=${shot}`, `file://${PAGE}?static`], { stdio: "ignore", timeout: 60000 });
     return readFileSync(shot);
   } finally {

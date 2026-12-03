@@ -30,6 +30,10 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && node --version && npm --version && jaiph --version
+# The design reference (docs/design/design.png) is rendered by the base
+# image's pinned headless Chrome; a base without it must fail the build.
+RUN test -x /opt/chrome-headless-shell/chrome-headless-shell \
+ || { echo "missing /opt/chrome-headless-shell/chrome-headless-shell in the base image" >&2; exit 1; }
 COPY --chown=root:root contract.json /opt/factory/contract.json
 COPY --chown=root:root demo /opt/factory/demo
 COPY --chown=root:root docker/worker-entrypoint.sh /opt/factory/worker-entrypoint.sh

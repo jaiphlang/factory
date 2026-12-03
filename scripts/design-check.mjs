@@ -1,13 +1,17 @@
 // Compares a fresh render of the design preview with docs/design/design.png
 // (docs/visual-guide.md); `--update` rewrites the reference after an approved
-// design change. Without Chrome it says so and exits 0.
+// design change. Without the worker image's Chrome, check says so and exits 0; --update refuses.
 import { existsSync, writeFileSync } from "node:fs";
-import { digest, findChrome, REFERENCE, renderPreview } from "../test/design-render.mjs";
+import { digest, findChrome, NO_CHROME_MESSAGE, REFERENCE, renderPreview } from "../test/design-render.mjs";
 import { readFileSync } from "node:fs";
 
 const chrome = findChrome();
 if (!chrome) {
-  console.log("design:check skipped: no Chrome found (set CHROME to its path)");
+  if (process.argv.includes("--update")) {
+    console.error(`design:lock refused: ${NO_CHROME_MESSAGE}`);
+    process.exit(1);
+  }
+  console.log(`design:check skipped: ${NO_CHROME_MESSAGE}`);
   process.exit(0);
 }
 const shot = renderPreview(chrome);

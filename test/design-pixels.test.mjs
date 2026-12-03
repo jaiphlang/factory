@@ -1,16 +1,16 @@
 // The design preview, rendered, must match docs/design/design.png pixel for
-// pixel (docs/visual-guide.md). It needs a local Chrome; where there is none
-// (the factory's Linux container) the test is skipped and the lock test
-// (design-lock.test.mjs) still guards every token and rule.
+// pixel (docs/visual-guide.md). It needs the worker image's headless Chrome;
+// elsewhere it is skipped and the lock test (design-lock.test.mjs) still
+// guards every token and rule.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { digest, findChrome, REFERENCE, renderPreview } from "./design-render.mjs";
+import { digest, findChrome, NO_CHROME_MESSAGE, REFERENCE, renderPreview } from "./design-render.mjs";
 
 const chrome = findChrome();
 
-test("the design preview renders exactly as docs/design/design.png", { skip: chrome ? false : "no Chrome on this machine" }, () => {
+test("the design preview renders exactly as docs/design/design.png", { skip: chrome ? false : NO_CHROME_MESSAGE }, () => {
   const shot = renderPreview(chrome);
   if (digest(shot) === digest(readFileSync(REFERENCE))) return;
   const out = REFERENCE.replace(/\.png$/, ".new.png");
