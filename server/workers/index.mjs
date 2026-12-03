@@ -19,6 +19,8 @@
 // With "worker_host" in factory.json (experimental), the agent worker runs on
 // that host over ssh (remote.mjs), as a container or a process to match the
 // isolation, and the host worker stays here. Without it nothing here uses ssh.
+//
+// Each agent worker has a connector (connector.mjs) that says where it runs.
 
 import { shipGrantMap } from "../core/ship-env.mjs";
 import { AGENT_SECRETS, keepsRuns, runsViaApi, startAgent } from "./commands.mjs";
@@ -26,7 +28,7 @@ import { adoptOrphans, letGo, stopRetired } from "./drain.mjs";
 import { cloneFlows, flowsTree, stampProblems, workerProblems } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
 import { HostKeys } from "./host-key.mjs";
-import { RemoteWorker } from "./remote.mjs";
+import { RemoteWorker, attachConnector } from "./connector.mjs";
 import { DockerGate, NOT_RESPONDING_NOTICE, Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
 export { RemoteWorker, Worker, WorkerBusy, imageExists, keepsRuns, runsViaApi };
@@ -60,7 +62,7 @@ export class Workers {
     // The in-flight runs (run_id, role), set by the owner of the ledger.
     this.activeRuns = () => [];
     this.host = new Worker(config, this.split ? "host" : "all", log, this.gate);
-    this.agent = this.split ? this.newAgent(log) : this.host;
+    this.agent = this.split ? this.newAgent(log) : attachConnector(this.host);
     // Agent containers replaced while they had runs in flight. Each keeps
     // only the runs it is serving (worker.runs) until they settle, then stops.
     this.retired = [];
@@ -79,7 +81,7 @@ export class Workers {
   }
 
   newAgent(log = this.agent.log) {
-    return this.remote ? new RemoteWorker(this.config, log, this.keys) : new Worker(this.config, "agent", log, this.gate);
+    return attachConnector(this.remote ? new RemoteWorker(this.config, log, this.keys) : new Worker(this.config, "agent", log, this.gate));
   }
 
   for(def) {
@@ -330,7 +332,7 @@ export class Workers {
 
   // What Settings shows about the remote worker, or null without one.
   remoteInfo() {
-    return this.remote ? this.agent.info() : null;
+    return this.remote ? this.agent.connector?.info() ?? null : null;
   }
 
   // Goes back to the clone's workflows once they changed since they failed

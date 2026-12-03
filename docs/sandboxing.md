@@ -1,6 +1,6 @@
 # Decision: sandboxing
 
-**Summary.** Status: **proposed**, steps 1 and 2 built (record written 2026-12-02). The factory reaches its agent worker in one way, whatever runs it. A **connector**, one per place that can run a worker (local Docker, a host over ssh, later a sandbox service), starts and stops the worker and puts files in. Everything about runs goes through the worker's own HTTP API, `jaiph serve`, which stays a general tool with nothing added for the factory but the deletion of finished runs. Nothing is shared on disk. This record replaces the Firecracker decision: a microVM or a hosted sandbox becomes one more connector, not a second design. [Isolation](isolation.md) owns what runs today.
+**Summary.** Status: **proposed**, steps 1 and 2 built, and the connector interface in place (record written 2026-12-02). The factory reaches its agent worker in one way, whatever runs it. A **connector**, one per place that can run a worker (local Docker, a host over ssh, later a sandbox service), starts and stops the worker and puts files in. Everything about runs goes through the worker's own HTTP API, `jaiph serve`, which stays a general tool with nothing added for the factory but the deletion of finished runs. Nothing is shared on disk. This record replaces the Firecracker decision: a microVM or a hosted sandbox becomes one more connector, not a second design. [Isolation](isolation.md) owns what runs today.
 
 ## The problem
 
@@ -57,6 +57,8 @@ How each connector puts files in:
 ## Order of work
 
 Each step ships alone, and Docker keeps working throughout.
+
+0. **The connector interface.** Built: `server/workers/connector.mjs` defines `start`, `stop`, `health`, `info` and `facts`, with a process, a Docker and an ssh connector around the existing workers. Nothing changes for users. Its header lists the `remote`, `docker` and `split` checks in `Workers` that the interface will replace.
 
 1. **Runs through the API for local Docker.** Built: the agent container keeps its runs at `/jaiph-runs` and the factory copies them into `<state>/runs` ([isolation](isolation.md#how-the-factory-reads-an-agents-runs)). `FACTORY_WORKER_RUNS=mount` falls back to the shared directory while this proves itself.
 2. **Delete settled runs from the worker.** Built in the factory; needs jaiph 0.16.4 (`DELETE /runs/{id}`) in the worker image.

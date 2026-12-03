@@ -24,13 +24,18 @@ export const PRIVATE_RUNS = "/jaiph-runs";
 // A local Docker agent worker keeps its runs inside its container; the
 // factory reads them through the worker's API, as it does a remote one's
 // (workspace/remote-runs.mjs). FACTORY_WORKER_RUNS=mount shares the runs
-// directory instead, as before.
+// directory instead, as before. An agent worker's connector says so in its
+// facts (connector.mjs); a worker made without one works it out here.
 export function keepsRuns(worker) {
+  const facts = worker?.connector?.facts;
+  if (facts) return facts.keepsRuns;
   return worker?.role === "agent" && !worker.remote && worker.config?.isolation === "docker" && worker.config?.workerRuns === "api";
 }
 
 // Whether the factory reads this worker's runs through its API.
 export function runsViaApi(worker) {
+  const facts = worker?.connector?.facts;
+  if (facts) return !facts.sharesRunsDirectory;
   return Boolean(worker?.remote) || keepsRuns(worker);
 }
 
