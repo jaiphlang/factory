@@ -11,6 +11,19 @@
 //                  sentence on why it is down and when (ms since the epoch)
 //                  the next start is tried.
 //   info()         what Settings shows about it, or null when it shows nothing.
+//   put(name, dir, mode) copies dir into the worker at /inputs/<name>.
+//                  "replace" (the default) deletes the older copy first.
+//                  "overlay" adds the files and deletes nothing: a run uses
+//                  it while another already holds the handoff, so the first
+//                  keeps its files. The tree is then root-owned and sealed,
+//                  so the agent cannot write or delete it. A replace, an
+//                  overlay and a remove restore owner write first: the
+//                  container drops every capability, so root cannot unlink
+//                  a mode-555 directory. The name handoff is also visible
+//                  at /handoff, the path workflows already read.
+//   remove(name)   deletes that copy, including when the run failed, after
+//                  restoring owner write. It runs when the last run holding
+//                  that handoff has ended.
 //   facts          { keepsRuns, deletesRuns, needsHostKey,
 //                    survivesFactoryRestart, sharesRunsDirectory }:
 //                  keepsRuns: runs sit in a store private to the worker (a
@@ -23,10 +36,11 @@
 // The three connectors wrap the existing workers and add nothing to them:
 // ProcessConnector (host isolation), DockerConnector (Worker running
 // docker), SshConnector (RemoteWorker, RemoteHome and the tunnel). Only the
-// agent worker has one; the host worker has none. Bind mounts and the ssh
-// mirror stay inputs of the wrapped worker. A connector is attached to the
-// worker as `worker.connector` by attachConnector, called where the workers
-// are made (index.mjs), so worker.mjs does not know about connectors.
+// agent worker has one; the host worker has none. Handoff files go through
+// put and remove (inputs.mjs). Other bind mounts and the ssh mirror stay
+// inputs of the wrapped worker. A connector is attached to the worker as
+// `worker.connector` by attachConnector, called where the workers are made
+// (index.mjs), so worker.mjs does not know about connectors.
 //
 // Nothing in Workers (index.mjs) or the code around it asks whether the agent
 // worker is `remote`, `docker` or `split`: it calls the connector or reads its
@@ -36,9 +50,9 @@
 //   - keepsRuns / runsViaApi (commands.mjs) fall back to the configuration for
 //     a worker made without a connector (tests, and the role "host" worker,
 //     which has none); with a connector they read `facts`.
-//   - dockerCommand (commands.mjs) builds the container's bind mounts, and
-//     RemoteWorker keeps the ssh mirror: both are inputs of the wrapped worker,
-//     not behind the interface (the next issue moves the handoff files).
+//   - dockerCommand (commands.mjs) builds the container's other bind mounts
+//     (clone, scratch, context, archive). Handoff files are put(), not a mount.
+//     RemoteWorker keeps the ssh mirror of the clone.
 //   - Workers.split is `agent !== host`, and Workers.remote is
 //     `facts.overNetwork`: derived, kept because tests read them.
 //   - dockerBack and revive read the worker's own `retryMs` / `backoffMs`
@@ -55,6 +69,7 @@ import { NOT_RESPONDING_NOTICE } from "./docker-gate.mjs";
 import { holdsLiveRun } from "./drain.mjs";
 import { imageReady, stopContainer } from "./containers.mjs";
 import { HostKeys } from "./host-key.mjs";
+import { copyReadOnly, dropContainer, dropSshDir, localInput, putContainer, putSshDir, removeLocal, sshRunner } from "./inputs.mjs";
 import { RemoteWorker } from "./remote.mjs";
 import { Worker } from "./worker.mjs";
 
@@ -96,9 +111,16 @@ class Connector {
   }
 
   // One docker command on the machine that runs the worker's container.
-  docker(args) {
-    return (this.ctx?.gate ?? this.worker.gate).call(args);
+  // `input` is piped to its stdin (the tar put extracts).
+  docker(args, input) {
+    return (this.ctx?.gate ?? this.worker.gate).call(args, input ? { input } : {});
   }
+
+  put() {
+    throw new Error("This worker has nowhere to put files.");
+  }
+
+  async remove() {}
 
   // Said in place of a down worker's own reason while Docker does not answer.
   notice() {
@@ -127,6 +149,16 @@ class Connector {
 export class ProcessConnector extends Connector {
   constructor(worker, ctx) {
     super(worker, { keepsRuns: false, deletesRuns: false, sharesRunsDirectory: true }, ctx);
+  }
+
+  // The agent process reads <state>/handoff itself (host isolation has no
+  // sandbox). This copy is the read-only tree put() promises.
+  put(name, dir, mode = "replace") {
+    copyReadOnly(dir, localInput(this.worker.config, name), mode);
+  }
+
+  remove(name) {
+    removeLocal(this.worker.config, name);
   }
 }
 
@@ -159,6 +191,22 @@ export class DockerConnector extends Connector {
   notice() {
     return (this.ctx?.gate ?? this.worker.gate).suspect ? NOT_RESPONDING_NOTICE : "";
   }
+
+  // tar into the container as root, then check the agent user cannot write.
+  // Every docker call goes through runDocker, the stand-in tests replace.
+  put(name, dir, mode = "replace") {
+    return putContainer((args, input) => this.exec(args, input), this.worker.container, name, dir, mode);
+  }
+
+  remove(name) {
+    return dropContainer((args) => this.exec(args), this.worker.container, name);
+  }
+
+  // The factory's runDocker when this connector was attached there; the
+  // worker's own gate when the worker was made alone.
+  exec(args, input) {
+    return this.ctx ? this.ctx.runDocker(args, input) : this.docker(args, input);
+  }
 }
 
 // A host over ssh: a container or a process there, reached through a tunnel.
@@ -174,6 +222,19 @@ export class SshConnector extends Connector {
 
   docker(args) {
     return this.worker.docker(args);
+  }
+
+  // A container on the host: the same docker exec, over ssh. A process there:
+  // a tar into the directory path() already returns, then made read-only.
+  // overlay is the copy script's add-over mode; replace deletes first.
+  put(name, dir, mode = "replace") {
+    if (this.worker.config?.isolation === "docker") return putContainer(sshRunner(this.worker), this.worker.container, name, dir, mode);
+    return putSshDir(this.worker, name, dir, mode);
+  }
+
+  remove(name) {
+    if (this.worker.config?.isolation === "docker") return dropContainer(sshRunner(this.worker), this.worker.container, name);
+    return dropSshDir(this.worker, name);
   }
 
   // A remote agent never starts on a mirror older than the clone.

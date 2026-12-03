@@ -37,7 +37,11 @@ test("demo factory: the tick fills every slot by the picker, with none reserved 
   // The host worker is down, so nothing syncs or lands; agent work still runs.
   workers.host.error = "The host worker is a stand-in.";
   workers.host.triedAt = Date.now();
-  Object.assign(workers.agent, { url: "http://127.0.0.1:1", child: {} });
+  Object.assign(workers.agent, { url: "http://127.0.0.1:1", child: {}, container: "stand-in" });
+  workers.runDocker = async (_args, input) => {
+    if (input) for await (const chunk of input) chunk;
+    return { ok: true, stdout: "", stderr: "" };
+  };
 
   const store = new Store(join(state, "ledger"));
   const issue = (title, fields) => {

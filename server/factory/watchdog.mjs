@@ -152,12 +152,13 @@ function orphans(factory, state, seen, now) {
 
 // Runs whose worker is gone for good: a retired container that exited with
 // no restart coming. The worker that takes new runs is started again instead.
-function staleRuns(factory) {
+async function staleRuns(factory) {
   const current = factory.workers.current();
   for (const entry of [...factory.store.state.active]) {
     const worker = factory.workers.byRun(entry);
     if (!worker?.down || current.includes(worker)) continue;
     factory.store.removeActive(entry.run_id);
+    await factory.workers?.releaseRun?.(entry.run_id);
     const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
     const why = `The worker running ${entry.def} run ${short(entry.run_id)} is gone`;
     if (issue && entry.stage && issue.state === STAGES[stageKey(entry.stage)]?.during) requeue(factory, issue, entry.stage, why, "cleared the run and put the issue back in line");
@@ -303,7 +304,7 @@ export async function watch(factory, now = Date.now(), mono = null) {
   const seen = new Set();
   const symptoms = [];
   orphans(factory, state, seen, now);
-  staleRuns(factory);
+  await staleRuns(factory);
   await revive(factory, state, symptoms, now);
   const over = runs(factory, state, symptoms, now);
   if (over.length) await factory.stopOverBudget(over);

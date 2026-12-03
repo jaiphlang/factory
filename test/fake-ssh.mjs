@@ -102,6 +102,19 @@ if (forward >= 0) {
     process.exit(0);
   }
   if (remote.includes("'docker' 'ps'") || remote.includes("'docker' 'stop'")) { record(); process.exit(0); }
+  if (remote.includes("'docker' 'exec'")) {
+    const chunks = [];
+    process.stdin.on("data", (chunk) => chunks.push(chunk));
+    process.stdin.on("end", () => {
+      const bytes = Buffer.concat(chunks);
+      const count = fs.readdirSync(dir).filter((entry) => entry.startsWith("copy-")).length;
+      const file = bytes.length ? "copy-" + count + ".tar" : "";
+      if (file) fs.writeFileSync(path.join(dir, file), bytes);
+      record({ exec: true, remote, bytes: bytes.length, file });
+      process.exit(0);
+    });
+    return;
+  }
   let input = "";
   let started = false;
   process.stdin.setEncoding("utf8");

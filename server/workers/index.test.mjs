@@ -58,6 +58,9 @@ test("the agent container runs the resolved image and never pulls it", async () 
   assert.ok(mounts.every((mount) => sourceOf(mount) !== "/state" && !sourceOf(mount).endsWith("/local.json")), "the state directory and local.json stay unmounted");
   assert.ok(!args.some((arg) => arg.includes("local.json")), "local.json is not an argument");
   assert.equal(args[args.indexOf("--read-only")], "--read-only", "the rest of the container is read-only too");
+  assert.ok(!mounts.some((mount) => mount.includes("/handoff") || mount.includes(config("worker:1").handoffDir)), "handoff is not a bind mount");
+  assert.ok(args.includes("/inputs:mode=755,size=1g"), "put files land on a root-writable tmpfs");
+  assert.ok(args.includes("/handoff:mode=755,size=1g"), "workflows still read /handoff");
 
   // The last good workflows: mounted read-only beside the clone, which stays the workspace.
   const fallback = (await new Worker(config("worker:1"), "agent").dockerCommand("/state/last-good/abc")).args;

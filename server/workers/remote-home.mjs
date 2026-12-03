@@ -1,7 +1,8 @@
 // Where a remote agent worker keeps its files, on the host: the read-only
-// mirror of the factory's clone, the handoff files, the scratch clones and
-// the run journals. Only the mirror and the handoff files travel from here
-// (over ssh, as a tar); scratch and runs are created there and stay there.
+// mirror of the factory's clone, the scratch clones and the run journals.
+// Only the mirror travels from here as a mount. Handoff files are put in
+// before a run (connector put), over ssh, not bind-mounted. Scratch and
+// runs are created there and stay there.
 // The factory reads runs through the worker's API (workspace/remote-runs.mjs).
 //
 // Each HEAD of the clone gets its own mirror directory, named by the commit:
@@ -26,9 +27,10 @@ export const COPY_SCRIPT = [
   'if [ "$mode" = mirror ] && [ -e "$dir.done" ]; then cat >/dev/null; exit 0; fi',
   'mkdir -p "$dir" || exit 1',
   'chmod -R u+w "$dir" 2>/dev/null',
-  'if [ "$mode" = mirror ]; then find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + || exit 1; fi',
+  'if [ "$mode" = mirror ] || [ "$mode" = replace ]; then find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + || exit 1; fi',
   'tar -xf - -C "$dir" || exit 1',
   'if [ "$mode" = mirror ]; then chmod -R a-w "$dir" && : > "$dir.done"; fi',
+  'if [ "$mode" = replace ]; then chmod -R a-w "$dir" && find "$dir" -type d -exec chmod a+rx {} +; fi',
 ].join("\n");
 
 // Runs on the host: `prune.sh <mirror root> <name>...` removes every mirror
@@ -132,7 +134,6 @@ export class RemoteHome extends Worker {
     this.mirrored = "";
     this.mirrorDir = "";
     await this.mirror();
-    await this.sendHandoff();
   }
 
   mapPath(path) {
@@ -178,10 +179,6 @@ export class RemoteHome extends Worker {
     await this.ssh(["sh", "-c", PRUNE_SCRIPT, "jaiph-factory-prune", `${this.base}/mirror`, ...keep]);
   }
 
-  sendHandoff() {
-    return this.copy(this.config.handoffDir, `${this.base}/handoff`, "overlay");
-  }
-
   // `tar` of `source` into `target` on the host, through ssh's stdin.
   copy(source, target, mode) {
     if (!existsSync(source)) return Promise.resolve();
@@ -208,10 +205,4 @@ export class RemoteHome extends Worker {
     });
   }
 
-  // The handoff files are current before an agent starts. The mirror is not
-  // changed here: Workers.invoke starts a new worker when the clone moved.
-  async invoke(def, args, key) {
-    await this.sendHandoff();
-    return super.invoke(def, args, key);
-  }
 }

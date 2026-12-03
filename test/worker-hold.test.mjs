@@ -41,7 +41,11 @@ test("with only the host worker down, agent runs settle and no host def starts",
   const workers = new Workers(config);
   workers.host.error = "The host worker could not start: E_PARSE flows/host.jh.";
   workers.host.triedAt = Date.now();
-  Object.assign(workers.agent, { url: "http://127.0.0.1:1", child: {} });
+  Object.assign(workers.agent, { url: "http://127.0.0.1:1", child: {}, container: "stand-in" });
+  workers.runDocker = async (_args, input) => {
+    if (input) for await (const chunk of input) chunk;
+    return { ok: true, stdout: "", stderr: "" };
+  };
 
   const store = new Store(join(state, "ledger"));
   store.addActive({ run_id: "run-selfcheck", def: "selfcheck", role: "agent", by: "startup" });

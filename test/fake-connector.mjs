@@ -2,7 +2,10 @@
 // in-memory serve on loopback that knows the runs it is given. Tests use it
 // to drive the factory's own code without Docker or ssh.
 
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 export class FakeConnector {
   constructor({ token = "fake-token" } = {}) {
@@ -11,8 +14,29 @@ export class FakeConnector {
     // Run id -> { run, events, artifacts: { path: text } }, and what was asked.
     this.runs = new Map();
     this.calls = [];
+    this.bodies = [];
+    this.puts = [];
+    this.removes = [];
     this.server = null;
     this.stops = [];
+    // What a run would read at /handoff: the files put copied in.
+    this.root = mkdtempSync(join(tmpdir(), "fake-handoff-"));
+  }
+
+  async beforeRun() {}
+
+  // mode "overlay" adds files and deletes none. "replace" starts empty.
+  async put(name, dir, mode = "replace") {
+    this.puts.push({ name, dir, mode });
+    const dest = join(this.root, name);
+    if (mode !== "overlay") rmSync(dest, { recursive: true, force: true });
+    if (existsSync(dir)) cpSync(dir, dest, { recursive: true, force: true });
+    else if (mode !== "overlay" || !existsSync(dest)) mkdirSync(dest, { recursive: true });
+  }
+
+  async remove(name) {
+    this.removes.push(name);
+    rmSync(join(this.root, name), { recursive: true, force: true });
   }
 
   async start() {
@@ -26,6 +50,7 @@ export class FakeConnector {
     this.stops.push({ drain });
     await new Promise((done) => (this.server ? this.server.close(done) : done()));
     this.server = null;
+    rmSync(this.root, { recursive: true, force: true });
   }
 
   health() {
@@ -42,9 +67,15 @@ export class FakeConnector {
     const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     const post = /^\/(\w+)$/.exec(req.url);
     if (req.method === "POST" && post) {
-      const run = { run_id: req.headers["idempotency-key"], status: "running" };
-      this.runs.set(run.run_id, { run, events: [], artifacts: {} });
-      return json(200, run);
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        this.bodies.push(Buffer.concat(chunks).toString("utf8"));
+        const run = { run_id: req.headers["idempotency-key"], status: "running" };
+        this.runs.set(run.run_id, { run, events: [], artifacts: {} });
+        json(200, run);
+      });
+      return;
     }
     const found = /^\/runs\/([^/]+)(\/events|\/artifacts(?:\/(.+))?)?$/.exec(req.url);
     const hosted = found && this.runs.get(found[1]);

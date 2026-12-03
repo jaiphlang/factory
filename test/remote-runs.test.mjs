@@ -113,6 +113,10 @@ test("each HEAD has its own mirror directory: one a run started on keeps its tre
   // The handoff files are added over what is there.
   execFileSync("sh", ["-c", COPY_SCRIPT, "copy", mirror("new"), "overlay"], { input: pack({ "extra.txt": "x\n" }) });
   assert.equal(readFileSync(join(mirror("new"), "a.txt"), "utf8"), "after\n");
+  copy("new", pack({ "only.txt": "y\n" }), "replace");
+  assert.equal(existsSync(join(mirror("new"), "a.txt")), false, "replace drops what was there");
+  assert.equal(readFileSync(join(mirror("new"), "only.txt"), "utf8"), "y\n");
+  assert.equal(statSync(join(mirror("new"), "only.txt")).mode & 0o222, 0, "a replaced copy is not writable");
 });
 
 test("the container gets the host's mirror, scratch and runs; agents get the mirror read-only", () => {
@@ -134,6 +138,7 @@ test("the worker starts on a mirror of HEAD; a landing or a sync starts new runs
   const head = () => sh(cloneDir, "rev-parse", "HEAD");
   const first = head();
   assert.match(worker(), new RegExp(`'${agent.base}/mirror/${first}:/repo:ro'`));
+  assert.ok(!worker().includes(":/handoff"), "handoff is not a bind mount");
   assert.match(worker(), new RegExp(`'${agent.base}/scratch:/scratch'`));
   assert.match(worker(), new RegExp(`'${agent.base}/runs:/runs'`));
   assert.ok(!worker().includes(context.config.runsDir), "no path of this machine for the runs");
@@ -171,7 +176,7 @@ test("the worker starts on a mirror of HEAD; a landing or a sync starts new runs
   await workers.invoke("build", {}, "k").catch(() => {});
   assert.equal(copies().length, 3, "an agent never starts on a mirror older than the clone");
   assert.equal(copies()[2].target, `${workers.agent.base}/mirror/${third}`);
-  assert.ok(fake.calls().some((call) => call.copy && call.mode === "overlay"), "the handoff files travel too");
+  assert.ok(fake.calls().some((call) => call.exec && call.remote.includes("'tar'") && call.remote.includes("'-u' '0'")), "the handoff files are put into the container as root");
 });
 
 test("a run in flight shows its newest journal, output and status on every pull", async () => {

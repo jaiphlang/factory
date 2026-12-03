@@ -17,6 +17,7 @@ export function remoteReached(factory, entry) {
 export function failRemoteRun(factory, entry, text) {
   factory.remoteMisses?.delete(entry.run_id);
   factory.store.removeActive(entry.run_id);
+  void factory.workers?.releaseRun?.(entry.run_id);
   const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
   const stage = entry.stage ? stageKey(entry.stage) : "";
   if (issue && STAGES[stage] && issue.state === STAGES[stage].during) {

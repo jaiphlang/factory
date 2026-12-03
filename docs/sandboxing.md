@@ -7,9 +7,9 @@
 The factory talks to its agent worker in two ways at once ([isolation](isolation.md)):
 
 - **The API.** `jaiph serve` starts, checks and cancels runs, and serves a run's journal and artifacts.
-- **Shared folders.** Locally, Docker bind-mounts the clone, the handoff files, related repositories, the run archive, part of the ledger and scratch, and the factory reads partial work straight from disk.
+- **Shared folders.** Locally, Docker bind-mounts the clone, related repositories, the run archive, part of the ledger and scratch, and the factory reads partial work straight from disk. Handoff files are copied into the container before the run, not bind-mounted.
 
-The shared folders are why each new place to run agents is hard. The ssh worker has to copy the clone and handoff files as tar, rewrite the mount paths, and read runs through the API anyway. The mounts it does not move (`/context`, `/archive`, the ledger view, the factory's own files) must exist at the same paths on the host, so it works only where the host shares this machine's filesystem. A sandbox service has no shared disk at all.
+The shared folders are why each new place to run agents is hard. The ssh worker has to copy the clone as tar, rewrite the mount paths, and read runs through the API anyway. Handoff files are put in over ssh, not mounted, so the host does not need this machine's handoff directory. The mounts it does not move (`/context`, `/archive`, the ledger view, the factory's own files) must exist at the same paths on the host, so it works only where the host shares this machine's filesystem. A sandbox service has no shared disk at all.
 
 ## The decision
 
@@ -31,38 +31,38 @@ The host worker is not part of this. It writes the factory's clone during sync, 
 |---|---|---|
 | Run journals and artifacts | **API** (built). Copied into `<state>/runs` while the run is in flight and in full before it settles; the worker then deletes its own copy | Same; later on the `/events` stream instead of a poll |
 | The clone | Bind mount `/repo:ro` | Put in by the connector at a fixed path, one directory per commit, so the workflows do not change |
-| Handoff files | Bind mount `/handoff:ro` | Put in by the connector before the run that needs them |
+| Handoff files | Put in before the run, root-owned and sealed read-only, read at `/handoff` (built). While another run holds them, a put adds files and deletes nothing; otherwise it replaces. Owner write is restored, then the tree is sealed again | Same |
 | Related repositories | Bind mount `/context:ro`, refreshed in place | The factory still fetches them with your credentials, then the connector puts in a tree per changed commit. Each run is pinned to the versions it started with. A sibling factory's landed snapshot travels the same way, so siblings on other machines work too |
 | Audit data (ledger view, archive, recent runs) | Bind mounts | The factory computes the digest the audit needs; the connector puts in only that |
 | The factory's own files (entrypoint, contract, helpers) | Bind mounts from the installation | Put in once per worker start, stamped with the factory's version |
 | Partial work of a run cut off by its budget | Read from `<state>/scratch` | Written by the run as an artifact |
 | Credentials | `-e` at `docker run`, or ssh stdin | Unchanged: the connector's job |
 
-Inputs are never changed once put in, and are named by what they hold (`repo@<commit>`, `context-web@<commit>`). The factory removes one when no worker serving a run still uses it, as the ssh mirror does today.
+A content-addressed input is never changed once put in, and is named by what it holds (`repo@<commit>`, `context-web@<commit>`). The factory removes one when no worker serving a run still uses it, as the ssh mirror does today. Handoff is the shared tree those runs read at `/handoff`: a put while one of them holds it adds files and deletes nothing, and the tree is removed only when the last of them ends.
 
 How each connector puts files in:
 
 | Connector | Put files in |
 |---|---|
-| Local Docker | `docker exec -i -u 0 <container> tar -x -C /inputs/<name>`, into a tmpfs or volume of the container |
-| ssh | A tar over ssh (as the mirror does now), or the same `docker exec` run on the host |
+| Local Docker | `docker exec -i -u 0 <container> tar -x -C /inputs/<name>`, into a tmpfs, then sealed read-only. A later put or remove runs `chmod -R u+w` first, because `--cap-drop ALL` leaves root unable to unlink a mode-555 directory. An overlay put, used while another run holds the tree, skips the delete |
+| ssh | A tar over ssh (as the mirror does: `replace`, or `overlay` when another run holds the tree), or the same `docker exec` run on the host |
 | Sandbox service | The service's file API |
 
 ## What it costs
 
 - **Local Docker loses zero-copy reads.** It sends the repository when a worker starts and after each landing, and copies journals over HTTP. On one machine this is cheap; the ssh worker shows it works.
-- **Inputs must stay read-only to agents.** A bind mount with `:ro` stops even root. Put in by `docker exec -u 0`, the files belong to root and agents, which run as your uid, cannot change them, so this holds. A connector that cannot write as another user (some sandbox services) needs another guard: each run checks out the exact commit the factory named and verifies it with git (`transfer.fsckObjects`), which detects any change to the repository.
+- **Inputs must stay read-only to agents.** A bind mount with `:ro` stops even root. Put in by `docker exec -u 0`, the files belong to root and are sealed (`chmod a-w`, directories stay traversable). Agents, which run as your uid, cannot create, change or delete them; every put checks that as the agent user and refuses to leave the files in place if a write succeeded. `--cap-drop ALL` also takes CAP_DAC_OVERRIDE from root, so a later replace or remove restores owner write (`chmod -R u+w`) before it deletes, and an overlay put does the same before it adds files. Either put seals again. A connector that cannot write as another user (some sandbox services) needs another guard: each run checks out the exact commit the factory named and verifies it with git (`transfer.fsckObjects`), which detects any change to the repository.
 - **A container's runs live in a tmpfs** (4 GB) until each has settled; the factory then deletes it from the worker. A jaiph older than 0.16.4 has no delete, and its runs go when the container does.
 
 ## Order of work
 
 Each step ships alone, and Docker keeps working throughout.
 
-0. **The connector interface.** Built: `server/workers/connector.mjs` defines `start`, `stop`, `health`, `info` and `facts`, with a process, a Docker and an ssh connector around the existing workers. Nothing changes for users. `Workers`, the doctor, the workflows, `main.mjs` and the remote-runs reader call the connector or read its `facts` instead of checking `remote`, `docker` or `split`; the header lists the few checks that stay and why.
+0. **The connector interface.** Built: `server/workers/connector.mjs` defines `start`, `stop`, `health`, `info`, `facts`, `put` and `remove`, with a process, a Docker and an ssh connector around the existing workers. `Workers`, the doctor, the workflows, `main.mjs` and the remote-runs reader call the connector or read its `facts` instead of checking `remote`, `docker` or `split`; the header lists the few checks that stay and why.
 
 1. **Runs through the API for local Docker.** Built: the agent container keeps its runs at `/jaiph-runs` and the factory copies them into `<state>/runs` ([isolation](isolation.md#how-the-factory-reads-an-agents-runs)). `FACTORY_WORKER_RUNS=mount` falls back to the shared directory while this proves itself.
 2. **Delete settled runs from the worker.** Built in the factory; needs jaiph 0.16.4 (`DELETE /runs/{id}`) in the worker image.
-3. **Handoff, audit digest and partial work.** The connector puts handoff files in; the factory computes the audit digest; budget-cut runs write partial work as an artifact. Removes `/handoff`, `/ledger`, `/archive` and the `/runs` read-only mount, and the factory's reads of `<state>/scratch`.
+3. **Handoff, audit digest and partial work.** Handoff is built: the connector puts the files in before the run and removes them after, and the `/handoff` bind mount is gone. Still to do: the factory computes the audit digest, and budget-cut runs write partial work as an artifact. That removes `/ledger`, `/archive` and the `/runs` read-only mount, and the factory's reads of `<state>/scratch`.
 4. **The clone and related repositories as inputs.** Removes `/repo` and `/context`, with the git check above for connectors that cannot write as root.
 5. **The ssh worker on the same path.** Its connector starts the container, opens the tunnel and puts files in; the mount rewriting and the rule that paths must match on the host go away.
 

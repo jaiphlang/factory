@@ -160,6 +160,7 @@ export async function stopOverBudget(factory, found) {
     }
     const { kept, stored } = keepPartialWork(factory, entry, issue);
     factory.store.removeActive(entry.run_id);
+    await factory.workers?.releaseRun?.(entry.run_id);
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = "cancelled";
     const label = stageLabel(stage);

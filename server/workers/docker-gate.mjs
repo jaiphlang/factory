@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import { traceKill } from "../core/kill-trace.mjs";
 
 // Milliseconds, by the docker subcommand.
-export const TIMEOUTS = { version: 5000, info: 5000, stop: 40000, rm: 30000, inspect: 15000, create: 30000, ps: 15000, image: 15000 };
+export const TIMEOUTS = { version: 5000, info: 5000, stop: 40000, rm: 30000, inspect: 15000, create: 30000, ps: 15000, image: 15000, exec: 60000 };
 const DEFAULT_TIMEOUT = 30000;
 export const PROBE_BACKOFF = [5000, 15000, 30000, 60000];
 // Only these, timing out, show that the daemon itself is wedged.
@@ -63,28 +63,29 @@ export class DockerGate {
     };
   }
 
-  // One bounded docker command.
-  async call(args, { timeoutMs } = {}) {
+  // One bounded docker command. `input` is a stream or buffer piped to stdin
+  // (the tar a `docker exec` extracts).
+  async call(args, { timeoutMs, input } = {}) {
     if (this.suspect) {
       this.log(`${describe(args)} not issued: ${NOT_RESPONDING} since the ${this.suspect.command} that timed out`);
       return { ok: false, stdout: "", stderr: `${NOT_RESPONDING}; it is probed again soon`, blocked: true };
     }
-    const result = await this.timed(args, timeoutMs ?? this.timeoutFor(args));
+    const result = await this.timed(args, timeoutMs ?? this.timeoutFor(args), input);
     if (result.timedOut && SUSPECTING.has(args[0])) this.markSuspect(describe(args));
     return result;
   }
 
   // Runs one command, logging it and how long it took.
-  async timed(args, limit) {
+  async timed(args, limit, input) {
     const started = Date.now();
-    const result = await this.exec(args, limit);
+    const result = await this.exec(args, limit, input);
     const took = Date.now() - started;
     const outcome = result.timedOut ? `timed out after ${limit / 1000} s and was killed` : result.ok ? "ok" : `failed: ${result.stderr.trim().split("\n")[0]}`;
     this.log(`${describe(args)}: ${outcome} (${took} ms)`);
     return result;
   }
 
-  exec(args, limit) {
+  exec(args, limit, input) {
     return new Promise((done) => {
       let stdout = "";
       let stderr = "";
@@ -107,10 +108,17 @@ export class DockerGate {
         grace = setTimeout(() => settle({ ok: false, stderr: `${describe(args)} timed out after ${limit / 1000} s`, timedOut: true }), 1000);
       }, limit);
       try {
-        child = spawn(this.program, args, { stdio: ["ignore", "pipe", "pipe"] });
+        child = spawn(this.program, args, { stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
       } catch (error) {
         settle({ ok: false, stderr: error.message });
         return;
+      }
+      if (input) {
+        child.stdin.on("error", () => {});
+        if (typeof input.pipe === "function") {
+          input.on("error", () => {});
+          input.pipe(child.stdin);
+        } else child.stdin.end(input);
       }
       child.stdout.setEncoding("utf8");
       child.stderr.setEncoding("utf8");

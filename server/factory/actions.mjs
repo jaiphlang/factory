@@ -28,6 +28,7 @@ export async function cancelActiveRun(factory, issue, who) {
   const record = issue.runs.find((item) => item.run_id === entry.run_id);
   if (record) record.status = "cancelled";
   factory.store.removeActive(entry.run_id);
+  await factory.workers?.releaseRun?.(entry.run_id);
   factory.store.saveIssue(issue);
   return true;
 }

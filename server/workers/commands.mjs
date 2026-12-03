@@ -203,12 +203,15 @@ export async function dockerCommand(worker, root) {
     // 2g filled up and made their tests fail with ENOSPC. A tmpfs only uses
     // memory for what is written.
     "--tmpfs", "/tmp:exec,mode=1777,size=8g",
+    // Handoff files are put in before a run (inputs.mjs), not bind-mounted,
+    // so a hung file share cannot freeze the factory. Root writes the tmpfs;
+    // the agent user can only read. /handoff is where workflows already look.
+    "--tmpfs", "/inputs:mode=755,size=1g",
+    "--tmpfs", "/handoff:mode=755,size=1g",
     "-p", `127.0.0.1:${worker.port}:5247`,
-    // The clone and the handoff directory are read-only: agents can read
-    // the code and the patch they are given, and nothing else of ours.
+    // The clone is read-only: agents can read the code, and nothing else of ours.
     "-v", `${config.cloneDir}:/repo:ro`,
     ...(lastGood ? ["-v", `${root}:/last-good:ro`] : []),
-    "-v", `${config.handoffDir}:/handoff:ro`,
     "-v", `${config.scratchDir}:/scratch`,
     // Runs: the container keeps its own at /jaiph-runs and the factory reads
     // them through the worker's API (workspace/remote-runs.mjs). The

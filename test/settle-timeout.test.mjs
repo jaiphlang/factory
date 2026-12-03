@@ -35,7 +35,11 @@ function fixture(t) {
   const workers = new Workers(config);
   workers.host.error = "The host worker is down.";
   workers.host.triedAt = Date.now();
-  Object.assign(workers.agent, { url: "http://127.0.0.1:9", child: {}, token: "t" });
+  Object.assign(workers.agent, { url: "http://127.0.0.1:9", child: {}, token: "t", container: "stand-in" });
+  workers.runDocker = async (_args, input) => {
+    if (input) for await (const chunk of input) chunk;
+    return { ok: true, stdout: "", stderr: "" };
+  };
   const store = new Store(join(state, "ledger"));
   // A new store shares the default active list until this replaces it.
   store.state.active = [];

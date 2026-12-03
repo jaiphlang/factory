@@ -28,6 +28,7 @@ import { adoptOrphans, stopRetired } from "./drain.mjs";
 import { cloneFlows, flowsTree, stampProblems, workerProblems } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
 import { RemoteWorker, agentKeys, hostRole, makeAgent } from "./connector.mjs";
+import { dropLocalInputs, holdInput, releaseInput, releaseTracked, trackInput } from "./inputs.mjs";
 import { DockerGate, Worker, WorkerBusy, imageExists } from "./worker.mjs";
 
 export { RemoteWorker, Worker, WorkerBusy, imageExists, keepsRuns, runsViaApi };
@@ -72,7 +73,8 @@ export class Workers {
     this.scheduled = new Map();
     this.scheduledRuns = new Map();
     // One docker command: a stand-in in tests; on the agent's host for a remote worker.
-    this.runDocker = (args) => this.agent.connector.docker(args);
+    // `input` is the tar a put extracts (`docker exec -i`).
+    this.runDocker = (args, input) => this.agent.connector.docker(args, input);
   }
 
   // The agent work goes to its own worker (a container, or a process over
@@ -99,11 +101,35 @@ export class Workers {
   // ordinary worker, which does not have the values.
   async invoke(def, args, key) {
     if (this.for(def) === this.agent) await this.agent.connector.beforeRun();
-    const worker = await this.prepare(def);
-    const run = await worker.invoke(def, args, key);
-    worker.invoked?.add(run.run_id);
-    if (worker === this.ship) this.shipRuns.add(run.run_id);
-    return run;
+    return this.startRun(await this.prepare(def), def, args, key);
+  }
+
+  // A run on a worker already chosen (the doctor, on the container it treats).
+  invokeOn(worker, def, args, key) {
+    return this.startRun(worker, def, args, key, false);
+  }
+
+  // Puts handoff files in before an agent run and takes them out if the
+  // start fails. A run that starts keeps them until releaseRun.
+  async startRun(worker, def, args, key, trackInvoked = true) {
+    const handoff = !HOST_DEFS.includes(def) && worker.connector?.put;
+    if (handoff) await holdInput(this, worker);
+    try {
+      const run = await worker.invoke(def, args, key);
+      if (trackInvoked) worker.invoked?.add(run.run_id);
+      if (worker === this.ship) this.shipRuns.add(run.run_id);
+      if (handoff) trackInput(this, worker, run.run_id);
+      return run;
+    } catch (error) {
+      if (handoff) await releaseInput(this, worker).catch((err) => this.log(`handoff files could not be removed: ${err.message}`));
+      throw error;
+    }
+  }
+
+  // The run left the active set, succeeded or failed. Removes the files
+  // when no other run on that worker still needs them.
+  releaseRun(runId) {
+    return releaseTracked(this, runId);
   }
 
   async prepare(def) {
@@ -343,6 +369,9 @@ export class Workers {
     const ship = [...(this.ship ? [this.ship] : []), ...this.scheduled.values()].map((worker) => worker.stop());
     const agents = this.split ? [this.agent, ...this.retired].map((worker) => worker.connector.stop({ drain: true })) : [];
     await Promise.all([this.host.stop(), ...agents, ...ship]);
+    // The run is not settled here. Drop the mode-0555 host copy or the
+    // state directory cannot be deleted after stop.
+    dropLocalInputs(this);
     this.gate.close();
   }
 
