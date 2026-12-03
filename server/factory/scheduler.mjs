@@ -45,9 +45,22 @@ function slotText(agents, max) {
   return `waiting for an agent slot: ${agents.length} of ${max} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
 }
 
+function sinceText(holder) {
+  const at = new Date(holder?.started_at ?? "");
+  if (Number.isNaN(at.getTime())) return "";
+  const two = (n) => String(n).padStart(2, "0");
+  return `, since ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 function laneText(holder) {
+  const since = sinceText(holder);
   if (holder?.batch?.length > 1) return `waiting for the lane: a batch of ${holder.batch.length} is being integrated`;
-  if (!holder?.issue) return "waiting for the lane";
+  if (holder?.def === "undo" && holder.issue) return `waiting for the lane: undoing ${holder.issue}${since}`;
+  if (!holder?.issue) {
+    if (holder?.def === "sync") return `waiting for the lane: the factory is taking your new commits (sync)${since}`;
+    if (holder?.def === "save_files") return `waiting for the lane: saving files from the UI${since}`;
+    return "waiting for the lane";
+  }
   const doing = holder.stage === "land" || holder.def === "land" ? "landing"
     : stageKey(holder.stage) === "check" || holder.def === "integrate" ? "integrating"
     : "using the lane";

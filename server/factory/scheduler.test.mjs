@@ -61,6 +61,15 @@ test("lane: approved patches wait for the issue that holds the lane", () => {
   assert.deepEqual(result.waits["I-2"], { kind: "lane", reason: "waiting for the lane: I-1 is integrating", on: "I-1" });
 });
 
+test("lane: sync, undo and file-save holders are named, with their start time", () => {
+  const at = new Date(2026, 0, 5, 8, 12).toISOString();
+  const reason = (entry) => schedule(world([issue("I-2", "approved")], { active: [{ role: "agent", lane: true, started_at: at, ...entry }] }), policy(), 0).waits["I-2"];
+  assert.deepEqual(reason({ def: "sync" }), { kind: "lane", reason: "waiting for the lane: the factory is taking your new commits (sync), since 08:12", on: "" });
+  assert.deepEqual(reason({ def: "undo", issue: "I-0042" }), { kind: "lane", reason: "waiting for the lane: undoing I-0042, since 08:12", on: "I-0042" });
+  assert.equal(reason({ def: "save_files" }).reason, "waiting for the lane: saving files from the UI, since 08:12");
+  assert.equal(reason({ def: "save_files", started_at: "" }).reason, "waiting for the lane: saving files from the UI");
+});
+
 test("the batch Integrate takes starts once; the other approved patches wait for the lane", () => {
   const issues = [issue("I-1", "approved"), issue("I-2", "approved"), issue("I-3", "approved")];
   const result = schedule(world(issues, { integrate: ["I-1", "I-2"] }), policy(), 0);

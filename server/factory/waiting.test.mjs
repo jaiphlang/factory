@@ -65,6 +65,15 @@ test("slot, lane and capacity reasons name the occupying issues", () => {
   });
   assert.equal(waitReason(named, named.store.listIssues()[0]).text, "waiting for the lane: I-0182 is integrating");
 
+  const at = new Date(2026, 0, 5, 8, 12).toISOString();
+  const text = (entry) => {
+    const other = fake({ issues: [issue("I-9", "approved")], active: [{ role: "agent", lane: true, started_at: at, ...entry }], lane: true, slots: 4 });
+    return waitReason(other, other.store.listIssues()[0]);
+  };
+  assert.deepEqual(text({ def: "sync" }), { kind: "lane", text: "waiting for the lane: the factory is taking your new commits (sync), since 08:12" });
+  assert.deepEqual(text({ def: "undo", issue: "I-0042" }), { kind: "lane", text: "waiting for the lane: undoing I-0042, since 08:12" });
+  assert.deepEqual(text({ def: "save_files" }), { kind: "lane", text: "waiting for the lane: saving files from the UI, since 08:12" });
+
   const held = fake({ issues: [issue("I-9", "queued")], usage: "holding", why: "Claude is at 93% (limit 90%)" });
   assert.deepEqual(waitReason(held, held.store.listIssues()[0]), { kind: "capacity", text: "waiting for capacity: Claude at 93%" });
   assert.equal(waitReason(fake({ issues: [issue("I-9", "ready")], paused: true }), issue("I-9", "ready")).text, "waiting for capacity: paused");
