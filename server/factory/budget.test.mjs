@@ -113,6 +113,29 @@ test("a build past its budget is stopped, not retried, and waits for you with it
   assert.deepEqual(cancelled, ["run-1"], "stopped once");
 });
 
+test("a container's partial work comes from its connector, not from this machine's scratch directory", async () => {
+  const { factory, issue, cancelled, run } = setup();
+  const diff = "diff --git a/b.txt b/b.txt\nnew file mode 100644\n--- /dev/null\n+++ b/b.txt\n@@ -0,0 +1 @@\n+from the container\n";
+  const asked = [];
+  factory.workers.byRun = () => ({
+    cancel: async (runId) => cancelled.push(runId),
+    connector: { partialWork: async (id) => { asked.push(id); return [{ name: "build-I-0001", base: "", diff }, { name: "../evil", base: "", diff }]; } },
+  });
+  await watch(factory, T0 + 61 * MINUTE);
+  assert.deepEqual(asked, ["I-0001"]);
+  assert.match(issue.error, /partial-build-I-0001\.patch/);
+  assert.match(readFileSync(join(run, "artifacts", "partial-build-I-0001.patch"), "utf8"), /from the container/);
+  assert.equal(existsSync(join(run, "artifacts", "partial-..", "evil.patch")), false, "a name that is not a plain file name is skipped");
+});
+
+test("a connector that cannot read the scratch clones leaves the run stopped, with no partial work", async () => {
+  const { factory, issue, cancelled } = setup();
+  factory.workers.byRun = () => ({ cancel: async (runId) => cancelled.push(runId), connector: { partialWork: async () => { throw new Error("docker is gone"); } } });
+  await watch(factory, T0 + 61 * MINUTE);
+  assert.equal(issue.state, "attention");
+  assert.match(issue.error, /It left no partial work to keep\./);
+});
+
 test("with nothing in a scratch clone the reason says no partial work was kept", async () => {
   const { factory, issue } = setup();
   await watch(factory, T0 + 61 * MINUTE);

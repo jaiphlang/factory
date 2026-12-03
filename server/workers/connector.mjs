@@ -67,8 +67,9 @@
 
 import { NOT_RESPONDING_NOTICE } from "./docker-gate.mjs";
 import { holdsLiveRun } from "./drain.mjs";
-import { cloneHead, imageReady, stopContainer } from "./containers.mjs";
+import { imageReady, seedKey, stopContainer } from "./containers.mjs";
 import { HostKeys } from "./host-key.mjs";
+import { PARTIAL_WORK } from "./partial-work.mjs";
 import { copyReadOnly, dropContainer, dropSshDir, localInput, putContainer, putSshDir, removeLocal, sshRunner } from "./inputs.mjs";
 import { RemoteWorker } from "./remote.mjs";
 import { Worker } from "./worker.mjs";
@@ -118,6 +119,12 @@ class Connector {
 
   put() {
     throw new Error("This worker has nowhere to put files.");
+  }
+
+  // The partial work of `issue`'s scratch clones, [{ name, base, diff }], or
+  // null when the factory reads its own scratch directory (factory/budget.mjs).
+  async partialWork() {
+    return null;
   }
 
   async remove() {}
@@ -202,6 +209,16 @@ export class DockerConnector extends Connector {
     return dropContainer((args) => this.exec(args), this.worker.container, name);
   }
 
+  // Scratch clones live in the container's own volume: their diffs are made
+  // there, as the agent user, with the same base and diff as the host's
+  // (factory/budget.mjs scratchBase, scratchDiff) and a separate index.
+  async partialWork(issueId) {
+    if (!/^[A-Za-z0-9-]{1,40}$/.test(String(issueId)) || !this.worker.container) return [];
+    const result = await this.exec(["exec", this.worker.container, "node", "-e", PARTIAL_WORK, String(issueId)]);
+    if (!result.ok) throw new Error(`the scratch clones could not be read: ${result.stderr.trim().split("\n")[0]}`);
+    return JSON.parse(result.stdout || "[]");
+  }
+
   // The container was seeded with the clone at one commit (seed.mjs): a new
   // run never starts on an older one. When the clone moved (a landing, a
   // sync, an undo), new runs go to a fresh container seeded at the new HEAD;
@@ -227,7 +244,7 @@ export class DockerConnector extends Connector {
       const { agent } = ctx;
       // A container with no seeded commit mounts the clone (or was adopted
       // from before seeding): it already sees the clone as it moves.
-      if (!agent.running || agent.remote || !agent.seeded || cloneHead(ctx.config) === agent.seeded) return false;
+      if (!agent.running || agent.remote || !agent.seeded || seedKey(ctx.config) === agent.seeded) return false;
       const running = ctx.activeRuns().filter((entry) => entry.role !== "host").map((entry) => entry.run_id);
       await ctx.refreshAgent(running);
       return true;

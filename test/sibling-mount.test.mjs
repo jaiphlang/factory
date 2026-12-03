@@ -12,6 +12,7 @@ import { after, test } from "node:test";
 import { start } from "../server/main.mjs";
 import { initStubRepository } from "./stub-flows.mjs";
 import { Worker } from "../server/workers/index.mjs";
+import { contextEntries } from "../server/workers/containers.mjs";
 
 const PARENT = "parent-token-for-siblings";
 const SIB = "sib-token-for-siblings";
@@ -176,14 +177,18 @@ test("a child reads a declared sibling's landed snapshot, cannot write it, and d
   writeFileSync(join(sib.app.config.cloneDir, "DIRTY.md"), "half done\n");
   assert.equal(existsSync(join(seen, "DIRTY.md")), false, "the live clone is not what the child reads");
 
-  const { args } = await new Worker({ ...reader.app.config, isolation: "docker", workerImage: "worker:test" }, "agent").dockerCommand();
-  const mounts = args.filter((arg, index) => args[index - 1] === "-v");
-  assert.ok(mounts.some((mount) => realpathSync(mount.slice(0, mount.indexOf(":"))) === realpathSync(sib.app.context.landed.dir) && mount.endsWith(":/context/sib:ro")));
-  assert.ok(!mounts.some((mount) => mount.includes(sib.app.config.cloneDir)));
-  assert.ok(!mounts.some((mount) => mount.includes(other.app.context.landed.dir)));
-  assert.ok(mounts.filter((mount) => mount.includes("/context")).every((mount) => mount.endsWith(":ro")));
-  const sourceOf = (mount) => mount.slice(0, mount.indexOf(":"));
-  for (const blocked of [sibState, join(sibState, "ledger"), join(sibState, "token"), sib.app.config.cloneDir]) {
-    assert.ok(!mounts.some((mount) => sourceOf(mount) === blocked));
+  // A local agent container is seeded with the declared sibling's landed
+  // snapshot at /context/sib (workers/seed.mjs), never with its live clone or
+  // an undeclared sibling, and mounts none of them.
+  const docker = { ...reader.app.config, isolation: "docker", workerImage: "worker:test", workerRuns: "api" };
+  const { args } = await new Worker(docker, "agent").dockerCommand();
+  assert.deepEqual(args.filter((arg, index) => args[index - 1] === "-v"), [], "nothing is bind-mounted");
+  const seeded = contextEntries(docker);
+  const sibSeed = seeded.find((entry) => entry.name === "sib");
+  assert.ok(sibSeed && realpathSync(sibSeed.dir) === realpathSync(sib.app.context.landed.dir), "the sibling is seeded from its landed snapshot");
+  for (const { dir } of seeded) {
+    assert.notEqual(realpathSync(dir), realpathSync(sib.app.config.cloneDir), "never the sibling's live clone");
+    assert.notEqual(realpathSync(dir), realpathSync(other.app.context.landed.dir), "never an undeclared sibling");
+    for (const blocked of [sibState, join(sibState, "ledger"), join(sibState, "token")]) assert.notEqual(realpathSync(dir), realpathSync(blocked));
   }
 });

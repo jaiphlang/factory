@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { COMMIT_LABEL, PROCESS, PROCESS_LABEL, STATE_LABEL, abandonStart, labelArgs, noteFailure } from "./containers.mjs";
+import { SEED_LABEL, PROCESS, PROCESS_LABEL, STATE_LABEL, abandonStart, labelArgs, noteFailure } from "./containers.mjs";
 import { DockerGate } from "./docker-gate.mjs";
 import { Worker, Workers } from "./index.mjs";
 
@@ -41,7 +41,7 @@ test("agent containers are labelled with this factory's state directory, process
   const { args } = await new Worker(config, "agent").dockerCommand();
   const labels = args.filter((arg, index) => args[index - 1] === "--label");
   // The commit is the clone's HEAD, "" here: this config's clone is not a repository.
-  assert.deepEqual(labels, [`${STATE_LABEL}=/state`, `${PROCESS_LABEL}=${PROCESS}`, `${COMMIT_LABEL}=`]);
+  assert.deepEqual(labels, [`${STATE_LABEL}=/state`, `${PROCESS_LABEL}=${PROCESS}`, `${SEED_LABEL}=`]);
   assert.deepEqual(labelArgs(config, "7@1"), ["--label", `${STATE_LABEL}=/state`, "--label", `${PROCESS_LABEL}=7@1`]);
 });
 

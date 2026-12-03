@@ -47,7 +47,7 @@ const config = (overrides = {}) => ({
 
 const flagged = (args, flag) => args.filter((_, index) => args[index - 1] === flag);
 
-test("a local Docker agent keeps its runs in a tmpfs and sees the runs directory read-only", async () => {
+test("a local Docker agent keeps its runs in a tmpfs and is given no runs directory at all", async () => {
   const worker = new Worker(config(), "agent");
   assert.equal(keepsRuns(worker), true);
   assert.equal(runsViaApi(worker), true);
@@ -55,8 +55,8 @@ test("a local Docker agent keeps its runs in a tmpfs and sees the runs directory
   assert.deepEqual(flagged(args, "--tmpfs").filter((arg) => arg.startsWith(PRIVATE_RUNS)), [`${PRIVATE_RUNS}:mode=1777,size=4g`]);
   assert.ok(flagged(args, "-e").includes(`JAIPH_RUNS_DIR=${PRIVATE_RUNS}`));
   const volumes = flagged(args, "-v");
-  assert.ok(volumes.includes("/state/runs:/runs:ro"), "the runs directory is read-only at /runs");
-  assert.equal(volumes.includes("/state/runs:/runs"), false, "never read-write");
+  assert.equal(volumes.some((volume) => volume.startsWith("/state/runs:")), false, "the runs directory is not mounted, not even read-only");
+  assert.deepEqual(volumes, [], "nothing is bind-mounted");
 });
 
 test("FACTORY_WORKER_RUNS=mount shares the runs directory as before", async () => {

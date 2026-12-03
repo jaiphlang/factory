@@ -101,19 +101,37 @@ export function storePartialPatch(factory, issue, runId, diff, base, limit = PAT
 // Writes the partial work of `issue`'s scratch clones into the run's
 // artifacts, and stores a build's or rewire's as the issue's previous
 // attempt. Returns { kept: the artifact names written, stored }.
-export function keepPartialWork(factory, entry, issue, { limit } = {}) {
-  const root = factory.config.scratchDir;
+export function keepPartialWork(factory, entry, issue, { limit, works = null } = {}) {
   const result = { kept: [], stored: false };
-  if (!root || !issue?.id) return result;
+  if (!issue?.id) return result;
+  const found = works ?? hostPartialWork(factory, issue);
+  if (!found.length) return result;
+  const key = runKey(factory, entry.run_id, entry);
+  const path = key ? factory.runs.resolve(key) : null;
+  if (!path) return result;
+  for (const { name, base, diff } of found) {
+    if (!/^[A-Za-z0-9._-]+$/.test(name) || !diff.trim()) continue;
+    const artifact = `partial-${name}.patch`;
+    mkdirSync(join(path, "artifacts"), { recursive: true });
+    writeFileSync(join(path, "artifacts", artifact), diff);
+    result.kept.push(artifact);
+    if (stageKey(entry.stage) === "build" && name === `${entry.def === "rewire" ? "flows" : "build"}-${issue.id}`) result.stored = storePartialPatch(factory, issue, entry.run_id, diff, base, limit);
+  }
+  return result;
+}
+
+// The partial work in this machine's scratch directory: host isolation, and
+// a worker whose connector does not make it (connector.mjs partialWork).
+function hostPartialWork(factory, issue) {
+  const root = factory.config.scratchDir;
+  if (!root) return [];
   let names = [];
   try {
     names = readdirSync(root).filter((name) => name.endsWith(`-${issue.id}`));
   } catch {
-    return result;
+    return [];
   }
-  const key = runKey(factory, entry.run_id, entry);
-  const path = key ? factory.runs.resolve(key) : null;
-  if (!path) return result;
+  const found = [];
   for (const name of names) {
     const dir = join(root, name);
     try {
@@ -122,15 +140,9 @@ export function keepPartialWork(factory, entry, issue, { limit } = {}) {
       continue;
     }
     const base = scratchBase(factory, dir);
-    const diff = scratchDiff(factory, dir, base || "HEAD");
-    if (!diff.trim()) continue;
-    const artifact = `partial-${name}.patch`;
-    mkdirSync(join(path, "artifacts"), { recursive: true });
-    writeFileSync(join(path, "artifacts", artifact), diff);
-    result.kept.push(artifact);
-    if (stageKey(entry.stage) === "build" && name === `${entry.def === "rewire" ? "flows" : "build"}-${issue.id}`) result.stored = storePartialPatch(factory, issue, entry.run_id, diff, base, limit);
+    found.push({ name, base, diff: scratchDiff(factory, dir, base || "HEAD") });
   }
-  return result;
+  return found;
 }
 
 // One line in Activity. The issue's own note is its needs-attention reason.
@@ -158,7 +170,12 @@ export async function stopOverBudget(factory, found) {
       tell(factory, null, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it.`);
       continue;
     }
-    const { kept, stored } = keepPartialWork(factory, entry, issue);
+    // A container's scratch clones are read where they are, through its connector.
+    const works = await factory.workers?.byRun?.(entry)?.connector?.partialWork?.(issue.id).catch((error) => {
+      factory.log(`budget: the partial work of ${issue.id} could not be read: ${error.message}`);
+      return [];
+    }) ?? null;
+    const { kept, stored } = keepPartialWork(factory, entry, issue, { works });
     factory.store.removeActive(entry.run_id);
     await factory.workers?.releaseRun?.(entry.run_id);
     const record = issue.runs.find((item) => item.run_id === entry.run_id);

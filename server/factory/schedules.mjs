@@ -12,7 +12,10 @@
 // the Ship button does (ship.mjs).
 
 import { ActionError, HttpError } from "../core/errors.mjs";
+import { handOffAuditDigest } from "./improvement-digest.mjs";
 import { SHIP_DEF } from "./ship.mjs";
+
+const AUDIT_DEF = "improvement_audit";
 
 const FIELDS = ["id", "title", "cron", "def", "args", "worker", "env", "enabled"];
 
@@ -155,7 +158,11 @@ export async function runSchedule(factory, schedule, by) {
   const host = schedule.worker === "host";
   // A schedule that lists env runs on its own worker, which alone holds those values.
   const on = !host ? null : schedule.env?.length ? await factory.workers.forSchedule(schedule) : factory.workers.host;
-  return factory.dispatch(schedule.def, withEveryParam(factory, schedule), { schedule: schedule.id, by }, on, host ? "host" : null);
+  const args = withEveryParam(factory, schedule);
+  // The audit's digest is built here and handed off: no runs, archive or
+  // ledger is mounted into a local agent container.
+  if (schedule.def === AUDIT_DEF && !host) handOffAuditDigest(factory.config, factory.store.dir, args.window ?? "");
+  return factory.dispatch(schedule.def, args, { schedule: schedule.id, by }, on, host ? "host" : null);
 }
 
 // Queues the ship, as the Ship button does; it returns no run, which starts

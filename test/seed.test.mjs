@@ -59,10 +59,10 @@ test("a command built and never run is never seeded", async () => {
 test("the seed fills the factory files and the clone as root, seals them, checks the agent cannot write, and marks READY last", async () => {
   const calls = [];
   const { home, clone } = trees();
-  const seeded = await seedContainer(docker(calls), "c1", { home, clone, lastGood: clone }, quick);
+  const seeded = await seedContainer(docker(calls), "c1", { home, clone, lastGood: clone, context: [{ name: "web", dir: clone }] }, quick);
   assert.equal(seeded, true);
   const targets = calls.filter((args) => args.includes("tar")).map((args) => args.at(-1));
-  assert.deepEqual(targets, ["/inputs/factory", "/repo", "/last-good"]);
+  assert.deepEqual(targets, ["/inputs/factory", "/repo", "/last-good", "/context/web"]);
   for (const args of calls.filter((args) => args[0] === "exec" && args.includes("tar"))) assert.deepEqual(args.slice(0, 4), ["exec", "-i", "-u", "0"], "extracted as root");
   const guard = calls.findIndex((args) => args[0] === "exec" && args[1] !== "-u" && args[1] !== "-i");
   const ready = calls.findIndex((args) => args.at(-1).includes(READY));
@@ -116,4 +116,23 @@ test("a container with no seeded commit mounts the clone, and is never replaced 
   agent.seeded = undefined;
   assert.equal(await new DockerConnector(agent, ctx).refresh(), false);
   assert.deepEqual(refreshed, []);
+});
+
+test("a related repository whose name is not a plain one is refused before anything is seeded under it", async () => {
+  const calls = [];
+  const { home, clone } = trees();
+  await assert.rejects(seedContainer(docker(calls), "c1", { home, clone, context: [{ name: "../etc", dir: clone }] }, quick), /not a related repository name/);
+  assert.ok(!calls.some((args) => args.some((arg) => String(arg).includes("/context/../"))));
+  assert.ok(!calls.some((args) => args.at(-1).includes(READY)), "never marked ready");
+});
+
+test("the audit's digest is built on the host and handed off with the handoff files", async () => {
+  const { handOffAuditDigest } = await import("../server/factory/improvement-digest.mjs");
+  const root = mkdtempSync(join(tmpdir(), "audit-handoff-"));
+  const config = { runsDir: join(root, "runs"), archiveDir: join(root, "archive"), handoffDir: join(root, "handoff") };
+  const digest = handOffAuditDigest(config, join(root, "ledger"), "");
+  const { readFileSync } = await import("node:fs");
+  const written = JSON.parse(readFileSync(join(root, "handoff", "audit", "digest.json"), "utf8"));
+  assert.deepEqual(written, digest);
+  assert.equal(digest.days ?? digest.window_days ?? 7, 7, "an empty window is 7 days");
 });

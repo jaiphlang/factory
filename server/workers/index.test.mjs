@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, sym
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { ledgerView, siblingMountArgs } from "./commands.mjs";
 import { GRANTED } from "./grants.mjs";
 import { REVIVE_MS, Worker, Workers } from "./index.mjs";
 
@@ -44,10 +45,14 @@ test("the agent container runs the resolved image and never pulls it", async () 
   assert.equal(env.FACTORY_TOKEN, undefined);
   assert.ok(args.includes("FACTORY_ENTRY=/repo/.jaiph/factory/flows/factory.jh"));
   assert.ok(!args.some((arg) => arg.includes("/last-good")));
-  // The run archive is readable by agents, never writable. This config's
-  // ledger does not exist, so nothing under it is mounted.
+  // A local container mounts none of the factory's directories that are
+  // inputs: the archive, the runs, the ledger and the related repositories
+  // are seeded or handed off. /scratch is the container's own volume.
   const mounts = args.filter((arg, index) => args[index - 1] === "-v");
-  assert.deepEqual(mounts.filter((mount) => mount.includes("/state/archive")), ["/state/archive:/archive:ro"]);
+  // This config has no workerRuns, the FACTORY_WORKER_RUNS=mount fallback:
+  // its runs directory is the one shared folder left.
+  assert.deepEqual(mounts, ["/runs:/runs"], "nothing else is bind-mounted into a local container");
+  for (const own of ["/repo", "/context", "/scratch"]) assert.ok(args.includes(`type=volume,dst=${own},volume-nocopy`), own);
   // The factory's own files and the clone are seeded (seed.mjs), never mounted.
   assert.ok(!mounts.some((mount) => mount.includes("/opt/factory") || mount.startsWith("/factory/")), "no factory file is mounted");
   assert.ok(!mounts.some((mount) => mount.includes("/repo")), "the clone is not mounted");
@@ -77,17 +82,17 @@ test("a declared sibling snapshot is mounted read-only, and a bad path is not", 
     { name: "bad", path: "/tmp/evil:rw" },
     { name: "../x", path: "/siblings/nope" },
   ];
+  // A local container is seeded with the sibling's snapshot (seed.mjs),
+  // never mounted; an ssh host's container still mounts it read-only.
   const { args } = await new Worker(cfg, "agent").dockerCommand();
   const mounts = args.filter((arg, index) => args[index - 1] === "-v");
-  assert.ok(mounts.includes("/siblings/sib/landed:/context/sib:ro"));
-  assert.ok(mounts.filter((mount) => mount.includes("/context")).every((mount) => mount.endsWith(":ro")));
-  assert.ok(!mounts.some((mount) => mount.includes("/tmp/evil") || mount.includes("/siblings/nope") || mount.includes(":rw")));
-  // The factory's own clone is seeded, not mounted. The sibling's live clone is absent.
-  assert.deepEqual(mounts.filter((mount) => mount.includes("/state/clone")), []);
+  assert.deepEqual(mounts.filter((mount) => !mount.endsWith(":/runs")), [], "nothing but the fallback's runs directory is mounted into a local container");
   assert.equal(args.filter((arg) => arg === "--read-only").length, 1);
+  const ssh = siblingMountArgs(cfg.siblingMounts).filter((arg, index, all) => all[index - 1] === "-v");
+  assert.deepEqual(ssh, ["/siblings/sib/landed:/context/sib:ro"], "only the valid one, read-only, never a bad path");
 });
 
-test("docker mounts the audit's ledger files and keeps admin tokens out", async () => {
+test("the ledger view an ssh host's container mounts holds the audit's files and keeps admin tokens out; a local one mounts none", async () => {
   const state = mkdtempSync(join(tmpdir(), "factory-ledger-mount-"));
   const ledger = join(state, "ledger");
   const token = "child-admin-token-9f3c";
@@ -100,10 +105,16 @@ test("docker mounts the audit's ledger files and keeps admin tokens out", async 
   writeFileSync(join(ledger, "state.json"), `${JSON.stringify({ children: [{ id: "web", token }] })}\n`);
   writeFileSync(join(ledger, "patches", "I-0001.patch"), "secret patch\n");
 
+  // A local container mounts no part of the ledger: the audit gets its digest
+  // in the handoff files (factory/improvement-digest.mjs handOffAuditDigest).
+  const { args: local } = await new Worker({ ...config("worker:1"), stateDir: state }, "agent").dockerCommand();
+  assert.equal(local.includes(token), false, "the admin token is not on the docker command line");
+  assert.ok(!local.some((arg) => arg.includes(ledger)), "no ledger path is mounted into a local container");
+
+  // The view a container on an ssh host still mounts.
   const mountsOf = async () => {
-    const { args } = await new Worker({ ...config("worker:1"), stateDir: state }, "agent").dockerCommand();
-    assert.equal(args.includes(token), false, "the admin token is not on the docker command line");
-    const mounts = args.filter((arg, index) => args[index - 1] === "-v");
+    const view = ledgerView(state);
+    const mounts = view.filter((arg, index) => view[index - 1] === "-v");
     assert.ok(!mounts.some((mount) => mount.includes("state.json") || mount.includes("/patches") || mount.includes("dispatch.csv") || mount.endsWith(":/ledger:ro") || mount.endsWith(`${ledger}:/ledger:ro`)));
     return mounts.filter((mount) => mount.includes("/ledger"));
   };

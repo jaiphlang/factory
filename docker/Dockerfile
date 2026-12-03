@@ -1,10 +1,12 @@
 # Jaiph Factory agent worker: the container agents run in when the factory is
 # started with --isolation docker.
 #
-# It holds no code of the project and no workflows: the factory's clone is
-# mounted read-only at /repo and the workflows are served from there. The
-# files under /opt/factory are copied for a container started by hand; the
-# factory mounts its own copies over them, so they never go stale here. The
+# It holds no code of the project and no workflows. A local container is
+# seeded after it starts (server/workers/seed.mjs): the factory puts the clone
+# in at /repo, its own files at /inputs/factory and the related repositories
+# at /context, all read-only to agents, and the workflows are served from
+# /repo. The files under /opt/factory are for a container started by hand and
+# for one on an ssh host, which mounts the factory's copies over them. The
 # image is the Jaiph runtime (jaiph plus the agent CLIs and git) and a Node
 # toolchain for check commands. Derive your own image for other toolchains
 # and point FACTORY_WORKER_IMAGE at it.
@@ -38,8 +40,8 @@ COPY --chown=root:root contract.json /opt/factory/contract.json
 COPY --chown=root:root demo /opt/factory/demo
 COPY --chown=root:root docker/worker-entrypoint.sh /opt/factory/worker-entrypoint.sh
 RUN chmod 0755 /opt/factory/worker-entrypoint.sh /opt/factory/demo/fake-agent /opt/factory/demo/fake-usage
-# The launcher runs the container as your uid, read-only, with /tmp as the
-# only writable place besides the mounts.
+# The launcher runs the container as your uid, read-only; agents can write
+# only /tmp, /scratch and their run journals.
 USER 10001
 WORKDIR /repo
 ENV HOME=/tmp/home \

@@ -7,6 +7,9 @@
 // the gate in docker-gate.mjs. Tests pass a stand-in.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 import { stopLine } from "../core/kill-trace.mjs";
 import { NOT_RESPONDING_NOTICE } from "./docker-gate.mjs";
@@ -17,8 +20,8 @@ export { ENTRYPOINT, SEED_WAIT } from "./seed.mjs";
 export const PREFIX = "jaiph-factory-";
 export const STATE_LABEL = "jaiph-factory.state";
 export const PROCESS_LABEL = "jaiph-factory.process";
-// The clone's commit a local container was seeded with (seed.mjs).
-export const COMMIT_LABEL = "jaiph-factory.commit";
+// What a local container was seeded with (seed.mjs): its seedKey.
+export const SEED_LABEL = "jaiph-factory.seed";
 // This process: its id and start time, so a later process that gets the
 // same id is still a different owner.
 export const PROCESS = `${process.pid}@${Date.now()}`;
@@ -66,7 +69,7 @@ export async function listLeft(docker, config, log, owner = PROCESS) {
 // The host port and serve token of a running container, read from Docker
 // (the token is in its environment). Null when Docker cannot say. Never logged.
 export async function readContainer(docker, name) {
-  const result = await docker(["inspect", "--format", `{{json .NetworkSettings.Ports}}\t{{json .Config.Env}}\t{{json (index .Config.Labels "${COMMIT_LABEL}")}}`, name]);
+  const result = await docker(["inspect", "--format", `{{json .NetworkSettings.Ports}}\t{{json .Config.Env}}\t{{json (index .Config.Labels "${SEED_LABEL}")}}`, name]);
   if (!result.ok) return null;
   try {
     const [ports, env, commit] = result.stdout.trim().split("\t").map((part) => JSON.parse(part));
@@ -128,28 +131,60 @@ export async function imageReady(workers, agent = workers.agent) {
   throw new Error(agent.error);
 }
 
-// The clone's HEAD, or "" when git cannot say.
-export function cloneHead(config) {
+// A checkout's HEAD, or "" when git cannot say.
+function headOf(dir) {
   try {
-    return execFileSync("git", ["-C", config.cloneDir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 20000 }).trim();
+    return execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return "";
   }
 }
 
+export function cloneHead(config) {
+  return headOf(config.cloneDir);
+}
+
+// The related repositories a local container is seeded with: each checkout
+// under the context directory, and over it each declared sibling's landed
+// snapshot (workspace/context.mjs). [{ name, dir }], by name.
+export function contextEntries(config) {
+  const entries = new Map();
+  try {
+    for (const name of readdirSync(config.contextDir ?? "")) {
+      const dir = join(config.contextDir, name);
+      if (statSync(dir).isDirectory()) entries.set(name, dir);
+    }
+  } catch {
+    // No context directory: none.
+  }
+  for (const { name, path } of config.siblingMounts ?? []) if (existsSync(path)) entries.set(name, path);
+  return [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([name, dir]) => ({ name, dir }));
+}
+
+// What a local container is seeded with, as one string: the clone's commit,
+// then a hash of each related repository's commit (a sibling's snapshot has
+// none, so its time instead). It changes whenever any of them moves.
+export function seedKey(config, entries = contextEntries(config)) {
+  const head = cloneHead(config);
+  if (!entries.length) return head;
+  const hash = createHash("sha256");
+  for (const { name, dir } of entries) hash.update(`${name}\0${headOf(dir) || statSync(dir).mtimeMs}\0`);
+  return `${head}+${hash.digest("hex").slice(0, 16)}`;
+}
+
 // Seeds the container `worker` is launching, in the background: its command
 // waits for the seed (seed.mjs). `root` is the tree its workflows come from:
-// the clone, or the last good workflows. worker.seeded records `commit`, the
-// clone's HEAD (also the container's COMMIT_LABEL), which the connector
-// compares with the clone before each run. A
+// the clone, or the last good workflows. worker.seeded records `key`, the
+// seedKey (also the container's SEED_LABEL), which the connector compares
+// with the current one before each run. `context`: contextEntries. A
 // seed that fails is logged; the container then gives up and exits, and the
 // worker's usual restart takes over.
-export function seedLater(worker, root, commit) {
+export function seedLater(worker, root, key, context) {
   const { config, container } = worker;
-  worker.seeded = commit;
+  worker.seeded = key;
   const run = (args, input, timeoutMs) => worker.gate.call(args, { input, timeoutMs });
   const lastGood = root !== config.cloneDir ? root : null;
   const launched = () => Boolean(worker.child) && worker.container === container;
-  seedContainer(run, container, { home: config.home, clone: config.cloneDir, lastGood }, { launched, gone: () => worker.container !== container || !worker.child })
+  seedContainer(run, container, { home: config.home, clone: config.cloneDir, lastGood, context }, { launched, gone: () => worker.container !== container || !worker.child })
     .catch((error) => worker.log(`${worker.label} ${container}: ${error.message}`));
 }

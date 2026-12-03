@@ -4,7 +4,7 @@
 // skipped. The text it returns has secrets masked (core/redact.mjs). Nothing
 // here calls an agent, and the text is data for one, never instructions.
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -240,6 +240,20 @@ export function buildDigest({ runsDirs = [], archiveDirs = [], ledgerDirs = [], 
   // Each string on its own. Redacting the JSON text would let a secret
   // run on into the next field, because the masker reads to the next space.
   return redactValue(data);
+}
+
+// The improvement audit's digest, built here, where the runs, the archive and
+// the ledger are, and handed to the agent with the handoff files: a local
+// agent container mounts none of them (workers/seed.mjs). The audit reads
+// /handoff/audit/digest.json when it is there (flows/schedules/
+// improvement_audit.jh). `window` is the audit's days, "" for 7.
+export function handOffAuditDigest(config, ledgerDir, window, now = Date.now()) {
+  const days = Number.parseInt(window, 10);
+  const digest = buildDigest({ runsDirs: [config.runsDir], archiveDirs: [config.archiveDir], ledgerDirs: [ledgerDir], days: days > 0 ? days : 7, now });
+  const dir = join(config.handoffDir, "audit");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "digest.json"), `${JSON.stringify(digest)}\n`);
+  return digest;
 }
 
 function redactValue(value) {

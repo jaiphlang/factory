@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { apiFile } from "../core/api-file.mjs";
 import { applyShipGrants, heldEnvNames, shipRunsDir } from "../core/ship-env.mjs";
-import { COMMIT_LABEL, SEED_WAIT, abandonStart, cloneHead, imageReady, labelArgs, noteFailure, seedLater } from "./containers.mjs";
+import { SEED_LABEL, SEED_WAIT, abandonStart, contextEntries, imageReady, labelArgs, noteFailure, seedKey, seedLater } from "./containers.mjs";
 import { declaredEnv, grantArgs, grantedKeys, missingGrants } from "./grants.mjs";
 
 export { abandonStart, imageReady, noteFailure };
@@ -158,7 +158,7 @@ const LEDGER_VIEW = [
   ["issues", "dir", "/ledger/issues:ro"],
 ];
 
-function ledgerView(stateDir) {
+export function ledgerView(stateDir) {
   const ledger = join(stateDir, "ledger");
   const args = [];
   for (const [name, kind, dest] of LEDGER_VIEW) {
@@ -189,14 +189,15 @@ export async function dockerCommand(worker, root) {
   const lastGood = root !== config.cloneDir;
   // A worker on this machine is seeded (seed.mjs); one on an ssh host mounts.
   const local = !worker.remote;
-  const commit = local ? cloneHead(config) : "";
+  const context = local ? contextEntries(config) : [];
+  const key = local ? seedKey(config, context) : "";
   const args = [
     // A missing image fails the start; it is never pulled in its place.
     "run", "--rm", "--init", "--pull", "never",
     "--name", worker.container,
     // Which factory and process own it, so a later start stops it (containers.mjs).
     ...labelArgs(config),
-    ...(local ? ["--label", `${COMMIT_LABEL}=${commit}`] : []),
+    ...(local ? ["--label", `${SEED_LABEL}=${key}`] : []),
     "--read-only",
     "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges",
@@ -223,26 +224,30 @@ export async function dockerCommand(worker, root) {
     ...(local
       ? ["--mount", "type=volume,dst=/repo,volume-nocopy", ...(lastGood ? ["--mount", "type=volume,dst=/last-good,volume-nocopy"] : [])]
       : ["-v", `${config.cloneDir}:/repo:ro`, ...(lastGood ? ["-v", `${root}:/last-good:ro`] : [])]),
-    "-v", `${config.scratchDir}:/scratch`,
+    // Scratch clones: the container's own volume, made writable for agents
+    // by the seed. The factory never reads it from here: partial work comes
+    // out through the connector (partialWork). On an ssh host, mounted.
+    ...(local ? ["--mount", "type=volume,dst=/scratch,volume-nocopy"] : ["-v", `${config.scratchDir}:/scratch`]),
     // Runs: the container keeps its own at /jaiph-runs and the factory reads
     // them through the worker's API (workspace/remote-runs.mjs). The
     // factory's runs directory, which holds the copies, is read-only at
     // /runs, for audits that read recent runs. With FACTORY_WORKER_RUNS=mount
     // (and on a remote host) the runs directory is shared read-write.
     ...(keepsRuns(worker)
-      ? ["--tmpfs", `${PRIVATE_RUNS}:mode=1777,size=4g`, "-e", `JAIPH_RUNS_DIR=${PRIVATE_RUNS}`, "-v", `${config.runsDir}:/runs:ro`]
+      ? ["--tmpfs", `${PRIVATE_RUNS}:mode=1777,size=4g`, "-e", `JAIPH_RUNS_DIR=${PRIVATE_RUNS}`, ...(local ? [] : ["-v", `${config.runsDir}:/runs:ro`])]
       : ["-v", `${config.runsDir}:/runs`]),
-    // Related repositories: read-only, like the clone. Mounted even when
-    // none is listed, so one added while the factory runs is seen too.
-    "-v", `${config.contextDir}:/context:ro`,
-    // A declared sibling's landed snapshot, over /context/<name>. Always
-    // :ro, and never the sibling's live clone (that path is not in this list).
-    ...siblingMountArgs(config.siblingMounts),
-    // The run archive: read-only, for audits that read old runs. The
-    // control plane is its only writer.
-    "-v", `${config.archiveDir}:/archive:ro`,
-    // history.csv, runs.csv and issues/ only. Not the ledger, and not state.json.
-    ...ledgerView(config.stateDir),
+    // Related repositories (and declared siblings' landed snapshots, never a
+    // live clone): seeded into a local container at /context/<name>, a
+    // fresh container when one moves. The run archive and the ledger view are
+    // not in a local container at all: the improvement audit gets its digest
+    // in the handoff files (factory/improvement-digest.mjs). On an ssh host,
+    // all of them are still mounted read-only.
+    ...(local ? ["--mount", "type=volume,dst=/context,volume-nocopy"] : [
+      "-v", `${config.contextDir}:/context:ro`,
+      ...siblingMountArgs(config.siblingMounts),
+      "-v", `${config.archiveDir}:/archive:ro`,
+      ...ledgerView(config.stateDir),
+    ]),
     // The factory's own files (entrypoint, contract, the audit digest, the
     // test selector, the demo agent): seeded into a local container at
     // /inputs/factory (seed.mjs); mounted from this installation on an ssh
@@ -275,6 +280,6 @@ export async function dockerCommand(worker, root) {
     config.workerImage,
     ...(local ? ["-c", SEED_WAIT, "seed-wait"] : []),
   ];
-  if (local) seedLater(worker, root, commit);
+  if (local) seedLater(worker, root, key, context);
   return { command: "docker", args, env, cwd: config.stateDir };
 }
