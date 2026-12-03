@@ -211,3 +211,37 @@ test("settle deletes a run only after it has left the active list", async (t) =>
   await factory.tick();
   assert.deepEqual(released, [["run-done", false]], "the finished run, once it is no longer active; never the one still running");
 });
+
+// jaiph reports run_dir only once a run has ended. A run in flight is still
+// copied, into the directory its RUN_START names (date, start time, source),
+// so it shows on the Runs page and the watchdog sees its output.
+test("a run in flight is copied though its worker has not reported its directory yet", async (t) => {
+  const id = "9e8d7c6b-0000-4000-8000-000000000003";
+  const journal = [
+    { type: "RUN_START", def: "sync", source: "factory.jh", ts: "2026-12-03T08:12:40Z", run_id: id },
+    { type: "STEP_START", ts: "2026-12-03T08:12:41Z", run_id: id },
+  ].map((line) => JSON.stringify(line)).join("\n") + "\n";
+  const server = createServer((req, res) => {
+    if (req.url === `/runs/${id}/events`) return res.writeHead(200).end(journal);
+    res.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const worker = new Worker(config(), "agent");
+  worker.url = `http://127.0.0.1:${server.address().port}`;
+  const runsDir = join(mkdtempSync(join(tmpdir(), "private-flight-")), "runs");
+  const runs = new RemoteRuns(runsDir, null, { cacheDir: runsDir, workers: { byRun: () => worker }, viaApi: runsViaApi, log: () => {} });
+
+  assert.equal(await runs.pull({ run_id: id }, { run_id: id, status: "running", run_dir: null }), true);
+  const dir = join(runsDir, "2026-12-03", "08-12-40-factory.jh");
+  assert.match(readFileSync(join(dir, "run_summary.jsonl"), "utf8"), /STEP_START/);
+  assert.ok(existsSync(join(dir, "heartbeat")), "a run in flight has a heartbeat");
+  assert.deepEqual(runs.keys(), ["2026-12-03~08-12-40-factory.jh"], "listed while it runs");
+});
+
+test("a journal with no usable start gives no directory", () => {
+  const runs = new RemoteRuns("/state/runs", null, { cacheDir: "/state/runs" });
+  assert.equal(runs.keyFromJournal("", "x"), null);
+  assert.equal(runs.keyFromJournal(`${JSON.stringify({ type: "RUN_START", run_id: "x", ts: "soon", source: "factory.jh" })}\n`, "x"), null);
+  assert.equal(runs.keyFromJournal(`${JSON.stringify({ type: "RUN_START", run_id: "other", ts: "2026-12-03T08:12:40Z", source: "factory.jh" })}\n`, "x"), null, "another run's start is not this run's");
+});

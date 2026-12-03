@@ -55,6 +55,9 @@ export class RemoteRuns extends RunsReader {
     // What each remote run has printed: key -> { bytes, at }.
     this.printed = new Map();
     this.flights = new Map();
+    // The directory of a run in flight, worked out from its journal: jaiph
+    // reports run_dir only once a run has ended. Run id -> key.
+    this.keysById = new Map();
     this.prune();
   }
 
@@ -106,23 +109,28 @@ export class RemoteRuns extends RunsReader {
   // reached, which the caller treats as no answer.
   pull(entry, run) {
     const worker = this.workers?.byRun(entry);
-    const key = this.keyOfDir(run?.run_dir) ?? entry.key ?? null;
-    if (!this.keeps(worker) || !key || !run) return Promise.resolve(false);
+    if (!this.keeps(worker) || !run?.run_id) return Promise.resolve(false);
     const finished = run.status !== "running";
-    const flight = this.flights.get(key);
+    // One flight per run, whether or not its directory is known yet.
+    const id = run.run_id;
+    const flight = this.flights.get(id);
     if (flight && !finished) return flight;
-    const next = (flight ?? Promise.resolve()).catch(() => {}).then(() => this.copy(worker, run, key, finished))
-      .finally(() => { if (this.flights.get(key) === next) this.flights.delete(key); });
-    this.flights.set(key, next);
+    const next = (flight ?? Promise.resolve()).catch(() => {}).then(() => this.copy(worker, run, entry, finished))
+      .finally(() => { if (this.flights.get(id) === next) this.flights.delete(id); });
+    this.flights.set(id, next);
     return next;
   }
 
-  async copy(worker, run, key, finished) {
-    const parts = this.parse(key);
-    const dir = join(this.cacheDir, parts.date, parts.name);
+  async copy(worker, run, entry, finished) {
     const got = await rawGet(worker, `/runs/${encodeURIComponent(run.run_id)}/events`, { limit: EVENTS_LIMIT, until: finished ? 30000 : 6000 });
     if (!got) return false;
     const text = wholeLines(got.data.toString("utf8"));
+    const key = this.keyOfDir(run.run_dir) ?? entry?.key ?? this.keysById.get(run.run_id) ?? this.keyFromJournal(text, run.run_id);
+    if (!key) return false;
+    this.keysById.set(run.run_id, key);
+    if (finished) this.keysById.delete(run.run_id);
+    const parts = this.parse(key);
+    const dir = join(this.cacheDir, parts.date, parts.name);
     const journal = join(dir, "run_summary.jsonl");
     let before = "";
     try {
@@ -139,6 +147,18 @@ export class RemoteRuns extends RunsReader {
     this.measure(key, events, run);
     if (finished) await this.artifactsOf(worker, run, dir);
     return true;
+  }
+
+  // jaiph names a run's directory <date>/<HH-MM-SS>-<source> from the
+  // RUN_START event (UTC), the layout RunsReader reads. Null when the journal
+  // has no start yet or the name would not parse.
+  keyFromJournal(text, runId) {
+    const start = parseLines(text.slice(0, 64 * 1024)).find((event) => event.type === "RUN_START" && event.run_id === runId);
+    const ts = String(start?.ts ?? "");
+    const source = String(start?.source ?? "").split("/").pop();
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(ts) || !source) return null;
+    const key = `${ts.slice(0, 10)}~${ts.slice(11, 19).replaceAll(":", "-")}-${source}`;
+    return this.parse(key) ? key : null;
   }
 
   // After run `run` has settled, the copy here is the one the factory uses:
