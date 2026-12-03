@@ -59,7 +59,7 @@ test("a stopped sync is the idle reason and the note on the approved patches it 
   noteWaitReasons(factory, issues);
   for (const issue of [approved, stale]) {
     assert.equal(issue.waiting, TEXT);
-    assert.equal(issue.wait_kind, "blocked");
+    assert.equal(issue.wait_kind, "lane", "held by your branch, not by another issue");
   }
   assert.equal(queued.waiting, undefined);
   assert.equal(idleReason(factory).text, TEXT);

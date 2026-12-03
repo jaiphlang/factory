@@ -45,6 +45,7 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Fixed
 
+- Approved patches held because taking your branch failed (a sync that failed or stopped on a conflict) are no longer shown as "waiting for another issue" on the Floor line and legend. That hold is the lane's, and is reported as a lane wait with the same text.
 - A sync of a new commit on your branch no longer fails with "the factory's clone does not have your commit" when Docker isolation is on. The agent container's copy of the clone was made before the factory fetched your commit, and the container was kept because the clone's own commit had not moved. A fetched commit the clone does not hold now moves the sync to a freshly seeded container ([isolation](docs/isolation.md#how-a-local-container-gets-the-clone-and-the-factorys-files)).
 
 ## [0.1.0] - 2026-11-25

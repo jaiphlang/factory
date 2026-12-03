@@ -240,6 +240,17 @@ test("a blocked issue shows waiting for the other id and is not counted as waiti
   assert.deepEqual(entries, ["agent working (1)", "waiting for you (0)", "waiting for another issue (1)", "waiting for a slot (1)"]);
 });
 
+test("approved patches held by a failed sync are not shown as waiting for another issue", () => {
+  const waiting = "Merging and landing wait: taking your main failed. Retry the sync, with a note for the agent if it helps.";
+  const held = [
+    { id: "I-0494", state: "approved", created_at: "1", waiting, wait_kind: "lane" },
+    { id: "I-0495", state: "approved", created_at: "2", waiting, wait_kind: "lane" },
+  ];
+  for (const issue of held) assert.notEqual(positions(held).get(issue.id).tone, "blocked", issue.id);
+  const entries = legendRow(held).children.map((node) => node.textContent);
+  assert.ok(entries.includes("waiting for another issue (0)"), entries.join(", "));
+});
+
 test("agent-run states are blue (running) and human-wait states orange (yours); no purple in the flow widget", () => {
   const tone = (state) => positions([{ id: "I-1", title: state, state, created_at: "1" }]).get("I-1").tone;
   for (const state of ["triaging", "building", "delegated", "merging", "landing"]) assert.equal(tone(state), "running", state);

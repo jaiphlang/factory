@@ -105,7 +105,7 @@ function candidates(state, graph, held, getIssue) {
 // overlap that would make a patch wait for an issue that already waits for
 // it is not a hold.
 function holdOf(state, issue, graph, getIssue) {
-  if (issue.state === "approved" && state.syncHeld) return { kind: "blocked", reason: state.syncHeld, on: "", rule: "sync" };
+  if (issue.state === "approved" && state.syncHeld) return { kind: "lane", reason: state.syncHeld, on: "", rule: "sync" };
   const chain = chainBlock(issue, getIssue);
   if (issue.child && (issue.state === "ready" || issue.state === "plan_review")) return chain ? { kind: "blocked", reason: chain.text, on: chain.on, rule: "chain" } : null;
   if (!WAIT_STATES.includes(issue.state)) return null;

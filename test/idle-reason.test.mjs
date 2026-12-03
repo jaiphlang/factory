@@ -43,6 +43,11 @@ test("merges held by a sync that stopped on a conflict say so", () => {
   const reason = idleReason(fake({ issues: [issue("I-1", "approved")], sync: true }));
   assert.equal(reason.code, "sync_conflict");
   assert.equal(reason.text, "Merging and landing wait: taking your main stopped on a conflict the agent could not resolve. Retry the sync, with a note for the agent if it helps.");
+  // The hold is the lane's (your branch), not another issue's.
+  const issues = [issue("I-1", "approved")];
+  noteWaitReasons(fake({ issues, sync: true }), issues);
+  assert.equal(issues[0].wait_kind, "lane");
+  assert.match(issues[0].waiting, /^Merging and landing wait: taking your main/);
 });
 
 test("no sync idle reason while nothing waits to integrate, or once your branch is taken", () => {

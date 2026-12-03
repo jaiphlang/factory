@@ -25,7 +25,7 @@ const TABLE = [
   ["a build whose plan names a file an approved patch changes waits", [issue("I-1", "approved", { patch: { paths: ["server/a.mjs"] } }), issue("I-2", "ready", { plan: "Edit `server/a.mjs`." })], {}, [], { "I-2": { kind: "blocked", on: "I-1", reason: "waiting for I-1, which is approved and not landed yet and changes server/a.mjs" } }],
   ["a running build holds nothing", [issue("I-1", "building", { plan: "Edit `server/a.mjs`." }), issue("I-2", "ready", { plan: "Edit `server/a.mjs`." })], {}, ["I-2"], {}],
   ["a part for a child waits for the part before it", [issue("I-1", "delegated", { child: "web" }), issue("I-2", "ready", { child: "web", after: "I-1" })], {}, [], { "I-2": { kind: "blocked", on: "I-1", reason: "waiting for I-1 (delegated)" } }],
-  ["a sync that stopped holds approved patches", [issue("I-1", "approved")], { syncHeld: "Merging and landing wait." }, [], { "I-1": { kind: "blocked", on: "", reason: "Merging and landing wait." } }],
+  ["a sync that stopped holds approved patches", [issue("I-1", "approved")], { syncHeld: "Merging and landing wait." }, [], { "I-1": { kind: "lane", on: "", reason: "Merging and landing wait." } }],
   ["paused holds everything", [issue("I-1", "ready"), issue("I-2", "queued")], { paused: true }, [], { "I-1": { kind: "capacity", reason: "waiting for capacity: paused" }, "I-2": { kind: "capacity", reason: "waiting for capacity: paused" } }],
   ["an update in progress holds starts", [issue("I-1", "queued")], { updating: true }, [], { "I-1": { kind: "capacity", reason: "waiting for capacity: an update is in progress" } }],
   ["the daily budget holds starts", [issue("I-1", "built")], { budget: { left: 0 } }, [], { "I-1": { kind: "capacity", reason: "waiting for capacity: budget" } }],
