@@ -16,7 +16,7 @@ import { inspectPatch } from "../core/patch.mjs";
 import { Repo } from "../workspace/index.mjs";
 import { approvedBy, commitMessage, parseAuthor, requestedBy } from "./commit-message.mjs";
 import { Factory } from "./index.mjs";
-import { CONFLICT_NOTE } from "./integrate-settle.mjs";
+import { CONFLICT_NOTE, DESIGN_NOTE } from "./integrate-settle.mjs";
 import { mergeable } from "./integrate.mjs";
 
 const dirs = [];
@@ -455,4 +455,35 @@ test("a dirty clone with no writer running is still refused", async () => {
   await factory.settle(entry);
   assert.equal(issues[0].state, "attention");
   assert.match(issues[0].error, /the factory's clone has uncommitted changes/);
+});
+
+// A batch of one patch for `file`, landed with the given design_skipped flag;
+// returns the issue and the activity log.
+async function landWith(file, skipped) {
+  const w = world();
+  const issues = [];
+  const { factory, patches, activity } = factoryFor(w, issues);
+  mkdirSync(join(w.scratch, "web"), { recursive: true });
+  const text = patchOf(w, file, "x\n");
+  issues.push(approved("I-1", text, patches));
+  const commits = integrate(w, [text]);
+  await factory.settleIntegrateRun(entryFor(w, issues), result(w, { commits: [{ id: "I-1", commit: commits[0] }], design_skipped: skipped }), "succeeded", "");
+  return { issue: issues[0], activity };
+}
+
+test("a skipped design pixel test with a design file changed puts a note on the issue and in the log", async () => {
+  const { issue, activity } = await landWith("web/styles.css", true);
+  assert.equal(issue.state, "done");
+  assert.ok(issue.thread.some((item) => item.text === DESIGN_NOTE));
+  assert.match(activity.at(-1), /design pixel test skipped \(no Chrome\); docs\/design\/design\.png not verified/);
+});
+
+test("no design note when the pixel test ran, or when no design file changed", async () => {
+  const ran = await landWith("web/styles.css", false);
+  assert.equal(ran.issue.thread.length, 0);
+  assert.doesNotMatch(ran.activity.at(-1), /design pixel/);
+  const other = await landWith("web/app.js", true);
+  assert.equal(other.issue.state, "done");
+  assert.equal(other.issue.thread.length, 0);
+  assert.doesNotMatch(other.activity.at(-1), /design pixel/);
 });

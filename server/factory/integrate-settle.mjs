@@ -91,6 +91,17 @@ export function landCommits(factory, entry, run, result, live) {
   return { landed: commits.slice(0, keep).map((item, index) => ({ issue: live[index], commit: item.commit })), held };
 }
 
+export const DESIGN_NOTE = "design pixel test skipped (no Chrome); docs/design/design.png not verified";
+const DESIGN_FILES = /^(web\/styles\.css|web\/design-preview\.[^/]+|docs\/design\/.+)$/;
+
+// The pixel test skipped, and this issue changes a design file: say so on the
+// issue and in the log. It does not block the landing.
+function noteDesignSkipped(factory, issue) {
+  if (!(issue.patch?.paths ?? []).some((path) => DESIGN_FILES.test(path))) return false;
+  factory.store.say(issue, "factory", "comment", DESIGN_NOTE);
+  return true;
+}
+
 function dropHandoff(factory, issue) {
   for (const name of [`${issue.id}.patch`, `${issue.id}.integrate.patch`, `${issue.id}.plan.md`]) rmSync(join(factory.config.handoffDir, name), { force: true });
 }
@@ -232,6 +243,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
   }
   const done = landing.landed.map((item) => item.issue.id);
   for (const item of landing.landed) await landed(factory, item.issue, item.commit, entry.base_sha);
+  const unseen = result.design_skipped === true ? landing.landed.filter((item) => noteDesignSkipped(factory, item.issue)).map((item) => item.issue.id) : [];
   const tip = landing.landed.at(-1)?.commit ?? entry.base_sha;
   const sent = [];
   if (landing.held) {
@@ -254,6 +266,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
   const parts = [`landed ${done.length ? done.join(", ") : "nothing"}`];
   if (failed) parts.push(`${failed.id} ${result.status === "unresolved" ? "has a conflict recover could not resolve" : "fails the tests"}`);
   if (sent.length) parts.push(`${sent.join(", ")} went back to review: resolving a conflict changed its own lines`);
+  if (unseen.length) parts.push(`${DESIGN_NOTE} (${unseen.join(", ")})`);
   activity(factory, `integrated ${what}: ${parts.join("; ")}`);
   if (done.length) {
     factory.batchOff = null;

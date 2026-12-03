@@ -321,8 +321,16 @@ export script integrate_step = python3'''
           git(state, "branch", "--force", "landed", tip)
           git(state, "bundle", "create", "--quiet", os.path.join(out, "landed.bundle"), f"{state['base']}..landed")
           bundle = "landed.bundle"
+      # The pixel test skips where no Chrome is installed (test/design-render.mjs,
+      # findChrome); the host says so on each landed issue that changes a design file.
+      skipped = False
+      render = os.path.join(state["dir"], "test", "design-render.mjs")
+      if landed and os.path.isfile(render):
+          probe = "import(process.argv[1]).then((m) => process.stdout.write(m.findChrome() ? 'chrome' : 'none'))"
+          found = subprocess.run(["node", "-e", probe, "file://" + render], capture_output=True, text=True, check=False)
+          skipped = found.returncode == 0 and found.stdout.strip() == "none"
       print(json.dumps({"status": status, "commits": commits[:landed], "base_sha": state["base"], "failed_id": failed,
-                        "output": output, "changed": state["changed"], "bundle": bundle}))
+                        "output": output, "changed": state["changed"], "bundle": bundle, "design_skipped": skipped}))
   else:
       sys.exit(f"unknown step: {step}")
 '''
@@ -465,7 +473,8 @@ def require_command(scope) {
 # each one's plan file, line by line in the same order. `model` and
 # `effort` are for recover; "" keeps the defaults. Returns {status:
 # landed | failed | unresolved | interrupted, commits: [{id, commit}], base_sha,
-# failed_id, output, changed: [{id, patch}], bundle}.
+# failed_id, output, changed: [{id, patch}], bundle, design_skipped}; design_skipped
+# is true when landed commits ran without Chrome, so the design pixel test skipped.
 export def main(ids, patches, plans, base_sha, model, effort) {
   const before = common.worktree_fingerprint()
   const dir = git.open_scratch("integrate")
