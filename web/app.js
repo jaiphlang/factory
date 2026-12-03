@@ -34,16 +34,18 @@ async function refresh(force = false, mode = "fresh") {
     window.scrollTo(0, 0);
   }
   if (force) forgetSignature();
-  const draw = async () => {
+  // `answered`: the server answered this draw. One drawn only from cached
+  // answers proves nothing, so it keeps a refresh error.
+  const draw = async (answered = true) => {
     await (VIEWS[name] ?? VIEWS.floor)(arg);
     renderChrome();
-    clearRefreshError();
+    if (answered) clearRefreshError();
     placePageError();
     renderAccount(ui.status);
   };
   try {
     if (force && mode !== "fresh") {
-      const age = await fromCache(draw).catch((error) => {
+      const age = await fromCache(() => draw(false)).catch((error) => {
         if (error instanceof NotCached) return null;
         throw error;
       });

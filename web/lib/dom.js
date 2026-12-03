@@ -160,8 +160,9 @@ export function failureText(text) {
 let pageNote = null;
 
 // Set by app.js: draws the page again from cached answers, so the notices
-// pick up a new or cleared error without asking the server.
-export const pageNotes = { repaint: () => {} };
+// pick up a new or cleared error without asking the server, then places the
+// error (placePageError). Without a page to draw, it only places it.
+export const pageNotes = { repaint: () => placePageError() };
 
 export function pageErrorNotice() {
   if (!pageNote) return null;
@@ -179,9 +180,12 @@ export function placePageError() {
   slot.replaceChildren(...(pageNote && !drawn ? [pageErrorNotice()] : []));
 }
 
+// The repaint places a new error once the page is drawn: placing it first
+// would show it above a page that is about to draw it among its notices.
+// A cleared error leaves the slot at once.
 function pageNoteChanged() {
   for (const old of document.getElementById("view")?.querySelectorAll?.("[data-page-error]") ?? []) old.remove();
-  placePageError();
+  if (!pageNote) placePageError();
   pageNotes.repaint();
 }
 

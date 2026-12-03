@@ -252,7 +252,30 @@ test("a page that draws its notices shows the error among them, not above the pa
   shown.querySelector("button").click();
   assert.equal(view.querySelector("[data-page-error]"), null);
   assert.equal(slots["page-error"].textContent, "");
-  pageNotes.repaint = () => {};
+  pageNotes.repaint = placePageError;
+});
+
+test("a refresh error never flashes above a page that draws its notices, and the cached repaint keeps it", async () => {
+  clearPageError();
+  ui.status = { ...status };
+  let repaint;
+  // As in app.js: the repaint draws from the cache later, then places the error.
+  pageNotes.repaint = () => {
+    repaint = Promise.resolve().then(() => {
+      forgetSignature();
+      paint(["notices-async"], () => [h("div", { class: "stack" }, banners())]);
+      placePageError();
+    });
+  };
+  showRefreshError(new Error("fetch failed"));
+  assert.equal(slots["page-error"].textContent, "", "nothing above the page before the repaint");
+  await repaint;
+  const shown = view.querySelector("[data-page-error]");
+  assert.ok(shown, "the error is among the notices");
+  assert.match(shown.textContent, /fetch failed\. Try again, or reload\./);
+  assert.equal(slots["page-error"].textContent, "");
+  clearPageError();
+  pageNotes.repaint = placePageError;
 });
 
 test("a page without notices keeps the error above the page", () => {
@@ -270,9 +293,10 @@ test("refresh repaints from the cache when a page error changes and never asks t
   assert.match(app, /if \(mode === "repaint" \|\| /);
 });
 
-test("refresh clears the refresh error after a successful paint", () => {
+test("refresh clears the refresh error after a paint the server answered, not after one from the cache", () => {
   const app = readFileSync(new URL("../web/app.js", import.meta.url), "utf8");
-  assert.match(app, /renderChrome\(\);\s*clearRefreshError\(\);/);
+  assert.match(app, /renderChrome\(\);\s*if \(answered\) clearRefreshError\(\);/);
+  assert.match(app, /fromCache\(\(\) => draw\(false\)\)/);
 });
 
 test("a 401 after the first paint says the session ended", () => {
