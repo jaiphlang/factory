@@ -149,6 +149,35 @@ test("sync: unshipped commits are rebased onto your main, and each landed issue'
   assert.equal(factory.dispatched.length, 1, "no workflow changed: nothing to validate");
 });
 
+test("sync: a clone whose commits are all on your main as equivalent patches moves to it, and each landed issue's commit follows", async () => {
+  const { workspace, factory, repo, land } = setup();
+  const one = land("I-0001", "c.txt", "factory\n");
+  const two = land("I-0002", "d.txt", "more\n");
+  // Your main has the same patches under other hashes (a history rewrite).
+  const mine = [commit(workspace, "c.txt", "factory\n", "same one"), commit(workspace, "d.txt", "more\n", "same two")];
+  await factory.startSync();
+  const { link } = factory.dispatched[0];
+  const rewritten = { [one.commit]: mine[0], [two.commit]: mine[1] };
+  await factory.settleSync({ run_id: "run-1", ...link }, asRun({ status: "fast-forwarded", head: mine[1], rewritten, summary: "moved", bundle: "" }), "succeeded", "");
+  assert.equal(factory.store.state.sync.status, "fast-forwarded", factory.store.state.sync.error);
+  assert.equal(repo.head(), mine[1]);
+  assert.equal(factory.store.getIssue(one.id).commit, mine[0]);
+  assert.equal(factory.store.getIssue(two.id).commit, mine[1]);
+});
+
+test("sync: a fast-forward that leaves an unshipped commit unaccounted for is not applied", async () => {
+  const { workspace, factory, repo, land } = setup();
+  const one = land("I-0001", "c.txt", "factory\n");
+  const upstream = commit(workspace, "d.txt", "yours\n", "your commit");
+  await factory.startSync();
+  const { link } = factory.dispatched[0];
+  const base = repo.head();
+  await factory.settleSync({ run_id: "run-1", ...link }, asRun({ status: "fast-forwarded", head: upstream, rewritten: {}, summary: "moved" }), "succeeded", "");
+  assert.equal(factory.store.state.sync.status, "failed");
+  assert.equal(repo.head(), base);
+  assert.equal(factory.store.getIssue(one.id).commit, one.commit);
+});
+
 test("sync: a result that does not account for every unshipped commit, or a clone that moved, is not applied", async () => {
   const { workspace, factory, repo, scratch, publish, land } = setup();
   const one = land("I-0001", "c.txt", "factory\n");

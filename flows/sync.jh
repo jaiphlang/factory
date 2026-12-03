@@ -3,6 +3,10 @@
 # linear history. With no unshipped commits the clone fast-forwards to your
 # main; otherwise the factory's unshipped commits are rebased onto it in a
 # scratch clone, and a conflict goes to an agent (recover, lib/history.jh).
+# A commit whose patch your main already has (a history rewrite) is not
+# replayed: when every unshipped commit is like that, the clone moves to
+# your main; with no shared history and any other commit the sync stops as
+# unresolved, with no agent.
 # The clone itself is read-only here: the factory moves it to the result.
 #
 # `upstream` is the commit of your `branch` that the factory fetched into
@@ -22,6 +26,16 @@ script sync_result = python3'''
   print(json.dumps({"status": status, "head": head, "rewritten": {}, "summary": summary, "bundle": ""}))
 '''
 
+# The JSON result of a clone that moves to upstream: `map` takes each
+# commit it had to the equivalent commit of your main.
+script move_result = python3'''
+  import json
+  import sys
+
+  head, map_json, summary = sys.argv[1:4]
+  print(json.dumps({"status": "fast-forwarded", "head": head, "rewritten": json.loads(map_json), "summary": summary, "bundle": ""}))
+'''
+
 def rebase(upstream, branch, feedback, readings) {
   const out = common.artifacts_dir()
   const dir = history.open("sync")
@@ -36,7 +50,9 @@ def rebase(upstream, branch, feedback, readings) {
 
 # Brings your `branch` at commit `upstream` into the clone. Returns {status:
 # in-sync | fast-forwarded | rebased | unresolved, head, rewritten: {old:
-# new}, summary, bundle}. A rebase publishes the new commits as the
+# new}, summary, bundle}. The clone moves to your commit as a fast-forward
+# does when its commits are all on your main as equivalent patches; then
+# rewritten maps each to its equivalent. A rebase publishes the new commits as the
 # artifact synced.bundle; unresolved keeps the clone's head and says which
 # commit conflicts and why it could not be resolved.
 export def main(upstream, branch, feedback, readings) {
@@ -47,6 +63,8 @@ export def main(upstream, branch, feedback, readings) {
   const result = match plan {
     "in-sync" => sync_result("in-sync", head, "The clone already has your ${branch}.")
     "fast-forward" => sync_result("fast-forwarded", upstream, "The clone had no unshipped commits, so it fast-forwards to your ${branch}.")
+    "equivalent" => move_result(upstream, history.history_step("equal", ".", upstream), "Every unshipped commit of the clone is already on your ${branch}, so the clone moves to it.")
+    "unrelated" => sync_result("unresolved", head, history.history_step("unrelated", ".", upstream))
     _ => rebase(upstream, branch, feedback, readings)
   }
   history.untouched(before, "A sync")

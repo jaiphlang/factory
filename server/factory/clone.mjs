@@ -142,11 +142,12 @@ export async function settleSync(factory, entry, run, status, text) {
   if (!["fast-forwarded", "rebased"].includes(kind)) return recordSync(factory, { status: "failed", error: `the sync returned an unknown status: ${clip(kind, 60) || "none"}`, upstream });
   const base = entry.base_sha;
   const head = String(result.head ?? "");
-  const rewritten = kind === "rebased" ? (result.rewritten ?? {}) : {};
+  const rewritten = result.rewritten ?? {};
   let applied;
   try {
-    // A fast-forward replays nothing: the clone has no unshipped commit.
-    const expected = kind === "rebased" ? list(git(factory, "rev-list", "--no-merges", `${upstream}..${base}`)) : [];
+    // A plain fast-forward has no unshipped commit; one that drops commits
+    // your branch has as equivalent patches maps each to its equivalent.
+    const expected = list(git(factory, "rev-list", "--no-merges", `${upstream}..${base}`));
     if (kind === "fast-forwarded" && head !== upstream) throw new Error("a fast-forward must end at your commit");
     applied = applyRewrite(factory, run, { base, onto: upstream, head, bundle: kind === "rebased" ? result.bundle : "", rewritten, expected });
   } catch (error) {

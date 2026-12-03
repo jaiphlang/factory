@@ -15,11 +15,19 @@ import "./agents.jh" as agents
 
 # The rewrite, step by step, kept in $2/history-state.json. $1 is the step:
 #   plan <dir> <upstream>: what syncing scratch clone dir with your commit
-#     upstream takes: "in-sync" (the clone has it already), "fast-forward"
-#     or "rebase". Fails when the clone does not have the commit.
+#     upstream takes: "in-sync" (the clone has it already), "fast-forward",
+#     "equivalent" (every unshipped commit of the clone has an equivalent
+#     patch on your main: the clone moves to upstream), "unrelated" (no
+#     shared history and a commit your main lacks) or "rebase". Fails when
+#     the clone does not have the commit.
+#   equal <dir> <upstream>: JSON {old: new} of the clone's unshipped
+#     commits whose patch (git patch-id) is already on your main, each
+#     mapped to that commit.
+#   unrelated <dir> <upstream>: the sentence for a sync that stops because
+#     your main and the clone share no history.
 #   sync <out> <dir> <upstream>: start replaying the clone's commits that
-#     your main lacks (merge commits left out: your main has what they
-#     merged) onto upstream; prints how many.
+#     your main lacks and holds no equivalent patch of (merge commits left
+#     out: your main has what they merged) onto upstream; prints how many.
 #   drop <out> <dir> <commit>: start replaying the commits after commit
 #     onto its parent; prints how many. Exit 3: it cannot be dropped (it is
 #     not in the clone's history, is the first commit or a merge, or a merge
@@ -64,6 +72,43 @@ export script history_step = python3'''
   def has_commit(dir, name):
       return git(dir, "cat-file", "-e", f"{name}^{{commit}}", check=False).returncode == 0
 
+  def patch_ids(dir, span):
+      # [(patch id, commit)] of the commits in span, oldest first.
+      env = dict(os.environ)
+      shown = subprocess.run(["git", "-C", dir, "log", "--no-merges", "--reverse", "--no-ext-diff", "--format=%H", "-p", span],
+                             capture_output=True, env=env)
+      if shown.returncode != 0:
+          sys.exit(f"git log failed: {shown.stderr.decode(errors='replace').strip()}")
+      ids = subprocess.run(["git", "-C", dir, "patch-id", "--stable"], input=shown.stdout, capture_output=True, env=env)
+      return [tuple(line.split()) for line in ids.stdout.decode(errors="replace").splitlines() if line.strip()]
+
+  def equivalents(dir, upstream, head):
+      # The clone's unshipped commits (not merges) whose patch your main has
+      # too, each mapped to that commit, and the ones left.
+      commits = [line for line in git(dir, "rev-list", "--reverse", "--no-merges", f"{upstream}..{head}").stdout.splitlines() if line]
+      theirs = {}
+      for pid, commit in patch_ids(dir, f"{head}..{upstream}"):
+          theirs.setdefault(pid, commit)
+      mine = {commit: pid for pid, commit in patch_ids(dir, f"{upstream}..{head}")}
+      same = {c: theirs[mine[c]] for c in commits if mine.get(c) in theirs}
+      return same, [c for c in commits if c not in same]
+
+  def shares_history(dir, head, upstream):
+      return git(dir, "merge-base", head, upstream, check=False).returncode == 0
+
+  if step == "equal":
+      dir, upstream = args
+      print(json.dumps(equivalents(dir, upstream, rev(dir, "HEAD"))[0]), end="")
+      sys.exit(0)
+
+  if step == "unrelated":
+      dir, upstream = args
+      rest = equivalents(dir, upstream, rev(dir, "HEAD"))[1]
+      subject = git(dir, "log", "-1", "--format=%s", rest[0]).stdout.strip() if rest else ""
+      print(f"Your branch and the factory's clone share no history, and {len(rest)} commit(s) of the clone are not on "
+            f"your branch (the first: {subject}). Merge or rebase them onto your branch yourself, then sync again.", end="")
+      sys.exit(0)
+
   if step == "plan":
       dir, upstream = args
       if not has_commit(dir, upstream):
@@ -74,7 +119,13 @@ export script history_step = python3'''
       elif ancestor(dir, head, upstream):
           print("fast-forward", end="")
       else:
-          print("rebase", end="")
+          rest = equivalents(dir, upstream, head)[1]
+          if not rest:
+              print("equivalent", end="")
+          elif not shares_history(dir, head, upstream):
+              print("unrelated", end="")
+          else:
+              print("rebase", end="")
       sys.exit(0)
 
   out = args[0]
@@ -91,10 +142,10 @@ export script history_step = python3'''
   def lines(text):
       return [line for line in text.splitlines() if line]
 
-  def begin(dir, onto, commits, before):
+  def begin(dir, onto, commits, before, skipped=None):
       git(dir, "checkout", "--quiet", "--force", "-B", "rewrite", onto)
       save({"dir": dir, "onto": onto, "before": before, "commits": commits, "next": 0, "pending": "",
-            "rewritten": {}, "notes": [], "stop": None})
+            "rewritten": dict(skipped or {}), "skipped": len(skipped or {}), "notes": [], "stop": None})
       print(len(commits), end="")
 
   def clear(dir):
@@ -120,8 +171,8 @@ export script history_step = python3'''
   if step == "sync":
       dir, upstream = args[1:3]
       head = rev(dir, "HEAD")
-      commits = lines(git(dir, "rev-list", "--reverse", "--no-merges", f"{upstream}..{head}").stdout)
-      begin(dir, upstream, commits, head)
+      skipped, commits = equivalents(dir, upstream, head)
+      begin(dir, upstream, commits, head, skipped)
   elif step == "drop":
       dir, commit = args[1:3]
       head = rev(dir, "HEAD")
@@ -225,8 +276,9 @@ export script history_step = python3'''
           git(dir, "branch", "--force", "rewritten", head)
           git(dir, "bundle", "create", "--quiet", os.path.join(out, name), f"{state['onto']}..rewritten")
           bundle = name
-      kept = len(set(state["rewritten"].values()) - {state["onto"]})
       summary = f"Replayed {len(state['commits'])} commit(s) onto {state['onto'][:10]}"
+      if state.get("skipped"):
+          summary += f", skipping {state['skipped']} already on your branch"
       if state["notes"]:
           summary += "; resolved conflicts: " + "; ".join(state["notes"])
       print(json.dumps({"status": status, "head": head, "rewritten": state["rewritten"], "summary": summary,
