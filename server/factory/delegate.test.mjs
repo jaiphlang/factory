@@ -103,7 +103,9 @@ test("delegating a waiting issue files it on the child with the token", async ()
   const issue = fresh();
   await delegate(factory, issue.id, "web");
   assert.equal(issue.state, "delegated");
-  assert.deepEqual(issue.delegated, { child: "web", issue: "I-0001", state: "queued", error: "" });
+  const { at, ...record } = issue.delegated;
+  assert.match(at, /^\d{4}-\d\d-\d\dT/, "each delegation records when it was claimed");
+  assert.deepEqual(record, { child: "web", issue: "I-0001", state: "queued", error: "" });
   const filed = child.issues.get("I-0001");
   assert.equal(filed.title, "Add a button");
   assert.equal(filed.source, "api");
@@ -197,8 +199,10 @@ test("a child that drops or rejects the audit mark is refused, and no unmarked i
 
 test("an issue holding the patch its build asked about is refused before anything is posted", async () => {
   const issue = fresh("Guessed at the module");
-  issue.patch = { stage: "built", check: "passed", paths: ["a.js"] };
-  factory.store.transition(issue, "needs_info", "agent", "the builder guessed about the requirements");
+  factory.store.update(issue, (draft, op) => {
+    draft.patch = { stage: "built", check: "passed", paths: ["a.js"] };
+    op.transition("needs_info", "agent", "the builder guessed about the requirements");
+  });
   const before = child.requests.length;
   await assert.rejects(() => delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && /holds the patch its build made on a guess/.test(error.message));
   assert.equal(child.requests.length, before);
@@ -224,12 +228,12 @@ test("polling follows the child, and its done moves the issue to review with the
 test("a patch already on a queued issue stays when the child is done", async () => {
   const issue = fresh("Already built");
   const patch = { id: "old-patch", check: "failed", files: 1, insertions: 2, deletions: 0 };
-  issue.patch = patch;
+  factory.store.update(issue, (draft) => Object.assign(draft, { patch }));
   await delegate(factory, issue.id, "web");
   child.issues.get(issue.delegated.issue).state = "done";
   await pollDelegated(factory);
   assert.equal(issue.state, "review");
-  assert.equal(issue.patch, patch);
+  assert.deepEqual(issue.patch, patch);
   assert.equal(issue.delegated.state, "done");
 });
 
@@ -325,8 +329,10 @@ test("delegation refuses this factory, unknown children and issues no longer wai
 
 function claimWithoutChildId(title) {
   const issue = fresh(title);
-  issue.delegated = { child: "web", issue: "", state: "", error: "" };
-  factory.store.transition(issue, "delegated", "human", "delegating to web");
+  factory.store.update(issue, (draft, op) => {
+    draft.delegated = { child: "web", issue: "", state: "", error: "" };
+    op.transition("delegated", "human", "delegating to web");
+  });
   return issue;
 }
 
@@ -365,8 +371,10 @@ test("a child accept that finishes after the claim was released tracks the child
   const pending = delegate(factory, issue.id, "web");
   try {
     assert.equal(issue.state, "delegated");
-    issue.delegated = null;
-    factory.store.transition(issue, "queued", "factory", "delegation to web did not finish; try again");
+    factory.store.update(issue, (draft, op) => {
+      draft.delegated = null;
+      op.transition("queued", "factory", "delegation to web did not finish; try again");
+    });
   } finally {
     release();
   }
@@ -392,8 +400,10 @@ test("a restart before the child issue id is saved finds that issue and follows 
 
 test("a restart follows an audit finding only when the child kept the mark", async () => {
   const kept = factory.store.createIssue({ title: "Recover finding", body: "x", source: "audit:security_audit" });
-  kept.delegated = { child: "web", issue: "", state: "", error: "" };
-  factory.store.transition(kept, "delegated", "human", "delegating to web");
+  factory.store.update(kept, (draft, op) => {
+    draft.delegated = { child: "web", issue: "", state: "", error: "" };
+    op.transition("delegated", "human", "delegating to web");
+  });
   child.issues.set("I-marked", {
     id: "I-marked", title: kept.title, state: "queued", source: "audit:security_audit",
     body: `${kept.body}\n\n_Delegated by parent as ${kept.id}._`,
@@ -403,8 +413,10 @@ test("a restart follows an audit finding only when the child kept the mark", asy
   assert.equal(kept.delegated.issue, "I-marked");
 
   const dropped = factory.store.createIssue({ title: "Dropped finding", body: "y", source: "audit:docs_parity" });
-  dropped.delegated = { child: "web", issue: "", state: "", error: "" };
-  factory.store.transition(dropped, "delegated", "human", "delegating to web");
+  factory.store.update(dropped, (draft, op) => {
+    draft.delegated = { child: "web", issue: "", state: "", error: "" };
+    op.transition("delegated", "human", "delegating to web");
+  });
   child.issues.set("I-bare", {
     id: "I-bare", title: dropped.title, state: "queued", source: "human",
     body: `${dropped.body}\n\n_Delegated by parent as ${dropped.id}._`,

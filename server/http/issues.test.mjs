@@ -122,11 +122,13 @@ test("a split issue lists its parts predecessor first", async () => {
     const parent = store.createIssue({ title: "Span", body: "both" });
     const later = store.createIssue({ title: "Client", body: "c", parent: parent.id, child: "web" });
     const earlier = store.createIssue({ title: "API", body: "a", parent: parent.id, child: "api" });
-    later.after = earlier.id;
-    store.saveIssue(later);
-    parent.state = "split";
-    parent.children = [later.id, earlier.id];
-    store.saveIssue(parent);
+    store.update(later, (draft) => {
+      draft.after = earlier.id;
+    });
+    store.update(parent, (draft) => {
+      draft.state = "split";
+      draft.children = [later.id, earlier.id];
+    });
     const { value } = await issueRoutes(
       { store, runs: { keyForRunId: () => null }, factory: { waitReason: () => null, dependentsOf: () => [], shownKeyChanges: (issue) => issue.key_changes ?? null, baseBranch: "main" } },
       { method: "GET", head: "issues", id: parent.id, send: (_code, body) => ({ value: body }) },
@@ -238,8 +240,10 @@ test("via parent is honoured only from the factory token or an open factory", as
     // Approves a fresh issue in review the way the route does, and returns the stored issue.
     const approve = async (principal) => {
       const issue = store.createIssue({ title: "A" });
-      issue.patch = { id: "p1" };
-      store.transition(issue, "review", "factory", "ready");
+      store.update(issue, (draft, op) => {
+        draft.patch = { id: "p1" };
+        op.transition("review", "factory", "ready");
+      });
       const { code } = await issueRoutes({ store, factory, runs: {} }, { method: "POST", head: "issues", id: issue.id, sub: "action", body: { action: "approve", via: "parent" }, send: (code) => ({ code }), by: "alice", principal });
       assert.equal(code, 200);
       return store.getIssue(issue.id);

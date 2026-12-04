@@ -4,6 +4,10 @@
 // A request the factory understood but cannot do in the current state.
 export class ActionError extends Error {}
 
+// An issue changed between reading it and writing it: store.update's
+// `expect` no longer holds. A conflict, like any action in the wrong state.
+export class LedgerConflict extends ActionError {}
+
 // A path or file under .jaiph that may not be opened or written.
 export class FileError extends Error {}
 

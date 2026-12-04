@@ -18,8 +18,7 @@ function ledger() {
 
 function seed(store, state, extra = {}) {
   const issue = store.createIssue({ title: `in ${state}`, state: "queued" });
-  Object.assign(issue, { state, patch: { id: "p", change_id: "c", paths: ["a.txt"], check: "passed", base_sha: "abc", batch: { after: "" } }, ...extra });
-  store.saveIssue(issue);
+  store.update(issue, (draft) => Object.assign(draft, { state, patch: { id: "p", change_id: "c", paths: ["a.txt"], check: "passed", base_sha: "abc", batch: { after: "" } }, ...extra }));
   return issue.id;
 }
 

@@ -123,8 +123,10 @@ export function redactRun(text, values = []) {
 }
 
 export function redactTree(value, values = []) {
-  if (!values?.length) return value;
-  return redactInPlace(structuredClone(value), values);
+  if (!values?.length || value === undefined) return value;
+  // A JSON copy: what is redacted here is sent as JSON, and issues are
+  // read-only views (ledger/views.mjs) that structuredClone cannot copy.
+  return redactInPlace(JSON.parse(JSON.stringify(value)), values);
 }
 
 export function redactInPlace(value, values = []) {

@@ -184,12 +184,14 @@ function failMember(factory, issue, kind, output, before) {
 
 // Settles an Integrate run, whatever its status.
 export async function settleIntegrateRun(factory, entry, run, status, text) {
-  const members = entry.batch.map((id) => factory.store.getIssue(id));
+  // Each member is settled on a draft of it (store.draft): its writes go
+  // through update, which refuses a draft the issue moved past.
+  const members = entry.batch.map((id) => factory.store.draft(id));
   for (const issue of members) {
     const record = issue?.runs.find((item) => item.run_id === entry.run_id);
     if (!record) continue;
     record.status = status;
-    factory.store.saveIssue(issue);
+    factory.store.update(issue);
   }
   // A batch check from before Integrate: its issues were moved on start.
   if (entry.def !== INTEGRATE_DEF) return;
@@ -323,14 +325,17 @@ export function noteConflicts(factory) {
     const clean = issue.patch.base_sha === factory.repo.head() || factory.repo.replaysCleanly(text);
     if (clean) {
       if (issue.conflict_note) {
-        delete issue.conflict_note;
-        factory.store.saveIssue(issue);
+        factory.store.update(issue, (draft) => {
+          delete draft.conflict_note;
+        });
       }
       continue;
     }
     if (issue.conflict_note === issue.patch.id) continue;
-    issue.conflict_note = issue.patch.id;
-    factory.store.say(issue, "factory", "comment", CONFLICT_NOTE);
+    factory.store.update(issue, (draft, op) => {
+      draft.conflict_note = draft.patch.id;
+      op.say("factory", "comment", CONFLICT_NOTE);
+    });
   }
 }
 

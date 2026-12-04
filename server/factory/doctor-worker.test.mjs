@@ -13,6 +13,7 @@ import * as settle from "./settle.mjs";
 import * as shutdown from "./shutdown.mjs";
 import * as watchdog from "./watchdog.mjs";
 import * as workflows from "./workflows.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const T0 = Date.parse("2026-11-24T10:00:00Z");
 const MINUTE = 60000;
@@ -70,6 +71,8 @@ async function fakeFactory(t) {
     listIssues: () => issues,
     getIssue: (id) => issues.find((item) => item.id === id) ?? null,
     saveIssue() {},
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     saveState() {},
     addActive: (entry) => store.state.active.push(entry),
     removeActive(id) { store.state.active = store.state.active.filter((entry) => entry.run_id !== id); },

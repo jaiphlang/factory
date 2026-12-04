@@ -104,6 +104,14 @@ export function removeChild(factory, id, by = "human") {
   factory.log(`removed child factory ${id}`);
 }
 
+// Whether two delegation records are the same delegation. Each claim has its
+// own `at`, so a delegation made again to the same child is another one; a
+// record from before `at` existed is told apart by its child issue.
+export function sameDelegation(a, b) {
+  if (!a || !b || a.child !== b.child || (a.at ?? "") !== (b.at ?? "")) return false;
+  return !a.issue || !b.issue || a.issue === b.issue;
+}
+
 // Files the issue on the child and records where it went.
 export async function delegate(factory, id, childId, by = "human") {
   const issue = factory.store.getIssue(id);
@@ -126,7 +134,7 @@ export async function delegate(factory, id, childId, by = "human") {
   const prior = issue.delegated;
   // Held after a later part was already filed. Follow that child issue again.
   if (assigned && prior?.issue && prior.child === child.id) {
-    factory.store.transition(issue, "delegated", "factory", `delegated to ${child.id} as ${prior.issue}`);
+    factory.store.update(issue, (draft, op) => op.transition("delegated", "factory", `delegated to ${child.id} as ${prior.issue}`), { expect: { state: from } });
     factory.log(`delegated ${issue.id} to ${child.id} as ${prior.issue}`);
     return issue;
   }
@@ -135,12 +143,14 @@ export async function delegate(factory, id, childId, by = "human") {
   // tick this process is still waiting, so it does not recover the claim. A
   // restart has no such mark; the next poll finds the child issue or sends
   // this one back.
-  const claim = { child: child.id, issue: "", state: "", error: "" };
+  const claim = { child: child.id, issue: "", state: "", error: "", at: new Date().toISOString() };
   const filingIds = filingOf(factory);
   filingIds.add(issue.id);
   try {
-    issue.delegated = claim;
-    factory.store.transition(issue, "delegated", by, `delegating to ${child.id}`);
+    factory.store.update(issue, (draft, op) => {
+      draft.delegated = { ...claim };
+      op.transition("delegated", by, `delegating to ${child.id}`);
+    }, { expect: { state: from } });
     let created;
     const source = sourceForChild(factory, issue);
     try {
@@ -161,27 +171,30 @@ export async function delegate(factory, id, childId, by = "human") {
       // whose child rejected or dropped the mark comes back with that reason.
       const auditRefusal = source !== "api" && error.status >= 400 && error.status < 500 && error.status !== 401;
       const message = auditRefusal ? markReason(issue.id, child.id) : error.message;
-      if (issue.delegated === claim) {
+      if (sameDelegation(issue.delegated, claim)) {
+        const ours = { expect: (current) => sameDelegation(current.delegated, claim) };
         if (!error.status || error.status >= 500) {
-          claim.error = error.message;
-          factory.store.saveIssue(issue);
+          factory.store.update(issue, (draft) => {
+            draft.delegated.error = error.message;
+          }, ours);
         } else {
-          issue.delegated = prior;
-          if (issue.state === "delegated") factory.store.transition(issue, from, "factory", auditRefusal ? message : `could not delegate to ${child.id}`);
-          else factory.store.saveIssue(issue);
+          factory.store.update(issue, (draft, op) => {
+            draft.delegated = prior;
+            if (draft.state === "delegated") op.transition(from, "factory", auditRefusal ? message : `could not delegate to ${child.id}`);
+          }, ours);
         }
       }
       throw new ActionError(message);
     }
-    const record = { child: child.id, issue: String(created.id), state: String(created.state ?? ""), error: "" };
-    issue.delegated = record;
-    // The accept succeeded after the claim was sent back to waiting.
-    // Follow the child. Leaving the id on a waiting issue would build it
-    // here and never poll the child.
-    if (DELEGABLE.includes(issue.state)) {
-      factory.store.transition(issue, "delegated", "factory", `delegated to ${child.id} as ${created.id}`);
-    }
-    factory.store.say(issue, "factory", "delegated", `Delegated to ${child.id} as ${created.id}.`);
+    const record = { child: child.id, issue: String(created.id), state: String(created.state ?? ""), error: "", at: claim.at };
+    factory.store.update(issue, (draft, op) => {
+      draft.delegated = record;
+      // The accept succeeded after the claim was sent back to waiting.
+      // Follow the child. Leaving the id on a waiting issue would build it
+      // here and never poll the child.
+      if (DELEGABLE.includes(draft.state)) op.transition("delegated", "factory", `delegated to ${child.id} as ${created.id}`);
+      op.say("factory", "delegated", `Delegated to ${child.id} as ${created.id}.`);
+    });
     factory.log(`delegated ${issue.id} to ${child.id} as ${created.id}`);
     return issue;
   } finally {
@@ -200,11 +213,7 @@ function reasonOf(remote) {
 async function pollOne(factory, issue) {
   const record = issue.delegated;
   // A problem is kept on the issue and the poll repeats on the next tick.
-  const problem = (error) => {
-    if (record.error === error) return;
-    record.error = error;
-    factory.store.saveIssue(issue);
-  };
+  const problem = (error) => keepError(factory, issue, record, error);
   const child = allChildren(factory).find((entry) => entry.id === record.child);
   if (!child) return problem(`child "${record.child}" is no longer configured`);
   let remote;
@@ -214,40 +223,47 @@ async function pollOne(factory, issue) {
     return problem(error.message);
   }
   // A human may have acted on the issue while the child answered.
-  if (issue.state !== "delegated" || issue.delegated !== record) return;
+  if (!stillDelegated(issue, record)) return;
   const state = String(remote?.state ?? "");
   const where = `${record.issue} on ${child.id}`;
+  const ours = { expect: (current) => stillDelegated(current, record) };
   if (state === "done") {
-    record.state = state;
-    record.error = "";
-    if (remote.summary) issue.summary = String(remote.summary);
     const commit = remote.commit ? ` as commit ${String(remote.commit).slice(0, 12)}` : "";
     const summary = String(remote.review?.summary || remote.summary || "");
-    factory.store.say(issue, "factory", "child result", `${where} is done${commit}.${summary ? `\n\n${clip(summary, 4000)}` : ""}`);
-    factory.store.transition(issue, "review", "factory", `${where} is done`);
+    factory.store.update(issue, (draft, op) => {
+      draft.delegated.state = state;
+      draft.delegated.error = "";
+      if (remote.summary) draft.summary = String(remote.summary);
+      op.say("factory", "child result", `${where} is done${commit}.${summary ? `\n\n${clip(summary, 4000)}` : ""}`);
+      op.transition("review", "factory", `${where} is done`);
+    }, ours);
   } else if (FAILED.includes(state)) {
-    record.state = state;
-    record.error = "";
     const reason = reasonOf(remote);
-    issue.form = null;
-    issue.question = `${where} is ${state}${reason ? `: ${reason}` : "."}\n\nAnswer to have it triaged here, delegate it again, or reject it.`;
-    factory.store.transition(issue, "needs_info", "factory", `${where} is ${state}`);
+    factory.store.update(issue, (draft, op) => {
+      draft.delegated.state = state;
+      draft.delegated.error = "";
+      draft.form = null;
+      draft.question = `${where} is ${state}${reason ? `: ${reason}` : "."}\n\nAnswer to have it triaged here, delegate it again, or reject it.`;
+      op.transition("needs_info", "factory", `${where} is ${state}`);
+    }, ours);
   } else if (state !== record.state || record.error) {
-    record.state = state;
-    record.error = "";
-    factory.store.saveIssue(issue);
+    factory.store.update(issue, (draft) => {
+      draft.delegated.state = state;
+      draft.delegated.error = "";
+    }, ours);
   }
 }
 
 function stillDelegated(issue, record) {
-  return issue.state === "delegated" && issue.delegated === record;
+  return issue.state === "delegated" && sameDelegation(issue.delegated, record);
 }
 
 // A problem is kept on the issue and the poll repeats on the next tick.
 function keepError(factory, issue, record, error) {
-  if (record.error === error) return;
-  record.error = error;
-  factory.store.saveIssue(issue);
+  if (record.error === error || !sameDelegation(issue.delegated, record)) return;
+  factory.store.update(issue, (draft) => {
+    draft.delegated.error = error;
+  });
 }
 
 // The claim never got a child issue id. Send the issue back to where it was.
@@ -255,8 +271,10 @@ function keepError(factory, issue, record, error) {
 function releaseClaim(factory, issue, why) {
   const from = [...issue.history].reverse().find((entry) => entry.to === "delegated")?.from;
   const back = from === "ready" && issue.child ? "ready" : DELEGABLE.includes(from) ? from : "queued";
-  issue.delegated = null;
-  factory.store.transition(issue, back, "factory", why);
+  factory.store.update(issue, (draft, op) => {
+    draft.delegated = null;
+    op.transition(back, "factory", why);
+  });
 }
 
 // The factory died after claiming the issue and before storing the child id.
@@ -295,10 +313,12 @@ async function recoverClaim(factory, issue) {
       continue;
     }
     if (!stillDelegated(issue, record)) return;
-    record.issue = String(remote.id);
-    record.state = String(remote.state ?? "");
-    record.error = "";
-    factory.store.say(issue, "factory", "delegated", `Delegated to ${child.id} as ${remote.id}.`);
+    factory.store.update(issue, (draft, op) => {
+      draft.delegated.issue = String(remote.id);
+      draft.delegated.state = String(remote.state ?? "");
+      draft.delegated.error = "";
+      op.say("factory", "delegated", `Delegated to ${child.id} as ${remote.id}.`);
+    }, { expect: (current) => stillDelegated(current, record) });
     factory.log(`recovered delegation of ${issue.id} to ${child.id} as ${remote.id}`);
     return pollOne(factory, issue);
   }

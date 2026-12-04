@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildDigest } from "./improvement-digest.mjs";
+import { parseCsv } from "../core/csv.mjs";
+import { buildDigest, ledgerFromStore } from "./improvement-digest.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "improvement-digest-"));
 const runs = join(root, "runs");
@@ -124,6 +126,27 @@ type: "sync"
   assert.equal(digest.predictions[0].tier, "deep");
   assert.equal(digest.time.by_def[0].def, "build");
   assert.ok(digest.time.by_def[0].wall_ms >= 80);
+
+  // On the host the ledger comes from the store, which keeps messages as `thread`.
+  const fromFiles = buildDigest({ runsDirs: [runs], archiveDirs: [archive], ledgerDirs: [ledger], now, days: 7, ledger: null });
+  const store = {
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
+    logRows: (name) => parseCsv(readFileSync(join(ledger, `${name}.csv`), "utf8")),
+    listIssues: () => [
+      { id: "I-0007", state: "attention", type: "sync", tier: "deep", risk: 7, attempts: 2, external: { trusted: false }, body: "both changed these files\n\n- src/sync.js", thread: [
+        { at: "2026-11-24T11:00:00Z", by: "human", kind: "requested changes", text: "Name the file in the prompt." },
+        { at: "2026-11-24T12:00:00Z", by: "agent", kind: "review rejected", text: "Name the file in the prompt." },
+      ] },
+      { id: "I-0008", state: "attention", type: "sync", body: "- src/sync.js", thread: [] },
+    ],
+  };
+  const fromStore = buildDigest({ runsDirs: [runs], archiveDirs: [archive], ledger: ledgerFromStore(store), now, days: 7 });
+  assert.deepEqual(fromStore.reviews, fromFiles.reviews);
+  assert.deepEqual(fromStore.conflicts, fromFiles.conflicts);
+  assert.deepEqual(fromStore.watchdog, fromFiles.watchdog);
+  assert.deepEqual(fromStore.landings, fromFiles.landings);
+  assert.deepEqual(fromStore.untrusted_issues, fromFiles.untrusted_issues);
 
   const narrow = buildDigest({ runsDirs: [runs], archiveDirs: [archive], ledgerDirs: [ledger], now, days: 1 });
   assert.equal(narrow.counts.runs, 0, "a run before the window is left out");

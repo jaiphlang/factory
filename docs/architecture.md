@@ -32,7 +32,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 3 | `server/http/` | The API and the static file server. One file per group of routes. | `core`, `ledger`, `workspace`, `web/lib/settle-fold.js` |
 | 2 | `server/factory/` | The foreman: the tick, the stages, settling runs, the gates. | `core`, `workers`, `workspace` |
 | 1 | `server/migrations/` | Numbered migrations. Each names what it touches and has an idempotent `up`. factory.json keys are committed; workflow files are not edited. | `core` |
-| 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. | `core`, `web/lib/fuzzy.js` |
+| 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. The store holds them in memory; a backend keeps them (`file-backend.mjs`, the files; [Decision: ledger store](ledger-store.md)). | `core`, `web/lib/fuzzy.js` |
 | 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the affected-test selection (`affected-tests.mjs`, also run by the workflows as a program so it imports only Node), release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), what a release publishes (the npm publish gate is `publishDecision` in `release.mjs`), the npm registry update check (`npm-update.mjs`), and the GitHub release check with the install kind and the reason Update is off, kept in memory (`release-check.mjs`). | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
 | 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema. | `core` only |
@@ -50,7 +50,8 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | File | Topic |
 |---|---|
 | `stages.mjs` | The stages and how each def is called; whether the workflows serve a def (`needsDef`). |
-| `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules. |
+| `settle.mjs` | What happens when a run finishes; the `.jaiph` path rules. Settling works on a draft of the issue (`store.draft`). |
+| `settle-review.mjs` | Settling the agent review: the review record a result becomes, and where the patch goes next. |
 | `integrate.mjs` | Integrate, the merge queue: which approved patches go as one batch, in landing order, and starting the run. |
 | `integrate-settle.mjs` | Settling Integrate: landing its bundle on the clone, the guard on what lands, where each patch goes next, and the note on patches that no longer apply. |
 | `commit-message.mjs` | The commit a landed issue becomes: subject, trailers and author, written into the patch Integrate gets. |

@@ -272,9 +272,10 @@ export function noteWaiting(factory, issue, active, why = "") {
   const holders = [...new Set(agents.map((entry) => entry.issue).filter(Boolean))];
   const text = why || `waiting for an agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
   if (issue.waiting === text && (why || issue.wait_kind === "slot")) return;
-  issue.waiting = text;
-  if (!why) issue.wait_kind = "slot";
-  factory.store.saveIssue(issue);
+  factory.store.update(issue, (draft) => {
+    draft.waiting = text;
+    if (!why) draft.wait_kind = "slot";
+  });
 }
 
 export async function startStage(factory, stage, issue) {
@@ -288,32 +289,39 @@ export async function startStage(factory, stage, issue) {
   // leave the issue visibly in flight, never silently runnable twice.
   // History waits until the worker accepts: a concurrency-limit refusal
   // restores the prior state with no row, so Activity is not flooded.
-  issue.state = during;
-  factory.store.saveIssue(issue);
+  // The claim expects the state the stage was chosen in; once the worker
+  // took the run, it is recorded whatever happened meanwhile.
+  const back = (draft) => {
+    draft.state = from;
+  };
+  factory.store.update(issue, (draft) => {
+    draft.state = during;
+  }, { expect: { state: from } });
   try {
     const [def, args] = factory.stageCall(key, issue);
     if (!needsDef(factory, def)) {
       // Not a failure: the issue waits, with the reason as its one note,
       // until the workflows have the def (loadDefs after they change).
-      issue.state = from;
-      factory.store.saveIssue(issue);
+      factory.store.update(issue, back);
       noteWaiting(factory, issue, active, `waiting for the workflows to have the ${def} def, which this version of the factory calls`);
       return;
     }
     const run = await factory.dispatch(def, args, { issue: issue.id, stage: key, lane: key === "land" });
-    if (key === "build") issue.attempts += 1;
-    delete issue.waiting;
-    issue.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running" });
-    issue.history.push(started);
-    factory.store.saveIssue(issue);
+    factory.store.update(issue, (draft) => {
+      if (key === "build") draft.attempts += 1;
+      delete draft.waiting;
+      draft.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running" });
+      draft.history.push(started);
+    });
   } catch (error) {
     if (error instanceof WorkerBusy) {
-      issue.state = from;
-      factory.store.saveIssue(issue);
+      factory.store.update(issue, back);
       noteWaiting(factory, issue, active);
     } else {
-      issue.history.push(started);
-      factory.store.transition(issue, from, "factory", `could not start ${key}: ${error.message}`);
+      factory.store.update(issue, (draft, op) => {
+        draft.history.push(started);
+        op.transition(from, "factory", `could not start ${key}: ${error.message}`);
+      });
     }
     throw error;
   }

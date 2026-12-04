@@ -30,8 +30,9 @@ export function recordTickError(factory, raw, now = Date.now()) {
   const known = openIssue(factory, fingerprint);
   if (known) {
     if (known.body !== body) {
-      known.body = body;
-      factory.store.saveIssue(known);
+      factory.store.update(known, (draft) => {
+        draft.body = body;
+      });
     }
     return;
   }

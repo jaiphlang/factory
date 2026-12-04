@@ -11,10 +11,13 @@ import { settleIntegrateRun } from "../server/factory/integrate-settle.mjs";
 import { cutOffByFactory } from "../server/factory/cancel.mjs";
 import { clearShutdownMarker, cutOffByShutdown, writeShutdownMarker } from "../server/factory/shutdown.mjs";
 import { failIssue, needsAttention, requeueInterrupted, settle } from "../server/factory/settle.mjs";
+import { updateInPlace } from "../server/core/recipe.mjs";
 
 function fakeFactory() {
   const factory = {
     store: {
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       state: {},
       saveState() {},
       transition(issue, to, by, note) {

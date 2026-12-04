@@ -10,6 +10,7 @@ import { test } from "node:test";
 
 import { RunsReader } from "../workspace/index.mjs";
 import { Factory } from "./index.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const POLICY = { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
 const patchOf = (file) => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`;
@@ -31,6 +32,8 @@ function building(runsDir, entry, run) {
     state: { policy: {}, active: [entry] },
     getIssue: (id) => (id === issue.id ? issue : null),
     saveIssue() {},
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     saveState() { store.saved += 1; },
     removeActive(runId) { store.state.active = store.state.active.filter((item) => item.run_id !== runId); },
     listIssues: () => [],

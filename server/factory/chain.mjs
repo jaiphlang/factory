@@ -17,8 +17,9 @@ export function knownChild(factory, id) {
 function remember(factory, issue, text) {
   if ((issue.hold ?? "") === text) return;
   if (!text && issue.hold == null) return;
-  issue.hold = text;
-  factory.store.saveIssue(issue);
+  factory.store.update(issue, (draft) => {
+    draft.hold = text;
+  });
 }
 
 // The split request names the part that failed or was rejected, with the
@@ -45,10 +46,12 @@ function noteParents(factory, issues) {
 // so a later release follows that issue instead of filing another.
 function holdBack(factory, issue, why) {
   const record = issue.delegated;
-  issue.delegated = record?.issue
-    ? { child: record.child, issue: record.issue, state: "held", error: "" }
-    : null;
-  factory.store.transition(issue, "ready", "factory", why);
+  factory.store.update(issue, (draft, op) => {
+    draft.delegated = record?.issue
+      ? { child: record.child, issue: record.issue, state: "held", error: "", ...(record.at ? { at: record.at } : {}) }
+      : null;
+    op.transition("ready", "factory", why);
+  });
 }
 
 // Delegates every ready part whose predecessor has landed. One that is

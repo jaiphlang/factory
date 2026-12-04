@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { mergeDecision } from "./gates.mjs";
 import { splitIssue } from "./intake.mjs";
 import { referencedIssues } from "./stages.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const AUTO_POLICY = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] };
 const SMALL = { lines: 4, paths: ["src/a.js"] };
@@ -49,6 +50,8 @@ function splitFactory(existing) {
       say: () => {},
       transition: (issue, to) => { issue.state = to; },
       saveIssue: () => {},
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       getIssue: (id) => existing.find((issue) => issue.id === id) ?? null,
       createIssue: (fields) => {
         const made = { ...fields, id: `I-00${10 + created.length}`, thread: [] };

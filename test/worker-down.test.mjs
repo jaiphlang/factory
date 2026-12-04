@@ -81,8 +81,9 @@ test("with only the agent worker down, a sync still runs and an approved patch w
   inScratch("commit", "--quiet", "-m", "Add LANDED.md");
   const issue = app.store.createIssue({ title: "Land while the agent is down", body: "x", state: "approved" });
   app.store.savePatch(issue.id, inScratch("format-patch", "-1", "--stdout"));
-  issue.patch = { stage: "merged", base_sha: head, files: 1, insertions: 1, deletions: 0, paths: ["LANDED.md"], check: "" };
-  app.store.saveIssue(issue);
+  app.store.update(issue, (draft) => {
+    draft.patch = { stage: "merged", base_sha: head, files: 1, insertions: 1, deletions: 0, paths: ["LANDED.md"], check: "" };
+  });
   rmSync(scratch, { recursive: true, force: true });
 
 

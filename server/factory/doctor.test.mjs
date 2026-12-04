@@ -8,6 +8,7 @@ import { WorkerBusy } from "../workers/index.mjs";
 import * as doctor from "./doctor.mjs";
 import * as settle from "./settle.mjs";
 import * as watchdog from "./watchdog.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const T0 = Date.parse("2026-11-24T10:00:00Z");
 const MINUTE = 60000;
@@ -37,6 +38,8 @@ function fakeFactory({ interventions = 0, defs = true } = {}) {
     listIssues: () => issues,
     getIssue: (id) => issues.find((item) => item.id === id) ?? null,
     saveIssue() {},
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     saveState() {},
     logDispatch: (entry) => store.activity.push(entry),
     say: (target, by, kind, text) => target.thread.push({ at: iso(Date.now()), by, kind, text }),
@@ -306,6 +309,8 @@ test("I-0245's fix spent by the doctor on a printing build is given back once", 
   const factory = {
     store: {
       getIssue: (id) => (id === issue.id ? issue : null),
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       transition(target, to, by, note) { target.history.push({ from: target.state, to, by, note }); target.state = to; },
     },
   };

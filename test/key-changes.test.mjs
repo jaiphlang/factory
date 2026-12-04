@@ -26,7 +26,8 @@ globalThis.document = { createElement: (tag) => new Element(tag), createTextNode
 const { diffView } = await import("../web/lib/format.js");
 const { checkCited } = await import("../server/core/key-changes.mjs");
 const { mergeDecision } = await import("../server/factory/gates.mjs");
-const { reviewHighlights, settleBuild, settleReview } = await import("../server/factory/settle.mjs");
+const { settleBuild } = await import("../server/factory/settle.mjs");
+const { reviewHighlights, settleReview } = await import("../server/factory/settle-review.mjs");
 const { landOrReview } = await import("../server/factory/gates.mjs");
 const { takeKeyChanges } = await import("../server/core/key-changes.mjs");
 const { stageCall } = await import("../server/factory/stages.mjs");

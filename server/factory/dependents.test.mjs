@@ -57,10 +57,10 @@ test("a chain lists every open dependent once, nearest first, and stops at close
   issue("E", { after: done.id });
   // A cycle ends the walk instead of looping.
   const loop = issue("F", { after: c.id });
-  c.after = loop.id;
+  factory.store.update(c, (draft) => Object.assign(draft, { after: loop.id }));
   issue("G", { after: loop.id });
   assert.deepEqual(factory.dependentsOf(a.id).map((other) => other.id), [b.id]);
-  c.after = b.id;
+  factory.store.update(c, (draft) => Object.assign(draft, { after: b.id }));
   assert.deepEqual(factory.dependentsOf(a.id).map((other) => other.title), ["B", "C", "F", "G"]);
 });
 
@@ -79,7 +79,7 @@ test("each dependent down a chain gets its own choice, applied once", async (t) 
 
 function building(store, issue, a) {
   const b = issue("B", { after: a.id, state: "building" });
-  b.runs.push({ run_id: "run-1", def: "build", status: "running" });
+  store.update(b, (draft) => draft.runs.push({ run_id: "run-1", def: "build", status: "running" }));
   const entry = { issue: b.id, run_id: "run-1", stage: "build", def: "build" };
   store.addActive(entry);
   return { b, entry };
@@ -91,7 +91,7 @@ test("the factory's own release leaves a dependent that already has a run going"
   const { b, entry } = building(store, issue, a);
   // The Undo issue that takes it out landed.
   const undo = issue("Undo A", { state: "done", undoes: a.id });
-  undo.commit = "abc123";
+  store.update(undo, (draft) => Object.assign(draft, { commit: "abc123" }));
   await factory.afterLanding(undo);
   assert.equal(a.state, "reverted");
   assert.deepEqual(cancelled, []);

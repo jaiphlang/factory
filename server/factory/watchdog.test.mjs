@@ -14,6 +14,7 @@ import { printedSince } from "./liveness.mjs";
 import { needsAttention } from "./settle.mjs";
 import { measurePause, pauseThreshold } from "./pause.mjs";
 import { ORPHAN_GRACE_MS, journalActivity, lastPause, symptoms, watch } from "./watchdog.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const T0 = Date.parse("2026-11-24T10:00:00Z");
 const at = (minutes) => new Date(T0 + minutes * 60000).toISOString().replace(/\.\d+Z$/, "Z");
@@ -22,6 +23,8 @@ const step = (minutes) => ({ type: "STEP_START", ts: at(minutes), name: "build" 
 
 function fakeFactory({ issues = [], active = [], runs = { keyForRunId: () => null }, workers } = {}) {
   const store = {
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     state: { active },
     listIssues: () => issues,
     getIssue: (id) => issues.find((issue) => issue.id === id) ?? null,

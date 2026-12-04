@@ -16,6 +16,7 @@ import { test } from "node:test";
 import { RunsReader } from "../server/workspace/index.mjs";
 import { ORPHAN_GRACE_MS, symptoms, watch } from "../server/factory/watchdog.mjs";
 import { act, api, app, newIssue, useFactory, waitFor, waitForState } from "./harness.mjs";
+import { updateInPlace } from "../server/core/recipe.mjs";
 
 useFactory();
 
@@ -57,6 +58,8 @@ test("a build whose journal stops moving is flagged once, with its journal's tai
   const building = { id: "I-0001", state: "building", title: "x", thread: [], history: [] };
   const activity = [];
   const store = {
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     state: { active: [{ run_id: "run-1", def: "build", issue: "I-0001", stage: "build", started_at: iso(T0) }] },
     listIssues: () => [building],
     getIssue: () => building,

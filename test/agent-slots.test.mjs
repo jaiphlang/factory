@@ -46,8 +46,7 @@ test("demo factory: the tick fills every slot by the picker, with none reserved 
   const store = new Store(join(state, "ledger"));
   const issue = (title, fields) => {
     const created = store.createIssue({ title, body: "x" });
-    Object.assign(created, { plan: "do it", ...fields });
-    store.saveIssue(created);
+    store.update(created, (draft) => Object.assign(draft, { plan: "do it", ...fields }));
     return created;
   };
   const building = ["one", "two", "three"].map((title) => issue(`Build ${title}`, { state: "building" }));
@@ -68,14 +67,14 @@ test("demo factory: the tick fills every slot by the picker, with none reserved 
   // A build finishes with a patch: the freed slot goes to the next stage in
   // turn after build, the review, ahead of the older triage.
   store.removeActive(`run-${building[0].id}`);
-  Object.assign(store.getIssue(building[0].id), { state: "built", patch: { base_sha: "a".repeat(40), check: "passed" } });
-  store.saveIssue(store.getIssue(building[0].id));
+  store.update(store.getIssue(building[0].id), (draft) => Object.assign(draft, { state: "built", patch: { base_sha: "a".repeat(40), check: "passed" } }));
   await factory.tick(new Date("2026-11-25T10:00:10Z"));
   assert.deepEqual(invoked.slice(1), [`review ${building[0].id}`]);
 
   store.removeActive(`run-${building[1].id}`);
-  store.getIssue(building[1].id).state = "done";
-  store.saveIssue(store.getIssue(building[1].id));
+  store.update(store.getIssue(building[1].id), (draft) => {
+    draft.state = "done";
+  });
   await factory.tick(new Date("2026-11-25T10:00:15Z"));
   assert.deepEqual(invoked.slice(2), [`triage ${queued.id}`], "then round to triage, before the second ready build");
   assert.equal(store.getIssue(queued.id).waiting, undefined, "the note is cleared once it starts");

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { shipRunsDir } from "../core/ship-env.mjs";
 import { RunsReader } from "../workspace/index.mjs";
 import { archiveRuns, keptRunIds, shrinkArchive } from "./archive.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -23,6 +24,8 @@ function fake(runs, { issues = [], active = [], dispatched = [], schedules = {},
     runs,
     log: () => {},
     store: {
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       state: { active, schedules },
       listIssues: () => issues,
       dispatches: () => dispatched,

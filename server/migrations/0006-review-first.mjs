@@ -13,7 +13,9 @@ export const touches = ["ledger"];
 const OLD_MARKS = ["review_before_check", "rebasing", "rebase_failures", "rebased", "batch_conflict"];
 
 export function up(ctx) {
-  for (const issue of ctx.store.listIssues()) {
+  // Each issue is changed on a draft and written by the store.
+  for (const view of ctx.store.listIssues()) {
+    const issue = ctx.store.draft(view);
     let changed = false;
     for (const key of OLD_MARKS) {
       if (key in issue) {
@@ -41,6 +43,6 @@ export function up(ctx) {
       issue.failed_from = issue.patch ? "built" : "queued";
       changed = true;
     }
-    if (changed) ctx.store.saveIssue(issue);
+    if (changed) ctx.store.update(issue);
   }
 }

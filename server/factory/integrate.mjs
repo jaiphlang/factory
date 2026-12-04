@@ -93,11 +93,12 @@ export async function startIntegrate(factory, members) {
   const at = new Date().toISOString();
   const note = members.length > 1 ? `starting integrate: a batch of ${members.length} (${ids.join(", ")})` : "starting integrate";
   for (const issue of members) {
-    delete issue.waiting;
-    issue.history.push({ at, from: issue.state, to: "merging", by: "factory", note });
-    issue.state = "merging";
-    issue.runs.push({ run_id: run.run_id, def: INTEGRATE_DEF, started_at: at, status: "running", ...(label ? { label } : {}) });
-    factory.store.saveIssue(issue);
+    factory.store.update(issue, (draft) => {
+      delete draft.waiting;
+      draft.history.push({ at, from: draft.state, to: "merging", by: "factory", note });
+      draft.state = "merging";
+      draft.runs.push({ run_id: run.run_id, def: INTEGRATE_DEF, started_at: at, status: "running", ...(label ? { label } : {}) });
+    });
   }
   return run;
 }

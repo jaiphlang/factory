@@ -14,6 +14,7 @@ import { RemoteWorker, Worker, Workers, keepsRuns, runsViaApi } from "../server/
 import { DockerConnector, ProcessConnector, SshConnector, attachConnector } from "../server/workers/connector.mjs";
 import { RemoteRuns } from "../server/workspace/index.mjs";
 import { FakeConnector } from "./fake-connector.mjs";
+import { updateInPlace } from "../server/core/recipe.mjs";
 
 const RUN_ID = "7c1d2e3f-0000-4000-8000-000000000009";
 const DIR = "/jaiph-runs/2026-12-03/10-00-00-factory.jh";
@@ -59,7 +60,7 @@ test("a run goes through settle with a fake connector behind the worker", async 
   const settled = [];
   const factory = {
     workers: { byRun: () => worker }, runs, log: () => {}, clock: { wall: () => Date.now() },
-    store: { state: { active }, removeActive: (id) => active.splice(active.findIndex((item) => item.run_id === id), 1), getIssue: () => issue, saveState: () => {} },
+    store: { state: { active }, removeActive: (id) => active.splice(active.findIndex((item) => item.run_id === id), 1), getIssue: () => issue, saveState: () => {}, update(ref, recipe, options) { return updateInPlace((id) => this.getIssue(id), ref, recipe, options); }, draft(ref) { return typeof ref === "string" ? this.getIssue(ref) : ref; }, },
     cutOffByShutdown: () => false, cutOffByFactory: () => false,
     parseResult: (finished) => finished.result_text,
     settleBuild: (_issue, result) => settled.push(result),
@@ -399,6 +400,8 @@ test("settling a finished run removes its handoff files", async () => {
       releaseRun: (id) => { removed.push(id); return Promise.resolve(); },
     },
     store: {
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       state: { active },
       removeActive: (id) => { const at = active.findIndex((item) => item.run_id === id); if (at >= 0) active.splice(at, 1); },
       getIssue: () => null,

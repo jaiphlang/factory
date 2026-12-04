@@ -14,18 +14,22 @@
 // The control plane is the only writer. Docker does not mount this directory.
 // The improvement audit gets history.csv, runs.csv and issues/ only
 // (server/workers/commands.mjs), so state.json never enters the container.
+//
+// The store holds the ledger in memory and decides what to write; a backend
+// keeps it (file-backend.mjs, the files above). docs/ledger-store.md has the
+// plan for other backends.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { ATTACHMENT_NAME, attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
+import { attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
+import { applyRecipe, checkExpected, LedgerConflict } from "../core/recipe.mjs";
 import { DEFAULT_PRIORITY, priorityFromSeverity } from "../core/priority.mjs";
-import { csvLine, parseCsv } from "../core/csv.mjs";
-import { CURRENT_SCHEMA, assertLedgerOpen, inspectLedger, refuseNewer, versionPath, writeVersion } from "./guard.mjs";
-import { openingFields, parseIssue, serializeIssue } from "./issue-file.mjs";
+import { COLUMNS, CURRENT_SCHEMA, FileBackend, inspectLedger, refuseNewer, versionPath, writeVersion } from "./file-backend.mjs";
+import { newIssue } from "./new-issue.mjs";
+import { assignDeep, Views } from "./views.mjs";
 import { SearchIndex } from "./search.mjs";
 
-export { CURRENT_SCHEMA, inspectLedger, refuseNewer, versionPath, writeVersion };
+export { CURRENT_SCHEMA, FileBackend, LedgerConflict, inspectLedger, refuseNewer, versionPath, writeVersion };
 
 export const STATES = [
   "queued", // waiting for triage: where every new issue starts
@@ -53,7 +57,6 @@ export const STATES = [
 export const HUMAN_STATES = ["needs_info", "plan_review", "review", "attention"];
 export const ACTIVE_STATES = ["triaging", "building", "reviewing", "merging", "landing"];
 
-const HISTORY = ["at", "issue", "from", "to", "by", "note"];
 // Field-change rows keep the same columns; the field name is recovered from
 // a note like `priority medium → low`. A first-word match is not enough:
 // auto-merge's Approved note is `risk N is within your threshold…`.
@@ -66,9 +69,6 @@ function historyEntry(row) {
   if (field) entry.field = field;
   return entry;
 }
-const RUNS = ["at", "issue", "run_id", "def", "status"];
-// "connector" is filled only in rows older factories wrote for their connectors.
-const DISPATCH = ["at", "kind", "def", "run_id", "issue", "stage", "schedule", "connector", "by", "note"];
 const DEFAULT_STATE = {
   paused: false,
   policy: {},
@@ -81,75 +81,43 @@ const DEFAULT_STATE = {
   saves: {},
 };
 
-function writeAtomic(path, text) {
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, text);
-  renameSync(temp, path);
-}
-
-// What tells the search index that an issue file changed.
-function stampOf(path) {
-  const { size, mtimeMs } = statSync(path);
-  return `${size}:${mtimeMs}`;
-}
-
-// An append-only CSV log with a fixed header.
-class Log {
-  constructor(file, columns) {
-    this.file = file;
-    this.columns = columns;
-    if (!existsSync(file)) writeFileSync(file, csvLine(columns));
-  }
-
-  read() {
-    return parseCsv(readFileSync(this.file, "utf8"));
-  }
-
-  append(record) {
-    appendFileSync(this.file, csvLine(this.columns.map((column) => record[column])));
-  }
-}
-
 export class Store {
+  // `options.backend` keeps the ledger; the default is the folder at `dir`,
+  // which refuses a newer or older schema before writing anything (guard.mjs).
+  // Proposed issues are migrated at start (migrations/0001-proposed.mjs).
   constructor(dir, options = {}) {
-    // Refuse a newer or older schema before creating or rewriting anything.
-    // Proposed issues are migrated at start (migrations/0001-proposed.mjs).
-    const found = assertLedgerOpen(dir, options);
-    this.dir = dir;
-    for (const sub of ["", "issues", "patches", "attachments", "inbox", "inbox/processed"]) {
-      mkdirSync(join(dir, sub), { recursive: true });
-    }
-    this.history = new Log(join(dir, "history.csv"), HISTORY);
-    this.runs = new Log(join(dir, "runs.csv"), RUNS);
-    this.dispatch = new Log(join(dir, "dispatch.csv"), DISPATCH);
-    this.dispatched = this.dispatch.read();
+    this.backend = options.backend ?? new FileBackend(dir, options);
+    this.views = new Views(options.guard ? { mode: options.guard } : undefined);
+    this.dir = this.backend.dir;
+    const loaded = this.backend.load();
+    this.dispatched = loaded.dispatch;
     // How much of each issue's history and runs is already in the logs.
     this.logged = new Map();
+    // Drafts handed out (draft()), each with the version it was copied at.
+    this.drafts = new WeakMap();
+    this.versions = new Map();
 
-    const issuesDir = join(dir, "issues");
-    // Search reads the issue files, not the issues held here.
-    this.index = new SearchIndex(join(dir, "search-index.json"), {
-      list: () => readdirSync(issuesDir).filter((name) => name.endsWith(".md")).map((name) => ({ id: name.slice(0, -3), stamp: stampOf(join(issuesDir, name)) })),
-      read: (id) => parseIssue(readFileSync(join(issuesDir, `${id}.md`), "utf8")),
+    // Search reads the stored issues, not the issues held here.
+    this.index = new SearchIndex(join(this.dir, "search-index.json"), {
+      list: () => this.backend.issueStamps(),
+      read: (id) => this.backend.readIssue(id),
     });
 
     this.issues = new Map();
-    for (const name of readdirSync(issuesDir)) {
-      if (!name.endsWith(".md")) continue;
-      const issue = parseIssue(readFileSync(join(issuesDir, name), "utf8"));
+    for (const issue of loaded.issues) {
       // Files written before a field existed do not have it.
       for (const field of ["parent", "after", "child", "hold", "untrusted", "audited", "tier", "effort", "upstream", "undoes", "suggested_risk"]) issue[field] ??= "";
       issue.children ??= [];
       issue.delegated ??= null;
       this.issues.set(issue.id, issue);
     }
-    for (const row of this.history.read()) {
+    for (const row of loaded.history) {
       this.issues.get(row.issue)?.history.push(historyEntry(row));
     }
     // A run has a row when it starts and another when its status changes;
     // the last row wins. Its label is the note of its dispatch row.
     const labels = new Map(this.dispatched.filter((row) => ["run", "system"].includes(row.kind) && row.note).map((row) => [row.run_id, row.note]));
-    for (const row of this.runs.read()) {
+    for (const row of loaded.runs) {
       const issue = this.issues.get(row.issue);
       if (!issue) continue;
       const known = issue.runs.find((run) => run.run_id === row.run_id);
@@ -175,9 +143,7 @@ export class Store {
       delete issue.severity;
     }
 
-    const stateFile = join(dir, "state.json");
-    this.state = { ...DEFAULT_STATE, ...(existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : {}) };
-    if (found.fresh) writeVersion(found.versionPath, { schema_version: CURRENT_SCHEMA, factory_version: options.factoryVersion ?? "" });
+    this.state = { ...DEFAULT_STATE, ...(loaded.state ?? {}) };
   }
 
   // Set by bindSecrets from ship_env: strips those values from issues, state and activity.
@@ -187,7 +153,7 @@ export class Store {
 
   saveState() {
     this.scrub(this.state);
-    writeAtomic(join(this.dir, "state.json"), `${JSON.stringify(this.state, null, 2)}\n`);
+    this.backend.writeState(this.state);
   }
 
   // ---- issues -------------------------------------------------------------
@@ -202,85 +168,36 @@ export class Store {
     return `I-${String(highest + 1).padStart(4, "0")}`;
   }
 
-  createIssue({ title, body = "", source = "human", state = "queued", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", undoes = "", note = "" }) {
+  createIssue(fields) {
     const id = this.nextId();
-    const now = new Date().toISOString();
-    const issue = {
-      id,
-      // "change" changes the project; "flows" changes the factory's workflows.
-      type,
-      title: String(title).replace(/\s+/g, " ").trim().slice(0, 200) || "Untitled",
-      body: String(body),
-      source,
-      fingerprint,
-      state,
-      kind,
-      // priority: "very high", "high", "medium", "low" or "lowest", which waiting issue is taken first.
-      // suggested_risk: the requester's optional 1-10 hint; triage rates risk itself.
-      ...openingFields({ priority, risk, suggested_risk }),
-      tier, // chosen by triage: "quick", "deep" or "" (deep); agents.jh maps it to agents
-      effort, // chosen by triage: "low", "medium", "high" or ""
-      summary,
-      plan,
-      question: "",
-      form: null, // the fields triage asked the question with, or null for free text
-      feedback: "",
-      requests_from: null, // where in the thread the current change requests start (factory/requests.mjs)
-      review_fixes: 0, // rounds the reviewing agent has sent this back to build
-      fresh: false,
-      attempts: 0,
-      patch: null, // the current patch: stage, base, size, check, content id
-      submitted: null, // type "patch": the file, base and author it was submitted with
-      confidence: null, // the builder's score for the patch, null when the workflows do not score (core/scores.mjs)
-      quality: null, // the reviewer's score for the patch, likewise
-      review: null, // the agent's recommendation from the check
-      key_changes: null, // cited excerpts for the patch panel; null when none were given (core/key-changes.mjs)
-      merge: null, // why it was merged automatically or sent to a human
-      external, // the tracker issue this was imported from
-      parent, // the issue triage split this one out of
-      children: [], // when split: the issues the request went to
-      after, // an issue that must be done before this one is built
-      child: String(child ?? ""), // the child factory this part is for; delegated once `after` has landed there
-      hold: "", // why a split request's chain is held, or a part could not be delegated; empty otherwise
-      delegated: null, // when delegated: the child factory, its issue id, and that issue's last known state
-      untrusted, // set when untrusted input was folded into or referenced by this issue: it never merges without a human
-      audited, // the audit-filed issue this one was split from, absorbed or references: it never merges without a human
-      upstream, // stored on sync-conflict issues, which are no longer filed (migration 0007)
-      undoes, // an "Undo I-x" issue: the landed issue whose commit its patch takes out (clone.mjs)
-      approved_patch_id: "",
-      approved_change_id: "", // the approved patch's change id (core/patch.mjs): a replay that matches it keeps the approval
-      commit: "",
-      landed_at: null,
-      reverted_by: "",
-      limit_retries: 0,
-      interruptions: 0, // runs cut off by a restart since the last success
-      interventions: 0, // the watchdog's fixes since the last success (watchdog.mjs)
-      error: "",
-      failed_from: "",
-      after_closed: "", // in attention because `after` closed, not because a run failed
-      runs: [],
-      thread: [],
-      history: [{ at: now, from: "", to: state, by, note: note || `created from ${source}` }],
-      created_at: now,
-      updated_at: now,
-    };
-    this.issues.set(id, issue);
+    const issue = newIssue(id, new Date().toISOString(), fields);
     this.logged.set(id, { history: 0, runs: new Map() });
-    this.saveIssue(issue);
-    return issue;
+    this.write(issue);
+    this.issues.set(id, issue);
+    return this.views.view(issue, id);
   }
 
+  // Read-only views (views.mjs): change an issue with update.
   getIssue(id) {
-    return this.issues.get(id) ?? null;
+    const issue = this.issues.get(id);
+    return issue ? this.views.view(issue, id) : null;
   }
 
   listIssues() {
-    return [...this.issues.values()].sort((a, b) => (a.id < b.id ? 1 : -1));
+    return [...this.issues.values()].sort((a, b) => (a.id < b.id ? 1 : -1)).map((issue) => this.views.view(issue, issue.id));
   }
 
   findIssue(test) {
-    for (const issue of this.issues.values()) if (test(issue)) return issue;
+    for (const issue of this.issues.values()) {
+      const view = this.views.view(issue, issue.id);
+      if (test(view)) return view;
+    }
     return null;
+  }
+
+  // A plain copy of an issue, for code that must hold or send one as data.
+  snapshot(issue) {
+    return this.views.plain(issue);
   }
 
   // Issues whose id, title or text match the query, best first:
@@ -289,55 +206,108 @@ export class Store {
     return this.index.search(query, limit);
   }
 
-  // Writes the issue's file, updates the search index, and appends whatever
-  // is new to the logs. The issue is saved even when the index is not: the
-  // next search reads the file again.
-  saveIssue(issue) {
+  // Changes one issue: `recipe(draft, op)` changes a copy, which is written
+  // first; only then does the issue in memory (and every view of it) change.
+  // op.transition(to, by, note) and op.say(by, kind, text) add history and
+  // messages to the draft. `expect` ({ state } or a function of the issue) is
+  // checked first; a mismatch writes nothing and throws LedgerConflict.
+  // `ref` is the issue's view or id, or a draft from draft(): that draft is
+  // written as the issue, and refreshed with what was written. Returns the
+  // issue's view.
+  update(ref, recipe = () => {}, { expect } = {}) {
+    const id = typeof ref === "string" ? ref : ref?.id;
+    const issue = this.issues.get(id);
+    if (!issue) throw new Error(`no such issue: ${id}`);
+    const view = this.views.view(issue, id);
+    checkExpected(view, expect);
+    const fromDraft = this.drafts.has(ref);
+    if (fromDraft && this.drafts.get(ref) !== this.version(id)) {
+      throw new LedgerConflict(`${id} changed since it was read: it is ${issue.state} now`);
+    }
+    // Any other object that is not this issue's view is saved as the issue:
+    // what saveIssue did with any object it was given.
+    const given = typeof ref === "object" && this.views.target(ref) !== issue ? ref : issue;
+    const draft = this.views.plain(given);
+    applyRecipe(draft, recipe, STATES);
+    const written = this.views.plain(draft);
+    this.write(written);
+    assignDeep(issue, written);
+    if (fromDraft) {
+      assignDeep(ref, this.views.plain(written));
+      this.drafts.set(ref, this.version(id));
+    }
+    return view;
+  }
+
+  // A private, writable copy of an issue for work that changes it in several
+  // steps: change it freely, then write it with update(draft). The write is
+  // refused (LedgerConflict) when the issue changed since the copy was made.
+  // A draft given is returned as it is.
+  draft(ref) {
+    if (this.drafts.has(ref)) return ref;
+    const id = typeof ref === "string" ? ref : ref?.id;
+    const issue = this.issues.get(id);
+    if (!issue) return null;
+    const copy = this.views.plain(issue);
+    this.drafts.set(copy, this.version(id));
+    return copy;
+  }
+
+  // How many times this process has written the issue.
+  version(id) {
+    return this.versions.get(id) ?? 0;
+  }
+
+  // Writes an issue and its new log rows, then updates the search index.
+  // The issue is written even when the index is not: the next search reads
+  // it again.
+  write(issue) {
     this.scrub(issue);
     issue.updated_at = new Date().toISOString();
-    const file = join(this.dir, "issues", `${issue.id}.md`);
-    writeAtomic(file, serializeIssue(issue));
-    try {
-      this.index.put(issue, stampOf(file));
-    } catch (error) {
-      console.warn(`search index not updated for ${issue.id}: ${error.message}`);
-    }
-    const logged = this.logged.get(issue.id);
-    for (const entry of issue.history.slice(logged.history)) this.history.append({ ...entry, issue: issue.id });
+    const logged = this.logged.get(issue.id) ?? { history: 0, runs: new Map() };
+    const history = issue.history.slice(logged.history).map((entry) => ({ ...entry, issue: issue.id }));
+    const runs = [];
     for (const run of issue.runs) {
       if (logged.runs.get(run.run_id) === run.status) continue;
-      this.runs.append({ at: logged.runs.has(run.run_id) ? new Date().toISOString() : run.started_at, issue: issue.id, run_id: run.run_id, def: run.def, status: run.status });
+      runs.push({ at: logged.runs.has(run.run_id) ? new Date().toISOString() : run.started_at, issue: issue.id, run_id: run.run_id, def: run.def, status: run.status });
+    }
+    this.backend.writeIssue(issue, { history, runs });
+    this.versions.set(issue.id, this.version(issue.id) + 1);
+    try {
+      this.index.put(issue, this.backend.stampOf(issue.id));
+    } catch (error) {
+      console.warn(`search index not updated for ${issue.id}: ${error.message}`);
     }
     this.markLogged(issue);
   }
 
+  // Writes the issue as it is. Older callers change a view, then save it;
+  // new code uses update.
+  saveIssue(issue) {
+    return this.update(issue);
+  }
+
   // Moves an issue to a new state and records who did it and why.
   transition(issue, to, by, note = "") {
-    if (!STATES.includes(to)) throw new Error(`unknown issue state: ${to}`);
-    issue.history.push({ at: new Date().toISOString(), from: issue.state, to, by, note });
-    issue.state = to;
-    this.saveIssue(issue);
-    return issue;
+    return this.update(issue, (draft, op) => op.transition(to, by, note));
   }
 
   say(issue, by, kind, text) {
-    issue.thread.push({ at: new Date().toISOString(), by, kind, text: String(text) });
-    this.saveIssue(issue);
+    return this.update(issue, (draft, op) => op.say(by, kind, text));
   }
 
   // ---- patches (the factory's artifact; one current patch per issue) --------
 
   patchPath(id) {
-    return join(this.dir, "patches", `${id}.patch`);
+    return this.backend.patchPath(id);
   }
 
   savePatch(id, text) {
-    writeFileSync(this.patchPath(id), text);
+    this.backend.putPatch(id, text);
   }
 
   readPatch(id) {
-    const path = this.patchPath(id);
-    return existsSync(path) ? readFileSync(path, "utf8") : null;
+    return this.backend.readPatch(id);
   }
 
   // ---- attachments (images issues refer to) -------------------------------
@@ -349,16 +319,13 @@ export class Store {
     const kind = imageKind(bytes);
     if (!kind) throw new Error("only PNG, JPEG, GIF and WebP images can be attached");
     const name = attachmentName(bytes, kind);
-    const path = join(this.dir, "attachments", name);
-    if (!existsSync(path)) writeAtomic(path, bytes);
+    this.backend.putAttachment(name, bytes);
     return name;
   }
 
   // The file of a stored attachment, or null.
   attachmentPath(name) {
-    if (!ATTACHMENT_NAME.test(name)) return null;
-    const path = join(this.dir, "attachments", name);
-    return existsSync(path) ? path : null;
+    return this.backend.attachmentPath(name);
   }
 
   // ---- runs in flight ---------------------------------------------------
@@ -377,9 +344,14 @@ export class Store {
 
   logDispatch(entry) {
     if (entry.note) entry.note = this.scrub(entry.note);
-    const record = Object.fromEntries(DISPATCH.map((column) => [column, entry[column] === undefined || entry[column] === null ? "" : String(entry[column])]));
-    this.dispatch.append(record);
+    const record = Object.fromEntries(COLUMNS.dispatch.map((column) => [column, entry[column] === undefined || entry[column] === null ? "" : String(entry[column])]));
+    this.backend.appendDispatch(record);
     this.dispatched.push(record);
+  }
+
+  // The rows of one log: "history", "runs" or "dispatch", as stored.
+  logRows(name) {
+    return this.backend.readLog(name);
   }
 
   dispatches() {

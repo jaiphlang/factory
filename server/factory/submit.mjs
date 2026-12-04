@@ -109,7 +109,7 @@ export function submitPatch(factory, { text, name = "", source = "human", by = "
   factory.store.savePatch(issue.id, submitted.text);
   const facts = inspectPatch(submitted.text);
   const bytes = Buffer.byteLength(submitted.text);
-  issue.patch = {
+  const patch = {
     stage: "submitted",
     base_sha: submitted.base,
     files: facts.paths.length,
@@ -127,9 +127,11 @@ export function submitPatch(factory, { text, name = "", source = "human", by = "
   // Kept apart from the patch, which the check replaces: the page shows
   // where it came from. author and email are as the mail claims them;
   // credited: the commit names them as its author.
-  issue.submitted = { file: String(name), base_sha: submitted.base, author: submitted.author, email: submitted.email, credited: submitted.credited };
-  factory.store.saveIssue(issue);
-  if (note) factory.store.say(issue, by, "comment", note);
+  factory.store.update(issue, (draft, op) => {
+    draft.patch = patch;
+    draft.submitted = { file: String(name), base_sha: submitted.base, author: submitted.author, email: submitted.email, credited: submitted.credited };
+    if (note) op.say(by, "comment", note);
+  });
   factory.refusesSubmitted(issue);
   return issue;
 }

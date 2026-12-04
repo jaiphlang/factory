@@ -18,8 +18,7 @@ function ledger() {
 
 function seed(store, review) {
   const issue = store.createIssue({ title: "reviewed", state: "queued" });
-  Object.assign(issue, { state: "review", review });
-  store.saveIssue(issue);
+  store.update(issue, (draft) => Object.assign(draft, { state: "review", review }));
   return issue.id;
 }
 

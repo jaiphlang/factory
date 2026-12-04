@@ -9,6 +9,7 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { agentSlots, fillSlots, queueSchedules, waitingWork } from "./slots.mjs";
 import { STAGES } from "./stages.mjs";
 import { tierFull, workTier } from "./usage.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 // Just enough of the factory: `workers` is the worker's own limit, which
 // refuses a start past it as the real worker does. Starts are recorded.
@@ -22,6 +23,8 @@ function slotFactory(issues, { slots = 4, builds = 4, workers = Infinity, budget
     store: {
       state: { active },
       saveIssue() {},
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       getIssue: (id) => issues.find((issue) => issue.id === id),
       transition(issue, to) { issue.state = to; },
     },

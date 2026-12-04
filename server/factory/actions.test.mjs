@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { ActionError } from "../core/errors.mjs";
 import { act, cancelActiveRun } from "./actions.mjs";
 import { dependentChoices, dependentsOf, settleDependents } from "./dependents.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 function issue(state, extra = {}) {
   return {
@@ -47,6 +48,8 @@ function factory(current, { active = [], failCancel, issues = [current] } = {}) 
         target.state = to;
       },
       saveIssue(target) { saved.push(target.id); },
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       removeActive(runId) {
         this.state.active = this.state.active.filter((entry) => entry.run_id !== runId);
       },
@@ -76,7 +79,9 @@ test("a note on an open issue goes back to triage", async () => {
   assert.equal(app.cancelled.length, 0);
   assert.equal(current.state, "queued");
   assert.equal(current.history.at(-1).note, "sent back to triage");
-  assert.deepEqual(current.thread.at(-1), { by: "human", kind: "comment", text: "please also handle retries" });
+  const { at, ...last } = current.thread.at(-1);
+  assert.ok(at);
+  assert.deepEqual(last, { by: "human", kind: "comment", text: "please also handle retries" });
 });
 
 test("a note while building cancels the run then requeues", async () => {

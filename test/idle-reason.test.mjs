@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { idleReason } from "../server/factory/idle.mjs";
 import { noteWaitReasons } from "../server/factory/waiting.mjs";
+import { updateInPlace } from "../server/core/recipe.mjs";
 
 function fake({ issues = [], active = [], paused = false, restarting = false, sync = false, budget = false, usage = "open", missing = [] } = {}) {
   return {
@@ -13,7 +14,7 @@ function fake({ issues = [], active = [], paused = false, restarting = false, sy
     missingDefs: new Set(missing),
     missingDefNote: (def) => `The workflows in the factory's clone have no ${def} def.`,
     config: { maxConcurrent: 4 },
-    store: { state: { active, sync: sync ? { ok: false, status: "unresolved", error: "conflict" } : null }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), saveIssue() {} },
+    store: { state: { active, sync: sync ? { ok: false, status: "unresolved", error: "conflict" } : null }, listIssues: () => issues, getIssue: (id) => issues.find((issue) => issue.id === id), saveIssue() {}, update(ref, recipe, options) { return updateInPlace((id) => this.getIssue(id), ref, recipe, options); }, draft(ref) { return typeof ref === "string" ? this.getIssue(ref) : ref; }, },
     workers: { restarting },
     baseBranch: "main",
     repo: { needsSync: () => sync },

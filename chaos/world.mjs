@@ -102,6 +102,9 @@ export class FactoryProcess {
       FACTORY_RUNS: join(this.dir, "runs"),
       JAIPH_AGENT_BACKEND: "cursor",
       JAIPH_AGENT_COMMAND: agent,
+      // A change to an issue outside the store fails the factory, so the
+      // invariants catch it (docs/ledger-store.md).
+      FACTORY_LEDGER_GUARD: "throw",
     };
   }
 

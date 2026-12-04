@@ -33,7 +33,7 @@ test("proposed issues move to triage, a workflow edit to build, and a second run
   assert.equal(store.getIssue("I-0003").state, "ready", "a workflow edit has no triage");
   // Loading drops an old severity onto priority, one field row, before the migration runs.
   const states = (issue) => issue.history.filter((entry) => !entry.field).map((entry) => [entry.from, entry.to, entry.by]);
-  const stateLog = (issueId) => store.history.read().filter((row) => row.issue === issueId && !row.note.startsWith("priority ")).map((row) => row.to);
+  const stateLog = (issueId) => store.logRows("history").filter((row) => row.issue === issueId && !row.note.startsWith("priority ")).map((row) => row.to);
   assert.deepEqual(states(store.getIssue("I-0001")), [["", "proposed", "factory"], ["proposed", "queued", "factory"]]);
   assert.match(store.getIssue("I-0001").history.find((entry) => entry.to === "queued").note, /sent to triage/);
   assert.match(store.getIssue("I-0003").history.find((entry) => entry.to === "ready").note, /sent to build/);

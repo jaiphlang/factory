@@ -1,7 +1,8 @@
-// The improvement audit's pre-pass. Pure over the files it is given: run
+// The improvement audit's pre-pass. Pure over what it is given: run
 // journals (the runs directory and the archive, including a compressed day),
-// and the ledger's history.csv, runs.csv and issue files. Missing inputs are
-// skipped. The text it returns has secrets masked (core/redact.mjs). Nothing
+// and the ledger: its logs and issues from the store on the host, or its
+// history.csv, runs.csv and issue files when run as a program. Missing inputs
+// are skipped. The text it returns has secrets masked (core/redact.mjs). Nothing
 // here calls an agent, and the text is data for one, never instructions.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -105,12 +106,30 @@ function pickLedger(dirs) {
   return "";
 }
 
+// The ledger's logs and issues from a folder of its files, or null.
+function ledgerFromDirs(dirs) {
+  const dir = pickLedger(dirs);
+  if (!dir) return null;
+  return { history: readTable(dir, "history.csv"), runs: readTable(dir, "runs.csv"), issues: readIssues(dir) };
+}
+
+// The same from the store, which holds the conversation as `thread`.
+export function ledgerFromStore(store) {
+  return {
+    history: store.logRows("history"),
+    runs: store.logRows("runs"),
+    issues: store.listIssues().map((issue) => ({ ...issue, messages: issue.thread ?? [] })),
+  };
+}
+
 // `now` is milliseconds or a timestamp. `days` outside 1..366 falls back to 7.
-export function buildDigest({ runsDirs = [], archiveDirs = [], ledgerDirs = [], now = Date.now(), days = 7 } = {}) {
+// `ledger` ({ history, runs, issues }) is used as given; without it the
+// ledger is read from the first of `ledgerDirs` that has one.
+export function buildDigest({ runsDirs = [], archiveDirs = [], ledgerDirs = [], ledger: given = null, now = Date.now(), days = 7 } = {}) {
   const windowDays = Number.isInteger(days) && days >= 1 && days <= 366 ? days : 7;
   const until = typeof now === "number" ? now : stamp(now) ?? Date.now();
   const since = until - windowDays * 86400000;
-  const ledger = pickLedger(ledgerDirs);
+  const ledger = given ?? ledgerFromDirs(ledgerDirs);
   const missing = [];
   if (!hasRuns(runsDirs)) missing.push("runs");
   if (!hasRuns(archiveDirs)) missing.push("archive");
@@ -124,10 +143,10 @@ export function buildDigest({ runsDirs = [], archiveDirs = [], ledgerDirs = [], 
     runs.push(run);
   }
 
-  const history = ledger ? readTable(ledger, "history.csv").filter((row) => inWindow(row, since, until)) : [];
-  const runRows = ledger ? readTable(ledger, "runs.csv").filter((row) => inWindow(row, since, until) || seen.has(row.run_id)) : [];
+  const history = ledger ? ledger.history.filter((row) => inWindow(row, since, until)) : [];
+  const runRows = ledger ? ledger.runs.filter((row) => inWindow(row, since, until) || seen.has(row.run_id)) : [];
   const issueByRun = new Map(runRows.map((row) => [row.run_id, row.issue]));
-  const issues = ledger ? readIssues(ledger) : [];
+  const issues = ledger ? ledger.issues : [];
   const touched = new Set([...history.map((row) => row.issue), ...runRows.map((row) => row.issue)].filter(Boolean));
 
   const failures = new Map();
@@ -246,10 +265,12 @@ export function buildDigest({ runsDirs = [], archiveDirs = [], ledgerDirs = [], 
 // the ledger are, and handed to the agent with the handoff files: a local
 // agent container mounts none of them (workers/seed.mjs). The audit reads
 // /handoff/audit/digest.json when it is there (flows/schedules/
-// improvement_audit.jh). `window` is the audit's days, "" for 7.
-export function handOffAuditDigest(config, ledgerDir, window, now = Date.now()) {
+// improvement_audit.jh). `window` is the audit's days, "" for 7. `ledger` is
+// the store, or a folder of ledger files.
+export function handOffAuditDigest(config, ledger, window, now = Date.now()) {
   const days = Number.parseInt(window, 10);
-  const digest = buildDigest({ runsDirs: [config.runsDir], archiveDirs: [config.archiveDir], ledgerDirs: [ledgerDir], days: days > 0 ? days : 7, now });
+  const source = typeof ledger === "string" ? { ledgerDirs: [ledger] } : { ledger: ledgerFromStore(ledger) };
+  const digest = buildDigest({ runsDirs: [config.runsDir], archiveDirs: [config.archiveDir], ...source, days: days > 0 ? days : 7, now });
   const dir = join(config.handoffDir, "audit");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "digest.json"), `${JSON.stringify(digest)}\n`);

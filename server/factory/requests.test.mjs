@@ -5,6 +5,7 @@ import { act } from "./actions.mjs";
 import { settleTriage, triageTasks } from "./intake.mjs";
 import { REQUESTS_HEADING, UNFINISHED, builderFeedback, requestsText, withRequests } from "./requests.mjs";
 import { agentPlan, stageCall } from "./stages.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 // Just enough of the factory for the actions, triage and the stage calls.
 function fakeFactory(current) {
@@ -14,6 +15,17 @@ function fakeFactory(current) {
     policy: { risk_threshold: 3 },
     store: {
       getIssue: (id) => (id === current.id ? current : null),
+      // Messages get the same made-up minutes as say gives them.
+      update(ref, recipe, options) {
+        const target = typeof ref === "string" ? this.getIssue(ref) : ref;
+        const before = target.thread.length;
+        updateInPlace((id) => this.getIssue(id), target, recipe, options);
+        for (const entry of target.thread.slice(before)) {
+          minute += 1;
+          entry.at = `2026-11-25T10:0${minute}:00.000Z`;
+        }
+        return target;
+      },
       say(target, by, kind, text) {
         minute += 1;
         target.thread.push({ at: `2026-11-25T10:0${minute}:00.000Z`, by, kind, text });

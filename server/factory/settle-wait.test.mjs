@@ -5,12 +5,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Factory } from "./index.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 function setup(def) {
   const entry = { run_id: "run-1", def, lane: true };
   const active = [entry, { run_id: "save-1", def: "save_files", lane: true }];
   const activity = [];
   const store = {
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     state: { active },
     saveState() {},
     removeActive(id) { active.splice(active.findIndex((item) => item.run_id === id), 1); },

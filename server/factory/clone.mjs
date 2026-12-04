@@ -76,8 +76,7 @@ function followRewrite(factory, rewritten) {
   for (const issue of factory.store.listIssues()) {
     const now = issue.commit && rewritten[issue.commit];
     if (!now || now === issue.commit) continue;
-    issue.commit = now;
-    factory.store.saveIssue(issue);
+    factory.store.update(issue, (draft) => Object.assign(draft, { commit: now }));
   }
 }
 
@@ -203,8 +202,10 @@ export async function undo(factory, id, by = "human") {
 async function finishUndo(factory, issue, { base_sha: base, head, rewritten = {}, by = "human" }) {
   followRewrite(factory, rewritten);
   if (flowsMoved(factory, base, head)) factory.flowsChanged = true;
-  issue.reverted_by = "";
-  factory.store.transition(issue, "reverted", by, `undone: ${issue.commit.slice(0, 10)} was dropped from the factory's clone before it shipped`);
+  factory.store.update(issue, (draft, op) => {
+    draft.reverted_by = "";
+    op.transition("reverted", by, `undone: ${draft.commit.slice(0, 10)} was dropped from the factory's clone before it shipped`);
+  });
   factory.refreshLanded?.();
   factory.noteConflicts?.();
   await factory.releaseDependents(issue, "reverted");
@@ -231,7 +232,7 @@ function fileUndoIssue(factory, issue, entry, run, result) {
     note: `undo of ${issue.id} filed as a patch`,
   });
   factory.store.savePatch(created.id, text);
-  created.patch = {
+  const patch = {
     stage: "submitted",
     base_sha: SHA.test(String(result.base_sha)) ? String(result.base_sha) : issue.commit,
     files: facts.paths.length,
@@ -244,7 +245,7 @@ function fileUndoIssue(factory, issue, entry, run, result) {
     run_id: run.run_id,
     oversize: found.size > PATCH_SHOW_LIMIT ? { bytes: found.size, limit: PATCH_SHOW_LIMIT, largest: patchFileSizes(text).slice(0, 3) } : null,
   };
-  factory.store.saveIssue(created);
+  factory.store.update(created, (draft) => Object.assign(draft, { patch }));
   factory.store.say(issue, "factory", "comment", `${created.id} takes this out: ${why}. This issue is undone when ${created.id} lands.`);
   return created;
 }
@@ -289,12 +290,16 @@ export async function settleUndo(factory, entry, run, status, text) {
 
 // A revert commit from a run started before this version.
 function settleRevertCommit(factory, issue, run) {
+  let by;
   try {
-    issue.reverted_by = String(factory.parseResult(run).commit ?? "");
+    by = String(factory.parseResult(run).commit ?? "");
   } catch {
-    issue.reverted_by = "unknown";
+    by = "unknown";
   }
-  factory.store.transition(issue, "reverted", "human", `reverted by ${issue.reverted_by.slice(0, 10)}`);
+  factory.store.update(issue, (draft, op) => {
+    draft.reverted_by = by;
+    op.transition("reverted", "human", `reverted by ${by.slice(0, 10)}`);
+  });
   factory.refreshLanded?.();
 }
 
@@ -303,9 +308,11 @@ export async function afterLanding(factory, issue) {
   if (!issue.undoes) return;
   const target = factory.store.getIssue(issue.undoes);
   if (!target || target.state !== "done") return;
-  target.reverted_by = issue.commit;
   if (factory.changesWorkflows(target)) factory.flowsChanged = true;
-  factory.store.transition(target, "reverted", "factory", `undone by ${issue.id}, landed as ${issue.commit.slice(0, 10)}`);
+  factory.store.update(target, (draft, op) => {
+    draft.reverted_by = issue.commit;
+    op.transition("reverted", "factory", `undone by ${issue.id}, landed as ${issue.commit.slice(0, 10)}`);
+  });
   await factory.releaseDependents(target, "reverted");
 }
 

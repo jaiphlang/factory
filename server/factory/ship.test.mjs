@@ -11,6 +11,7 @@ import { test } from "node:test";
 
 import { shipRunsDir } from "../core/ship-env.mjs";
 import { driveShip, queueShip, settleShip, shipInfo } from "./ship.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const HEAD = "c".repeat(40);
 
@@ -21,6 +22,8 @@ function fakeFactory({ defs = SERVED, descriptions = {} } = {}) {
     defParams: defs,
     defDescriptions: descriptions,
     store: {
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       state: { pull: null, active: [] },
       dispatches: [],
       saveState() {},

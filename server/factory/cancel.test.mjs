@@ -10,6 +10,7 @@ import { cancelActiveRun, cancelIssue } from "./actions.mjs";
 import { stopOverBudget } from "./budget.mjs";
 import { cancelRun, markCancelled } from "./cancel.mjs";
 import * as doctor from "./doctor.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 function fake(active) {
   const lines = [];
@@ -25,6 +26,8 @@ function fake(active) {
       state: { active },
       saveState() {},
       saveIssue() {},
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       getIssue: () => issue,
       listIssues: () => [issue],
       logDispatch() {},

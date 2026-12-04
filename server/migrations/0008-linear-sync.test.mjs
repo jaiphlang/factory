@@ -18,8 +18,9 @@ function ledger() {
 
 function seed(store, state, type) {
   const issue = store.createIssue({ title: `${type} in ${state}`, state: "queued", type });
-  issue.state = state;
-  store.saveIssue(issue);
+  store.update(issue, (draft) => {
+    draft.state = state;
+  });
   return issue.id;
 }
 

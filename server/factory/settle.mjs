@@ -24,11 +24,14 @@ const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit you
 // prompt's `returns` schema. Jaiph fails the step and does not retry it.
 const SCHEMA_MISMATCH = /prompt response (?:field|missing required field)|prompt returned invalid JSON/;
 
+// `issue` is a view or a draft (store.draft); either is written once.
 export function needsAttention(factory, issue, from, message, note) {
-  issue.error = clip(message, 6000);
-  issue.failed_from = from;
-  issue.after_closed = "";
-  factory.store.transition(issue, "attention", "factory", note);
+  factory.store.update(issue, (draft, op) => {
+    draft.error = clip(message, 6000);
+    draft.failed_from = from;
+    draft.after_closed = "";
+    op.transition("attention", "factory", note);
+  });
 }
 
 // A run cut off by a restart of the factory or its worker (gone, marked
@@ -43,8 +46,10 @@ export function requeueInterrupted(factory, issue, stage, message) {
     factory.failIssue(issue, key, message);
     return;
   }
-  issue.interruptions = count + 1;
-  factory.store.transition(issue, STAGES[key].from, "factory", `${stageLabel(key)} was interrupted by a restart; back in line`);
+  factory.store.update(issue, (draft, op) => {
+    draft.interruptions = count + 1;
+    op.transition(STAGES[key].from, "factory", `${stageLabel(key)} was interrupted by a restart; back in line`);
+  });
 }
 
 export function failIssue(factory, issue, stage, message) {
@@ -54,9 +59,11 @@ export function failIssue(factory, issue, stage, message) {
     // Not the issue's fault. Put it back in line and read capacity again
     // before anything else starts, so the workflows can pick an agent with
     // room.
-    issue.limit_retries += 1;
     factory.capacityExhausted(`${key} of ${issue.id} stopped on a usage limit; reading capacity again`);
-    factory.store.transition(issue, from, "factory", `${key} stopped on a usage limit; back in line`);
+    factory.store.update(issue, (draft, op) => {
+      draft.limit_retries += 1;
+      op.transition(from, "factory", `${key} stopped on a usage limit; back in line`);
+    });
     return;
   }
   if (SCHEMA_MISMATCH.test(message)) {
@@ -169,70 +176,6 @@ function builtBy(result) {
   return backend && model ? clip(`${backend}:${model}`, 80) : "";
 }
 
-// The files the reviewing agent marked as key, for display only: at most 5,
-// each a path the patch really changes, with a short note. Anything else
-// the agent returned is dropped.
-export function reviewHighlights(raw, paths) {
-  let list = raw;
-  if (typeof raw === "string") {
-    try {
-      list = JSON.parse(raw || "[]");
-    } catch {
-      return [];
-    }
-  }
-  if (!Array.isArray(list)) return [];
-  const changed = new Set(paths);
-  const seen = new Set();
-  const out = [];
-  for (const entry of list) {
-    if (out.length === 5) break;
-    if (!entry || typeof entry !== "object" || typeof entry.path !== "string" || typeof (entry.note ?? "") !== "string") continue;
-    if (!changed.has(entry.path) || seen.has(entry.path)) continue;
-    seen.add(entry.path);
-    const note = (entry.note ?? "").replace(/\s+/g, " ").trim();
-    out.push({ path: entry.path, note: note.length > 300 ? `${note.slice(0, 299)}…` : note });
-  }
-  return out;
-}
-
-// The review record a result becomes. `status` is approve, reject or
-// unsure (core/status.mjs).
-export function reviewFrom(result, paths, run, patch = {}) {
-  return {
-    status: statusOf("review", result),
-    reason: String(result.reason ?? "").trim(),
-    summary: String(result.summary ?? ""),
-    notes: String(result.notes ?? ""),
-    conflicts: String(result.conflicts ?? "none"),
-    highlights: reviewHighlights(result.highlights, paths),
-    run_id: run.run_id,
-    // The change this review judged (core/patch.mjs).
-    change_id: patch.change_id ?? "",
-    patch_id: patch.id ?? "",
-  };
-}
-
-// The agent review of the builder's patch. Its status, notes and scores
-// are what the gates and the human review see: approve with the gates
-// satisfied makes the patch approved, waiting for Integrate; reject goes
-// back to its builder; unsure, or anything a gate holds, waits for a
-// person in Review.
-export function settleReview(factory, issue, result, run) {
-  const patch = issue.patch ?? {};
-  issue.review = reviewFrom(result, patch.paths ?? [], run, { id: patch.id, change_id: patch.change_id });
-  issue.key_changes = takeKeyChanges(issue.key_changes, result, factory.store.readPatch?.(issue.id) ?? "", "review");
-  factory.scoreReview(issue, result);
-  if (factory.sendBack(issue)) return;
-  factory.landOrReview(issue, {
-    id: patch.id ?? "",
-    change: patch.change_id ?? "",
-    paths: patch.paths ?? [],
-    lines: (patch.insertions ?? 0) + (patch.deletions ?? 0),
-    malformed: "",
-  });
-}
-
 // Whether a landed patch changes the served workflows: a workflow edit, or a
 // change whose patch touches the workflows directory. Landing it validates
 // the workflows and rolls back when they break; the worker then restarts.
@@ -323,7 +266,9 @@ export async function settle(factory, entry) {
   if (entry.batch) return factory.settleIntegrateRun(entry, run, status, text);
   const stage = stageKey(entry.stage);
   if (entry.issue) {
-    const issue = factory.store.getIssue(entry.issue);
+    // Settling works on a draft of the issue (store.draft): the stage's
+    // writes go through update, which refuses a draft the issue moved past.
+    const issue = factory.store.draft(entry.issue);
     // A stage that no longer runs alone (an older check or rebase run) has
     // nothing to settle.
     if (!issue || !STAGES[stage] || stage === "check" || issue.state !== STAGES[stage].during) return;
@@ -360,15 +305,19 @@ export async function settle(factory, entry) {
       else if (stage === "build") factory.settleBuild(issue, result, run);
       else if (stage === "review") factory.settleReview(issue, result, run);
       else await factory.settleLand(issue, result);
-      issue.limit_retries = 0;
-      issue.interruptions = 0;
-      issue.interventions = 0;
     } catch (error) {
       factory.failIssue(issue, stage, error.message);
+      return releaseAfterTriage(factory, stage, issue);
     }
-    // Triage declined the request or moved it to other issues: what waited for it goes back to triage.
-    if (stage === "triage" && issue.state === "rejected") await factory.releaseDependents(issue, "declined at triage");
-    if (stage === "triage" && issue.state === "split") await factory.releaseDependents(issue, `split into ${issue.children.join(", ")}`);
+    // A stage that succeeded starts the retry counts again.
+    if (issue.limit_retries || issue.interruptions || issue.interventions) {
+      factory.store.update(issue, (draft) => {
+        draft.limit_retries = 0;
+        draft.interruptions = 0;
+        draft.interventions = 0;
+      });
+    }
+    await releaseAfterTriage(factory, stage, issue);
   } else if (entry.schedule) {
     factory.settleScheduled(entry, status, text, run);
   } else if (entry.def === "capacity") {
@@ -394,4 +343,12 @@ export async function settle(factory, entry) {
     factory.store.state.agent = { at: new Date().toISOString(), ok: status === "succeeded", detail: clip(text, 400), run_id: entry.run_id };
     factory.store.saveState();
   }
+}
+
+// Triage declined the request or moved it to other issues: what waited for
+// it goes back to triage.
+async function releaseAfterTriage(factory, stage, issue) {
+  if (stage !== "triage") return;
+  if (issue.state === "rejected") await factory.releaseDependents(issue, "declined at triage");
+  if (issue.state === "split") await factory.releaseDependents(issue, `split into ${issue.children.join(", ")}`);
 }

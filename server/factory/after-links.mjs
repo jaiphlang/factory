@@ -16,11 +16,13 @@ export function waitingFor(factory, issue) {
   if (!wait.gone) return wait.target;
   const { target } = wait;
   const verb = issue.state === "ready" ? "built" : "integrated";
-  recordFieldChange(issue, "after", "", "waitingFor");
-  factory.needsAttention(issue, issue.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${wait.gone}. Retry to ${verb === "built" ? "build" : "integrate"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${wait.gone}`);
+  const draft = factory.store.draft(issue);
+  recordFieldChange(draft, "after", "", "waitingFor");
+  factory.needsAttention(draft, draft.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${wait.gone}. Retry to ${verb === "built" ? "build" : "integrate"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${wait.gone}`);
   // No run failed: the page offers Retry, not a build.
-  issue.after_closed = target?.id ?? issue.id;
-  factory.store.saveIssue(issue);
+  factory.store.update(draft, (next) => {
+    next.after_closed = target?.id ?? draft.id;
+  });
   return null;
 }
 

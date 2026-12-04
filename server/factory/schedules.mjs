@@ -161,7 +161,7 @@ export async function runSchedule(factory, schedule, by) {
   const args = withEveryParam(factory, schedule);
   // The audit's digest is built here and handed off: no runs, archive or
   // ledger is mounted into a local agent container.
-  if (schedule.def === AUDIT_DEF && !host) handOffAuditDigest(factory.config, factory.store.dir, args.window ?? "");
+  if (schedule.def === AUDIT_DEF && !host) handOffAuditDigest(factory.config, factory.store, args.window ?? "");
   return factory.dispatch(schedule.def, args, { schedule: schedule.id, by }, on, host ? "host" : null);
 }
 

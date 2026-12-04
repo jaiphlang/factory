@@ -14,6 +14,7 @@ import { Repo } from "../workspace/index.mjs";
 import { builderFeedback } from "./requests.mjs";
 import { stageCall } from "./stages.mjs";
 import { SUBMITTED_NOTE, TRIAGE_PATCH_CHARS, patchTriageInput, refusesSubmitted, authoredPatch, splitMails, submitPatch } from "./submit.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "factory-submit-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -52,6 +53,8 @@ function fakeFactory() {
         return issue;
       },
       saveIssue() {},
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       savePatch: (id, text) => patches.set(id, text),
       readPatch: (id) => patches.get(id) ?? null,
       say: (issue, by, kind, text) => issue.thread.push({ by, kind, text }),
@@ -111,7 +114,7 @@ test("a plain git diff is titled by its file name and based on the clone's head"
   assert.equal(issue.title, "more-readme");
   assert.equal(issue.patch.base_sha, git("rev-parse", "HEAD"));
   assert.equal(inspectPatch(factory.store.readPatch(issue.id)).malformed, "");
-  assert.deepEqual(issue.thread, [{ by: "human", kind: "comment", text: "Please take this." }]);
+  assert.deepEqual(issue.thread.map(({ at, ...entry }) => entry), [{ by: "human", kind: "comment", text: "Please take this." }]);
 });
 
 test("a patch that touches .jaiph goes to you before triage, with the reason", () => {

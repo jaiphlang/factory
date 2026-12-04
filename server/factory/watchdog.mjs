@@ -112,7 +112,9 @@ export function intervene(factory, issue, stage, why, more = "") {
       `the watchdog stopped after ${count} fixes in a row`);
     return false;
   }
-  issue.interventions = count + 1;
+  factory.store.update(issue, (draft) => {
+    draft.interventions = count + 1;
+  });
   return true;
 }
 

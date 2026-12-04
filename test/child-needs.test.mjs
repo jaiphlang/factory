@@ -56,8 +56,10 @@ test("the parent lists a child's review and approving it there approves it on th
   const queued = (await kid.call("/api/issues", { title: "Still queued", body: "Not waiting." })).json;
   const created = (await kid.call("/api/issues", { title: "Waiting review", body: "A patch is ready." })).json;
   const issue = kid.started.store.getIssue(created.id);
-  issue.patch = { id: "patch-1", files: 1, insertions: 1, deletions: 0, check: "passed", paths: ["README.md"], base_sha: "a".repeat(40) };
-  kid.started.store.transition(issue, "review", "factory", "ready for review");
+  kid.started.store.update(issue, (draft, op) => {
+    draft.patch = { id: "patch-1", files: 1, insertions: 1, deletions: 0, check: "passed", paths: ["README.md"], base_sha: "a".repeat(40) };
+    op.transition("review", "factory", "ready for review");
+  });
 
   const needs = await api("/api/needs");
   assert.equal(needs.status, 200);

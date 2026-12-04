@@ -64,15 +64,17 @@ export function noteWaitReasons(factory, issues) {
     const reason = waits[issue.id];
     if (!reason) {
       if (issue.waiting || issue.wait_kind) {
-        delete issue.waiting;
-        delete issue.wait_kind;
-        factory.store.saveIssue(issue);
+        factory.store.update(issue, (draft) => {
+          delete draft.waiting;
+          delete draft.wait_kind;
+        });
       }
       continue;
     }
     if (issue.waiting === reason.text && issue.wait_kind === reason.kind) continue;
-    issue.waiting = reason.text;
-    issue.wait_kind = reason.kind;
-    factory.store.saveIssue(issue);
+    factory.store.update(issue, (draft) => {
+      draft.waiting = reason.text;
+      draft.wait_kind = reason.kind;
+    });
   }
 }

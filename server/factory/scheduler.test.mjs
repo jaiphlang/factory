@@ -8,6 +8,7 @@ import { checkSplitOrder } from "./after-links.mjs";
 import { afterRefusal, schedule } from "./scheduler.mjs";
 import { WaitGraph } from "./schedule/graph.mjs";
 import { noteWaitReasons } from "./waiting.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const issue = (id, state, extra = {}) => ({ id, state, ...extra });
 const world = (issues, extra = {}) => ({
@@ -251,7 +252,13 @@ function guardFactory(issues) {
   return {
     logged,
     config: { maxConcurrent: 4 },
-    store: { state: { active: [] }, listIssues: () => issues, getIssue: (id) => issues.find((item) => item.id === id), saveIssue() {} },
+    store: {
+      state: { active: [] },
+      listIssues: () => issues,
+      getIssue: (id) => issues.find((item) => item.id === id),
+      saveIssue() {},
+      update(ref, recipe, options) { return updateInPlace((id) => this.getIssue(id), ref, recipe, options); },
+    },
     log: (line) => logged.push(line),
     budget: () => ({ exhausted: false }),
     usage: () => ({ state: "open" }),

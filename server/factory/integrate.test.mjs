@@ -18,6 +18,7 @@ import { approvedBy, commitMessage, parseAuthor, requestedBy } from "./commit-me
 import { Factory } from "./index.mjs";
 import { CONFLICT_NOTE, DESIGN_NOTE } from "./integrate-settle.mjs";
 import { mergeable } from "./integrate.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const dirs = [];
 after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -80,6 +81,8 @@ function factoryFor(w, issues, policy = {}) {
     listIssues: () => issues,
     getIssue: (id) => issues.find((issue) => issue.id === id) ?? null,
     saveIssue() {},
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     readPatch: (id) => patches.get(id) ?? null,
     savePatch: (id, text) => patches.set(id, text),
     say(issue, by, kind, text) { issue.thread.push({ by, kind, text }); },

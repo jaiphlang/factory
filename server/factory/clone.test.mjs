@@ -85,8 +85,9 @@ function setup() {
   const land = (id, path, text) => {
     const sha = commit(cloneDir, path, text, id);
     const issue = store.createIssue({ title: `Landed ${id}`, state: "done" });
-    issue.commit = sha;
-    store.saveIssue(issue);
+    store.update(issue, (draft) => {
+      draft.commit = sha;
+    });
     return issue;
   };
   return { root, workspace, cloneDir, repo, store, factory, scratch, publish, land, artifacts };
@@ -313,8 +314,7 @@ test("undo: a shipped commit files an Undo issue with the inverse patch, which u
   factory.store.removeActive("run-1");
   await assert.rejects(factory.undo(one.id), /already undoes/);
 
-  filed.commit = "f".repeat(40);
-  filed.state = "done";
+  factory.store.update(filed, (draft) => Object.assign(draft, { commit: "f".repeat(40), state: "done" }));
   await factory.afterLanding(filed);
   const undone = factory.store.getIssue(one.id);
   assert.equal(undone.state, "reverted");

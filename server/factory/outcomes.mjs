@@ -46,7 +46,8 @@ export function outcomeMessage(factory, issue) {
 export function markReported(factory, issue, state) {
   if (!issue.external) return { ok: false, error: `${issue.id} did not come from outside: it has no external origin` };
   if (!REPORT_STATES.includes(issue.state) || state !== issue.state) return { ok: false, error: `${issue.id} is ${issue.state}, not ${state}: only its current end state (${REPORT_STATES.join(", ")}) can be marked reported` };
-  issue.external.reported = state;
-  factory.store.saveIssue(issue);
+  factory.store.update(issue, (draft) => {
+    draft.external.reported = state;
+  });
   return { ok: true };
 }

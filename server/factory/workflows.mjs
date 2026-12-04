@@ -157,9 +157,11 @@ function reportLoadProblem(factory, problem, record) {
   const body = describe(factory, problem);
   let issue = loadIssue(factory);
   if (issue && UNSTARTED.includes(issue.state)) {
-    issue.body = body;
-    issue.plan = body;
-    factory.store.say(issue, "factory", "comment", "The workflows still do not load; the plan now says what the worker serves and the newest error.");
+    factory.store.update(issue, (draft, op) => {
+      draft.body = body;
+      draft.plan = body;
+      op.say("factory", "comment", "The workflows still do not load; the plan now says what the worker serves and the newest error.");
+    });
   } else if (issue) {
     factory.store.say(issue, "factory", "comment", `The workflows still do not load at ${short(factory.repo.head())}:\n\n${problem.error}`);
   } else {

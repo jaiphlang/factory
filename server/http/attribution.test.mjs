@@ -15,6 +15,7 @@ import { ApiTokens, normalizeAccounts } from "../workspace/index.mjs";
 import { createAccounts } from "./accounts.mjs";
 import { Sessions } from "./sessions.mjs";
 import { createHandler } from "./index.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -116,6 +117,8 @@ const factory = {
   submitPatch: rec("submitPatch", { id: "I-3" }), markReported: rec("markReported", { ok: true }),
 };
 const store = {
+  update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+  draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
   state, saveState: () => {}, listIssues: () => [],
   getIssue: (id) => ({ id, state: "done", runs: [], external: { reported: "" } }),
   createIssue: (fields) => { seen.push({ name: "createIssue", args: [fields] }); return { id: "I-4" }; },

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { refreshUsage, usage, usageAllows } from "../server/factory/usage.mjs";
+import { updateInPlace } from "../server/core/recipe.mjs";
 
 const MINUTE = 60 * 1000;
 
@@ -17,6 +18,8 @@ function fakeFactory({ readAgo, ok = true, probing = false, enabled = true }) {
     policy: { usage_gate: enabled },
     workers: { agentCredentials: () => [] },
     store: {
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       state: {
         usage: readAgo === null ? null : { at: new Date(now - readAgo).toISOString(), ok, why: "", tiers: { deep: "claude:opus" }, readings: { claude: { session: 10, week: 20 } } },
         active: probing ? [{ def: "capacity" }] : [],

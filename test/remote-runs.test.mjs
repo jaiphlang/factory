@@ -19,6 +19,7 @@ import { Workers } from "../server/workers/index.mjs";
 import { RemoteRuns } from "../server/workspace/index.mjs";
 import { fakeSsh, until } from "./fake-ssh.mjs";
 import { tracedKill } from "./kill.mjs";
+import { updateInPlace } from "../server/core/recipe.mjs";
 
 const RUN_ID = "3f2a9c1e-0000-4000-8000-000000000001";
 const DIR = "/runs/2026-11-27/10-00-00-factory.jh";
@@ -264,6 +265,8 @@ function stub(context, runs) {
   const factory = {
     workers: context.workers, runs, remoteMisses: new Map(), clock: { wall: () => Date.now() }, log: () => {}, failed, issue,
     store: {
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       state: { active },
       removeActive: (id) => { const at = active.findIndex((item) => item.run_id === id); if (at >= 0) active.splice(at, 1); },
       getIssue: () => issue,

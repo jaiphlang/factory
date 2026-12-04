@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { idleReason } from "../idle.mjs";
 import { noteWaitReasons } from "../waiting.mjs";
 import { laneHeld, laneHoldStatus, syncHoldText } from "./lane.mjs";
+import { updateInPlace } from "../../core/recipe.mjs";
 
 const TEXT = "Merging and landing wait: taking your main stopped on a conflict the agent could not resolve. Retry the sync, with a note for the agent if it helps.";
 
@@ -29,6 +30,8 @@ function holdFactory(issues) {
       getIssue: (id) => issues.find((issue) => issue.id === id) ?? null,
       readPatch: () => "diff --git a/x b/x",
       saveIssue() {},
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       saveState() {},
       say() {},
       dispatches: () => [],

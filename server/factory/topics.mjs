@@ -34,6 +34,7 @@ import * as remoteLost from "./remote-lost.mjs";
 import * as requests from "./requests.mjs";
 import * as schedules from "./schedules.mjs";
 import * as settle from "./settle.mjs";
+import * as settleReview from "./settle-review.mjs";
 import * as shutdown from "./shutdown.mjs";
 import * as settings from "./settings.mjs";
 import * as siblings from "./siblings.mjs";
@@ -51,4 +52,4 @@ import * as workflows from "./workflows.mjs";
 export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { INTEGRATE_DEF } from "./integrate.mjs";
 
-export const TOPICS = [actions, afterLinks, archive, assistant, audits, autoUpdate, budget, cancel, chain, clone, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, integrate, integrateSettle, intake, lane, needs, outcomes, parentPolicy, releaseUpdate, remoteLost, requests, schedules, settle, settings, shutdown, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+export const TOPICS = [actions, afterLinks, archive, assistant, audits, autoUpdate, budget, cancel, chain, clone, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, integrate, integrateSettle, intake, lane, needs, outcomes, parentPolicy, releaseUpdate, remoteLost, requests, schedules, settle, settleReview, settings, shutdown, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];

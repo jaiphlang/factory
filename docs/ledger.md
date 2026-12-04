@@ -2,7 +2,7 @@
 
 **Summary.** The factory's only database is a folder of open files: one Markdown file per issue, three append-only CSV logs, the patches, one small JSON file of machine state, and a search index derived from the issue files. This page is the owner of that layout, of the file formats, and of how search reads them.
 
-The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Docker does not mount this folder. The [improvement audit](schedules.md#the-improvement-audit) receives `history.csv`, `runs.csv` and `issues/` read-only under `/ledger`; `state.json` stays on the host ([isolation](isolation.md)). `version.json` and `backups/` sit beside the ledger; see [Updating the factory](updating.md).
+The store keeps these files through its file backend (`server/ledger/file-backend.mjs`); other backends are planned in [Decision: ledger store](ledger-store.md). The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Docker does not mount this folder. The [improvement audit](schedules.md#the-improvement-audit) receives `history.csv`, `runs.csv` and `issues/` read-only under `/ledger`; `state.json` stays on the host ([isolation](isolation.md)). `version.json` and `backups/` sit beside the ledger; see [Updating the factory](updating.md).
 
 ```
 issues/I-0007.md       one issue: header fields, request, plan, conversation
@@ -45,7 +45,7 @@ The parser.
 - **Sections.** The long texts (request, plan, question, requested changes, error) follow, each introduced by an HTML comment that does not show when the file is rendered.
 - **Messages.** The conversation, in order, each with who said it and when.
 - **Priority.** `priority` is `"very high"`, `"high"`, `"medium"`, `"low"` or `"lowest"`. A file written before priorities existed has none and reads as medium. What it decides is in [the pipeline](pipeline.md#priority). Optional `suggested_risk` is an integer 1-10 the requester set; older files omit it. Older files may still carry an ignored `severity` key.
-- **Links.** `parent` is the request triage split this issue from, `children` where a split request went, `after` the issue this one waits for, `child` the child factory a part is for (set at triage, before it is delegated), `hold` the plain reason a split request's chain is held, or empty, `untrusted` the untrusted request that was folded in or referenced, `audited` the audit-filed issue it was split from, absorbed or references, and `delegated` the child factory and child issue id an issue was delegated to, with that issue's last known state. `form` holds the checked fields of a question triage asked with a form ([the pipeline](pipeline.md#questions-with-a-form)), or null.
+- **Links.** `parent` is the request triage split this issue from, `children` where a split request went, `after` the issue this one waits for, `child` the child factory a part is for (set at triage, before it is delegated), `hold` the plain reason a split request's chain is held, or empty, `untrusted` the untrusted request that was folded in or referenced, `audited` the audit-filed issue it was split from, absorbed or references, and `delegated` the child factory and child issue id an issue was delegated to, with that issue's last known state and `at`, when this delegation was claimed (older records have none), which tells it from a later delegation to the same child. `form` holds the checked fields of a question triage asked with a form ([the pipeline](pipeline.md#questions-with-a-form)), or null.
 - **Images.** Text refers to an image with an ordinary Markdown image whose target is `attachments/<hash>.png`. Only PNG, JPEG, GIF and WebP are kept, judged by their content, up to 10 MB each.
 - **Forgery.** A line of free text that looks like one of these markers is written with a leading backslash, so no request or agent answer can add a section.
 
@@ -61,7 +61,7 @@ All three are CSV with a header row and RFC 4180 quoting, so a multi-line note i
 
 A field-change row uses the same columns: `from` and `to` are the old and new values as text (a risk of 2 is `"2"`, in memory as after a reload), `note` is `priority medium → low`. Reload recognises it by that arrow in the note, not by the first word alone, so a state note such as auto-merge's `risk 2 is within your threshold…` stays a state change. Older ledgers have no field-change rows.
 
-The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`. The Floor's Run stats and End to end stats (`GET /api/stats`) read these three CSVs, never git, and cache for a minute.
+The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`. The Floor's Run stats and End to end stats (`GET /api/stats`) read these three logs through the store, never git, and cache for a minute.
 
 ## The search index
 

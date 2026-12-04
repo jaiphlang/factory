@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
 import { STAGES, backlog, referencedIssues, stageCall, stageKey, startStage } from "./stages.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 function fakeFactory(dispatch, active = []) {
   const factory = {
@@ -13,6 +14,8 @@ function fakeFactory(dispatch, active = []) {
     store: {
       state: { active },
       saveIssue() {},
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
       transition(issue, to, by, note) {
         issue.history.push({ from: issue.state, to, by, note });
         issue.state = to;

@@ -245,20 +245,22 @@ export function inheritMarks(target, from) {
   return untrusted;
 }
 
-// Turns one request into several issues, some of them existing ones.
+// Turns one request into several issues, some of them existing ones. Each
+// part is changed on a draft of it (store.draft) and written by the store.
 export function splitIssue(factory, issue, tasks) {
   const untrusted = untrustedOrigin(issue);
   const audited = auditOrigin(issue);
+  const drafted = (target) => factory.store.draft?.(target) ?? target;
   const placed = tasks.map((task) => {
     if (task.existing) {
-      const target = factory.store.getIssue(task.existing);
+      const target = drafted(factory.store.getIssue(task.existing));
       target.body = `${target.body}\n\n---\nAdded by triage from ${issue.id} (${issue.title}):\n\n${issue.body}`.trim();
       inheritMarks(target, issue);
       factory.store.say(target, "agent", "combined", `Triage folded ${issue.id} into this issue and rewrote the plan. ${task.summary}`.trim());
       applyPlan(factory, target, task, "agent", `plan rewritten to include ${issue.id}`);
       return target;
     }
-    return factory.store.createIssue({
+    return drafted(factory.store.createIssue({
       title: task.title,
       body: `${task.summary}\n\n---\nSplit by triage from ${issue.id} (${issue.title}). The original request:\n\n${issue.body}`.trim(),
       source: issue.source,
@@ -276,7 +278,7 @@ export function splitIssue(factory, issue, tasks) {
       child: assignChild(factory, task, untrusted),
       untrusted,
       audited,
-    });
+    }));
   });
 
   // `after` may name another task by its number in the list.

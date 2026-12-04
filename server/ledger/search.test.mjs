@@ -178,8 +178,9 @@ test("a failed index update does not lose the issue save", (t) => {
   store.index.put = () => {
     throw new Error("disk full");
   };
-  issue.plan = "A plan about wombats.";
-  store.saveIssue(issue);
+  store.update(issue, (draft) => {
+    draft.plan = "A plan about wombats.";
+  });
   const text = readFileSync(join(dir, "issues", "I-0001.md"), "utf8");
   assert.match(text, /quokka/);
   assert.match(text, /wombats/);

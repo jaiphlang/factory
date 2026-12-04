@@ -5,6 +5,7 @@ import { waitingFor } from "./after-links.mjs";
 import { settleTriage, splitIssue, triageTasks } from "./intake.mjs";
 import { builderFeedback, withRequests } from "./requests.mjs";
 import { stageCall } from "./stages.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const plan = "### Goal\nDo it.";
 
@@ -64,6 +65,8 @@ function triageFactory() {
       say: (issue, by, kind, text) => said.push({ by, kind, text }),
       transition: (issue, to) => { issue.state = to; },
       getIssue: () => null,
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     },
   };
   return { fake, said, logged };

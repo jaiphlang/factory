@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { allWaits, noteWaitReasons, waitCounts, waitReason } from "./waiting.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 function fake({ issues = [], active = [], paused = false, budget = false, usage = "open", why = "", lane = false, slots = 3 } = {}) {
   return {
@@ -14,6 +15,8 @@ function fake({ issues = [], active = [], paused = false, budget = false, usage 
       listIssues: () => issues,
       getIssue: (id) => issues.find((issue) => issue.id === id),
       saveIssue() {},
+      update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+      draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     },
     budget: () => ({ exhausted: budget }),
     usage: () => ({ state: usage, last: why ? { why } : null }),

@@ -25,11 +25,12 @@ export async function cancelActiveRun(factory, issue, who) {
   await cancelRun(factory, entry, who, alreadyFinished);
   // Settle may have already taken the entry; do not overwrite a finished run.
   if (!factory.store.state.active.some((item) => item.run_id === entry.run_id)) return false;
-  const record = issue.runs.find((item) => item.run_id === entry.run_id);
-  if (record) record.status = "cancelled";
+  factory.store.update(issue, (draft) => {
+    const record = draft.runs.find((item) => item.run_id === entry.run_id);
+    if (record) record.status = "cancelled";
+  });
   factory.store.removeActive(entry.run_id);
   await factory.workers?.releaseRun?.(entry.run_id);
-  factory.store.saveIssue(issue);
   return true;
 }
 
@@ -53,16 +54,22 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
   let issue = factory.store.getIssue(id);
   if (!issue) throw new ActionError(`no such issue: ${id}`);
   const note = String(text).trim();
+  // The state the action checked. Each write expects it still (store.update),
+  // so a run that settles in between makes the action fail, not overwrite it.
+  let checked = issue.state;
   const expect = (...states) => {
     if (!states.includes(issue.state)) {
       throw new ActionError(`"${action}" is not available while ${issue.id} is ${issue.state}`);
     }
+    checked = issue.state;
   };
+  const write = (recipe) => factory.store.update(issue, recipe, { expect: { state: checked } });
   const requireNote = (what) => {
     if (!note) throw new ActionError(`${what} is required`);
   };
   const refresh = () => {
     issue = factory.store.getIssue(id) ?? issue;
+    checked = issue.state;
   };
   // `by` is the caller the HTTP layer worked out (core/actor.mjs). A name the
   // factory uses for itself is not a caller, so it is this factory's human; only
@@ -77,7 +84,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // A delegated issue stays with the child. The note is recorded; the
       // poll keeps following the child, and this factory does not build it.
       if (issue.state === "delegated") {
-        factory.store.say(issue, actor, "comment", note);
+        write((draft, op) => op.say(actor, "comment", note));
         break;
       }
       // Any other open issue goes back to triage. Cancel an in-flight run
@@ -85,62 +92,66 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} added a note to ${issue.id}` });
       refresh();
       const requeue = !CLOSED_STATES.includes(issue.state);
-      // Sending it back ends a finished delegation, so a later question is ours.
-      if (requeue) issue.delegated = null;
-      factory.store.say(issue, actor, "comment", note);
-      if (requeue && issue.state !== "queued") {
-        factory.store.transition(issue, "queued", actor, "sent back to triage");
-      }
+      write((draft, op) => {
+        // Sending it back ends a finished delegation, so a later question is ours.
+        if (requeue) draft.delegated = null;
+        op.say(actor, "comment", note);
+        if (requeue && draft.state !== "queued") op.transition("queued", actor, "sent back to triage");
+      });
       break;
     }
     case "priority":
       // Only the order among waiting issues changes; a running one keeps running.
       if (CLOSED_STATES.includes(issue.state)) throw new ActionError(`the priority of ${issue.id} cannot change while it is ${issue.state}`);
       if (!isPriority(priority)) throw new ActionError(`priority must be one of ${PRIORITIES.join(", ")}`);
-      recordFieldChange(issue, "priority", priority, actor);
-      factory.store.saveIssue(issue);
+      write((draft) => recordFieldChange(draft, "priority", priority, actor));
       break;
     case "answer":
       expect("needs_info");
       requireNote("an answer");
-      // An answer takes back an issue a child factory did not finish: it is triaged here.
-      issue.delegated = null;
-      factory.store.say(issue, actor, "answer", note);
-      if (issue.type === "flows") {
+      write((draft, op) => {
+        // An answer takes back an issue a child factory did not finish: it is triaged here.
+        draft.delegated = null;
+        op.say(actor, "answer", note);
+        if (draft.type !== "flows") return op.transition("queued", actor, "question answered");
         // A workflow edit skips triage: the answer goes to its next attempt.
-        issue.feedback = `You asked: ${issue.question}\nAnswer: ${note}`;
-        issue.question = "";
-        factory.store.transition(issue, "ready", actor, "question answered");
-        break;
-      }
-      factory.store.transition(issue, "queued", actor, "question answered");
+        draft.feedback = `You asked: ${draft.question}\nAnswer: ${note}`;
+        draft.question = "";
+        op.transition("ready", actor, "question answered");
+      });
       break;
     case "approve_plan":
       expect("plan_review");
-      if (typeof plan === "string" && plan.trim() && plan !== issue.plan) {
-        issue.plan = plan;
-        factory.store.say(issue, actor, "edited plan", "The plan was edited before approval.");
-      }
-      // Requests for changes made before this approval are behind it.
-      startRequests(factory, issue);
-      // A submitted patch is the work already: it skips the build.
-      if (issue.type === "patch") factory.store.transition(issue, "built", actor, "plan approved; the submitted patch skips the build and goes to agent review");
-      else factory.store.transition(issue, "ready", actor, "plan approved");
+      write((draft, op) => {
+        if (typeof plan === "string" && plan.trim() && plan !== draft.plan) {
+          draft.plan = plan;
+          op.say(actor, "edited plan", "The plan was edited before approval.");
+        }
+        // Requests for changes made before this approval are behind it.
+        startRequests(factory, draft);
+        // A submitted patch is the work already: it skips the build.
+        if (draft.type === "patch") op.transition("built", actor, "plan approved; the submitted patch skips the build and goes to agent review");
+        else op.transition("ready", actor, "plan approved");
+      });
       break;
     case "revise_plan":
       expect("plan_review");
       requireNote("feedback for the new plan");
-      factory.store.say(issue, actor, "plan feedback", note);
-      factory.store.transition(issue, "queued", actor, "plan sent back for revision");
+      write((draft, op) => {
+        op.say(actor, "plan feedback", note);
+        op.transition("queued", actor, "plan sent back for revision");
+      });
       break;
     case "approve":
       expect("review");
       if (delegatedResult(issue)) {
         // Nothing lands here: the change is in the child's repository.
         // Drop any earlier approval so the tick does not land the old patch.
-        issue.approved_patch_id = "";
-        issue.approved_change_id = "";
-        factory.store.transition(issue, "done", actor, `result on ${issue.delegated.child} approved`);
+        write((draft, op) => {
+          draft.approved_patch_id = "";
+          draft.approved_change_id = "";
+          op.transition("done", actor, `result on ${draft.delegated.child} approved`);
+        });
         break;
       }
       if (issue.patch?.check === "failed" && issue.type !== "flows") {
@@ -148,9 +159,11 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       }
       // What you approve is this exact change; Integrate lands it. If
       // resolving a conflict changes it, it comes back to review.
-      issue.approved_patch_id = issue.patch.id;
-      issue.approved_change_id = issue.patch.change_id ?? "";
-      factory.store.transition(issue, "approved", actor, "patch approved");
+      write((draft, op) => {
+        draft.approved_patch_id = draft.patch.id;
+        draft.approved_change_id = draft.patch.change_id ?? "";
+        op.transition("approved", actor, "patch approved");
+      });
       break;
     case "request_changes":
       expect("review", "attention");
@@ -160,21 +173,23 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} requested changes on ${issue.id}` });
       refresh();
       if (!["review", "attention"].includes(issue.state)) {
-        factory.store.say(issue, actor, "requested changes", note);
+        write((draft, op) => op.say(actor, "requested changes", note));
         throw new ActionError(racedReason(issue));
       }
-      // Kept in the thread; the builder and reviewers get every request
-      // since the plan was approved (requests.mjs). An issue from before
-      // that list existed starts it here.
-      if (!Number.isInteger(issue.requests_from)) startRequests(factory, issue);
-      issue.feedback = note;
-      issue.fresh = Boolean(fresh) || !issue.patch;
-      issue.error = "";
-      issue.approved_patch_id = "";
-      issue.approved_change_id = "";
-      issue.review_fixes = 0;
-      factory.store.say(issue, actor, "requested changes", note);
-      factory.store.transition(issue, "ready", actor, "changes requested");
+      write((draft, op) => {
+        // Kept in the thread; the builder and reviewers get every request
+        // since the plan was approved (requests.mjs). An issue from before
+        // that list existed starts it here.
+        if (!Number.isInteger(draft.requests_from)) startRequests(factory, draft);
+        draft.feedback = note;
+        draft.fresh = Boolean(fresh) || !draft.patch;
+        draft.error = "";
+        draft.approved_patch_id = "";
+        draft.approved_change_id = "";
+        draft.review_fixes = 0;
+        op.say(actor, "requested changes", note);
+        op.transition("ready", actor, "changes requested");
+      });
       break;
     case "send_to_build":
       // A submitted patch that failed in Integrate (its conflict or the
@@ -184,14 +199,16 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       expect("attention");
       if (issue.type !== "patch" || !["approved", "built", "reviewed"].includes(issue.failed_from)) throw new ActionError(`"send_to_build" is for a submitted patch that failed in Integrate; ${issue.id} is not one`);
       if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because it failed; retry to integrate it anyway`);
-      issue.feedback = note || `The submitted patch failed in Integrate. Fix it, keeping the submitted change:\n\n${issue.error}`;
-      issue.fresh = false;
-      issue.error = "";
-      issue.approved_patch_id = "";
-      issue.approved_change_id = "";
-      issue.review_fixes = 0;
-      factory.store.say(issue, actor, "sent to build", issue.feedback);
-      factory.store.transition(issue, "ready", actor, "sent to build: an agent fixes the submitted patch");
+      write((draft, op) => {
+        draft.feedback = note || `The submitted patch failed in Integrate. Fix it, keeping the submitted change:\n\n${draft.error}`;
+        draft.fresh = false;
+        draft.error = "";
+        draft.approved_patch_id = "";
+        draft.approved_change_id = "";
+        draft.review_fixes = 0;
+        op.say(actor, "sent to build", draft.feedback);
+        op.transition("ready", actor, "sent to build: an agent fixes the submitted patch");
+      });
       break;
     case "reject": {
       expect(...REJECTABLE);
@@ -201,31 +218,37 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} rejected ${issue.id}` });
       refresh();
       if (!REJECTABLE.includes(issue.state)) {
-        if (note) factory.store.say(issue, actor, "rejected", note);
+        if (note) write((draft, op) => op.say(actor, "rejected", note));
         throw new ActionError(racedReason(issue));
       }
-      if (note) factory.store.say(issue, actor, "rejected", note);
-      factory.store.transition(issue, "rejected", actor, "rejected");
+      write((draft, op) => {
+        if (note) op.say(actor, "rejected", note);
+        op.transition("rejected", actor, "rejected");
+      });
       await factory.settleDependents(issue, choices, { how: note ? `rejected: ${note}` : "rejected", reason: note, by: actor });
       break;
     }
     case "retry":
       expect("attention");
-      issue.error = "";
-      issue.fresh = Boolean(fresh);
-      issue.limit_retries = 0;
-      issue.interruptions = 0;
-      issue.interventions = 0;
-      issue.review_fixes = 0;
-      factory.store.transition(issue, issue.failed_from || "queued", actor, fresh ? "retry from a clean base" : "retry");
+      write((draft, op) => {
+        draft.error = "";
+        draft.fresh = Boolean(fresh);
+        draft.limit_retries = 0;
+        draft.interruptions = 0;
+        draft.interventions = 0;
+        draft.review_fixes = 0;
+        op.transition(draft.failed_from || "queued", actor, fresh ? "retry from a clean base" : "retry");
+      });
       break;
     case "reopen":
       expect("rejected");
-      issue.review_fixes = 0;
-      // A rejection ends the delegation. Reopening triages the issue here.
-      issue.delegated = null;
-      if (note) factory.store.say(issue, actor, "reopened", note);
-      factory.store.transition(issue, issue.type === "flows" ? "ready" : "queued", actor, "reopened");
+      write((draft, op) => {
+        draft.review_fixes = 0;
+        // A rejection ends the delegation. Reopening triages the issue here.
+        draft.delegated = null;
+        if (note) op.say(actor, "reopened", note);
+        op.transition(draft.type === "flows" ? "ready" : "queued", actor, "reopened");
+      });
       break;
     default:
       throw new ActionError(`unknown action: ${action}`);

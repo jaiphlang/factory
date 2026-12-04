@@ -14,6 +14,7 @@ import { keepPartialWork, overBudget, stopOverBudget } from "./budget.mjs";
 import { needsAttention } from "./settle.mjs";
 import { authoredPatch } from "./submit.mjs";
 import { watch } from "./watchdog.mjs";
+import { updateInPlace } from "../core/recipe.mjs";
 
 const T0 = Date.parse("2026-11-27T10:00:00Z");
 const MINUTE = 60000;
@@ -43,6 +44,8 @@ function setup({ def = "build", stage = "build", issueId = "I-0001", state = "bu
     say: (target, by, kind, text) => target.thread.push({ by, kind, text }),
     saveState() {},
     saveIssue() {},
+    update(ref, recipe, options) { const target = updateInPlace((id) => this.getIssue?.(id), ref, recipe, options); this.saveIssue?.(target); return target; },
+    draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     transition(target, to, by, note) {
       target.history.push({ from: target.state, to, by, note });
       target.state = to;
