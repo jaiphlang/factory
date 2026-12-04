@@ -92,10 +92,15 @@ test("the first open on SQLite reads in a ledger of files, and the files stay", 
 
 test("FACTORY_LEDGER chooses the backend, and an unknown one is refused", async () => {
   const { ledgerKind } = await import("./backends.mjs");
-  assert.equal(ledgerKind({}), "files");
-  assert.equal(ledgerKind({ FACTORY_LEDGER: "sqlite" }), "sqlite");
-  assert.equal(ledgerKind({ FACTORY_LEDGER: "postgres" }), "postgres");
-  assert.throws(() => ledgerKind({ FACTORY_LEDGER: "mongo" }), /must be one of files, sqlite, postgres/);
+  const dir = mkdtempSync(join(tmpdir(), "factory-kind-"));
+  try {
+    assert.equal(ledgerKind(dir, {}), "files");
+    assert.equal(ledgerKind(dir, { FACTORY_LEDGER: "sqlite" }), "sqlite");
+    assert.equal(ledgerKind(dir, { FACTORY_LEDGER: "postgres" }), "postgres");
+    assert.throws(() => ledgerKind(dir, { FACTORY_LEDGER: "mongo" }), /must be one of files, sqlite, postgres/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a ledger of files at an older schema is not read in: it is migrated on files first", { skip: !available && "needs node:sqlite" }, async () => {

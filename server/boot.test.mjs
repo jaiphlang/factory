@@ -81,11 +81,11 @@ test("a failing migration restores the backup and refuses to start", async () =>
   const migrations = (await loadMigrations()).map((migration) => (migration.id === "0002-state-keys" ? {
     id: "0002-state-keys",
     touches: ["state.json"],
-    up(ctx) {
+    async up(ctx) {
       writeFileSync(ctx.factoryJson, "{ broken");
       ctx.store.state.paused = true;
-      ctx.store.saveState();
-      ctx.store.transition(ctx.store.getIssue("I-0004"), "rejected", "factory", "nope");
+      await ctx.store.saveState();
+      await ctx.store.transition(ctx.store.getIssue("I-0004"), "rejected", "factory", "nope");
       throw new Error("disk full");
     },
   } : migration));
@@ -162,14 +162,15 @@ test("the documented start-up refusals match the sentences start prints", () => 
 
 test("every ledger opener other than start migrates or refuses, and does not skip the guard", () => {
   const files = ["server", "bin", "scripts", "chaos", "test"].flatMap((dir) => walk(join(root, dir)));
-  const openers = files.filter((file) => readFileSync(file, "utf8").includes("new Store(")).map((file) => relative(root, file)).sort();
-  assert.deepEqual(openers.filter((file) => !file.endsWith(".test.mjs")), ["server/boot.mjs"]);
+  const opens = (file) => /new Store\(|Store\.open\(/.test(readFileSync(file, "utf8"));
+  const openers = files.filter(opens).map((file) => relative(root, file)).sort();
+  assert.deepEqual(openers.filter((file) => !file.endsWith(".test.mjs") && file !== "server/ledger/index.mjs"), ["server/boot.mjs"]);
   const bypass = files.filter((file) => /migrating\s*:\s*true/.test(readFileSync(file, "utf8"))).map((file) => relative(root, file)).sort();
   for (const file of bypass) {
-    const allowed = file === "server/boot.mjs" || (file.startsWith("server/migrations/") && file.endsWith(".test.mjs"));
+    const allowed = file === "server/boot.mjs" || (/^server\/(migrations|ledger)\//.test(file) && file.endsWith(".test.mjs"));
     assert.equal(allowed, true, `${file} opens an older ledger without the start-up migration`);
   }
-  assert.equal(readFileSync(join(root, "bin", "factory"), "utf8").includes("new Store("), false);
+  assert.equal(opens(join(root, "bin", "factory")), false);
 });
 
 function temps(dir) {

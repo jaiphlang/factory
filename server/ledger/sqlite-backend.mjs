@@ -45,7 +45,7 @@ export class SqliteBackend {
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
     this.db.exec(SCHEMA);
     this.writes = 0;
-    if (fresh && existsSync(join(dir, "issues"))) this.importFiles(options);
+    if (fresh && !options.noImport && existsSync(join(dir, "issues"))) this.importFiles(options);
     if (found.fresh) writeVersion(found.versionPath, { schema_version: CURRENT_SCHEMA, factory_version: options.factoryVersion ?? "" });
   }
 
@@ -120,6 +120,11 @@ export class SqliteBackend {
     this.insert("dispatch", row);
   }
 
+  appendRows(name, rows) {
+    if (!COLUMNS[name]) throw new Error(`no such ledger log: ${name}`);
+    this.transaction(() => rows.forEach((row) => this.insert(name, row)));
+  }
+
   readLog(name) {
     const columns = COLUMNS[name];
     if (!columns) throw new Error(`no such ledger log: ${name}`);
@@ -173,6 +178,15 @@ export class SqliteBackend {
     const path = join(this.dir, "cache", name);
     if (!existsSync(path) || readFileSync(path).length !== row.bytes.length) writeFileSync(path, row.bytes);
     return path;
+  }
+
+  attachmentNames() {
+    return this.db.prepare("SELECT name FROM attachments ORDER BY name").all().map((row) => row.name);
+  }
+
+  readAttachment(name) {
+    const row = this.db.prepare("SELECT bytes FROM attachments WHERE name = ?").get(name);
+    return row ? Buffer.from(row.bytes) : null;
   }
 
   close() {

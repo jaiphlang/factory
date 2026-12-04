@@ -18,6 +18,10 @@
 //   stampOf(id)            the stamp of one issue.
 //   putPatch(id, text), readPatch(id), patchPath(id)
 //   putAttachment(name, bytes), attachmentPath(name)
+//   appendRows(name, rows), attachmentNames(), readAttachment(name)
+//                          what moving a ledger between backends reads and
+//                          writes (move.mjs): log rows in order, and every
+//                          attachment's bytes.
 //
 // `dir` is the ledger's directory. Every backend has one: the drop folder
 // and the search index's cache live there.
@@ -64,6 +68,10 @@ class Log {
 
   append(record) {
     appendFileSync(this.file, csvLine(this.columns.map((column) => record[column])));
+  }
+
+  appendAll(records) {
+    if (records.length) appendFileSync(this.file, records.map((record) => csvLine(this.columns.map((column) => record[column]))).join(""));
   }
 }
 
@@ -118,6 +126,13 @@ export class FileBackend {
     this.logs.dispatch.append(row);
   }
 
+  // Rows in their order, for a ledger moved in (move.mjs).
+  appendRows(name, rows) {
+    const log = this.logs[name];
+    if (!log) throw new Error(`no such ledger log: ${name}`);
+    log.appendAll(rows);
+  }
+
   readLog(name) {
     const log = this.logs[name];
     if (!log) throw new Error(`no such ledger log: ${name}`);
@@ -165,5 +180,14 @@ export class FileBackend {
     if (!ATTACHMENT_NAME.test(name)) return null;
     const path = join(this.dir, "attachments", name);
     return existsSync(path) ? path : null;
+  }
+
+  attachmentNames() {
+    return readdirSync(join(this.dir, "attachments")).filter((name) => ATTACHMENT_NAME.test(name)).sort();
+  }
+
+  readAttachment(name) {
+    const path = this.attachmentPath(name);
+    return path ? readFileSync(path) : null;
   }
 }

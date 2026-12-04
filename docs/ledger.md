@@ -2,7 +2,7 @@
 
 **Summary.** The factory's only database is a folder of open files: one Markdown file per issue, three append-only CSV logs, the patches, one small JSON file of machine state, and a search index derived from the issue files. This page is the owner of that layout, of the file formats, and of how search reads them.
 
-The store keeps these files through its file backend (`server/ledger/file-backend.mjs`); `FACTORY_LEDGER=sqlite` keeps the same ledger in one SQLite file instead ([Decision: ledger store](ledger-store.md)). The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Docker does not mount this folder. The [improvement audit](schedules.md#the-improvement-audit) receives `history.csv`, `runs.csv` and `issues/` read-only under `/ledger`; `state.json` stays on the host ([isolation](isolation.md)). `version.json` and `backups/` sit beside the ledger; see [Updating the factory](updating.md).
+The store keeps these files through its file backend (`server/ledger/file-backend.mjs`); SQLite (one `ledger.db` in the folder) or Postgres can keep the same ledger instead ([moving a ledger](#moving-a-ledger-between-backends), [Decision: ledger store](ledger-store.md)). The ledger lives in `.jaiph/factory/state/ledger` (or `$FACTORY_STATE/ledger`). The state directory ignores itself, so it never shows in `git status`. The control plane is the only writer. Docker does not mount this folder. The [improvement audit](schedules.md#the-improvement-audit) receives `history.csv`, `runs.csv` and `issues/` read-only under `/ledger`; `state.json` stays on the host ([isolation](isolation.md)). `version.json` and `backups/` sit beside the ledger; see [Updating the factory](updating.md).
 
 ```
 issues/I-0007.md       one issue: header fields, request, plan, conversation
@@ -108,6 +108,19 @@ An agent's `jaiph run` inside a run can write a journal under that run's id, bes
 - **Workflows, skills and behaviour** are versioned files under `.jaiph/factory`.
 - **Derived data** is not stored: the next issue id, which audit finding or tracker issue an issue came from, and the activity feed are all computed from the files above. The search index is the one exception, a cache that is rebuilt when it is missing.
 
+## Moving a ledger between backends
+
+`kept-in.json` in the ledger's folder says which backend holds the ledger: `files`, `sqlite` or `postgres` (with its schema). With no such file it is files. Unset, `FACTORY_LEDGER` follows it; set to another backend, the factory refuses to start, because the other backend's copy is stale: a database that read the files in left them where they were.
+
+```
+jaiph-factory ledger                       # where it is kept
+jaiph-factory ledger move --to sqlite      # or files, or postgres
+```
+
+Stop the factory first. A move copies the issues, the three logs in their order, the machine state, the patches and the attachments, reads the copy back and compares it with the source, and only then rewrites `kept-in.json`. Nothing is deleted: what the target held before (old issue files, an old `ledger.db`) goes to `set-aside/` beside the ledger, and an old Postgres schema is renamed to `<schema>_before_<time>`. The source stays as it was. A move that fails part way leaves `kept-in.json` naming the source. Postgres needs `FACTORY_LEDGER_URL`, and `FACTORY_LEDGER_SCHEMA` if one was set. The ledger must be at the current schema: start the factory once after an update, then move it.
+
+The first start with `FACTORY_LEDGER=sqlite` or `postgres` on a ledger of files that has no `kept-in.json` reads it in, as a move would, and records the database.
+
 ## Editing by hand
 
-Stop the factory first: it keeps the ledger in memory and writes whole files. Then any tool works. To move an issue, change `state` in its header and add a row to `history.csv`. Leave `search-index.json` alone: the next search reads the edited files again.
+This is for a ledger kept in files. Stop the factory first: it keeps the ledger in memory and writes whole files. Then any tool works. To move an issue, change `state` in its header and add a row to `history.csv`. Leave `search-index.json` alone: the next search reads the edited files again.

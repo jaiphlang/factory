@@ -34,6 +34,10 @@ async function loadPg() {
   }
 }
 
+// A lost server fails a write in seconds rather than holding the write queue:
+// connecting waits 10 s, a statement 30 s on the server, a reply 60 s here.
+const POOL = { max: 4, connectionTimeoutMillis: 10_000, statement_timeout: 30_000, query_timeout: 60_000, keepAlive: true };
+
 const quoted = (columns) => columns.map((column) => `"${column}"`).join(", ");
 const asRow = (row, columns) => Object.fromEntries(columns.map((column) => [column, row[column] ?? ""]));
 
@@ -43,7 +47,7 @@ export class PostgresBackend {
     if (!env.FACTORY_LEDGER_URL) throw new Error("FACTORY_LEDGER=postgres needs FACTORY_LEDGER_URL, a postgres:// connection string");
     const found = assertLedgerOpen(dir, options);
     const pg = await loadPg();
-    const backend = new PostgresBackend(dir, new pg.Pool({ connectionString: env.FACTORY_LEDGER_URL, max: 4 }), schemaName(dir, env));
+    const backend = new PostgresBackend(dir, new pg.Pool({ connectionString: env.FACTORY_LEDGER_URL, ...POOL }), schemaName(dir, env));
     try {
       await backend.prepare(options);
     } catch (error) {
@@ -58,6 +62,10 @@ export class PostgresBackend {
     this.dir = dir;
     this.pool = pool;
     this.schema = schema;
+    // An idle connection that drops (a restarted server, a killed backend) is
+    // reported here and replaced on the next query; unheard, it would end the
+    // process.
+    pool.on("error", (error) => console.warn(`ledger: a Postgres connection dropped while idle: ${error.message}`));
     for (const sub of ["", "inbox", "inbox/processed", "cache"]) mkdirSync(join(dir, sub), { recursive: true });
   }
 
@@ -82,7 +90,7 @@ export class PostgresBackend {
       CREATE TABLE IF NOT EXISTS ${this.table("attachments")} (name text PRIMARY KEY, bytes bytea NOT NULL);
     `);
     const used = await this.query(`SELECT (SELECT count(*) FROM ${this.table("issues")}) + (SELECT count(*) FROM ${this.table("dispatch")}) AS n`);
-    if (Number(used.rows[0].n) === 0 && existsSync(join(this.dir, "issues"))) await this.importFiles(options);
+    if (Number(used.rows[0].n) === 0 && !options.noImport && existsSync(join(this.dir, "issues"))) await this.importFiles(options);
     await this.fillCache();
   }
 
@@ -103,17 +111,26 @@ export class PostgresBackend {
     });
   }
 
+  // A connection the server drops mid-transaction fails the transaction's
+  // query; its error event, which the pool only hears on idle connections, is
+  // heard here so it cannot end the process. A failed transaction hands its
+  // connection back as broken, so the pool opens a new one.
   async transaction(work) {
     const client = await this.pool.connect();
+    const dropped = () => {};
+    client.on("error", dropped);
+    let failed;
     try {
       await client.query("BEGIN");
       await work(client);
       await client.query("COMMIT");
     } catch (error) {
+      failed = error;
       await client.query("ROLLBACK").catch(() => {});
       throw error;
     } finally {
-      client.release();
+      client.off("error", dropped);
+      client.release(failed);
     }
   }
 
@@ -160,6 +177,20 @@ export class PostgresBackend {
 
   async appendDispatch(row) {
     await this.insert(this.pool, "dispatch", row);
+  }
+
+  // Rows in their order, 500 to a statement, in one transaction.
+  async appendRows(name, rows) {
+    const columns = COLUMNS[name];
+    if (!columns) throw new Error(`no such ledger log: ${name}`);
+    await this.transaction(async (client) => {
+      for (let start = 0; start < rows.length; start += 500) {
+        const batch = rows.slice(start, start + 500);
+        const values = batch.flatMap((row) => columns.map((column) => (row[column] === undefined || row[column] === null ? "" : String(row[column]))));
+        const places = batch.map((_, index) => `(${columns.map((__, at) => `$${index * columns.length + at + 1}`).join(", ")})`).join(", ");
+        await client.query(`INSERT INTO ${this.table(name)} (${quoted(columns)}) VALUES ${places}`, values);
+      }
+    });
   }
 
   async readLog(name) {
@@ -211,6 +242,34 @@ export class PostgresBackend {
       if (!ATTACHMENT_NAME.test(name) || existsSync(join(this.dir, "cache", name))) continue;
       const row = await this.query(`SELECT bytes FROM ${this.table("attachments")} WHERE name = $1`, [name]);
       this.cacheFile(name, row.rows[0].bytes);
+    }
+  }
+
+  async attachmentNames() {
+    return (await this.query(`SELECT name FROM ${this.table("attachments")} ORDER BY name`)).rows.map((row) => row.name);
+  }
+
+  async readAttachment(name) {
+    const row = (await this.query(`SELECT bytes FROM ${this.table("attachments")} WHERE name = $1`, [name])).rows[0];
+    return row ? row.bytes : null;
+  }
+
+  // Renames this ledger's schema out of the way, for a ledger moved in
+  // (move.mjs). Returns the new name, or "" when there was no schema.
+  static async setAside(dir, env, suffix) {
+    const schema = schemaName(dir, env);
+    const pg = await loadPg();
+    const client = new pg.Client({ connectionString: env.FACTORY_LEDGER_URL, connectionTimeoutMillis: POOL.connectionTimeoutMillis });
+    client.on("error", () => {});
+    await client.connect();
+    try {
+      const found = await client.query("SELECT 1 FROM information_schema.schemata WHERE schema_name = $1", [schema]);
+      if (!found.rows.length) return "";
+      const aside = `${schema.slice(0, 63 - suffix.length - 1)}_${suffix}`;
+      await client.query(`ALTER SCHEMA "${schema}" RENAME TO "${aside}"`);
+      return aside;
+    } finally {
+      await client.end();
     }
   }
 

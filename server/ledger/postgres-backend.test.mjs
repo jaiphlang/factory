@@ -115,3 +115,58 @@ test("a Postgres ledger is opened with Store.open, and needs a connection string
   assert.throws(() => new Store(dir, { env: { FACTORY_LEDGER: "postgres" } }), /answers later: open it with Store\.open/);
   await assert.rejects(Store.open(dir, { env: { FACTORY_LEDGER: "postgres" } }), /needs FACTORY_LEDGER_URL/);
 });
+
+test("a connection the server drops mid-write rolls the write back, and the next write gets a new one", { skip }, async () => {
+  const dir = ledger();
+  const schema = fresh();
+  const store = await open(dir, schema);
+  const issue = await store.createIssue({ title: "Fix it" });
+  const insert = store.backend.insert.bind(store.backend);
+  // The server ends this very connection between the issue and its history row.
+  store.backend.insert = async (client, name, row) => {
+    if (name === "history") await client.query("SELECT pg_terminate_backend(pg_backend_pid())");
+    return insert(client, name, row);
+  };
+  await assert.rejects(store.transition(issue, "triaging", "factory"), /terminat/);
+  store.backend.insert = insert;
+  assert.equal(issue.state, "queued", "memory never moved");
+  assert.equal((await open(dir, schema)).getIssue(issue.id).state, "queued", "nothing of the write was kept");
+
+  await store.transition(issue, "triaging", "factory");
+  assert.equal(issue.state, "triaging");
+  const reread = (await open(dir, schema)).getIssue(issue.id);
+  assert.deepEqual(reread.history.map((entry) => entry.to), ["queued", "triaging"], "one row for the one write that landed");
+});
+
+test("connections dropped while idle are replaced, and the factory keeps running", { skip }, async () => {
+  const dir = ledger();
+  const schema = fresh();
+  const store = await open(dir, schema);
+  const issue = await store.createIssue({ title: "Fix it" });
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (text) => warned.push(String(text));
+  try {
+    const { default: pg } = await import("pg");
+    const admin = new pg.Client({ connectionString: url });
+    await admin.connect();
+    await admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database() AND usename = current_user AND state = 'idle'");
+    await admin.end();
+    await new Promise((done) => setTimeout(done, 200));
+    await store.transition(issue, "triaging", "factory");
+    await store.logDispatch({ at: new Date().toISOString(), kind: "run", def: "triage", run_id: "r1", issue: issue.id });
+  } finally {
+    console.warn = warn;
+  }
+  assert.ok(warned.some((text) => /dropped while idle/.test(text)), "the drop is reported, not thrown");
+  const reread = await open(dir, schema);
+  assert.equal(reread.getIssue(issue.id).state, "triaging");
+  assert.equal(reread.dispatches().length, 1);
+});
+
+test("a server that cannot be reached fails the open with its reason, and leaves no ledger files", { skip }, async () => {
+  const dir = ledger();
+  const env = { FACTORY_LEDGER: "postgres", FACTORY_LEDGER_URL: "postgres://factory@127.0.0.1:1/postgres", FACTORY_LEDGER_SCHEMA: fresh() };
+  await assert.rejects(Store.open(dir, { env }), /ECONNREFUSED|connect/);
+  assert.equal(existsSync(join(dir, "version.json")), false, "a fresh ledger is not stamped until its tables exist");
+});

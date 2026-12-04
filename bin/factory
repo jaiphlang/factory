@@ -4,6 +4,7 @@
 //   jaiph-factory init  [--workspace <repo>] [--check "<command>"] [--force]
 //   jaiph-factory start [--workspace <repo>] [--isolation docker|host] [--port <n>]
 //   jaiph-factory demo  [--isolation docker|host] [--port <n>]
+//   jaiph-factory ledger [move --to files|sqlite|postgres] [--workspace <repo>]
 //
 // Everything else is configured through the environment; see README.md.
 
@@ -17,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const command = args[0] && !args[0].startsWith("-") ? args.shift() : "start";
-const COMMANDS = ["init", "start", "demo", "restart", "stop"];
+const COMMANDS = ["init", "start", "demo", "restart", "stop", "ledger"];
 
 function flag(name) {
   const index = args.indexOf(name);
@@ -59,6 +60,7 @@ if (args.includes("-h") || args.includes("--help") || !COMMANDS.includes(command
   jaiph-factory demo    [--isolation docker|host] [--port <n>]
   jaiph-factory restart [--workspace <repo>]
   jaiph-factory stop    [--workspace <repo>]
+  jaiph-factory ledger  [move --to files|sqlite|postgres] [--workspace <repo>]
 
 init    Adopt the factory in a git repository (default: the one containing
         the current directory). Copies the default workflows into
@@ -79,6 +81,11 @@ restart  Ask the factory running for this repository to restart. Prints
          "restart requested" and returns at once; exits 1 when none is running.
 stop     Ask that factory and its launcher to stop. Prints "stop requested"
          and returns at once; exits 1 when none is running.
+ledger   Print where the ledger is kept: files, sqlite or postgres.
+         \`ledger move --to <backend>\` copies it there, checks the copy, and
+         makes it the one the factory opens. Nothing is deleted: what the
+         target held before is set aside. Stop the factory first. Postgres
+         needs FACTORY_LEDGER_URL (and FACTORY_LEDGER_SCHEMA if one was set).
 
 --isolation docker  agents run in a container that sees the repository
                     read-only and can only produce patches (default when
@@ -88,7 +95,7 @@ stop     Ask that factory and its launcher to stop. Prints "stop requested"
 }
 
 const {
-  DEFAULT_WORKER_IMAGE, FACTORY_VERSION, RESTART_EXIT, childEnv, clearRestartMarker, createToken, initRepository, localImageInputs, noteChildEnv, openLauncher, openUpdate, pullReleasedImage, readToken, requestLauncher, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile, workerImageInputs, writeRestartMarker,
+  DEFAULT_WORKER_IMAGE, FACTORY_VERSION, RESTART_EXIT, childEnv, clearRestartMarker, createToken, initRepository, localImageInputs, noteChildEnv, openLauncher, openUpdate, pullReleasedImage, readToken, recordPath, requestLauncher, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile, workerImageInputs, writeRestartMarker,
 } = await import(join(home, "server", "workspace", "index.mjs"));
 const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
 
@@ -144,6 +151,40 @@ if (command === "restart" || command === "stop") {
     process.exit(1);
   }
   console.log(result.message);
+  process.exit(0);
+}
+
+if (command === "ledger") {
+  const workspace = repositoryRoot(flag("--workspace") ?? process.env.FACTORY_WORKSPACE ?? ".");
+  const to = flag("--to");
+  const action = args.shift();
+  if (args.length) fail(`unexpected argument: ${args[0]}`);
+  const stateDir = stateDirOf(process.env, workspace);
+  const ledgerDir = join(stateDir, "ledger");
+  const { keptIn, moveLedger } = await import(join(home, "server", "ledger", "move.mjs"));
+  if (action === undefined) {
+    const kept = keptIn(ledgerDir);
+    console.log(`${ledgerDir} is kept in ${kept.backend}${kept.schema ? ` (Postgres schema ${kept.schema})` : ""}`);
+    process.exit(0);
+  }
+  if (action !== "move" || !to) fail("use: jaiph-factory ledger move --to files|sqlite|postgres");
+  let running = false;
+  try {
+    process.kill(JSON.parse(readFileSync(recordPath(stateDir), "utf8")).pid, 0);
+    running = true;
+  } catch (error) {
+    running = error.code === "EPERM";
+  }
+  if (running) fail("the factory for this repository is running: stop it first (jaiph-factory stop)");
+  try {
+    const moved = await moveLedger(ledgerDir, { to });
+    console.log(`moved the ledger from ${moved.from} to ${moved.to}: ${moved.issues} issues, ${moved.rows} log rows, checked`);
+    if (moved.aside) console.log(`what ${moved.to} held before is set aside: ${moved.aside}`);
+    console.log(`the factory opens it from ${moved.to} on its next start; FACTORY_LEDGER may be left unset`);
+  } catch (error) {
+    console.error(`jaiph-factory: the ledger was not moved: ${error.message}`);
+    process.exit(1);
+  }
   process.exit(0);
 }
 
