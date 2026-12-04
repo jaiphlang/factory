@@ -33,6 +33,17 @@ export { ACTIVE_STATES, CURRENT_SCHEMA, FileBackend, HUMAN_STATES, LedgerConflic
 // How many rows before the start dispatchesSince also reads.
 const STRAGGLERS = 50;
 
+// The dispatch log is held from the last day, and at least this many rows:
+// the budget counts a day, Activity and health show the last few hundred.
+const KEEP_ROWS = 500;
+const DAY_MS = 24 * 3600 * 1000;
+
+function recentRows(rows, now = Date.now()) {
+  let start = Math.max(0, rows.length - KEEP_ROWS);
+  while (start > 0 && Date.parse(rows[start - 1].at) >= now - DAY_MS - STRAGGLERS * 1000) start -= 1;
+  return rows.slice(start);
+}
+
 const DEFAULT_STATE = {
   paused: false,
   policy: {},
@@ -65,10 +76,14 @@ export class Store {
     this.dir = this.backend.dir;
     const loaded = options.loaded ?? this.backend.load();
     if (typeof loaded?.then === "function") throw new Error("this ledger's backend loads later: open it with Store.open");
+    // Each schedule's last run, from the whole log; the log itself is held
+    // only as far back as recentRows keeps (dispatches).
+    this.lastRuns = new Map();
+    for (const row of loaded.dispatch) if (row.schedule && row.run_id) this.lastRuns.set(row.schedule, row.run_id);
     // Writes go one at a time, in the order asked (enqueue).
     this.queue = Promise.resolve();
     this.waiting = 0;
-    this.dispatched = loaded.dispatch;
+    this.dispatched = recentRows(loaded.dispatch);
     // How much of each issue's history and runs is already in the logs.
     this.logged = new Map();
     // Drafts handed out (draft()), each with the version it was copied at.
@@ -340,6 +355,8 @@ export class Store {
     return this.enqueue(async () => {
       await this.backend.appendDispatch(record);
       this.dispatched.push(record);
+      if (record.schedule && record.run_id) this.lastRuns.set(record.schedule, record.run_id);
+      if (this.dispatched.length > 2 * KEEP_ROWS) this.dispatched = recentRows(this.dispatched);
     });
   }
 
@@ -348,8 +365,15 @@ export class Store {
     return this.backend.readLog(name);
   }
 
+  // The recent dispatch rows, oldest first: the last day's, and at least the
+  // last KEEP_ROWS. The whole log is logRows("dispatch").
   dispatches() {
     return this.dispatched;
+  }
+
+  // Each schedule's last run id, from the whole log: schedule -> run id.
+  scheduleRuns() {
+    return this.lastRuns;
   }
 
   // The rows written at or after `sinceMs`, oldest first. The log is

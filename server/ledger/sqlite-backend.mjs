@@ -8,12 +8,12 @@
 // files stay where they are. Patches and attachments live in the database;
 // a caller that needs a file gets one written under cache/.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ATTACHMENT_NAME } from "../core/attachments.mjs";
 import { COLUMNS, FileBackend } from "./file-backend.mjs";
-import { assertLedgerOpen, CURRENT_SCHEMA, writeVersion } from "./guard.mjs";
+import { assertLedgerOpen, CURRENT_SCHEMA, inspectLedger, writeVersion } from "./guard.mjs";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS issues (id TEXT PRIMARY KEY, doc TEXT NOT NULL, stamp TEXT NOT NULL);
@@ -50,8 +50,16 @@ export class SqliteBackend {
   }
 
   // Reads a ledger of files into the database once, in one transaction.
+  // Only one at the current schema: the migrations edit files (state.json),
+  // so an older ledger is started once on files to migrate it first.
   importFiles(options) {
-    const files = new FileBackend(this.dir, { ...options, migrating: true });
+    const found = inspectLedger(this.dir);
+    if (found.schema !== CURRENT_SCHEMA) {
+      this.db.close();
+      rmSync(join(this.dir, "ledger.db"), { force: true });
+      throw new Error(`the ledger's files are at schema ${found.schema}, not ${CURRENT_SCHEMA}: start once with FACTORY_LEDGER=files to migrate them, then switch to sqlite`);
+    }
+    const files = new FileBackend(this.dir, options);
     const loaded = files.load();
     this.transaction(() => {
       for (const issue of loaded.issues) this.putIssue({ ...issue, history: [], runs: [] });

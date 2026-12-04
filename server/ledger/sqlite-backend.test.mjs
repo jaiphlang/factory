@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { SqliteBackend, Store } from "./index.mjs";
+import { FileBackend, SqliteBackend, Store } from "./index.mjs";
 
 const dirs = [];
 after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -70,7 +70,7 @@ test("an issue and its log rows are written together or not at all", { skip: !av
 
 test("the first open on SQLite reads in a ledger of files, and the files stay", { skip: !available && "needs node:sqlite" }, async () => {
   const dir = ledger();
-  const files = new Store(dir);
+  const files = new Store(dir, { backend: new FileBackend(dir) });
   const issue = await files.createIssue({ title: "From the files" });
   await files.transition(issue, "triaging", "factory");
   await files.savePatch(issue.id, "patch\n");
@@ -95,4 +95,14 @@ test("FACTORY_LEDGER chooses the backend, and an unknown one is refused", async 
   assert.equal(ledgerKind({}), "files");
   assert.equal(ledgerKind({ FACTORY_LEDGER: "sqlite" }), "sqlite");
   assert.throws(() => ledgerKind({ FACTORY_LEDGER: "postgres" }), /must be one of files, sqlite/);
+});
+
+test("a ledger of files at an older schema is not read in: it is migrated on files first", { skip: !available && "needs node:sqlite" }, async () => {
+  const dir = ledger();
+  const files = new Store(dir, { backend: new FileBackend(dir) });
+  await files.createIssue({ title: "Old" });
+  const { writeVersion, versionPath } = await import("./index.mjs");
+  writeVersion(versionPath(dir), { schema_version: 0, factory_version: "" });
+  assert.throws(() => new SqliteBackend(dir, { migrating: true }), /schema 0, not \d+: start once with FACTORY_LEDGER=files/);
+  assert.equal(existsSync(join(dir, "ledger.db")), false, "no half-read database is left");
 });

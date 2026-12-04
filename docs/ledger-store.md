@@ -1,6 +1,6 @@
 # Decision: ledger store
 
-**Summary.** Status: **in progress** (record written 2026-12-04). The ledger becomes one interface with more than one place to keep it: today's files, then SQLite, later a database several factories share. Two things come first, because every later backend depends on them: no code outside the store changes an issue in place, and the store's writes become asynchronous. Trackers (GitHub, GitLab, Jira) are not stores: they stay import flows that file issues through the API ([intake](intake.md)). [The ledger](ledger.md) owns the file formats; this page owns the plan and how far it has got.
+**Summary.** Status: **built** (record written 2026-12-04; steps 0 to 6 done, step 7 decided). The ledger is one interface with more than one place to keep it: files, or SQLite with `FACTORY_LEDGER=sqlite`. Two things came first, because every backend depends on them: no code outside the store changes an issue in place, and the store's writes are asynchronous. A database several factories share is decided against for now, for reasons outside the store ([below](#several-writers-not-now)). Trackers (GitHub, GitLab, Jira) are not stores: they stay import flows that file issues through the API ([intake](intake.md)). [The ledger](ledger.md) owns the file formats; this page owns the plan and how far it has got.
 
 ## The problem
 
@@ -18,7 +18,7 @@ Four things stand in the way of any other backend:
 | Part | Does |
 |---|---|
 | **Store** | The factory's model of the ledger: issues, logs, machine state, patches, attachments. Holds issues in memory and hands out read-only views. Every change goes through `update(issue, recipe, {expect})`. |
-| **Backend** | Where the ledger is kept: load everything, write one issue with its new log rows, append a dispatch row, write machine state, put and read patches and attachments. Files today; SQLite next. |
+| **Backend** | Where the ledger is kept: load everything, write one issue with its new log rows, append a dispatch row, write machine state, put and read patches and attachments. Files (`file-backend.mjs`) or SQLite (`sqlite-backend.mjs`); `backends.mjs` picks one. |
 | **Callers** | Read views; change an issue only through `update`, `transition`, `say` or `createIssue`. |
 
 ### Read-only views and `update`
@@ -41,9 +41,19 @@ A write to a view is a change that bypasses the store. `FACTORY_LEDGER_GUARD` sa
 
 The factory stays on `warn` so that a path no test covers keeps working while it is found.
 
+### Several writers: not now
+
+Steps 5 and 6 give the store what one more writer would need on its side: asynchronous writes, a queue, and a check made when each write's turn comes. They do not make a shared ledger safe, for reasons outside the store:
+
+- **One tick.** The scheduler assumes it is the only one starting runs. Two factories ticking on one ledger would start the same stage twice. A shared ledger needs a lease first: one factory ticks, the other waits.
+- **Machine state is one machine's.** `state.json` holds the runs in flight on this machine's workers, the pause and the clone's sync. It stays per factory; only issues and logs would be shared.
+- **Memory is the authority.** A second writer changes the backend behind it. That needs a version per issue kept in the backend (today the store counts only its own writes) and a way to hear of changes (SQLite's `data_version`, Postgres `LISTEN/NOTIFY`), re-reading on a conflict.
+- **Postgres needs a package.** The factory adds no dependency (AGENT.md). A Postgres backend is that decision first.
+
+Until a second factory on one ledger is wanted, a factory per repository with [child factories](factories.md) covers several machines.
+
 ### Not decided here
 
-- **Several factories on one store.** Memory then becomes a cache that another writer can change behind it (Postgres `LISTEN/NOTIFY`, or a version per issue). Decided after the SQLite backend.
 - **Machine state** (`state.json`: pause, runs in flight, schedules). Not issue data. It keeps its own small interface; whether it moves into the database or stays on the machine is decided with the previous point.
 - **Trackers as stores.** Rejected: a tracker cannot hold patches, runs or the factory's states, it limits request rates, and an outside author could change a request's text after triage. A tracker's issue stays a mirror, kept in step by a flow.
 
@@ -64,9 +74,9 @@ Each step ships alone, with `npm test` passing, and the factory keeps working th
 3. **Views and `update`.** Done. No code changes an issue in place: `npm test` and the chaos run hold every write to a view to `throw` and find none.
 4. **The daily budget reads only the last day of the dispatch log.** Done. `dispatchesSince` finds the start of the window by halving the log (it is appended in time order) and also checks the 50 rows before it for one a clock change wrote out of order. On the real ledger's 6,639 rows a call takes about 0.04 ms.
 5. **Asynchronous writes.** Done. Every write returns a promise: `update`, `transition`, `say`, `createIssue`, `saveState`, `logDispatch`, the runs in flight, patches and attachments, and the reads a backend answers (`readPatch`, `logRows`). Writes go through one queue in the store, so `expect`, a draft's version and the next id are checked when a write's turn comes; an idle queue starts a write at once. `Store.open` opens a backend whose load answers later; `new Store` still takes one that answers at once. Machine state still changes in memory first, and its write is awaited.
-5a. **Closed issues loaded on demand.** Not started. Moved after step 5: reading a closed issue that is not in memory is a read that waits, which needs the asynchronous store.
-6. **A SQLite backend.** Done: `server/ledger/sqlite-backend.mjs`, chosen with `FACTORY_LEDGER=sqlite`. One `ledger.db` in the ledger's directory, through Node's own `node:sqlite` (Node 22.5 or later, loaded only when chosen; it prints that it is experimental). An issue and its new log rows are one transaction, so the gap the files have between an issue and its logs is gone. The first open of a folder that holds a ledger of files reads it in and leaves the files. Patches and attachments are in the database; a caller that needs a file gets one written under `cache/`. Not yet: the snapshot at start and update copies the folder, `ledger.db` with it, but the migrations that edit files (`state.json`) do not reach the database, and a hand edit has no files to edit.
-7. **Several writers.** Not started: a decision, with what steps 5 and 6 showed.
+5a. **What the ledger holds in memory.** Done, after measuring. On the real ledger the 31.8 MB of heap were history rows 12.6 MB, the dispatch log 9.8 MB, the issues' own fields 7.6 MB and runs 1.7 MB. Holding closed issues without their long text (plan, body, thread, scores) was built and dropped: it saved 3.6 MB and put four more traps in every view. The dispatch log is now held from the last day and at least the last 500 rows, with each schedule's last run taken from the whole log; the whole log stays in the backend (`logRows`). The heap is 22.8 MB and no longer grows with the dispatch log. History is what remains: holding a closed issue's history on demand means reading one issue's rows from the log, which SQLite can index and files cannot. It is left for a backend that queries.
+6. **A SQLite backend.** Done: `server/ledger/sqlite-backend.mjs`, chosen with `FACTORY_LEDGER=sqlite`. One `ledger.db` in the ledger's directory, through Node's own `node:sqlite` (Node 22.5 or later, loaded only when chosen; it prints that it is experimental). An issue and its new log rows are one transaction, so the gap the files have between an issue and its logs is gone. The first open of a folder that holds a ledger of files reads it in and leaves the files. Patches and attachments are in the database; a caller that needs a file gets one written under `cache/`. Migrations edit files (`state.json`), so a ledger of files at an older schema is not read in: it is started once on files, which migrates it, and then switched. The snapshot at start copies the folder, `ledger.db` with it, before the store opens. A hand edit has no files to edit.
+7. **Several writers.** Decided: not now. See below.
 
 ## Progress notes
 
@@ -77,5 +87,6 @@ Each finished step adds a line: what changed, anything decided on the way, and w
 - **Memory** (the same ledger, all 498 issues closed): the issues take about 32 MB of heap, some 64 KB each, so a ledger of a few thousand issues holds hundreds of MB. That is what step 5a is for.
 - **Step 3** (2026-12-04): `npm test` 1743 tests, the same five failures as the baseline and no write outside the store. Chaos seeds 4242 and 777 passed every invariant, with factories killed while triaging and reviewing, and no refusal or conflict in their logs.
 - **Step 5** (2026-12-04): `npm test` 1754 tests, only the baseline's failures, and no write left floating. Chaos seeds 4242 and 31337 passed every invariant on the asynchronous store, with factories killed while reviewing, and nothing floating, refused or conflicting in their logs. On the way the checks found writes inside `filter` and `forEach` callbacks (splitting a request, the design note after Integrate), a promise read as true (`refusesPaths` in a condition), `readPatch(...) ?? ""` on a promise, a return inside `try` that skipped its `catch` (a refused patch answered 409, not 400), and a submitted patch refused from a read of the scheduler's state; refusing it is now a step of the tick.
-- **The suite on SQLite.** With `FACTORY_LEDGER=sqlite`, the ledger's own tests pass except the three that edit issue files by hand. See the step 6 note for the full run and the chaos run on it.
+- **Step 5a** (2026-12-04): `npm test` 1756 tests, only the baseline's failures, nothing floating.
+- **The suite on SQLite** (2026-12-04): `FACTORY_LEDGER=sqlite npm test` ran 1754 tests. Of the 21 that failed, seven are the baseline's and Docker's timing; the other fourteen read or write the folder's files themselves (issue Markdown, the CSV logs, `state.json`, migrations of `state.json`), which a database does not have. None came from the backend. Chaos seeds 4242 and 777 passed every invariant on SQLite, with factories killed while reviewing and at any time.
 - **Found on the way.** A run that settled reset its retry counts in memory without writing them, so a restart brought them back; settling now writes them. Delegation compared records by identity; it compares values.

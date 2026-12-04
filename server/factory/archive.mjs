@@ -19,8 +19,12 @@ export function keptRunIds(factory) {
   for (const issue of store.listIssues()) {
     if (!CLOSED_STATES.includes(issue.state)) for (const run of issue.runs) keep.add(run.run_id);
   }
-  const last = new Map();
-  for (const entry of store.dispatches()) if (entry.schedule && entry.run_id) last.set(entry.schedule, entry.run_id);
+  // Each schedule's last run, from the whole dispatch log.
+  let last = store.scheduleRuns?.();
+  if (!last) {
+    last = new Map();
+    for (const entry of store.dispatches()) if (entry.schedule && entry.run_id) last.set(entry.schedule, entry.run_id);
+  }
   for (const saved of Object.values(store.state.schedules ?? {})) if (saved?.last?.run_id) keep.add(saved.last.run_id);
   for (const runId of last.values()) keep.add(runId);
   keep.delete("");

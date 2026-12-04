@@ -125,15 +125,16 @@ test("a file-backed store answers its logs through logRows", async () => {
 
 test("the rows since a time are found without reading the whole dispatch log, out-of-order stragglers included", async () => {
   const store = new Store(scratch());
-  const base = Date.parse("2026-12-01T00:00:00.000Z");
-  const iso = (minutes) => new Date(base + minutes * 60_000).toISOString();
+  // Within the last hour, so the store holds every row (dispatches).
+  const base = Date.now() - 3600_000;
+  const iso = (seconds) => new Date(base + seconds * 1000).toISOString();
   for (let minute = 0; minute < 3000; minute += 1) await store.logDispatch({ at: iso(minute), kind: "run", def: "build", run_id: `r${minute}` });
   // A clock set back writes one row earlier than the one before it.
   await store.logDispatch({ at: iso(2990), kind: "run", def: "build", run_id: "late" });
   await store.logDispatch({ at: iso(3000), kind: "run", def: "build", run_id: "r3000" });
-  const since = store.dispatchesSince(base + 2990 * 60_000).map((row) => row.run_id);
+  const since = store.dispatchesSince(base + 2990 * 1000).map((row) => row.run_id);
   assert.deepEqual(since, [...Array.from({ length: 10 }, (_, index) => `r${2990 + index}`), "late", "r3000"]);
-  assert.equal(store.dispatchesSince(base + 10_000 * 60_000).length, 0);
+  assert.equal(store.dispatchesSince(base + 10_000 * 1000).length, 0);
   assert.equal(store.dispatchesSince(0).length, 3002);
 });
 
@@ -159,4 +160,19 @@ test("a backend that answers later is opened with Store.open and works the same"
   assert.equal(again.getIssue(issue.id).state, "triaging");
   assert.equal(await again.readPatch(issue.id), "diff\n");
   assert.equal(again.dispatches().length, 1);
+});
+
+test("the dispatch log is held from the last day and the last 500 rows; each schedule's last run is kept from all of it", async () => {
+  const dir = scratch();
+  const files = new Store(dir);
+  const old = Date.now() - 3 * 24 * 3600 * 1000;
+  await files.logDispatch({ at: new Date(old).toISOString(), kind: "run", def: "audit", run_id: "audit-1", schedule: "weekly" });
+  for (let row = 0; row < 1200; row += 1) await files.logDispatch({ at: new Date(old + 1000 + row).toISOString(), kind: "run", def: "build", run_id: `old-${row}` });
+  for (let row = 0; row < 30; row += 1) await files.logDispatch({ at: new Date(Date.now() - 3600_000 + row).toISOString(), kind: "run", def: "build", run_id: `new-${row}` });
+  const store = new Store(dir);
+  assert.equal(store.dispatches().length, 500, "a quiet day keeps the last 500 rows");
+  assert.equal(store.dispatches().at(-1).run_id, "new-29");
+  assert.equal(store.dispatchesSince(Date.now() - 24 * 3600 * 1000).length, 30);
+  assert.equal(store.scheduleRuns().get("weekly"), "audit-1", "from the whole log");
+  assert.equal((await store.logRows("dispatch")).length, 1231, "the whole log stays in the backend");
 });
