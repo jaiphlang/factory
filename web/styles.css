@@ -880,6 +880,20 @@ body[data-chord="f"] .line .nav-key {
   gap: var(--space-8);
 }
 
+.field > .row:has(> [data-save-to]) {
+  margin-top: var(--space-8);
+}
+
+.field > .row:has(> [data-save-to]) select[data-save-to],
+.field > .row:has(> [data-save-to]) button.small {
+  box-sizing: border-box;
+  width: auto;
+  height: var(--space-32);
+  padding: var(--space-4) var(--space-8);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .check {
   display: inline-flex;
   align-items: center;
