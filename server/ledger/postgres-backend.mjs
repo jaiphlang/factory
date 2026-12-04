@@ -6,7 +6,8 @@
 // Each factory keeps its tables in its own schema: FACTORY_LEDGER_SCHEMA, or
 // one named after the ledger's directory, so factories sharing a database
 // stay apart. An issue and its new log rows are one transaction. The first
-// open of an empty schema reads in a ledger of files at the current schema.
+// open of an empty schema reads in a ledger of files at the current schema,
+// then sets the files aside (kept-in.mjs).
 // Attachments are kept in the database and copied to cache/ on this machine,
 // where the factory serves and hands them on as files.
 
@@ -17,6 +18,7 @@ import { join, resolve } from "node:path";
 import { ATTACHMENT_NAME } from "../core/attachments.mjs";
 import { COLUMNS, FileBackend } from "./file-backend.mjs";
 import { assertLedgerOpen, CURRENT_SCHEMA, inspectLedger, writeVersion } from "./guard.mjs";
+import { FILES, recordKeptIn, setAsideFiles, stampOf } from "./kept-in.mjs";
 
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -108,7 +110,12 @@ export class PostgresBackend {
         const text = files.readPatch(issue.id);
         if (text !== null) await client.query(`INSERT INTO ${this.table("patches")} (id, text) VALUES ($1, $2)`, [issue.id, text]);
       }
+      for (const name of files.attachmentNames()) {
+        await client.query(`INSERT INTO ${this.table("attachments")} (name, bytes) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING`, [name, files.readAttachment(name)]);
+      }
     });
+    recordKeptIn(this.dir, { backend: "postgres", schema: this.schema });
+    setAsideFiles(this.dir, FILES, `${stampOf()}-files-read-in`);
   }
 
   // A connection the server drops mid-transaction fails the transaction's

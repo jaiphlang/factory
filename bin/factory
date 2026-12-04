@@ -83,8 +83,9 @@ stop     Ask that factory and its launcher to stop. Prints "stop requested"
          and returns at once; exits 1 when none is running.
 ledger   Print where the ledger is kept: files, sqlite or postgres.
          \`ledger move --to <backend>\` copies it there, checks the copy, and
-         makes it the one the factory opens. Nothing is deleted: what the
-         target held before is set aside. Stop the factory first. Postgres
+         makes it the one the factory opens. Nothing is deleted: the old copy,
+         and anything the target held before, is set aside. Stop the factory
+         first. Postgres
          needs FACTORY_LEDGER_URL (and FACTORY_LEDGER_SCHEMA if one was set).
 
 --isolation docker  agents run in a container that sees the repository
@@ -180,6 +181,7 @@ if (command === "ledger") {
     const moved = await moveLedger(ledgerDir, { to });
     console.log(`moved the ledger from ${moved.from} to ${moved.to}: ${moved.issues} issues, ${moved.rows} log rows, checked`);
     if (moved.aside) console.log(`what ${moved.to} held before is set aside: ${moved.aside}`);
+    if (moved.left) console.log(`the ${moved.from} copy it was moved from is set aside: ${moved.left}`);
     console.log(`the factory opens it from ${moved.to} on its next start; FACTORY_LEDGER may be left unset`);
   } catch (error) {
     console.error(`jaiph-factory: the ledger was not moved: ${error.message}`);

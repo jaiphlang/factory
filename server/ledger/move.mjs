@@ -3,17 +3,15 @@
 // `jaiph-factory ledger move --to <backend>` runs it while the factory is
 // stopped.
 //
-// Nothing is deleted. Whatever the target already held (the files a database
-// read in long ago, an old ledger.db, a Postgres schema) is set aside first,
-// and the source is left as it was. The copy is read back and compared with
-// the source; only then does kept-in.json name the target. A move that fails
-// part way leaves the record on the source, so the factory starts as before.
-
-import { existsSync, mkdirSync, renameSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+// Nothing is deleted. Whatever the target already held (an old ledger.db, a
+// Postgres schema) is set aside first. The copy is read back and compared
+// with the source; only then does kept-in.json name the target, and the
+// source is set aside too, so the folder holds one ledger and no tool reads a
+// stale one. A move that fails part way leaves the record on the source, so
+// the factory starts as before.
 
 import { CURRENT_SCHEMA, FileBackend, inspectLedger } from "./file-backend.mjs";
-import { keptIn, recordKeptIn } from "./kept-in.mjs";
+import { FILES, keptIn, recordKeptIn, setAsideFiles, SQLITE_FILES, stampOf } from "./kept-in.mjs";
 import { PostgresBackend, schemaName } from "./postgres-backend.mjs";
 import { SqliteBackend } from "./sqlite-backend.mjs";
 
@@ -21,8 +19,6 @@ export { keptIn };
 
 const BACKENDS = ["files", "sqlite", "postgres"];
 const LOGS = ["history", "runs", "dispatch"];
-const FILES = ["issues", "patches", "attachments", "history.csv", "runs.csv", "dispatch.csv", "state.json", "search-index.json"];
-const SQLITE = ["ledger.db", "ledger.db-wal", "ledger.db-shm"];
 
 function record(dir, backend, env) {
   return backend === "postgres" ? { backend, schema: schemaName(dir, env) } : { backend };
@@ -35,26 +31,14 @@ async function open(dir, backend, env) {
   return PostgresBackend.open(dir, { env, noImport: true });
 }
 
-// The folder set-aside copies go in: beside the ledger, not inside it, so
-// the snapshot at start does not copy them again and again.
-function asideDir(dir, name) {
-  const root = basename(dir) === "ledger" ? dirname(dir) : dir;
-  let path = join(root, "set-aside", name);
-  for (let extra = 2; existsSync(path); extra += 1) path = join(root, "set-aside", `${name}-${extra}`);
-  mkdirSync(path, { recursive: true });
-  return path;
-}
-
-async function setAside(dir, backend, env, stamp) {
+// Sets aside what a backend holds for this folder: its files, or its
+// Postgres schema renamed to <schema>_<why>_<time>.
+async function setAside(dir, backend, env, stamp, why) {
   if (backend === "postgres") {
-    const schema = await PostgresBackend.setAside(dir, env, `before_${stamp}`);
+    const schema = await PostgresBackend.setAside(dir, env, `${why}_${stamp}`);
     return schema ? `the Postgres schema ${schema}` : "";
   }
-  const names = (backend === "files" ? FILES : SQLITE).filter((name) => existsSync(join(dir, name)));
-  if (!names.length) return "";
-  const path = asideDir(dir, `${stamp}-${backend}`);
-  for (const name of names) renameSync(join(dir, name), join(path, name));
-  return path;
+  return setAsideFiles(dir, backend === "files" ? FILES : SQLITE_FILES, `${stamp}-${backend}-${why}`);
 }
 
 async function copy(source, target) {
@@ -112,7 +96,8 @@ async function verify(target, copied) {
 
 const close = async (backend) => backend?.close?.();
 
-// Returns { from, to, aside, issues, rows } for the launcher to report.
+// Returns { from, to, aside, left, issues, rows } for the launcher to report:
+// `aside` is where the target's old contents went, `left` the source's.
 export async function moveLedger(dir, { to, env = process.env, now = () => new Date(), opener = open } = {}) {
   if (!BACKENDS.includes(to)) throw new Error(`--to must be one of ${BACKENDS.join(", ")}`);
   const kept = keptIn(dir);
@@ -126,19 +111,28 @@ export async function moveLedger(dir, { to, env = process.env, now = () => new D
   // Pin the source before touching anything, so a move that fails part way
   // cannot leave the folder looking as if the target held the ledger.
   if (!kept.recorded) recordKeptIn(dir, record(dir, kept.backend, env));
+  const stamp = stampOf(now());
   let source;
   let target;
+  let moved;
   try {
     source = await opener(dir, kept.backend, env);
-    const stamp = now().toISOString().replace(/\D/g, "").slice(0, 14);
-    const aside = await setAside(dir, to, env, stamp);
+    const aside = await setAside(dir, to, env, stamp, "before");
     target = await opener(dir, to, env);
     const copied = await copy(source, target);
     await verify(target, copied);
     recordKeptIn(dir, record(dir, to, env));
-    return { from: kept.backend, to, aside, issues: copied.issues.length, rows: LOGS.reduce((sum, name) => sum + copied[name].length, 0) };
+    moved = { from: kept.backend, to, aside, issues: copied.issues.length, rows: LOGS.reduce((sum, name) => sum + copied[name].length, 0) };
   } finally {
     await close(source);
     await close(target);
   }
+  // The move is done; a source that cannot be set aside is reported, and the
+  // record keeps the factory off it.
+  try {
+    moved.left = await setAside(dir, moved.from, env, stamp, "moved");
+  } catch (error) {
+    moved.left = `not set aside (${error.message}); kept-in.json keeps the factory off it`;
+  }
+  return moved;
 }

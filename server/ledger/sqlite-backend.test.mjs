@@ -68,7 +68,7 @@ test("an issue and its log rows are written together or not at all", { skip: !av
   assert.equal(issue.state, "queued", "and memory never moved");
 });
 
-test("the first open on SQLite reads in a ledger of files, and the files stay", { skip: !available && "needs node:sqlite" }, async () => {
+test("the first open on SQLite reads in a ledger of files, and sets the files aside", { skip: !available && "needs node:sqlite" }, async () => {
   const dir = ledger();
   const files = new Store(dir, { backend: new FileBackend(dir) });
   const issue = await files.createIssue({ title: "From the files" });
@@ -84,7 +84,8 @@ test("the first open on SQLite reads in a ledger of files, and the files stay", 
   assert.equal(await moved.readPatch(issue.id), "patch\n");
   assert.equal(moved.dispatches().length, 1);
   assert.equal(moved.state.paused, true);
-  assert.equal(existsSync(join(dir, "issues", `${issue.id}.md`)), true);
+  assert.equal(existsSync(join(dir, "issues")), false, "no stale copy is left in the ledger's folder");
+  assert.equal(existsSync(join(dir, "set-aside")), true, "set aside, not deleted");
   await moved.transition(moved.getIssue(issue.id), "ready", "factory");
   const reopened = new Store(dir, { backend: new SqliteBackend(dir) });
   assert.equal(reopened.getIssue(issue.id).state, "ready", "read in once; later opens use the database");

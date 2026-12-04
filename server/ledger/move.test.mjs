@@ -89,8 +89,12 @@ test("a ledger moves from files to SQLite and back, whole and in order, and noth
   assert.deepEqual([there.from, there.to, there.issues, there.rows], ["files", "sqlite", 2, 9]);
   assert.equal(there.aside, "", "SQLite held nothing to set aside");
   assert.equal(keptIn(dir).backend, "sqlite");
+  assert.ok(there.left.startsWith(join(root, "set-aside")), "the files are set aside beside the ledger, where the start-up snapshot does not copy them");
+  assert.ok(existsSync(join(there.left, "issues", `${ids.one}.md`)));
+  assert.equal(existsSync(join(dir, "issues")), false, "no stale issue files are left for a tool to read");
+  assert.ok(existsSync(join(dir, "inbox")), "the drop folder stays");
   await same(dir, ids, {});
-  assert.throws(() => new Store(dir, { env: { FACTORY_LEDGER: "files" } }), /kept in sqlite.*ledger move --to files/, "the files left behind are not opened");
+  assert.throws(() => new Store(dir, { env: { FACTORY_LEDGER: "files" } }), /kept in sqlite.*ledger move --to files/);
 
   const store = await Store.open(dir, { env: {}, guard: "throw" });
   await store.transition(store.getIssue(ids.two), "rejected", "human");
@@ -98,27 +102,24 @@ test("a ledger moves from files to SQLite and back, whole and in order, and noth
 
   const back = await moveLedger(dir, { to: "files", env: {}, now });
   assert.equal(keptIn(dir).backend, "files");
-  assert.match(back.aside, /set-aside/);
-  assert.ok(existsSync(join(back.aside, "issues", `${ids.one}.md`)), "the files the database read in are set aside");
-  assert.ok(existsSync(join(dir, "ledger.db")), "the database is left as it was");
-  assert.ok(back.aside.startsWith(join(root, "set-aside")), "beside the ledger, so the start-up snapshot does not copy it");
+  assert.equal(back.aside, "");
+  assert.ok(readdirSync(back.left).includes("ledger.db"), "the database is set aside, not deleted");
+  assert.equal(existsSync(join(dir, "ledger.db")), false);
   const files = new Store(dir, { env: {}, guard: "throw" });
   assert.equal(files.getIssue(ids.two).state, "rejected", "the change made in SQLite came back");
-  assert.throws(() => new Store(dir, { env: { FACTORY_LEDGER: "sqlite" } }), /kept in files.*ledger move --to sqlite/, "the old ledger.db is not opened");
-
-  const again = await moveLedger(dir, { to: "sqlite", env: {}, now });
-  assert.match(again.aside, /sqlite$/, "the old ledger.db is set aside, not reused");
-  assert.ok(readdirSync(again.aside).includes("ledger.db"));
-  assert.equal((await Store.open(dir, { env: {} })).getIssue(ids.two).state, "rejected");
+  assert.deepEqual(files.historyRows().map((row) => row.to).slice(-2), ["ready", "rejected"], "the log came back in order, with the row written in SQLite last");
 });
 
-test("a ledger SQLite read in is not opened as files afterwards", { skip: !sqlite && "needs node:sqlite" }, async () => {
-  const { dir } = stateDir();
+test("a ledger SQLite reads in on its first open is recorded, its files set aside with their attachments carried", { skip: !sqlite && "needs node:sqlite" }, async () => {
+  const { root, dir } = stateDir();
   const ids = await filled(new Store(dir, { guard: "throw" }));
   const store = new Store(dir, { env: { FACTORY_LEDGER: "sqlite" } });
+  assert.deepEqual(readFileSync(store.attachmentPath(ids.attachment)), PNG, "an image an issue refers to is still served");
   await store.transition(store.getIssue(ids.one), "rejected", "human");
   store.backend.close();
   assert.deepEqual(JSON.parse(readFileSync(join(dir, KEPT_IN), "utf8")), { backend: "sqlite" });
+  assert.equal(existsSync(join(dir, "issues")), false);
+  assert.equal(readdirSync(join(root, "set-aside")).filter((name) => name.endsWith("-files-read-in")).length, 1);
   assert.throws(() => new Store(dir, { env: { FACTORY_LEDGER: "files" } }), /kept in sqlite/);
   assert.equal(new Store(dir, { env: {} }).getIssue(ids.one).state, "rejected", "with FACTORY_LEDGER unset the record chooses");
 
@@ -142,7 +143,8 @@ test("a move that fails part way leaves the ledger where it was", { skip: !sqlit
   assert.equal(keptIn(dir).backend, "files", "still kept in files");
   assert.equal(keptIn(dir).recorded, true, "and now recorded, though a half-written ledger.db is beside it");
   await same(dir, ids, {});
-  await moveLedger(dir, { to: "sqlite", env: {}, now });
+  const retried = await moveLedger(dir, { to: "sqlite", env: {}, now });
+  assert.ok(readdirSync(retried.aside).includes("ledger.db"), "the half-written ledger.db is set aside, not reused");
   await same(dir, ids, {});
 });
 
@@ -191,12 +193,18 @@ test("a ledger moves through Postgres and back, and an old schema is set aside",
   await same(dir, ids, env);
   await assert.rejects(Store.open(dir, { env: { ...env, FACTORY_LEDGER_SCHEMA: "elsewhere" } }), /kept in the Postgres schema/);
 
-  await moveLedger(dir, { to: "sqlite", env, now });
+  const away = await moveLedger(dir, { to: "sqlite", env, now });
+  assert.match(away.left, new RegExp(`the Postgres schema ${schema}_moved_\\d{14}`), "the schema is renamed, not dropped");
   await same(dir, ids, env);
   await moveLedger(dir, { to: "files", env, now });
   await same(dir, ids, env);
+  const { default: pg } = await import("pg");
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  await client.query(`CREATE SCHEMA "${schema}"`);
+  await client.end();
   const back = await moveLedger(dir, { to: "postgres", env, now });
-  assert.match(back.aside, new RegExp(`the Postgres schema ${schema}_before_\\d{14}`));
+  assert.match(back.aside, new RegExp(`the Postgres schema ${schema}_before_\\d{14}`), "a schema already there is set aside, not reused");
   await same(dir, ids, env);
 });
 

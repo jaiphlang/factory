@@ -4,9 +4,10 @@
 // leaves both or neither. Node's own SQLite (node:sqlite, Node 22.5 or later)
 // is loaded only when this backend is chosen: FACTORY_LEDGER=sqlite.
 //
-// The first open of a folder that holds a ledger of files reads it in; the
-// files stay where they are. Patches and attachments live in the database;
-// a caller that needs a file gets one written under cache/.
+// The first open of a folder that holds a ledger of files reads it in, then
+// sets the files aside (kept-in.mjs), so nothing reads a stale copy. Patches
+// and attachments live in the database; a caller that needs a file gets one
+// written under cache/.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { ATTACHMENT_NAME } from "../core/attachments.mjs";
 import { COLUMNS, FileBackend } from "./file-backend.mjs";
 import { assertLedgerOpen, CURRENT_SCHEMA, inspectLedger, writeVersion } from "./guard.mjs";
+import { FILES, recordKeptIn, setAsideFiles, stampOf } from "./kept-in.mjs";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS issues (id TEXT PRIMARY KEY, doc TEXT NOT NULL, stamp TEXT NOT NULL);
@@ -49,7 +51,8 @@ export class SqliteBackend {
     if (found.fresh) writeVersion(found.versionPath, { schema_version: CURRENT_SCHEMA, factory_version: options.factoryVersion ?? "" });
   }
 
-  // Reads a ledger of files into the database once, in one transaction.
+  // Reads a ledger of files into the database once, in one transaction, and
+  // records that the database holds it before setting the files aside.
   // Only one at the current schema: the migrations edit files (state.json),
   // so an older ledger is started once on files to migrate it first.
   importFiles(options) {
@@ -69,7 +72,10 @@ export class SqliteBackend {
         const text = files.readPatch(issue.id);
         if (text !== null) this.putPatch(issue.id, text);
       }
+      for (const name of files.attachmentNames()) this.putAttachment(name, files.readAttachment(name));
     });
+    recordKeptIn(this.dir, { backend: "sqlite" });
+    setAsideFiles(this.dir, FILES, `${stampOf()}-files-read-in`);
   }
 
   transaction(work) {
