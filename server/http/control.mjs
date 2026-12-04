@@ -169,9 +169,17 @@ function issueActivity(issue) {
   });
 }
 
+// From the history log's newest rows (store.historyRows), grouped by issue,
+// not every issue's whole history.
 export function activityEvents({ store }) {
   const events = [];
-  for (const issue of store.listIssues()) {
+  const rows = store.historyRows?.() ?? store.listIssues().flatMap((issue) => (issue.history ?? []).map((entry) => ({ ...entry, issue: issue.id, title: issue.title })));
+  const byIssue = new Map();
+  for (const { issue: id, title, ...entry } of rows) {
+    if (!byIssue.has(id)) byIssue.set(id, { id, title: title ?? store.getIssue?.(id)?.title ?? "", history: [] });
+    byIssue.get(id).history.push(entry);
+  }
+  for (const issue of byIssue.values()) {
     for (const row of issueActivity(issue)) events.push(row);
   }
   for (const entry of store.dispatches().slice(-200)) {

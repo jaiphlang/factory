@@ -130,7 +130,7 @@ export async function openLedger({ stateDir, factoryVersion = "", cloneDir = "",
   const found = inspectLedger(ledgerDir);
   refuseNewer(found);
   if (found.schema === CURRENT_SCHEMA) {
-    const store = new Store(ledgerDir, { factoryVersion });
+    const store = await Store.open(ledgerDir, { factoryVersion });
     rememberFactory(ledgerDir, factoryVersion);
     return store;
   }
@@ -142,7 +142,7 @@ export async function openLedger({ stateDir, factoryVersion = "", cloneDir = "",
     commitFactoryFile: cloneDir ? (content, message) => commitFactoryFile(cloneDir, FACTORY_JSON, content, message) : undefined,
   };
   try {
-    ctx.store = new Store(ledgerDir, { migrating: true, factoryVersion });
+    ctx.store = await Store.open(ledgerDir, { migrating: true, factoryVersion });
     for (const migration of loaded) {
       if (Number(migration.id.slice(0, 4)) <= found.schema) continue;
       try {

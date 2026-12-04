@@ -23,26 +23,13 @@ import { join } from "node:path";
 
 import { attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
 import { applyRecipe, checkExpected, LedgerConflict } from "../core/recipe.mjs";
-import { COLUMNS, CURRENT_SCHEMA, FileBackend, inspectLedger, openBackend, refuseNewer, SqliteBackend, versionPath, writeVersion } from "./backends.mjs";
+import { COLUMNS, CURRENT_SCHEMA, FileBackend, inspectLedger, openBackend, openBackendLater, PostgresBackend, refuseNewer, SqliteBackend, versionPath, writeVersion } from "./backends.mjs";
 import { ACTIVE_STATES, HUMAN_STATES, historyEntry, newIssue, remapSeverity, STATES } from "./issue-shape.mjs";
 import { assignDeep, tracked, Views } from "./views.mjs";
+import { KEEP_HISTORY, KEEP_ROWS, recentRows, rowsSince } from "./windows.mjs";
 import { SearchIndex } from "./search.mjs";
 
-export { ACTIVE_STATES, CURRENT_SCHEMA, FileBackend, HUMAN_STATES, LedgerConflict, SqliteBackend, STATES, inspectLedger, refuseNewer, versionPath, writeVersion };
-
-// How many rows before the start dispatchesSince also reads.
-const STRAGGLERS = 50;
-
-// The dispatch log is held from the last day, and at least this many rows:
-// the budget counts a day, Activity and health show the last few hundred.
-const KEEP_ROWS = 500;
-const DAY_MS = 24 * 3600 * 1000;
-
-function recentRows(rows, now = Date.now()) {
-  let start = Math.max(0, rows.length - KEEP_ROWS);
-  while (start > 0 && Date.parse(rows[start - 1].at) >= now - DAY_MS - STRAGGLERS * 1000) start -= 1;
-  return rows.slice(start);
-}
+export { ACTIVE_STATES, CURRENT_SCHEMA, FileBackend, HUMAN_STATES, LedgerConflict, PostgresBackend, SqliteBackend, STATES, inspectLedger, refuseNewer, versionPath, writeVersion };
 
 const DEFAULT_STATE = {
   paused: false,
@@ -59,7 +46,7 @@ const DEFAULT_STATE = {
 export class Store {
   // Opens a ledger on any backend, one whose load answers later included.
   static async open(dir, options = {}) {
-    const backend = options.backend ?? openBackend(dir, options);
+    const backend = options.backend ?? (await openBackendLater(dir, options));
     const store = new Store(dir, { ...options, backend, loaded: await backend.load() });
     await store.started;
     return store;
@@ -90,11 +77,12 @@ export class Store {
     this.drafts = new WeakMap();
     this.versions = new Map();
 
-    // Search reads the stored issues, not the issues held here.
-    this.index = new SearchIndex(join(this.dir, "search-index.json"), {
-      list: () => this.backend.issueStamps(),
-      read: (id) => this.backend.readIssue(id),
-    });
+    // Search reads the stored issues, not the issues held here, from a
+    // backend that reads them at once; from memory for one that answers later.
+    const stored = typeof this.backend.issueStamps === "function";
+    this.index = new SearchIndex(join(this.dir, "search-index.json"), stored
+      ? { list: () => this.backend.issueStamps(), read: (id) => this.backend.readIssue(id) }
+      : { list: () => [...this.issues.values()].map((issue) => ({ id: issue.id, stamp: String(issue.updated_at ?? "") })), read: (id) => this.views.plain(this.issues.get(id)) });
 
     this.issues = new Map();
     for (const issue of loaded.issues) {
@@ -119,6 +107,8 @@ export class Store {
       else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status, ...(label ? { label } : {}) });
     }
     for (const issue of this.issues.values()) this.markLogged(issue);
+    // The history log's newest rows, for Activity (windows.mjs).
+    this.recentHistory = loaded.history.slice(-KEEP_HISTORY).map((row) => ({ issue: row.issue, ...historyEntry(row) }));
     // Older files stored a severity: an open issue still at the default
     // priority takes the mapped one once (issue-shape.mjs).
     const remapped = [...this.issues.values()].filter(remapSeverity).map((issue) => this.saveIssue(issue));
@@ -126,6 +116,11 @@ export class Store {
     this.started = Promise.all(remapped);
 
     this.state = { ...DEFAULT_STATE, ...(loaded.state ?? {}) };
+  }
+
+  // The history log's newest rows, oldest first, each with its issue.
+  historyRows() {
+    return this.recentHistory;
   }
 
   // Set by bindSecrets from ship_env: strips those values from issues, state and activity.
@@ -277,9 +272,11 @@ export class Store {
       runs.push({ at: logged.runs.has(run.run_id) ? new Date().toISOString() : run.started_at, issue: issue.id, run_id: run.run_id, def: run.def, status: run.status });
     }
     await this.backend.writeIssue(issue, { history, runs });
+    this.recentHistory.push(...history.map(({ issue: id, ...entry }) => ({ issue: id, ...entry })));
+    if (this.recentHistory.length > 2 * KEEP_HISTORY) this.recentHistory = this.recentHistory.slice(-KEEP_HISTORY);
     this.versions.set(issue.id, this.version(issue.id) + 1);
     try {
-      this.index.put(issue, this.backend.stampOf(issue.id));
+      this.index.put(issue, typeof this.backend.stampOf === "function" ? this.backend.stampOf(issue.id) : String(issue.updated_at ?? ""));
     } catch (error) {
       console.warn(`search index not updated for ${issue.id}: ${error.message}`);
     }
@@ -380,16 +377,7 @@ export class Store {
   // appended in time order, so the start is found by halving; rows just
   // before it are checked too, for one a clock change wrote out of order.
   dispatchesSince(sinceMs) {
-    const rows = this.dispatched;
-    const at = (index) => Date.parse(rows[index].at);
-    let low = 0;
-    let high = rows.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (at(middle) >= sinceMs) high = middle;
-      else low = middle + 1;
-    }
-    const inWindow = (entry) => Date.parse(entry.at) >= sinceMs;
-    return [...rows.slice(Math.max(0, low - STRAGGLERS), low).filter(inWindow), ...rows.slice(low).filter(inWindow)];
+    return rowsSince(this.dispatched, sinceMs);
   }
+
 }

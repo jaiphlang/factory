@@ -1,0 +1,220 @@
+// The ledger in Postgres (docs/ledger-store.md), chosen with
+// FACTORY_LEDGER=postgres and reached at FACTORY_LEDGER_URL. Every call
+// answers later, so the store is opened with Store.open. The `pg` package is
+// the factory's one optional dependency, loaded only here.
+//
+// Each factory keeps its tables in its own schema: FACTORY_LEDGER_SCHEMA, or
+// one named after the ledger's directory, so factories sharing a database
+// stay apart. An issue and its new log rows are one transaction. The first
+// open of an empty schema reads in a ledger of files at the current schema.
+// Attachments are kept in the database and copied to cache/ on this machine,
+// where the factory serves and hands them on as files.
+
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import { ATTACHMENT_NAME } from "../core/attachments.mjs";
+import { COLUMNS, FileBackend } from "./file-backend.mjs";
+import { assertLedgerOpen, CURRENT_SCHEMA, inspectLedger, writeVersion } from "./guard.mjs";
+
+const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+export function schemaName(dir, env = process.env) {
+  const named = String(env.FACTORY_LEDGER_SCHEMA ?? "").trim();
+  if (named && !SCHEMA_NAME.test(named)) throw new Error(`FACTORY_LEDGER_SCHEMA is "${named}"; use lowercase letters, digits and _, starting with a letter or _`);
+  return named || `ledger_${createHash("sha256").update(resolve(dir)).digest("hex").slice(0, 16)}`;
+}
+
+async function loadPg() {
+  try {
+    return (await import("pg")).default;
+  } catch {
+    throw new Error("FACTORY_LEDGER=postgres needs the pg package: run npm install in the factory's directory");
+  }
+}
+
+const quoted = (columns) => columns.map((column) => `"${column}"`).join(", ");
+const asRow = (row, columns) => Object.fromEntries(columns.map((column) => [column, row[column] ?? ""]));
+
+export class PostgresBackend {
+  static async open(dir, options = {}) {
+    const env = options.env ?? process.env;
+    if (!env.FACTORY_LEDGER_URL) throw new Error("FACTORY_LEDGER=postgres needs FACTORY_LEDGER_URL, a postgres:// connection string");
+    const found = assertLedgerOpen(dir, options);
+    const pg = await loadPg();
+    const backend = new PostgresBackend(dir, new pg.Pool({ connectionString: env.FACTORY_LEDGER_URL, max: 4 }), schemaName(dir, env));
+    try {
+      await backend.prepare(options);
+    } catch (error) {
+      await backend.close();
+      throw error;
+    }
+    if (found.fresh) writeVersion(found.versionPath, { schema_version: CURRENT_SCHEMA, factory_version: options.factoryVersion ?? "" });
+    return backend;
+  }
+
+  constructor(dir, pool, schema) {
+    this.dir = dir;
+    this.pool = pool;
+    this.schema = schema;
+    for (const sub of ["", "inbox", "inbox/processed", "cache"]) mkdirSync(join(dir, sub), { recursive: true });
+  }
+
+  table(name) {
+    return `"${this.schema}"."${name}"`;
+  }
+
+  query(text, values) {
+    return this.pool.query(text, values);
+  }
+
+  async prepare(options) {
+    const columns = (name) => COLUMNS[name].map((column) => `"${column}" text NOT NULL DEFAULT ''`).join(", ");
+    await this.query(`CREATE SCHEMA IF NOT EXISTS "${this.schema}"`);
+    await this.query(`
+      CREATE TABLE IF NOT EXISTS ${this.table("issues")} (id text PRIMARY KEY, doc text NOT NULL);
+      CREATE TABLE IF NOT EXISTS ${this.table("history")} (seq bigserial PRIMARY KEY, ${columns("history")});
+      CREATE TABLE IF NOT EXISTS ${this.table("runs")} (seq bigserial PRIMARY KEY, ${columns("runs")});
+      CREATE TABLE IF NOT EXISTS ${this.table("dispatch")} (seq bigserial PRIMARY KEY, ${columns("dispatch")});
+      CREATE TABLE IF NOT EXISTS ${this.table("state")} (id int PRIMARY KEY CHECK (id = 1), doc text NOT NULL);
+      CREATE TABLE IF NOT EXISTS ${this.table("patches")} (id text PRIMARY KEY, text text NOT NULL);
+      CREATE TABLE IF NOT EXISTS ${this.table("attachments")} (name text PRIMARY KEY, bytes bytea NOT NULL);
+    `);
+    const used = await this.query(`SELECT (SELECT count(*) FROM ${this.table("issues")}) + (SELECT count(*) FROM ${this.table("dispatch")}) AS n`);
+    if (Number(used.rows[0].n) === 0 && existsSync(join(this.dir, "issues"))) await this.importFiles(options);
+    await this.fillCache();
+  }
+
+  // Reads a ledger of files at the current schema in, in one transaction.
+  async importFiles(options) {
+    const found = inspectLedger(this.dir);
+    if (found.schema !== CURRENT_SCHEMA) throw new Error(`the ledger's files are at schema ${found.schema}, not ${CURRENT_SCHEMA}: start once with FACTORY_LEDGER=files to migrate them, then switch to postgres`);
+    const files = new FileBackend(this.dir, options);
+    const loaded = files.load();
+    await this.transaction(async (client) => {
+      for (const issue of loaded.issues) await this.putIssue(client, issue);
+      for (const name of ["history", "runs", "dispatch"]) for (const row of loaded[name]) await this.insert(client, name, row);
+      if (loaded.state) await this.putState(client, loaded.state);
+      for (const issue of loaded.issues) {
+        const text = files.readPatch(issue.id);
+        if (text !== null) await client.query(`INSERT INTO ${this.table("patches")} (id, text) VALUES ($1, $2)`, [issue.id, text]);
+      }
+    });
+  }
+
+  async transaction(work) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await work(client);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  insert(client, name, row) {
+    const columns = COLUMNS[name];
+    const values = columns.map((column) => (row[column] === undefined || row[column] === null ? "" : String(row[column])));
+    return client.query(`INSERT INTO ${this.table(name)} (${quoted(columns)}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")})`, values);
+  }
+
+  putIssue(client, issue) {
+    const { history: _history, runs: _runs, ...stored } = issue;
+    return client.query(`INSERT INTO ${this.table("issues")} (id, doc) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET doc = excluded.doc`, [issue.id, JSON.stringify(stored)]);
+  }
+
+  putState(client, state) {
+    return client.query(`INSERT INTO ${this.table("state")} (id, doc) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET doc = excluded.doc`, [JSON.stringify(state)]);
+  }
+
+  async load() {
+    const [issues, history, runs, dispatch, state] = await Promise.all([
+      this.query(`SELECT doc FROM ${this.table("issues")} ORDER BY id`),
+      this.readLog("history"),
+      this.readLog("runs"),
+      this.readLog("dispatch"),
+      this.query(`SELECT doc FROM ${this.table("state")} WHERE id = 1`),
+    ]);
+    return {
+      issues: issues.rows.map((row) => ({ ...JSON.parse(row.doc), history: [], runs: [] })),
+      history,
+      runs,
+      dispatch,
+      state: state.rows[0] ? JSON.parse(state.rows[0].doc) : null,
+    };
+  }
+
+  // The issue and its new log rows together, or neither.
+  writeIssue(issue, { history = [], runs = [] } = {}) {
+    return this.transaction(async (client) => {
+      await this.putIssue(client, issue);
+      for (const row of history) await this.insert(client, "history", row);
+      for (const row of runs) await this.insert(client, "runs", row);
+    });
+  }
+
+  async appendDispatch(row) {
+    await this.insert(this.pool, "dispatch", row);
+  }
+
+  async readLog(name) {
+    const columns = COLUMNS[name];
+    if (!columns) throw new Error(`no such ledger log: ${name}`);
+    const result = await this.query(`SELECT ${quoted(columns)} FROM ${this.table(name)} ORDER BY seq`);
+    return result.rows.map((row) => asRow(row, columns));
+  }
+
+  async writeState(state) {
+    await this.putState(this.pool, state);
+  }
+
+  async putPatch(id, text) {
+    await this.query(`INSERT INTO ${this.table("patches")} (id, text) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET text = excluded.text`, [id, String(text)]);
+  }
+
+  async readPatch(id) {
+    const result = await this.query(`SELECT text FROM ${this.table("patches")} WHERE id = $1`, [id]);
+    return result.rows[0]?.text ?? null;
+  }
+
+  // No file is kept for a patch; nothing outside the ledger asks for one.
+  patchPath() {
+    return null;
+  }
+
+  async putAttachment(name, bytes) {
+    await this.query(`INSERT INTO ${this.table("attachments")} (name, bytes) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING`, [name, bytes]);
+    this.cacheFile(name, bytes);
+  }
+
+  // Served and handed on as a file: the copy in cache/.
+  attachmentPath(name) {
+    if (!ATTACHMENT_NAME.test(name)) return null;
+    const path = join(this.dir, "cache", name);
+    return existsSync(path) ? path : null;
+  }
+
+  cacheFile(name, bytes) {
+    const path = join(this.dir, "cache", name);
+    if (!existsSync(path)) writeFileSync(path, bytes);
+  }
+
+  // Copies the attachments this machine does not have yet into cache/.
+  async fillCache() {
+    const names = await this.query(`SELECT name FROM ${this.table("attachments")}`);
+    for (const { name } of names.rows) {
+      if (!ATTACHMENT_NAME.test(name) || existsSync(join(this.dir, "cache", name))) continue;
+      const row = await this.query(`SELECT bytes FROM ${this.table("attachments")} WHERE name = $1`, [name]);
+      this.cacheFile(name, row.rows[0].bytes);
+    }
+  }
+
+  close() {
+    return this.pool.end();
+  }
+}

@@ -40,5 +40,8 @@
     "chaos": "node chaos/run.mjs",
     "design:check": "node scripts/design-check.mjs",
     "design:lock": "node scripts/design-lock.mjs && node scripts/design-check.mjs --update"
+  },
+  "optionalDependencies": {
+    "pg": "8.23.1"
   }
 }

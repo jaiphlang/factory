@@ -60,8 +60,18 @@ function unawaited(path, source) {
   const own = new RegExp(`(?<![\\w.])((?:factory|this|ctx\\.factory)\\??\\.)?(${[...new Set([...asyncNames, ...bare])].join("|")})(?:\\?\\.)?\\(`, "g");
   const found = [];
   const lines = source.split("\n");
+  // Inside a Promise.all([ ... ]) that spans lines, every call is awaited.
+  let inAll = false;
   lines.forEach((line, index) => {
     const code = line.trim();
+    if (inAll) {
+      if (/^\]\)/.test(code)) inAll = false;
+      return;
+    }
+    if (/\bPromise\.(all|allSettled|race)\(\[\s*$/.test(code)) {
+      inAll = true;
+      return;
+    }
     if (code.startsWith("//") || code.startsWith("*") || /^(export\s+)?(async\s+)?function\b|^async \w+\(|^\w+\([^)]*\)\s*\{|^(import|export)\b/.test(code)) return;
     for (const pattern of [store, own]) {
       for (const match of line.matchAll(pattern)) {
@@ -125,6 +135,9 @@ test("the check finds a write or an async call left floating, and lets the handl
     "  void factory.store.saveState();",
     "  factory.store.logDispatch({}).catch(() => {});",
     "  return factory.store.say(issue, \"factory\", \"comment\", \"done\");",
+    "  await Promise.all([",
+    "    factory.store.logRows(\"history\"),",
+    "  ]);",
     "}",
   ].join("\n");
   const found = unawaited("server/factory/example.mjs", source).map((line) => Number(line.split(":")[1]));

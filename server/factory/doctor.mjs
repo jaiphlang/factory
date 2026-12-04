@@ -284,7 +284,9 @@ export async function restoreWrongFix(factory) {
   const issue = factory.store.getIssue(WRONG_FIX.id);
   if (!String(issue?.title ?? "").startsWith(WRONG_FIX.title) || !issue.interventions) return false;
   if (issue.history.some((row) => row.note === WRONG_FIX.note)) return false;
-  issue.interventions = 0;
-  await factory.store.transition(issue, issue.state, "factory", WRONG_FIX.note);
+  await factory.store.update(issue, (draft, op) => {
+    draft.interventions = 0;
+    op.transition(draft.state, "factory", WRONG_FIX.note);
+  });
   return true;
 }

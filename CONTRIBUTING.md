@@ -11,7 +11,7 @@ npm run chaos           # optional, slow; several factories under seeded faults 
 bin/release notes       # the release notes CHANGELOG.md gives this version (docs/releases.md)
 ```
 
-No dependencies and no build step: Node 20 or later, plain ES modules, static files. Do not add a package or a bundler.
+No dependencies and no build step: Node 20 or later, plain ES modules, static files. Do not add a package or a bundler. The one exception is the optional `pg` for the Postgres ledger ([AGENT.md](AGENT.md)); its tests run when `FACTORY_TEST_POSTGRES_URL` names a server (`npm install` first) and are skipped otherwise.
 
 Unit tests sit next to the file they test (`*.test.mjs`). Behaviour that crosses packages goes in `test/`, in the file for its topic. Add or update a test with every behaviour change. Run the narrowest test first; finish with `npm test`.
 

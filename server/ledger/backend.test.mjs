@@ -176,3 +176,13 @@ test("the dispatch log is held from the last day and the last 500 rows; each sch
   assert.equal(store.scheduleRuns().get("weekly"), "audit-1", "from the whole log");
   assert.equal((await store.logRows("dispatch")).length, 1231, "the whole log stays in the backend");
 });
+
+test("Activity reads the history log's newest rows, which writes keep current", async () => {
+  const dir = scratch();
+  const store = new Store(dir, { guard: "throw" });
+  const one = await store.createIssue({ title: "One" });
+  await store.transition(one, "triaging", "factory");
+  const two = await store.createIssue({ title: "Two" });
+  assert.deepEqual(store.historyRows().map((row) => [row.issue, row.to]), [[one.id, "queued"], [one.id, "triaging"], [two.id, "queued"]]);
+  assert.deepEqual(new Store(dir).historyRows().map((row) => row.to), ["queued", "triaging", "queued"], "and the log is read back the same");
+});
