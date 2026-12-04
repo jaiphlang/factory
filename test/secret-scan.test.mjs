@@ -47,3 +47,24 @@ test("scan fails on a secret outside the allowlist and passes on the allowed fix
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a real key beside an allowed placeholder, in a file the allowlist names, still fails the scan", { skip: !available }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "scan-fixture-"));
+  try {
+    git(dir, "init", "-q");
+    mkdirSync(join(dir, "server/core"), { recursive: true });
+    writeFileSync(join(dir, "server/core/ship-env.test.mjs"), 'const SECRET = "ship-secret-9f3a2c1b";\n');
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "allowed fixture");
+    assert.equal(scan(dir).status, 0, "the placeholder must pass");
+
+    // Assembled at runtime so this file itself holds no secret-shaped literal.
+    const fake = "ghp_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z5A";
+    writeFileSync(join(dir, "server/core/ship-env.test.mjs"), `const SECRET = "ship-secret-9f3a2c1b";\nconst T = "${fake}";\n`);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "leak in an allowlisted file");
+    assert.equal(scan(dir).status, 1, "an allowlisted path must not hide other secrets in the file");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
