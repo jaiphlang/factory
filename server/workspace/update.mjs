@@ -192,7 +192,21 @@ function restoreBackup(stateDir, backup) {
   restoreFile(join(stateDir, "clone", ".jaiph", "factory", "factory.json"), join(dir, "factory.json"));
 }
 
+// Whether the ledger is kept in files (ledger/kept-in.mjs owns the record;
+// this layer reads it by path). A ledger in a database has no dispatch.csv.
+function ledgerInFiles(stateDir) {
+  const ledger = join(stateDir, "ledger");
+  try {
+    return JSON.parse(readFileSync(join(ledger, "kept-in.json"), "utf8")).backend === "files";
+  } catch {
+    return !existsSync(join(ledger, "ledger.db"));
+  }
+}
+
+// Activity's note of the rollback, for a ledger kept in files. In a database
+// the launcher's own output is the record.
 function noteRollback(stateDir, tag, now) {
+  if (!ledgerInFiles(stateDir)) return;
   const file = join(stateDir, "ledger", "dispatch.csv");
   if (!existsSync(file)) writeFileSync(file, csvLine(DISPATCH));
   const note = `rolled back to ${tag} and restored the backup`;

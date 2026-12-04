@@ -16,6 +16,8 @@ Before those migrations run, start copies the ledger (including `state.json`) an
 
 If a migration fails, that copy is restored, `factory.json` is replaced by renaming a finished temp file, and start refuses. The files are then the ones from before the migration. A newer schema than this factory knows is not snapshotted; the files stay as they are.
 
+The snapshot is of the ledger's folder. A ledger kept in SQLite is the folder's `ledger.db`, so it is copied and restored with it. A ledger kept in Postgres is not in the folder: neither a failed migration nor a rolled-back release puts its rows back, so back it up with the database's own tools before an update ([backups and a lost database](ledger-store.md#backups-rollback-and-a-lost-database)). On a ledger in a database, a rollback's note is in the launcher's output, not in Activity.
+
 A release update takes its own copy first, including `version.json`; see [Rollback](#rollback).
 
 ## Refusal messages

@@ -47,7 +47,8 @@ test("the capacity gate holds new agent work and lets it go again", async () => 
   // A run that dies on a usage limit goes back in line, not to a human,
   // and capacity is read again at once.
   const issue = app.store.getIssue(id);
-  await app.store.transition(issue, "building", "test", "simulated");
+  // Back from done on purpose, to simulate a build; only a reopen may do that.
+  await app.store.update(issue, (draft, op) => op.reopen("building", "test", "simulated"));
   await app.factory.failIssue(issue, "build", "You've hit your session limit · resets 9:20pm");
   assert.equal(issue.state, "ready");
   assert.equal(app.factory.usage().state, "holding");

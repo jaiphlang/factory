@@ -1,6 +1,6 @@
 # Chaos run
 
-**Summary.** `npm run chaos` starts several factories on one repository with a stand-in agent, injects faults from a seeded plan (agent runs that fail or time out, commits pushed straight to the shared origin, factories killed mid-run and started again), and checks invariants between rounds and at the end. It prints the seed, and the same seed replays the same faults. It is separate from `npm test`, needs no Docker and no model, and skips itself inside a container.
+**Summary.** `npm run chaos` starts several factories on one repository with a stand-in agent, injects faults from a seeded plan (agent runs that fail or time out, commits pushed straight to the shared origin, factories killed mid-run and started again, runs a person cancels, a Postgres ledger's connections cut), and checks invariants between rounds and at the end. It prints the seed, and the same seed replays the same faults. It is separate from `npm test`, needs no Docker and no model, and skips itself inside a container.
 
 ## Running it
 
@@ -23,6 +23,8 @@ npm run chaos -- --factories 2 --rounds 3 --round-seconds 15 --drain-seconds 120
 
 It needs `git`, `python3` and `jaiph` on the PATH, like the end-to-end tests. The default scenario takes about three to five minutes.
 
+The factories keep their ledgers in files unless `FACTORY_LEDGER` says otherwise: `FACTORY_LEDGER=sqlite npm run chaos`, or `FACTORY_LEDGER=postgres FACTORY_LEDGER_URL=postgres://… npm run chaos`, which gives each factory its own schema and lets the plan's cuts happen ([the ledger store](ledger-store.md)). The factories refuse a ledger write nobody awaits or one made outside the store (`FACTORY_LEDGER_GUARD=throw`). The summary counts, per factory, the writes refused because the issue had changed: a race the factory noticed, not a failure.
+
 ## What it builds
 
 In a scratch directory under the system temp directory:
@@ -41,7 +43,9 @@ The plan is made from the seed before anything starts (`chaos/plan.mjs`). Each r
 
 - one to three issues filed at random factories;
 - maybe a commit pushed straight to the origin, appending `chaos-commit <key>` to `SHARED.md` or `NOTES.md`;
-- maybe a kill: one factory's whole process group gets SIGKILL while a stage is in flight (`landing` is the likeliest pick, then `merging`, `building`, `reviewing`, `triaging`, or any time), or at a fallback time if that stage is not seen; it starts again on the same state after up to two seconds.
+- maybe a kill: one factory's whole process group gets SIGKILL while a stage is in flight (`landing` is the likeliest pick, then `merging`, `building`, `reviewing`, `triaging`, or any time), or at a fallback time if that stage is not seen; it starts again on the same state after up to two seconds;
+- maybe a person's cancel: at one factory, the run of an issue that is `building`, `reviewing`, `landing`, `merging` or `triaging` is cancelled from its issue page, racing what settling that stage writes; if no such run is seen in time, nothing is cancelled;
+- maybe a cut: every connection to the ledger's database is ended at once, as a restarted server would. Only with a Postgres ledger; otherwise the cut is skipped.
 
 Every agent call can also fail (exit 1), time out (8 s, then exit 124) or answer slowly (3 s). Whether it does depends on the seed, the factory, the kind of prompt, the issue and how many times that call was made before, never on when it happens.
 
@@ -58,6 +62,8 @@ Checked after every round, and with the two end-only ones after the drain (`chao
 | no independent commit is lost | a commit pushed to the origin directly is no longer in its history, or its line is gone |
 | the origin's main only fast-forwards | main ever moved to a commit that does not contain the previous one |
 | every issue ends done, closed or waiting for a human (end) | an issue is in a state the factory still owns after the drain |
+| a closed issue stays closed | an issue the harness saw `done`, `reverted`, `rejected` or `split` is later in an open state |
+| no factory logged a floating write, a write outside the store or an uncaught error (end) | a factory's log has a ledger write nobody awaited or one made outside the store, an uncaught or unhandled error, or a `TypeError`, `ReferenceError`, `SyntaxError` or `RangeError` |
 | budget and concurrency limits hold | a status read shows more builds at once than `max_parallel_builds`, more agent runs at once than the agent slots (`max_agents`), two runs writing to the clone at once, or more agent runs than the daily budget |
 
 The drain stops faults and lets the factories finish, with the stand-in human still at work, until for three reads in a row nothing is in flight, no issue waits on the factory, and every clone without a sync problem is in the origin; or until `--drain-seconds` is up.
@@ -76,7 +82,7 @@ f1: 3 done, 1 attention, 1 rejected
 invariants:
   PASS no issue is lost
   ...
-chaos: FAILED 1 of 8 invariants, seed 1234
+chaos: FAILED 1 of 10 invariants, seed 1234
 ```
 
 Exit status: 0 when every invariant held or the run was skipped, 1 when an invariant failed, 2 when the run could not be set up or finish (a missing tool, a factory that would not start). On a failure the scratch directory stays, and its path is printed: `chaos.log` has the plan and every action, `agent.log` every agent call with its fault, `f*/factory.log` each control plane's log, and `f*/state/ledger` each ledger.

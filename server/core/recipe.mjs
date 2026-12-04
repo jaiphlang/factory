@@ -8,14 +8,32 @@ import { LedgerConflict } from "./errors.mjs";
 
 export { LedgerConflict };
 
+// The states an issue does not leave on its own (CLOSED_STATES in
+// factory/intake.mjs, which a test keeps equal to this).
+export const CLOSED = ["done", "reverted", "rejected", "split"];
+
 // What a recipe may do to its draft besides setting fields. `states`, when
 // given, is every state an issue may be in.
+//
+// A transition out of a closed state into an open one is refused as a
+// conflict: since writes wait their turn, it is a step that read the issue
+// open and wrote after someone closed it, and it would bring the issue back.
+// The one deliberate way back is op.reopen, a person's Reopen.
 export function draftOps(draft, states = null) {
+  const move = (to, by, note) => {
+    if (states && !states.includes(to)) throw new Error(`unknown issue state: ${to}`);
+    (draft.history ??= []).push({ at: new Date().toISOString(), from: draft.state, to, by, note });
+    draft.state = to;
+  };
   return {
     transition(to, by, note = "") {
-      if (states && !states.includes(to)) throw new Error(`unknown issue state: ${to}`);
-      (draft.history ??= []).push({ at: new Date().toISOString(), from: draft.state, to, by, note });
-      draft.state = to;
+      if (CLOSED.includes(draft.state) && !CLOSED.includes(to)) {
+        throw new LedgerConflict(`${draft.id} is ${draft.state}; a step that read it open would move it to ${to}`);
+      }
+      move(to, by, note);
+    },
+    reopen(to, by, note = "") {
+      move(to, by, note);
     },
     say(by, kind, text) {
       (draft.thread ??= []).push({ at: new Date().toISOString(), by, kind, text: String(text) });

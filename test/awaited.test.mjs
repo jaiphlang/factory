@@ -143,3 +143,36 @@ test("the check finds a write or an async call left floating, and lets the handl
   const found = unawaited("server/factory/example.mjs", source).map((line) => Number(line.split(":")[1]));
   assert.deepEqual(found, [2, 3, 4]);
 });
+
+// Tests write to stores too, and a write a test does not await can fail
+// after the test has ended (server/boot.test.mjs had two). Only store writes
+// are looked for here: tests reuse common names for helpers of their own.
+// Handled besides await and return: assert.rejects, a promise kept in a
+// variable to await later, and a line marked "on purpose".
+const tests = [...walk(join(root, "server")), ...walk(join(root, "test"))].filter((path) => path.endsWith(".test.mjs") && path !== "test/awaited.test.mjs");
+
+function floatingWrites(path, source) {
+  const store = new RegExp(`(?<![\\w.])((?:[\\w]+\\.)*store\\??)\\.(${WRITES.join("|")})(?:\\?\\.)?\\(`, "g");
+  const found = [];
+  const lines = source.split("\n");
+  lines.forEach((line, index) => {
+    const code = line.trim();
+    if (code.startsWith("//") || /\bon purpose\b/.test(line) || /\bon purpose\b/.test(lines[index - 1] ?? "")) return;
+    for (const match of line.matchAll(store)) {
+      const before = line.slice(0, match.index);
+      if (HANDLED_BEFORE.test(before) || /assert\.rejects\(\s*$|=\s*$|\bPromise\.(all|allSettled|race)\(/.test(before)) continue;
+      if (/\)\s*\.(then|catch|finally)\(/.test(line.slice(match.index + match[0].length))) continue;
+      found.push(`${path}:${index + 1}: ${code.slice(0, 120)}`);
+    }
+  });
+  return found;
+}
+
+test("every store write in a test is awaited, so its failure fails that test", () => {
+  assert.ok(tests.length > 100, "the tests were read");
+  const found = tests.flatMap((path) => floatingWrites(path, readFileSync(join(root, path), "utf8")));
+  assert.deepEqual(found, [], `await these, or mark them "on purpose":\n${found.join("\n")}`);
+  const sample = ["  ctx.store.saveState();", "  await ctx.store.saveState();", "  await assert.rejects(store.update(issue, late), /x/);", "  const first = store.update(issue);"].join("\n");
+  assert.deepEqual(floatingWrites("server/x.test.mjs", sample).map((line) => Number(line.split(":")[1])), [1]);
+});
+

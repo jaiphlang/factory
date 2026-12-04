@@ -102,10 +102,11 @@ function tree(dir) {
   return out;
 }
 
-function prepare(env = {}) {
+function prepare(env = {}, arrange = () => {}) {
   const home = releaseRepo();
   const state = fresh();
   layout(state);
+  arrange(state);
   const previous = head(home);
   request(state, "v0.2.0");
   const time = clock();
@@ -160,6 +161,18 @@ test("a failed update returns to the previous tag and restores the backup", asyn
   assert.equal(existsSyncSafe(join(ctx.state, "update.json")), false);
   assert.deepEqual(tree(ctx.update.backup), backup, "the backup itself is not rewritten");
   assert.equal(readFileSync(join(ctx.update.backup, "ledger", "dispatch.csv"), "utf8").includes("rolled back"), false);
+});
+
+test("a rollback restores a SQLite ledger's database with its folder, and notes nothing in a CSV it does not read", async () => {
+  const ctx = prepare({}, (state) => {
+    rmSync(join(state, "ledger", "dispatch.csv"));
+    writeFileSync(join(state, "ledger", "ledger.db"), "old database\n");
+    writeFileSync(join(state, "ledger", "kept-in.json"), `${JSON.stringify({ backend: "sqlite" })}\n`);
+  });
+  writeFileSync(join(ctx.state, "ledger", "ledger.db"), "migrated database\n");
+  assert.equal(await settle(ctx, { healthy: async () => false }), "rolled");
+  assert.equal(readFileSync(join(ctx.state, "ledger", "ledger.db"), "utf8"), "old database\n");
+  assert.equal(existsSyncSafe(join(ctx.state, "ledger", "dispatch.csv")), false);
 });
 
 test("a healthy update keeps the new version", async () => {

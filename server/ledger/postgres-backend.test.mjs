@@ -167,6 +167,6 @@ test("connections dropped while idle are replaced, and the factory keeps running
 test("a server that cannot be reached fails the open with its reason, and leaves no ledger files", { skip }, async () => {
   const dir = ledger();
   const env = { FACTORY_LEDGER: "postgres", FACTORY_LEDGER_URL: "postgres://factory@127.0.0.1:1/postgres", FACTORY_LEDGER_SCHEMA: fresh() };
-  await assert.rejects(Store.open(dir, { env }), /ECONNREFUSED|connect/);
+  await assert.rejects(Store.open(dir, { env }), /^Error: the Postgres ledger at 127\.0\.0\.1:1\/postgres could not be opened: .*ECONNREFUSED/);
   assert.equal(existsSync(join(dir, "version.json")), false, "a fresh ledger is not stamped until its tables exist");
 });

@@ -4,7 +4,10 @@
 //
 // Two kinds of decision:
 //   - makePlan: per round, which issues are filed where, which commits land
-//     on the origin, which factory is killed and when.
+//     on the origin, which factory is killed and when, which run a person
+//     cancels, and when the ledger's database connections are cut. Cancels
+//     and cuts are drawn by label (unit), so adding them left the rest of
+//     every seed's plan as it was.
 //   - decide / agentFault: per event that only happens while the run goes
 //     (an agent call, a human retry), keyed by what the event is rather than
 //     when it happens, so a replay makes the same call for the same event.
@@ -23,6 +26,11 @@ export const DEFAULTS = {
   commitRate: 0.6,
   // Chance, per round, that one factory is killed and started again.
   killRate: 0.5,
+  // Chance, per round, that a person cancels a run in flight at one factory.
+  cancelRate: 0.4,
+  // Chance, per round, that every connection to the ledger's database is cut
+  // (a Postgres ledger only; elsewhere it is skipped).
+  dropRate: 0.5,
   // Per agent call.
   agent: { fail: 0.1, timeout: 0.04, slow: 0.1 },
   slowMs: 3000,
@@ -39,6 +47,8 @@ export const NOTES_FILE = "NOTES.md";
 // What a stage is doing when a kill fires. "landing" is the one that matters
 // most and lasts the shortest, so it is the likeliest pick.
 export const KILL_TRIGGERS = ["landing", "landing", "merging", "building", "reviewing", "triaging", "any"];
+// The stage a person cancels a run in, so it races what settling that stage writes.
+export const CANCEL_TRIGGERS = ["building", "reviewing", "landing", "merging", "triaging"];
 
 // mulberry32: small, fast, and the same on every Node.
 export function random(seed) {
@@ -97,7 +107,16 @@ export function makePlan(seed, options = {}) {
         downMs: 300 + Math.floor(next() * 2000),
       });
     }
-    rounds.push({ round, issues, commits, kills });
+    const busy = [...new Set(issues.map((issue) => issue.factory))];
+    const choose = (list, label) => list[Math.floor(unit(seed, `${label}:r${round}`) * list.length)];
+    const cancels = !decide(seed, `cancel:r${round}`, settings.cancelRate) ? [] : [{
+      factory: choose(busy, "cancel-factory"),
+      trigger: choose(CANCEL_TRIGGERS, "cancel-trigger"),
+      // Not seen by then, the person does nothing.
+      untilMs: Math.floor((0.5 + unit(seed, `cancel-until:r${round}`) * 0.4) * settings.roundSeconds * 1000),
+    }];
+    const drops = !decide(seed, `drop:r${round}`, settings.dropRate) ? [] : [{ atMs: Math.floor(unit(seed, `drop-at:r${round}`) * settings.roundSeconds * 800) }];
+    rounds.push({ round, issues, commits, kills, cancels, drops });
   }
   return { seed, settings, factories: names, rounds };
 }
@@ -115,11 +134,13 @@ export function agentFault(seed, rates, { factory, kind, key, attempt }) {
 // One line per planned event, for the log and for checking a replay.
 export function describePlan(plan) {
   const lines = [];
-  for (const { round, issues, commits, kills } of plan.rounds) {
+  for (const { round, issues, commits, kills, cancels = [], drops = [] } of plan.rounds) {
     const parts = [
       `${issues.length} issue(s): ${issues.map((issue) => `${issue.key}→${issue.file}`).join(", ")}`,
       ...commits.map((commit) => `origin commit ${commit.key}→${commit.file} at ${(commit.atMs / 1000).toFixed(1)}s`),
       ...kills.map((kill) => `kill ${kill.factory} while ${kill.trigger} (else at ${(kill.fallbackMs / 1000).toFixed(1)}s), down ${(kill.downMs / 1000).toFixed(1)}s`),
+      ...cancels.map((cancel) => `a person cancels a run at ${cancel.factory} while ${cancel.trigger} (until ${(cancel.untilMs / 1000).toFixed(1)}s)`),
+      ...drops.map((drop) => `cut the ledger's database connections at ${(drop.atMs / 1000).toFixed(1)}s (Postgres only)`),
     ];
     lines.push(`round ${round}: ${parts.join("; ")}`);
   }

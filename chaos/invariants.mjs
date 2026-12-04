@@ -14,12 +14,24 @@
 //   independent:  [{ key, sha, reachable }], the commits pushed to the origin directly
 //   originSteps:  [{ from, to, forward }], each move of the origin's main
 //   samples:      [{ factory, building, agents, maxAgents, lane, maxParallel, used, limit }]
+//   closed:       [{ factory, id, state }], each issue the harness has seen closed
+//   logs:         { <factory>: [lines] }, at the end: the factory log's lines
+//                 that match LOG_PROBLEM
+//   conflicts:    { <factory>: n }, at the end: lines that report a write
+//                 refused because its issue changed (counted, not a failure)
 // }
 
 import { ACTIVE_STATES, HUMAN_STATES } from "../server/ledger/index.mjs";
 
 // The states an issue does not leave on its own (CLOSED_STATES in server/factory/intake.mjs).
 export const TERMINAL_STATES = ["done", "reverted", "rejected", "split"];
+
+// What the factory logs when its code is wrong, rather than the world: a
+// ledger write nobody awaited or one made outside the store (the chaos run's
+// factories refuse both), an error nothing caught, and the errors a slip in
+// JavaScript throws. A failed write after the database dropped is the world.
+export const LOG_PROBLEM = /is not awaited|changed outside the store|uncaught|unhandled|\b(TypeError|ReferenceError|SyntaxError|RangeError)\b/i;
+export const CONFLICT_LINE = /changed since it was read|changed: it is \w+ now/;
 
 const latest = (factory) => factory.reads.at(-1);
 const countOf = (lines, line) => (lines ?? []).filter((entry) => entry === line).length;
@@ -90,6 +102,23 @@ function forward(snapshot) {
   return snapshot.originSteps.filter((step) => !step.forward).map((step) => `main moved from ${step.from.slice(0, 8)} to ${step.to.slice(0, 8)}, not a fast-forward`);
 }
 
+// Nothing the factory does on its own reopens a closed issue, and the
+// stand-in human never reopens one; a closed issue seen open again was
+// brought back by a write that raced the one that closed it.
+function closed(snapshot) {
+  const problems = [];
+  for (const entry of snapshot.closed ?? []) {
+    const factory = snapshot.factories.find((item) => item.name === entry.factory);
+    const now = factory && latest(factory)?.issues.find((issue) => issue.id === entry.id)?.state;
+    if (now && !TERMINAL_STATES.includes(now)) problems.push(`${entry.factory} ${entry.id} was ${entry.state} and is ${now} again`);
+  }
+  return problems;
+}
+
+function logged(snapshot) {
+  return Object.entries(snapshot.logs ?? {}).flatMap(([name, lines]) => lines.map((line) => `${name}: ${line.trim().slice(0, 200)}`));
+}
+
 function settled(snapshot) {
   const problems = [];
   for (const factory of snapshot.factories) {
@@ -126,6 +155,8 @@ export const INVARIANTS = [
   { id: "forward", title: "the origin's main only fast-forwards", check: forward },
   { id: "settled", title: "every issue ends done, closed or waiting for a human", check: settled, final: true },
   { id: "limits", title: "budget and concurrency limits hold", check: limits },
+  { id: "closed", title: "a closed issue stays closed", check: closed },
+  { id: "logged", title: "no factory logged a floating write, a write outside the store or an uncaught error", check: logged, final: true },
 ];
 
 export function checkInvariants(snapshot, invariants = INVARIANTS) {

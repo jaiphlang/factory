@@ -41,6 +41,16 @@ async function loadPg() {
 const POOL = { max: 4, connectionTimeoutMillis: 10_000, statement_timeout: 30_000, query_timeout: 60_000, keepAlive: true };
 
 const quoted = (columns) => columns.map((column) => `"${column}"`).join(", ");
+// The server and database a connection string names, without its password.
+function where(url) {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.host}${parsed.pathname}`;
+  } catch {
+    return "FACTORY_LEDGER_URL";
+  }
+}
+
 const asRow = (row, columns) => Object.fromEntries(columns.map((column) => [column, row[column] ?? ""]));
 
 export class PostgresBackend {
@@ -54,7 +64,8 @@ export class PostgresBackend {
       await backend.prepare(options);
     } catch (error) {
       await backend.close();
-      throw error;
+      if (error.code === undefined || !/^(ECONN|ENOTFOUND|EAI_|ETIMEDOUT|28|3D)/.test(String(error.code))) throw error;
+      throw new Error(`the Postgres ledger at ${where(env.FACTORY_LEDGER_URL)} could not be opened: ${error.message}`, { cause: error });
     }
     if (found.fresh) writeVersion(found.versionPath, { schema_version: CURRENT_SCHEMA, factory_version: options.factoryVersion ?? "" });
     return backend;

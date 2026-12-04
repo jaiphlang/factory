@@ -11,9 +11,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { chaosTitle, promptKind } from "../chaos/agent.mjs";
-import { checkInvariants, exitCode, formatResults, INVARIANTS, TERMINAL_STATES } from "../chaos/invariants.mjs";
+import { checkInvariants, exitCode, formatResults, INVARIANTS, LOG_PROBLEM, TERMINAL_STATES } from "../chaos/invariants.mjs";
 import { agentFault, describePlan, makePlan, parseSeed } from "../chaos/plan.mjs";
 import { containerReason, parseArgs, replayCommand } from "../chaos/run.mjs";
+import { CLOSED } from "../server/core/recipe.mjs";
 import { CLOSED_STATES } from "../server/factory/intake.mjs";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -142,6 +143,20 @@ test("each invariant catches the fault it is about", () => {
   stuck.final = false;
   assert.deepEqual(failing(stuck), [], "between rounds an issue may still be on its way");
 
+  const reopened = healthy();
+  reopened.closed = [{ factory: "f1", id: "I-0002", state: "done" }];
+  assert.deepEqual(failing(reopened), []);
+  for (const read of reopened.factories[0].reads) read.issues[0] = { ...read.issues[0], state: "landing" };
+  assert.ok(failing(reopened).includes("closed"), "a done issue seen running again");
+
+  const noisy = healthy();
+  noisy.logs = { f1: ["ledger: a write asked for at settle.mjs:12 is not awaited (docs/ledger-store.md)"] };
+  assert.deepEqual(failing(noisy), ["logged"]);
+  noisy.final = false;
+  assert.deepEqual(failing(noisy), [], "the logs are read at the end");
+  assert.ok(LOG_PROBLEM.test("TypeError: Cannot read properties of undefined"));
+  assert.equal(LOG_PROBLEM.test("tick failed: Connection terminated unexpectedly"), false, "a write the dropped database failed is the world, not a bug");
+
   const over = healthy();
   over.samples.push({ factory: "f1", building: 3, agents: 5, maxAgents: 4, lane: 2, maxParallel: 2, used: 201, limit: 200 });
   assert.deepEqual(failing(over), ["limits"]);
@@ -150,6 +165,7 @@ test("each invariant catches the fault it is about", () => {
 
 test("terminal states are the factory's closed states", () => {
   assert.deepEqual(TERMINAL_STATES, CLOSED_STATES);
+  assert.deepEqual(CLOSED, CLOSED_STATES, "the store refuses a late move out of the same states");
 });
 
 test("the command line replays a seed and skips inside a container", () => {

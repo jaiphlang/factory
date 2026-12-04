@@ -257,6 +257,7 @@ test("a write nobody awaits is named in the log, and its failure is not left unh
   store.backend.writeIssue = () => {
     throw new Error("disk full");
   };
+  // Left floating on purpose: this is what the guard reports.
   store.update(issue, (draft) => {
     draft.plan = "floating";
   });
@@ -264,4 +265,19 @@ test("a write nobody awaits is named in the log, and its failure is not left unh
   assert.ok(said.some((line) => /a write asked for at .*views\.test\.mjs.* is not awaited/.test(line)), said.join("\n"));
   assert.ok(said.some((line) => /which nothing waited for, failed: disk full/.test(line)), said.join("\n"));
   assert.equal(issue.plan, "");
+});
+
+test("a step that read an issue open cannot move it out of a closed state; a person's Reopen can", async () => {
+  const store = new Store(ledger(), { guard: "throw" });
+  const issue = await store.createIssue({ title: "Fix it" });
+  await store.transition(issue, "building", "factory");
+  const late = (draft, op) => op.transition("attention", "factory", "the build failed");
+  await store.transition(issue, "rejected", "human");
+  await assert.rejects(store.update(issue, late), (error) => error instanceof LedgerConflict && /I-0001 is rejected; a step that read it open would move it to attention/.test(error.message));
+  assert.equal(issue.state, "rejected", "nothing was written");
+  await store.transition(issue, "reverted", "human");
+  assert.equal(issue.state, "reverted", "from one closed state to another is not a reopening");
+  await store.update(issue, (draft, op) => op.reopen("queued", "human", "reopened"));
+  assert.equal(issue.state, "queued");
+  assert.deepEqual(issue.history.map((entry) => entry.to), ["queued", "building", "rejected", "reverted", "queued"]);
 });

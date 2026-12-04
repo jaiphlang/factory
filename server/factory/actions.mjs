@@ -247,7 +247,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         // A rejection ends the delegation. Reopening triages the issue here.
         draft.delegated = null;
         if (note) op.say(actor, "reopened", note);
-        op.transition(draft.type === "flows" ? "ready" : "queued", actor, "reopened");
+        op.reopen(draft.type === "flows" ? "ready" : "queued", actor, "reopened");
       });
       break;
     default:

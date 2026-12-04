@@ -1,10 +1,10 @@
 // One chaos run: builds the world from a plan, plays its rounds, drains, and
 // checks the invariants between rounds and at the end.
 
-import { existsSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { checkInvariants, failed, formatResults, TERMINAL_STATES } from "./invariants.mjs";
+import { checkInvariants, CONFLICT_LINE, failed, formatResults, LOG_PROBLEM, TERMINAL_STATES } from "./invariants.mjs";
 import { Operator } from "./operator.mjs";
 import { FactoryProcess, Origin, git, isAncestor, markers } from "./world.mjs";
 import { ACTIVE_STATES, HUMAN_STATES } from "../server/ledger/index.mjs";
@@ -47,6 +47,15 @@ export class Scenario {
     this.filed = [];
     this.independent = [];
     this.samples = [];
+    // "<factory> <id>" → the closed state the harness first saw it in.
+    this.closed = new Map();
+  }
+
+  noteClosed(factory, issues) {
+    for (const issue of issues ?? []) {
+      const key = `${factory.name} ${issue.id}`;
+      if (TERMINAL_STATES.includes(issue.state) && !this.closed.has(key)) this.closed.set(key, issue.state);
+    }
   }
 
   async setup() {
@@ -70,7 +79,10 @@ export class Scenario {
     for (const factory of this.factories) {
       try {
         const read = await this.operator.step(factory);
-        if (read) this.sample(factory, read.status);
+        if (read) {
+          this.sample(factory, read.status);
+          this.noteClosed(factory, read.issues);
+        }
       } catch (error) {
         this.log(`${factory.name}: operator: ${error.message.split("\n")[0]}`);
         this.clearStaleLock(factory);
@@ -129,14 +141,60 @@ export class Scenario {
     return `killed ${factory.name} ${why}, back after ${(kill.downMs / 1000).toFixed(1)}s`;
   }
 
-  async round({ round, issues, commits, kills }) {
+  // A person cancels the run of an issue at the planned stage, racing what
+  // settling it writes. Not seen in time, nothing is cancelled.
+  async cancel(cancel, startedAt) {
+    const factory = this.byName(cancel.factory);
+    while (Date.now() - startedAt < cancel.untilMs) {
+      const read = factory.alive ? await factory.read().catch(() => null) : null;
+      const issue = read?.issues.find((entry) => entry.state === cancel.trigger && read.status.in_flight.some((run) => run.issue === entry.id));
+      if (issue) {
+        try {
+          await factory.api(`/api/issues/${issue.id}/action`, { action: "cancel" });
+          this.log(`${factory.name}: human cancelled ${issue.id} while ${cancel.trigger}`);
+          return `cancelled ${factory.name} ${issue.id} while ${cancel.trigger}`;
+        } catch (error) {
+          this.log(`${factory.name}: human cancel of ${issue.id} refused: ${error.message.split("\n")[0]}`);
+          return `cancel of ${factory.name} ${issue.id} refused`;
+        }
+      }
+      await sleep(50);
+    }
+    return `no run ${cancel.trigger} at ${factory.name} to cancel`;
+  }
+
+  // Ends every connection to the ledger's database but this one, as a
+  // restarted or failed-over server would. Only a Postgres ledger has them.
+  async drop() {
+    if (process.env.FACTORY_LEDGER !== "postgres") return "";
+    const { default: pg } = await import("pg");
+    const client = new pg.Client({ connectionString: process.env.FACTORY_LEDGER_URL });
+    client.on("error", () => {});
+    await client.connect();
+    try {
+      const ended = await client.query("SELECT count(*) FILTER (WHERE pg_terminate_backend(pid)) AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend'");
+      this.log(`database: cut ${ended.rows[0].n} connection(s)`);
+      return `cut ${ended.rows[0].n} database connection(s)`;
+    } finally {
+      await client.end();
+    }
+  }
+
+  async round({ round, issues, commits, kills, cancels = [], drops = [] }) {
     const startedAt = Date.now();
     const notes = [];
     for (const issue of issues) await this.file(issue);
     notes.push(`filed ${issues.map((issue) => issue.key).join(", ")}`);
     const killing = kills.map((kill) => this.kill(kill, startedAt));
+    const cancelling = cancels.map((cancel) => this.cancel(cancel, startedAt));
+    const cuts = [...drops];
     const pending = [...commits];
     while (Date.now() - startedAt < this.plan.settings.roundSeconds * 1000) {
+      for (const drop of cuts.filter((entry) => Date.now() - startedAt >= entry.atMs)) {
+        cuts.splice(cuts.indexOf(drop), 1);
+        const note = await this.drop().catch((error) => `cutting the database connections failed: ${error.message}`);
+        if (note) notes.push(note);
+      }
       for (const commit of pending.filter((entry) => Date.now() - startedAt >= entry.atMs)) {
         pending.splice(pending.indexOf(commit), 1);
         const sha = this.origin.commit(commit.key, commit.file);
@@ -147,7 +205,7 @@ export class Scenario {
       await this.operate();
       await sleep(STEP_MS);
     }
-    notes.push(...(await Promise.all(killing)));
+    notes.push(...(await Promise.all(killing)), ...(await Promise.all(cancelling)));
     const results = await this.check(false);
     this.say(`round ${round}/${this.plan.rounds.length}: ${notes.join("; ")} · ${failed(results).length ? "invariants FAILED" : "invariants ok"}`);
     for (const line of formatResults(failed(results))) this.say(line);
@@ -190,6 +248,7 @@ export class Scenario {
         if (index) await sleep(1500);
         const read = await factory.read().catch(() => null);
         if (read) reads.push({ issues: read.issues, inFlight: read.status.in_flight });
+        if (read) this.noteClosed(factory, read.issues);
       }
       factories.push({ name: factory.name, reads });
     }
@@ -200,6 +259,15 @@ export class Scenario {
       integrated[factory.name] = isAncestor(this.origin.dir, git(factory.cloneDir, "rev-parse", "HEAD"), "main");
     }
     const heads = this.origin.heads;
+    const logs = {};
+    const conflicts = {};
+    if (final) {
+      for (const factory of this.factories) {
+        const lines = existsSync(factory.log) ? readFileSync(factory.log, "utf8").split("\n") : [];
+        logs[factory.name] = lines.filter((line) => LOG_PROBLEM.test(line));
+        conflicts[factory.name] = lines.filter((line) => CONFLICT_LINE.test(line)).length;
+      }
+    }
     return {
       final,
       filed: this.filed,
@@ -209,6 +277,9 @@ export class Scenario {
       independent: this.independent.map((commit) => ({ ...commit, reachable: isAncestor(this.origin.dir, commit.sha, "main") })),
       originSteps: heads.slice(1).map((to, index) => ({ from: heads[index], to, forward: isAncestor(this.origin.dir, heads[index], to) })),
       samples: this.samples,
+      closed: [...this.closed].map(([key, state]) => ({ factory: key.split(" ")[0], id: key.split(" ")[1], state })),
+      logs,
+      conflicts,
     };
   }
 
@@ -225,7 +296,8 @@ export class Scenario {
       const counts = {};
       for (const issue of reads.at(-1)?.issues ?? []) counts[issue.state] = (counts[issue.state] ?? 0) + 1;
       const active = Object.keys(counts).filter((state) => ACTIVE_STATES.includes(state));
-      return `${name}: ${Object.entries(counts).map(([state, count]) => `${count} ${state}`).join(", ") || "no issues"}${active.length ? " (still running)" : ""}`;
+      const conflicts = this.last?.conflicts?.[name] ? `; ${this.last.conflicts[name]} write(s) refused because the issue had changed` : "";
+      return `${name}: ${Object.entries(counts).map(([state, count]) => `${count} ${state}`).join(", ") || "no issues"}${active.length ? " (still running)" : ""}${conflicts}`;
     });
   }
 
