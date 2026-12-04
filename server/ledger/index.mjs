@@ -69,6 +69,9 @@ function historyEntry(row) {
   if (field) entry.field = field;
   return entry;
 }
+// How many rows before the start dispatchesSince also reads.
+const STRAGGLERS = 50;
+
 const DEFAULT_STATE = {
   paused: false,
   policy: {},
@@ -358,7 +361,20 @@ export class Store {
     return this.dispatched;
   }
 
+  // The rows written at or after `sinceMs`, oldest first. The log is
+  // appended in time order, so the start is found by halving; rows just
+  // before it are checked too, for one a clock change wrote out of order.
   dispatchesSince(sinceMs) {
-    return this.dispatched.filter((entry) => Date.parse(entry.at) >= sinceMs);
+    const rows = this.dispatched;
+    const at = (index) => Date.parse(rows[index].at);
+    let low = 0;
+    let high = rows.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (at(middle) >= sinceMs) high = middle;
+      else low = middle + 1;
+    }
+    const inWindow = (entry) => Date.parse(entry.at) >= sinceMs;
+    return [...rows.slice(Math.max(0, low - STRAGGLERS), low).filter(inWindow), ...rows.slice(low).filter(inWindow)];
   }
 }

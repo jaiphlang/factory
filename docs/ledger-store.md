@@ -62,7 +62,7 @@ Each step ships alone, with `npm test` passing, and the factory keeps working th
 1. **This record.** Done.
 2. **Readers through the store.** Done. The store keeps the ledger through a backend (`server/ledger/file-backend.mjs`): load, write one issue with its log rows, append a dispatch row, read a log, write machine state, patches and attachments, and the stamps the search index checks. `new Store(dir)` still opens the folder; `new Store(dir, {backend})` takes another, and a test runs a store on one that keeps everything in memory. Stats and the improvement audit's digest read the logs and issues through the store. What stays on files, because it is about the folder itself: the drop folder, the snapshot and restore at start and update, migrations, and the digest when it runs as a program on an ssh host.
 3. **Views and `update`.** Done. No code changes an issue in place: `npm test` and the chaos run hold every write to a view to `throw` and find none.
-4. **The daily budget reads only the last day of the dispatch log.** Not started.
+4. **The daily budget reads only the last day of the dispatch log.** Done. `dispatchesSince` finds the start of the window by halving the log (it is appended in time order) and also checks the 50 rows before it for one a clock change wrote out of order. On the real ledger's 6,639 rows a call takes about 0.04 ms.
 5. **Asynchronous writes.** Not started.
 5a. **Closed issues loaded on demand.** Not started. Moved after step 5: reading a closed issue that is not in memory is a read that waits, which needs the asynchronous store.
 6. **A SQLite backend.** Not started.

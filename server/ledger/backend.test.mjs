@@ -122,3 +122,17 @@ test("a file-backed store answers its logs through logRows", () => {
   assert.deepEqual(store.logRows("runs"), []);
   assert.throws(() => store.logRows("nope"), /no such ledger log/);
 });
+
+test("the rows since a time are found without reading the whole dispatch log, out-of-order stragglers included", () => {
+  const store = new Store(scratch());
+  const base = Date.parse("2026-12-01T00:00:00.000Z");
+  const iso = (minutes) => new Date(base + minutes * 60_000).toISOString();
+  for (let minute = 0; minute < 3000; minute += 1) store.logDispatch({ at: iso(minute), kind: "run", def: "build", run_id: `r${minute}` });
+  // A clock set back writes one row earlier than the one before it.
+  store.logDispatch({ at: iso(2990), kind: "run", def: "build", run_id: "late" });
+  store.logDispatch({ at: iso(3000), kind: "run", def: "build", run_id: "r3000" });
+  const since = store.dispatchesSince(base + 2990 * 60_000).map((row) => row.run_id);
+  assert.deepEqual(since, [...Array.from({ length: 10 }, (_, index) => `r${2990 + index}`), "late", "r3000"]);
+  assert.equal(store.dispatchesSince(base + 10_000 * 60_000).length, 0);
+  assert.equal(store.dispatchesSince(0).length, 3002);
+});
