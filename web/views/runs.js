@@ -76,7 +76,7 @@ export async function runView(key) {
     const body = () => {
       if (ui.runTab === "graph") {
         const holder = h("div", { class: "graph" }, "Drawing…");
-        if (run.graphable) drawGraph(holder, { source: run.source, def: run.def, depth: "3" }, run.steps);
+        if (run.graphable) drawGraph(holder, { source: run.source, def: run.def, depth: "3" }, run.steps).catch(() => {}); // a cache miss: the network draw follows
         else holder.replaceChildren(emptyState(`The source file ${run.source} is not available to graph.`));
         return h("section", { class: "panel" }, h("div", { class: "row spread" }, graphLegend(true), zoomButtons()), holder);
       }

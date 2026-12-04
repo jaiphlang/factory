@@ -204,7 +204,7 @@ export async function flowsView(arg) {
     else if (!flow.loaded) body = emptyState("Loading…");
     else if (flow.tab === "graph" && defs.length) {
       const holder = h("div", { class: "graph" }, "Drawing…");
-      drawGraph(holder, { source: flow.path, def: flow.def, depth: flow.depth }, null);
+      drawGraph(holder, { source: flow.path, def: flow.def, depth: flow.depth }, null).catch(() => {}); // a cache miss: the network draw follows
       const chosen = defs.find((def) => def.name === flow.def);
       body = [
         h("div", { class: "row between heading" },

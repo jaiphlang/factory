@@ -1,6 +1,6 @@
 // Mermaid graphs of a def, with run status painted on.
 
-import { api } from "./api.js";
+import { NotCached, api } from "./api.js";
 import { renderSvg } from "./diagram.js";
 import { emptyState, h } from "./dom.js";
 import { ui, view } from "./state.js";
@@ -46,6 +46,8 @@ export async function drawGraph(holder, query, steps) {
     holder.innerHTML = svg; // Mermaid output in strict mode; the source is our own .jh files.
     applyZoom(holder);
   } catch (error) {
+    // A draw from the cache met a graph it does not hold yet; the network draw follows.
+    if (error instanceof NotCached) throw error;
     holder.replaceChildren(emptyState(error.message));
   }
 }

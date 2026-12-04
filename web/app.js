@@ -53,6 +53,8 @@ async function refresh(force = false, mode = "fresh") {
       if (mode === "repaint" && age === null) placePageError();
       if (mode === "repaint" || (age !== null && (mode === "redraw" || age < POLL_MS))) return;
       // Something was missing or old: fetch only that, reuse what is recent.
+      // The strict pass painted holders that never fetched; paint again.
+      if (age === null) forgetSignature();
       await fromCache(draw, { maxAge: POLL_MS, strict: false });
       return;
     }
