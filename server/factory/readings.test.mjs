@@ -84,11 +84,11 @@ test("every provider's readings carry logged_in, quota, out_of_quota and spend",
   assert.equal(readingsArg(off, NOW), "", "with the gate off each tier takes its first agent");
 });
 
-test("a prompt that failed on a usage limit marks its provider out of quota and holds the gate", () => {
+test("a prompt that failed on a usage limit marks its provider out of quota and holds the gate", async () => {
   const dir = runsDir([events("b9", "build", [["claude", NOW - 10 * MINUTE, 3, 1]])]);
   const issue = { id: "I-0009", runs: [{ run_id: "b9" }] };
   const factory = fakeFactory({ dir, issues: [issue], keys: { b9: "2026-11-27~10-00-00-factory.jh" } });
-  capacityExhausted(factory, "build of I-0009 stopped on a usage limit; reading capacity again", NOW);
+  await capacityExhausted(factory, "build of I-0009 stopped on a usage limit; reading capacity again", NOW);
   assert.ok(factory.store.state.out_of_quota.claude);
   assert.equal(JSON.parse(readingsArg(factory, NOW)).claude.out_of_quota, true);
   assert.equal(JSON.parse(readingsArg(factory, NOW)).cursor.out_of_quota, false);
@@ -128,17 +128,17 @@ test("a provider out of quota is probed with one ping, which ends the mark or re
   await probeQuota(factory, NOW + 2 * OUT_OF_QUOTA_MS);
   assert.equal(sent.length, 1, "one probe at a time");
 
-  settleQuotaProbe(factory, { probe: "cursor" }, "failed", "cursor: You've hit your usage limit");
+  await settleQuotaProbe(factory, { probe: "cursor" }, "failed", "cursor: You've hit your usage limit");
   assert.ok(Date.parse(factory.store.state.out_of_quota.cursor) > NOW, "a usage limit renews the mark");
-  settleQuotaProbe(factory, { probe: "cursor" }, "succeeded", "");
+  await settleQuotaProbe(factory, { probe: "cursor" }, "succeeded", "");
   assert.equal(factory.store.state.out_of_quota.cursor, undefined, "an answer ends it");
 });
 
-test("a stage that refused for want of capacity ran no prompt, so nothing is marked", () => {
+test("a stage that refused for want of capacity ran no prompt, so nothing is marked", async () => {
   const dir = runsDir([events("b8", "build", [])]);
   const issue = { id: "I-0008", runs: [{ run_id: "b8" }] };
   const factory = fakeFactory({ dir, issues: [issue], keys: { b8: "2026-11-27~10-00-00-factory.jh" } });
-  capacityExhausted(factory, "build of I-0008 stopped on a usage limit; reading capacity again", NOW);
+  await capacityExhausted(factory, "build of I-0008 stopped on a usage limit; reading capacity again", NOW);
   assert.equal(factory.store.state.out_of_quota, undefined);
   assert.equal(factory.store.state.usage.ok, false, "but the gate holds and reads capacity again");
 });

@@ -57,7 +57,7 @@ async function boot(name, root, { token, config, env = {} }) {
   writeFileSync(file, JSON.stringify(config));
   const app = await start({ ...process.env, ...settings, ...env, FACTORY_WORKSPACE: root, FACTORY_STATE: state, FACTORY_CONFIG: file, FACTORY_TOKEN: token, FACTORY_PROJECT: name });
   apps.push(app);
-  app.factory.setPaused(true);
+  await app.factory.setPaused(true);
   const url = `http://127.0.0.1:${app.config.port}`;
   const call = async (path, body) => {
     const response = await fetch(`${url}${path}`, {

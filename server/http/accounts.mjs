@@ -170,13 +170,13 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
   const log = (by, note) => context.store?.logDispatch?.({ at: new Date().toISOString(), kind: "control", by, note });
 
   // Create, list and revoke API tokens (admin only, checked by permit).
-  function tokenRoutes({ method, id, sub, body, principal, by }) {
+  async function tokenRoutes({ method, id, sub, body, principal, by }) {
     if (method === "GET" && !id) return { status: 200, body: { tokens: tokens.list() } };
     if (method === "POST" && !id) {
       try {
         const { name, kind, user, role, days } = body;
         const made = tokens.create({ name, kind, user, role, days }, principal.login || principal.name || "token");
-        log(by, `created the API token ${made.name} (${made.role})`);
+        await log(by, `created the API token ${made.name} (${made.role})`);
         return { status: 200, body: made };
       } catch (error) {
         if (error instanceof TypeError) throw new HttpError(400, error.message);
@@ -185,7 +185,7 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     }
     if (method === "POST" && id && sub === "revoke") {
       if (!tokens.revoke(id)) throw new HttpError(404, "no such token");
-      log(by, `revoked the API token ${id}`);
+      await log(by, `revoked the API token ${id}`);
       return { status: 200, body: { ok: true } };
     }
     return null;
@@ -200,7 +200,7 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     }
     if (head === "sessions" && id === "end-all" && method === "POST") {
       const ended = sessions.clear();
-      log(by, `ended ${ended} signed-in session(s)`);
+      await log(by, `ended ${ended} signed-in session(s)`);
       return { status: 200, body: { ended }, headers: { "set-cookie": clearing(request, SESSION_COOKIE) } };
     }
     return null;

@@ -41,7 +41,7 @@ Keep the factory's convention:
 
 Keep the change small and say in a comment why each adjustment was made. If the defaults already fit, change nothing and say so.`;
 
-export function createFlowEdit(factory, instruction, by = "human") {
+export async function createFlowEdit(factory, instruction, by = "human") {
   const text = String(instruction ?? "").trim();
   if (!text) throw new ActionError("say what should change in the workflows");
   const title = `Edit flows: ${text.split("\n")[0]}`.slice(0, 120);
@@ -53,10 +53,10 @@ export function createFlowEdit(factory, instruction, by = "human") {
 // On the first start in a repository, file a workflow edit that adapts the
 // default workflows to it. Like any workflow edit it skips triage, and the
 // result is a patch a human reviews; rejecting it keeps the defaults.
-export function proposeAdaptation(factory) {
+export async function proposeAdaptation(factory) {
   if (factory.store.state.adapt_proposed || factory.store.listIssues().length) return;
   factory.store.state.adapt_proposed = true;
-  factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "ready", type: "flows", plan: ADAPT_INSTRUCTION, risk: 10, by: "factory" });
+  await factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "ready", type: "flows", plan: ADAPT_INSTRUCTION, risk: 10, by: "factory" });
 }
 
 // ---- triage --------------------------------------------------------------
@@ -122,7 +122,7 @@ export function planGate(factory, risk) {
   return risk > factory.policy.risk_threshold ? "plan_review" : "ready";
 }
 
-function applyPlan(factory, issue, task, by, note) {
+async function applyPlan(factory, issue, task, by, note) {
   issue.title = task.title;
   issue.kind = task.kind;
   recordFieldChange(issue, "risk", task.risk, "triage");
@@ -142,12 +142,12 @@ function applyPlan(factory, issue, task, by, note) {
   const gate = factory.planGate(task.risk);
   const to = gate === "ready" && issue.type === "patch" ? "built" : gate;
   const passed = to === "built" ? "plan auto-approved, the submitted patch skips the build and goes to agent review" : "plan auto-approved";
-  factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (risk ${task.risk})`);
+  await factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (risk ${task.risk})`);
 }
 
 // Triage answers planned (one task), split (several, or one folded into
 // an existing issue), needs_info (a question) or declined.
-export function settleTriage(factory, issue, result) {
+export async function settleTriage(factory, issue, result) {
   const status = statusOf("triage", result);
   const reason = String(result.reason ?? "").trim();
   if (status === "needs_info") {
@@ -157,14 +157,14 @@ export function settleTriage(factory, issue, result) {
     const { form, problem } = checkForm(result.form);
     issue.form = form;
     if (problem) factory.log(`${issue.id}: triage's form was dropped, the question stays free text (${problem})`);
-    factory.store.say(issue, "agent", "question", issue.question);
-    factory.store.transition(issue, "needs_info", "agent", "triage needs an answer");
+    await factory.store.say(issue, "agent", "question", issue.question);
+    await factory.store.transition(issue, "needs_info", "agent", "triage needs an answer");
     return;
   }
   if (status === "declined") {
     if (reason) issue.summary = reason;
-    factory.store.say(issue, "agent", "declined", reason || "Triage gave no reason.");
-    factory.store.transition(issue, "rejected", "agent", "declined at triage");
+    await factory.store.say(issue, "agent", "declined", reason || "Triage gave no reason.");
+    await factory.store.transition(issue, "rejected", "agent", "declined at triage");
     return;
   }
 
@@ -200,7 +200,7 @@ export function settleTriage(factory, issue, result) {
     if (refusal) tasks[0].note = tasks[0].note ? `${tasks[0].note}; ${refusal}` : refusal;
     recordFieldChange(issue, "after", refusal ? "" : after, "triage");
     issue.child = assignChild(factory, tasks[0], untrustedOrigin(issue));
-    applyPlan(factory, issue, tasks[0], "agent", tasks[0].note ? `${tasks[0].note}; planned` : "planned");
+    await applyPlan(factory, issue, tasks[0], "agent", tasks[0].note ? `${tasks[0].note}; planned` : "planned");
     return;
   }
   factory.checkSplitOrder?.(tasks);
@@ -208,7 +208,7 @@ export function settleTriage(factory, issue, result) {
   if (reason) issue.summary = reason;
   issue.kind = tasks[0].kind;
   recordFieldChange(issue, "risk", Math.max(...tasks.map((task) => task.risk)), "triage");
-  factory.splitIssue(issue, tasks);
+  await factory.splitIssue(issue, tasks);
 }
 
 // The child a task named, when this factory has that child. An unknown id
@@ -247,20 +247,22 @@ export function inheritMarks(target, from) {
 
 // Turns one request into several issues, some of them existing ones. Each
 // part is changed on a draft of it (store.draft) and written by the store.
-export function splitIssue(factory, issue, tasks) {
+export async function splitIssue(factory, issue, tasks) {
   const untrusted = untrustedOrigin(issue);
   const audited = auditOrigin(issue);
   const drafted = (target) => factory.store.draft?.(target) ?? target;
-  const placed = tasks.map((task) => {
+  const placed = [];
+  for (const task of tasks) {
     if (task.existing) {
       const target = drafted(factory.store.getIssue(task.existing));
       target.body = `${target.body}\n\n---\nAdded by triage from ${issue.id} (${issue.title}):\n\n${issue.body}`.trim();
       inheritMarks(target, issue);
-      factory.store.say(target, "agent", "combined", `Triage folded ${issue.id} into this issue and rewrote the plan. ${task.summary}`.trim());
-      applyPlan(factory, target, task, "agent", `plan rewritten to include ${issue.id}`);
-      return target;
+      await factory.store.say(target, "agent", "combined", `Triage folded ${issue.id} into this issue and rewrote the plan. ${task.summary}`.trim());
+      await applyPlan(factory, target, task, "agent", `plan rewritten to include ${issue.id}`);
+      placed.push(target);
+      continue;
     }
-    return drafted(factory.store.createIssue({
+    placed.push(drafted(await factory.store.createIssue({
       title: task.title,
       body: `${task.summary}\n\n---\nSplit by triage from ${issue.id} (${issue.title}). The original request:\n\n${issue.body}`.trim(),
       source: issue.source,
@@ -278,20 +280,20 @@ export function splitIssue(factory, issue, tasks) {
       child: assignChild(factory, task, untrusted),
       untrusted,
       audited,
-    }));
-  });
+    })));
+  }
 
   // `after` may name another task by its number in the list.
-  tasks.forEach((task, index) => {
+  for (const [index, task] of tasks.entries()) {
     const target = placed[index];
     const sibling = /^\d+$/.test(task.after) ? placed[Number(task.after) - 1] : null;
     recordFieldChange(target, "after", sibling ? (sibling.id === target.id ? "" : sibling.id) : factory.dependency(task.after, target.id), "triage");
-    if (!task.existing) applyPlan(factory, target, task, "agent", task.note || `planned as part of ${issue.id}`);
-    else factory.store.saveIssue(target);
-  });
+    if (!task.existing) await applyPlan(factory, target, task, "agent", task.note || `planned as part of ${issue.id}`);
+    else await factory.store.saveIssue(target);
+  }
 
   issue.children = placed.map((target) => target.id);
   const lines = tasks.map((task, index) => `- ${placed[index].id}: ${task.title}${task.existing ? " (an existing issue, plan rewritten)" : ""}${placed[index].child ? ` for ${placed[index].child}` : ""}${placed[index].after ? `, after ${placed[index].after}` : ""}`);
-  factory.store.say(issue, "agent", "split", `${issue.summary}\n\n${lines.join("\n")}`.trim());
-  factory.store.transition(issue, "split", "agent", `split into ${issue.children.join(", ")}`);
+  await factory.store.say(issue, "agent", "split", `${issue.summary}\n\n${lines.join("\n")}`.trim());
+  await factory.store.transition(issue, "split", "agent", `split into ${issue.children.join(", ")}`);
 }

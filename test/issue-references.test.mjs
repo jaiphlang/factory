@@ -87,20 +87,20 @@ test("referencing untrusted input marks this issue, so it never merges without a
   assert.equal(trusted.untrusted, "");
 });
 
-test("triage and build receive the block through forAgent", () => {
+test("triage and build receive the block through forAgent", async () => {
   const factory = fakeFactory([issue("I-0042", { state: "reverted", commit: "abc", reverted_by: "def", plan: "Old plan." })]);
   const target = issue("I-0050", { state: "queued", body: "Redo I-0042", plan: "New plan." });
-  const [, triage] = stageCall(factory, "triage", target);
+  const [, triage] = await stageCall(factory, "triage", target);
   assert.match(triage.context, /^the backlog\n\n## Referenced issues \(read-only context\)/);
   assert.match(triage.context, /Old plan\./);
-  const [def, build] = stageCall(factory, "build", target);
+  const [def, build] = await stageCall(factory, "build", target);
   assert.equal(def, "build");
   assert.match(build.plan, /^New plan\.\n\n## Referenced issues[\s\S]*Undone: it landed as abc/);
   assert.ok(factory.passed.includes(triage.context) && factory.passed.includes(build.plan));
 
   const plain = issue("I-0051", { plan: "Only this." });
-  assert.equal(stageCall(factory, "build", plain)[1].plan, "Only this.");
-  assert.equal(stageCall(factory, "triage", plain)[1].context, "the backlog");
+  assert.equal((await stageCall(factory, "build", plain))[1].plan, "Only this.");
+  assert.equal((await stageCall(factory, "triage", plain))[1].context, "the backlog");
 });
 
 test("issue ids in rendered text are links to the issue", async () => {

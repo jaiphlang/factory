@@ -10,7 +10,7 @@ export const touches = ["ledger"];
 
 const STATUS = { merge: "approve", reject: "reject", replan: "reject", unsure: "unsure" };
 
-export function up(ctx) {
+export async function up(ctx) {
   // Each issue is changed on a draft and written by the store.
   for (const view of ctx.store.listIssues()) {
     const issue = ctx.store.draft(view);
@@ -24,6 +24,6 @@ export function up(ctx) {
       if (!review.reason) review.reason = review.verdict_reason;
       delete review.verdict_reason;
     }
-    ctx.store.update(issue);
+    await ctx.store.update(issue);
   }
 }

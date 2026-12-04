@@ -160,7 +160,7 @@ async function snapshot(factory) {
 
 // Refreshes the agents' read-only copy of the descendants' data. A call
 // while one runs joins it. Nothing is written to a child.
-export function snapshotChildren(factory) {
+export async function snapshotChildren(factory) {
   factory.childSnapshot ??= snapshot(factory)
     .catch((error) => factory.log(`could not copy the child factories' data: ${error.message}`))
     .finally(() => {

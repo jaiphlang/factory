@@ -302,7 +302,7 @@ test("a run that printed while the doctor worked is not cancelled, whatever the 
   }
 });
 
-test("I-0245's fix spent by the doctor on a printing build is given back once", () => {
+test("I-0245's fix spent by the doctor on a printing build is given back once", async () => {
   const history = [];
   const make = (title) => ({ id: "I-0245", title, state: "rejected", interventions: 1, history });
   let issue = make("Health-check the factory after a restart and roll back on failure");
@@ -314,14 +314,14 @@ test("I-0245's fix spent by the doctor on a printing build is given back once", 
       transition(target, to, by, note) { target.history.push({ from: target.state, to, by, note }); target.state = to; },
     },
   };
-  assert.equal(doctor.restoreWrongFix(factory), true);
+  assert.equal(await doctor.restoreWrongFix(factory), true);
   assert.equal(issue.interventions, 0);
   assert.equal(issue.state, "rejected");
   assert.match(history[0].note, /printing, not hung, so its count of fixes went back to 0\.$/);
   issue.interventions = 1;
-  assert.equal(doctor.restoreWrongFix(factory), false, "once");
+  assert.equal(await doctor.restoreWrongFix(factory), false, "once");
   assert.equal(issue.interventions, 1);
   issue = { ...make("Another ledger's I-0245"), history: [] };
-  assert.equal(doctor.restoreWrongFix(factory), false, "another ledger's I-0245 is left alone");
+  assert.equal(await doctor.restoreWrongFix(factory), false, "another ledger's I-0245 is left alone");
   assert.equal(issue.interventions, 1);
 });

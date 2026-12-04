@@ -47,12 +47,12 @@ test("the capacity gate holds new agent work and lets it go again", async () => 
   // A run that dies on a usage limit goes back in line, not to a human,
   // and capacity is read again at once.
   const issue = app.store.getIssue(id);
-  app.store.transition(issue, "building", "test", "simulated");
-  app.factory.failIssue(issue, "build", "You've hit your session limit · resets 9:20pm");
+  await app.store.transition(issue, "building", "test", "simulated");
+  await app.factory.failIssue(issue, "build", "You've hit your session limit · resets 9:20pm");
   assert.equal(issue.state, "ready");
   assert.equal(app.factory.usage().state, "holding");
   assert.equal(app.factory.usage().last.stale, true);
-  app.store.transition(issue, "rejected", "test", "cleanup");
+  await app.store.transition(issue, "rejected", "test", "cleanup");
   await gateReaches("open");
 });
 
@@ -132,7 +132,7 @@ test("the worker image is saved to factory.json, validated, and waits for a rest
 test("settings an older factory kept in the ledger move into factory.json", async () => {
   app.store.state.policy = { max_parallel_builds: 3, fallback: "cursor" };
   app.store.state.check = "true";
-  app.store.saveState();
+  await app.store.saveState();
   const run = await app.factory.writeSettings(() => {}, "Move settings from the ledger into factory.json");
   await waitFor("the move to land", async () => (await api(`/api/files/saves/${run.run_id}`)).json.status === "succeeded");
   const file = JSON.parse(readFileSync(inClone(".jaiph/factory/factory.json"), "utf8"));

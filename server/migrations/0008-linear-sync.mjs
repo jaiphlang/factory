@@ -12,11 +12,11 @@ export const touches = ["ledger"];
 const CLOSED = ["done", "reverted", "rejected", "split"];
 const NOTE = "Sync conflicts are no longer resolved in an issue: the sync rebases the factory's commits onto your branch and resolves a conflict itself, so this one is closed.";
 
-export function up(ctx) {
+export async function up(ctx) {
   for (const issue of ctx.store.listIssues()) {
     if (issue.type !== "sync" || CLOSED.includes(issue.state)) continue;
-    ctx.store.say(issue, "factory", "comment", NOTE);
-    ctx.store.transition(issue, "rejected", "factory", "closed: sync rebases now, with no conflict issue");
+    await ctx.store.say(issue, "factory", "comment", NOTE);
+    await ctx.store.transition(issue, "rejected", "factory", "closed: sync rebases now, with no conflict issue");
   }
   const state = ctx.store.state;
   let changed = false;
@@ -28,5 +28,5 @@ export function up(ctx) {
     delete state.conflict_approval;
     changed = true;
   }
-  if (changed) ctx.store.saveState();
+  if (changed) await ctx.store.saveState();
 }

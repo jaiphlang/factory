@@ -76,7 +76,7 @@ export function children(factory) {
   }));
 }
 
-export function addChild(factory, entry = {}, by = "human") {
+export async function addChild(factory, entry = {}, by = "human") {
   const saved = factory.store.state.children ?? [];
   const input = { id: String(entry.id ?? "").trim(), url: String(entry.url ?? "").trim(), token: String(entry.token ?? "").trim() };
   let child;
@@ -87,20 +87,20 @@ export function addChild(factory, entry = {}, by = "human") {
   }
   if (isSelf(factory, child.url)) throw new ActionError(`child "${child.id}" is this factory; add another one`);
   factory.store.state.children = [...saved, { id: child.id, url: child.url, token: child.token }];
-  factory.store.saveState();
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note: `added child ${child.id}` });
+  await factory.store.saveState();
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note: `added child ${child.id}` });
   factory.log(`added child factory ${child.id} at ${child.url}`);
 }
 
-export function removeChild(factory, id, by = "human") {
+export async function removeChild(factory, id, by = "human") {
   if (factory.config.children.some((child) => child.id === id)) {
     throw new ActionError(`child "${id}" is set in factory.json; remove it there`);
   }
   const saved = factory.store.state.children ?? [];
   if (!saved.some((child) => child.id === id)) throw new ActionError(`unknown child: ${id}`);
   factory.store.state.children = saved.filter((child) => child.id !== id);
-  factory.store.saveState();
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note: `removed child ${id}` });
+  await factory.store.saveState();
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note: `removed child ${id}` });
   factory.log(`removed child factory ${id}`);
 }
 
@@ -134,7 +134,7 @@ export async function delegate(factory, id, childId, by = "human") {
   const prior = issue.delegated;
   // Held after a later part was already filed. Follow that child issue again.
   if (assigned && prior?.issue && prior.child === child.id) {
-    factory.store.update(issue, (draft, op) => op.transition("delegated", "factory", `delegated to ${child.id} as ${prior.issue}`), { expect: { state: from } });
+    await factory.store.update(issue, (draft, op) => op.transition("delegated", "factory", `delegated to ${child.id} as ${prior.issue}`), { expect: { state: from } });
     factory.log(`delegated ${issue.id} to ${child.id} as ${prior.issue}`);
     return issue;
   }
@@ -147,7 +147,7 @@ export async function delegate(factory, id, childId, by = "human") {
   const filingIds = filingOf(factory);
   filingIds.add(issue.id);
   try {
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.delegated = { ...claim };
       op.transition("delegated", by, `delegating to ${child.id}`);
     }, { expect: { state: from } });
@@ -174,11 +174,11 @@ export async function delegate(factory, id, childId, by = "human") {
       if (sameDelegation(issue.delegated, claim)) {
         const ours = { expect: (current) => sameDelegation(current.delegated, claim) };
         if (!error.status || error.status >= 500) {
-          factory.store.update(issue, (draft) => {
+          await factory.store.update(issue, (draft) => {
             draft.delegated.error = error.message;
           }, ours);
         } else {
-          factory.store.update(issue, (draft, op) => {
+          await factory.store.update(issue, (draft, op) => {
             draft.delegated = prior;
             if (draft.state === "delegated") op.transition(from, "factory", auditRefusal ? message : `could not delegate to ${child.id}`);
           }, ours);
@@ -187,7 +187,7 @@ export async function delegate(factory, id, childId, by = "human") {
       throw new ActionError(message);
     }
     const record = { child: child.id, issue: String(created.id), state: String(created.state ?? ""), error: "", at: claim.at };
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.delegated = record;
       // The accept succeeded after the claim was sent back to waiting.
       // Follow the child. Leaving the id on a waiting issue would build it
@@ -230,7 +230,7 @@ async function pollOne(factory, issue) {
   if (state === "done") {
     const commit = remote.commit ? ` as commit ${String(remote.commit).slice(0, 12)}` : "";
     const summary = String(remote.review?.summary || remote.summary || "");
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.delegated.state = state;
       draft.delegated.error = "";
       if (remote.summary) draft.summary = String(remote.summary);
@@ -239,7 +239,7 @@ async function pollOne(factory, issue) {
     }, ours);
   } else if (FAILED.includes(state)) {
     const reason = reasonOf(remote);
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.delegated.state = state;
       draft.delegated.error = "";
       draft.form = null;
@@ -247,7 +247,7 @@ async function pollOne(factory, issue) {
       op.transition("needs_info", "factory", `${where} is ${state}`);
     }, ours);
   } else if (state !== record.state || record.error) {
-    factory.store.update(issue, (draft) => {
+    await factory.store.update(issue, (draft) => {
       draft.delegated.state = state;
       draft.delegated.error = "";
     }, ours);
@@ -259,19 +259,19 @@ function stillDelegated(issue, record) {
 }
 
 // A problem is kept on the issue and the poll repeats on the next tick.
-function keepError(factory, issue, record, error) {
+async function keepError(factory, issue, record, error) {
   if (record.error === error || !sameDelegation(issue.delegated, record)) return;
-  factory.store.update(issue, (draft) => {
+  await factory.store.update(issue, (draft) => {
     draft.delegated.error = error;
   });
 }
 
 // The claim never got a child issue id. Send the issue back to where it was.
 // A chain part is filed from ready; queued would triage a plan already made.
-function releaseClaim(factory, issue, why) {
+async function releaseClaim(factory, issue, why) {
   const from = [...issue.history].reverse().find((entry) => entry.to === "delegated")?.from;
   const back = from === "ready" && issue.child ? "ready" : DELEGABLE.includes(from) ? from : "queued";
-  factory.store.update(issue, (draft, op) => {
+  await factory.store.update(issue, (draft, op) => {
     draft.delegated = null;
     op.transition(back, "factory", why);
   });
@@ -313,7 +313,7 @@ async function recoverClaim(factory, issue) {
       continue;
     }
     if (!stillDelegated(issue, record)) return;
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.delegated.issue = String(remote.id);
       draft.delegated.state = String(remote.state ?? "");
       draft.delegated.error = "";
@@ -323,7 +323,7 @@ async function recoverClaim(factory, issue) {
     return pollOne(factory, issue);
   }
   if (!stillDelegated(issue, record)) return;
-  releaseClaim(factory, issue, dropped ? markReason(issue.id, child.id) : `delegation to ${child.id} did not finish; try again`);
+  await releaseClaim(factory, issue, dropped ? markReason(issue.id, child.id) : `delegation to ${child.id} did not finish; try again`);
 }
 
 // Follows every delegated issue on its child. Called on each tick, including

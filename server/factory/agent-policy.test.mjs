@@ -59,7 +59,7 @@ test("build and review get the deep tier from deep_from_risk up", () => {
   assert.equal(stageOfDef("check_patch"), "integrate"); // stored def name
 });
 
-test("the build and its review are passed the tier by risk, not triage's", () => {
+test("the build and its review are passed the tier by risk, not triage's", async () => {
   const factory = {
     ...clone('const deep_from_risk = "7"\n'),
     check: "npm test",
@@ -70,7 +70,7 @@ test("the build and its review are passed the tier by risk, not triage's", () =>
     withRequests: (_issue, text) => text,
   };
   const issue = { id: "I-1", title: "t", plan: "p", body: "", type: "change", tier: "deep", effort: "low", risk: 3, patch: { base_sha: "abc", check: "passed" }, thread: [] };
-  assert.equal(stageCall(factory, "build", issue)[1].tier, "quick");
-  assert.equal(stageCall(factory, "review", issue)[1].tier, "quick", "the build's tier; review.jh crosses it");
-  assert.equal(stageCall(factory, "build", { ...issue, risk: 8 })[1].tier, "deep");
+  assert.equal((await stageCall(factory, "build", issue))[1].tier, "quick");
+  assert.equal((await stageCall(factory, "review", issue))[1].tier, "quick", "the build's tier; review.jh crosses it");
+  assert.equal((await stageCall(factory, "build", { ...issue, risk: 8 }))[1].tier, "deep");
 });

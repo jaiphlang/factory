@@ -44,15 +44,15 @@ export function mergeDecision(factory, issue, facts) {
 
 // After the agent review: approved and waiting for Integrate when the
 // gates let it go alone, else waiting for a person in Review.
-export function landOrReview(factory, issue, facts) {
+export async function landOrReview(factory, issue, facts) {
   issue.merge = factory.mergeDecision(issue, facts);
   if (issue.merge.auto) {
     issue.approved_patch_id = facts.id;
     issue.approved_change_id = facts.change ?? "";
     const scores = [issue.confidence && `confidence ${issue.confidence.score}`, issue.quality && `quality ${issue.quality.score}`].filter(Boolean);
     const met = scores.length ? `, ${scores.join(" and ")} meet${scores.length === 1 ? "s" : ""} your minimum` : "";
-    factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold${met}, agent recommends landing, guardrails pass: approved without review; waiting for Integrate`);
+    await factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold${met}, agent recommends landing, guardrails pass: approved without review; waiting for Integrate`);
   } else {
-    factory.store.transition(issue, "review", "agent", `needs your review: ${issue.merge.reasons.join("; ")}`);
+    await factory.store.transition(issue, "review", "agent", `needs your review: ${issue.merge.reasons.join("; ")}`);
   }
 }

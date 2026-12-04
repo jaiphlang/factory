@@ -53,14 +53,14 @@ export async function settleDependents(factory, closed, choices, { how, reason =
     if (running && by === "factory") continue;
     await factory.cancelActiveRun(issue, { caller: "human", reason: `${by} chose ${choice} for ${issue.id} when ${closed.id} was ${how}` });
     if (choice === "reject") {
-      factory.store.update(issue, (draft, op) => {
+      await factory.store.update(issue, (draft, op) => {
         op.say(by, "rejected", `Rejected with ${closed.id}${reason ? `: ${reason}` : ""}`);
         op.transition("rejected", by, `rejected with ${closed.id}`);
       });
       continue;
     }
     const note = `${closed.id}, which this issue waited for, was ${how}`;
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.after = "";
       op.say(by, DEPENDENCY_NOTE, note);
       // A delegated issue stays with its child, as it does after a note.

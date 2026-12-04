@@ -44,14 +44,15 @@ test("demo factory: the tick fills every slot by the picker, with none reserved 
   };
 
   const store = new Store(join(state, "ledger"));
-  const issue = (title, fields) => {
-    const created = store.createIssue({ title, body: "x" });
-    store.update(created, (draft) => Object.assign(draft, { plan: "do it", ...fields }));
+  const issue = async (title, fields) => {
+    const created = await store.createIssue({ title, body: "x" });
+    await store.update(created, (draft) => Object.assign(draft, { plan: "do it", ...fields }));
     return created;
   };
-  const building = ["one", "two", "three"].map((title) => issue(`Build ${title}`, { state: "building" }));
-  for (const held of building) store.addActive({ run_id: `run-${held.id}`, def: "build", role: "agent", issue: held.id, stage: "build" });
-  const ready = [issue("Ready four", { state: "ready" }), issue("Ready five", { state: "ready" })];
+  const building = [];
+  for (const title of ["one", "two", "three"]) building.push(await issue(`Build ${title}`, { state: "building" }));
+  for (const held of building) await store.addActive({ run_id: `run-${held.id}`, def: "build", role: "agent", issue: held.id, stage: "build" });
+  const ready = [await issue("Ready four", { state: "ready" }), await issue("Ready five", { state: "ready" })];
   const repo = { head: () => "a".repeat(40), needsSync: () => false, upstreamHead: () => "a".repeat(40), branch: "main", githubProject: () => "" };
   const factory = new Factory({ config, store, workers, runs: {}, repo });
 
@@ -59,20 +60,20 @@ test("demo factory: the tick fills every slot by the picker, with none reserved 
   assert.equal(factory.lastError, "");
   assert.deepEqual(invoked, [`build ${ready[0].id}`], "three builds run and a fourth takes the last slot: nothing is kept back");
 
-  const queued = issue("Queued six", { state: "queued" });
+  const queued = await issue("Queued six", { state: "queued" });
   await factory.tick(new Date("2026-11-25T10:00:05Z"));
   assert.equal(invoked.length, 1, "every slot is in use");
   assert.match(store.getIssue(queued.id).waiting, /^waiting for an agent slot: 4 of 4 in use by /);
 
   // A build finishes with a patch: the freed slot goes to the next stage in
   // turn after build, the review, ahead of the older triage.
-  store.removeActive(`run-${building[0].id}`);
-  store.update(store.getIssue(building[0].id), (draft) => Object.assign(draft, { state: "built", patch: { base_sha: "a".repeat(40), check: "passed" } }));
+  await store.removeActive(`run-${building[0].id}`);
+  await store.update(store.getIssue(building[0].id), (draft) => Object.assign(draft, { state: "built", patch: { base_sha: "a".repeat(40), check: "passed" } }));
   await factory.tick(new Date("2026-11-25T10:00:10Z"));
   assert.deepEqual(invoked.slice(1), [`review ${building[0].id}`]);
 
-  store.removeActive(`run-${building[1].id}`);
-  store.update(store.getIssue(building[1].id), (draft) => {
+  await store.removeActive(`run-${building[1].id}`);
+  await store.update(store.getIssue(building[1].id), (draft) => {
     draft.state = "done";
   });
   await factory.tick(new Date("2026-11-25T10:00:15Z"));

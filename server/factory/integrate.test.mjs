@@ -195,7 +195,7 @@ test("a check killed by a signal leaves the batch approved, uses no fix round an
   assert.deepEqual(issues.map((issue) => issue.state), ["approved", "approved"]);
   assert.deepEqual(issues.map((issue) => issue.review_fixes), [0, 0]);
   assert.equal(factory.batchOff, w.base);
-  assert.deepEqual(factory.nextBatch(issues), [issues[0]], "each patch alone next time");
+  assert.deepEqual(await factory.nextBatch(issues), [issues[0]], "each patch alone next time");
   assert.equal(activity.filter((note) => /SIGTERM/.test(note)).length, 1);
   for (const round of [2, 3]) {
     issues[0].state = "merging";
@@ -299,7 +299,7 @@ test("after a landing, a waiting patch that no longer applies gets one note, and
   assert.equal(waiting.state, "review");
   assert.deepEqual(waiting.thread.map((entry) => entry.text), [CONFLICT_NOTE]);
   assert.deepEqual(clean.thread, []);
-  factory.noteConflicts();
+  await factory.noteConflicts();
   assert.equal(waiting.thread.length, 1, "said once per patch");
 });
 
@@ -311,13 +311,13 @@ test("a run that did not finish puts a batch back with each patch alone next tim
   await factory.settleIntegrateRun(entryFor(w, issues), { status: "failed", result_text: "" }, "failed", "boom");
   assert.deepEqual(issues.map((issue) => issue.state), ["approved", "approved"]);
   assert.equal(factory.batchOff, w.base);
-  assert.deepEqual(factory.nextBatch(issues), [issues[0]], "alone until the next landing");
+  assert.deepEqual(await factory.nextBatch(issues), [issues[0]], "alone until the next landing");
   issues[1].state = "merging";
   await factory.settleIntegrateRun(entryFor(w, [issues[1]]), { status: "failed", result_text: "" }, "failed", "boom");
   assert.equal(issues[1].state, "attention");
 });
 
-test("the batch is approved patches in landing order; a workflow change goes alone; a submitted patch waits for its after", () => {
+test("the batch is approved patches in landing order; a workflow change goes alone; a submitted patch waits for its after", async () => {
   const w = world();
   const issues = [
     { id: "I-1", state: "approved", priority: "low", patch: { paths: ["a"] } },
@@ -327,13 +327,13 @@ test("the batch is approved patches in landing order; a workflow change goes alo
     { id: "I-9", state: "ready" },
   ];
   const { factory } = factoryFor(w, issues);
-  assert.deepEqual(mergeable(factory, issues).map((issue) => issue.id), ["I-2", "I-1"]);
-  assert.deepEqual(factory.nextBatch(issues).map((issue) => issue.id), ["I-2", "I-1"]);
+  assert.deepEqual((await mergeable(factory, issues)).map((issue) => issue.id), ["I-2", "I-1"]);
+  assert.deepEqual((await factory.nextBatch(issues)).map((issue) => issue.id), ["I-2", "I-1"]);
   issues[1].patch.paths = [".jaiph/factory/flows/build.jh"];
-  assert.deepEqual(factory.nextBatch(issues).map((issue) => issue.id), ["I-2"]);
+  assert.deepEqual((await factory.nextBatch(issues)).map((issue) => issue.id), ["I-2"]);
   issues[1].state = "done";
   issues[0].type = "flows";
-  assert.deepEqual(factory.nextBatch(issues).map((issue) => issue.id), ["I-1"]);
+  assert.deepEqual((await factory.nextBatch(issues)).map((issue) => issue.id), ["I-1"]);
 });
 
 test("the commit message names the user who approved, and a hostile name cannot add trailer lines", () => {
@@ -418,7 +418,7 @@ test("a result that settles while a save is writing the clone waits, then lands 
   assert.ok(factory.store.state.active.includes(entry), "still active, so a restart settles it again");
   // The save ends without moving the clone: its staged files are gone.
   run(w.clone, "reset", "--quiet", "--hard");
-  factory.store.removeActive("save-1");
+  await factory.store.removeActive("save-1");
   await factory.settle(entry);
   assert.equal(issues[0].state, "done");
   assert.equal(run(w.clone, "rev-parse", "HEAD"), commits[0]);
@@ -438,7 +438,7 @@ test("a result whose save moved the clone is integrated again, not landed", asyn
   await factory.settle(entry);
   run(w.clone, "commit", "--quiet", "-m", "save");
   const moved = run(w.clone, "rev-parse", "HEAD");
-  factory.store.removeActive("save-1");
+  await factory.store.removeActive("save-1");
   await factory.settle(entry);
   assert.equal(issues[0].state, "approved");
   assert.equal(run(w.clone, "rev-parse", "HEAD"), moved);

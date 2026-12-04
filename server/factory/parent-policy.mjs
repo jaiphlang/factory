@@ -61,7 +61,7 @@ export async function refreshParentPolicy(factory, now = factory.clock?.wall?.()
       }
       if (JSON.stringify(factory.store.state.parent_policy) !== JSON.stringify(read)) {
         factory.store.state.parent_policy = read;
-        factory.store.saveState();
+        await factory.store.saveState();
       }
       factory.parentPolicyError = "";
     } catch (error) {

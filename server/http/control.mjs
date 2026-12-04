@@ -207,7 +207,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
       return send(200, await factory.factoryTree({ down: levels(searchParams.get("down")), up: levels(searchParams.get("up")) }));
     }
     if (id && (sub === "start" || sub === "stop") && method === "POST") {
-      const child = await (sub === "start" ? factory.startChild(id, by) : factory.stopChild(id, by));
+      const child = sub === "start" ? await factory.startChild(id, by) : await factory.stopChild(id, by);
       return send(200, { child });
     }
   }
@@ -223,7 +223,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
     return send(200, await factory.readChild([id, sub, ...rest].filter((part) => part !== undefined)));
   }
   if (head === "pause" && method === "POST") {
-    factory.setPaused(body.paused, by);
+    await factory.setPaused(body.paused, by);
     return send(200, { paused: factory.paused });
   }
   if (head === "restart" && method === "POST") {
@@ -235,18 +235,18 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   // Update to the newer release: waits until no run is in flight (a second
   // POST to cancel stops the wait). A refusal carries the plain reason.
   if (head === "update" && method === "POST") {
-    if (id === "cancel") factory.cancelUpdate(by);
-    else factory.requestUpdate(by);
+    if (id === "cancel") await factory.cancelUpdate(by);
+    else await factory.requestUpdate(by);
     return send(200, { update: factory.updateStatus() });
   }
   if (head === "settings" && method === "POST") {
-    if (body.add_child !== undefined) factory.addChild(body.add_child ?? {}, by);
-    if (body.remove_child !== undefined) factory.removeChild(String(body.remove_child), by);
+    if (body.add_child !== undefined) await factory.addChild(body.add_child ?? {}, by);
+    if (body.remove_child !== undefined) await factory.removeChild(String(body.remove_child), by);
     // Policy, check, the worker image and related repositories are
     // factory.json: the change is a commit (202 with the save run). Child
     // factories carry tokens, so they stay in the ledger.
     if (body.reset !== undefined) {
-      factory.resetLocal(String(body.reset), by);
+      await factory.resetLocal(String(body.reset), by);
       return send(200, { commit: false, policy: factory.policy, check: factory.check, children: factory.children() });
     }
     // This machine writes state/local.json and does not commit, even when
@@ -265,7 +265,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   // The answer names the file it is in; the token is only in the log.
   if (head === "token" && method === "POST") {
     if (ctx.config.tokenSource !== "none") throw new HttpError(409, "This factory already has a token, or runs without one because FACTORY_TOKEN=off.");
-    return send(200, ctx.setToken(by));
+    return send(200, await ctx.setToken(by));
   }
   if (head === "selfcheck" && method === "POST") {
     const run = await factory.dispatch("selfcheck", {}, { by });
@@ -273,7 +273,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   }
   if (head === "context" && id === "sync" && method === "POST") {
     context.syncAll();
-    ctx.store?.logDispatch?.({ at: new Date().toISOString(), kind: "control", by, note: "synced the related repositories" });
+    await ctx.store?.logDispatch?.({ at: new Date().toISOString(), kind: "control", by, note: "synced the related repositories" });
     return send(202, { syncing: context.list().map((entry) => entry.name) });
   }
   if (head === "usage-probe" && method === "POST") {
@@ -284,7 +284,7 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
   if (head === "clone" && method === "GET") return send(200, { commits: repo.recentCommits(12), branch: factory.baseBranch });
   // The Ship button; "pull" is its name in pages loaded before it was renamed.
   if (head === "clone" && (id === "ship" || id === "pull") && method === "POST") {
-    factory.queueShip({ by });
+    await factory.queueShip({ by });
     return send(202, { queued: true });
   }
   if (head === "clone" && id === "sync" && method === "POST") {
@@ -300,11 +300,11 @@ export async function controlRoutes(ctx, { method, head, id, sub, rest, url, bod
 
   // The remote agent worker: try again now, or accept its host key.
   if (head === "worker" && id === "retry" && method === "POST") {
-    factory.retryWorker(by);
+    await factory.retryWorker(by);
     return send(202, { retrying: true });
   }
   if (head === "worker" && id === "trust" && method === "POST") {
-    factory.trustWorkerHost(String(body.fingerprint ?? ""), by);
+    await factory.trustWorkerHost(String(body.fingerprint ?? ""), by);
     return send(202, { trusted: true });
   }
 

@@ -47,12 +47,12 @@ function assertOneLine(factory, caller, reason) {
   assert.deepEqual(factory.store.state.active[0]?.cancelled_by ?? factory.recorded, { caller, reason });
 }
 
-test("the helper refuses a missing caller or reason", () => {
+test("the helper refuses a missing caller or reason", async () => {
   assert.throws(() => recordCancel({}, { reason: "x" }), /needs a caller/);
   assert.throws(() => recordCancel({}, { caller: "factory" }), /needs a reason/);
   assert.throws(() => recordCancel({}), /needs a caller/);
   const factory = fake([entry()]);
-  assert.throws(() => markCancelled(factory, factory.store.state.active[0], {}), /needs a caller/);
+  await assert.rejects(async () => markCancelled(factory, factory.store.state.active[0], {}), /needs a caller/);
   assert.equal(factory.lines.length, 0);
 });
 

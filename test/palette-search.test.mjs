@@ -76,9 +76,9 @@ const press = (key) => Promise.all(input().dispatch("keydown", { key }));
 before(async () => {
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   config.port = server.address().port;
-  store.createIssue({ title: "Fix the flaky retry test", body: "Fails one run in ten." });
-  store.createIssue({ title: "Speed up startup", body: "Loading is slow.\nThe tokenizer in the parser allocates per line." });
-  store.createIssue({ title: "Grammar of error messages", body: "Short sentences." });
+  await store.createIssue({ title: "Fix the flaky retry test", body: "Fails one run in ten." });
+  await store.createIssue({ title: "Speed up startup", body: "Loading is slow.\nThe tokenizer in the parser allocates per line." });
+  await store.createIssue({ title: "Grammar of error messages", body: "Short sentences." });
   ui.status = { needs_you: [{ id: "I-0001", title: "Fix the flaky retry test" }] };
 });
 
@@ -117,7 +117,7 @@ test("Enter before the search has answered waits for it", async () => {
 
 test("commands and title matches rank first, by the same fuzzy match; body-only matches follow", async () => {
   location.hash = "#/";
-  store.createIssue({ title: "Go live checklist", body: "Ask about the grammar first." });
+  await store.createIssue({ title: "Go live checklist", body: "Ask about the grammar first." });
   openPalette(commands);
   type("grammar");
   await settle();
@@ -151,7 +151,7 @@ test("a failed search says so and keeps the commands", async () => {
 
 test("weak title matches leave rows for an issue that matches in its text", async () => {
   // Each title holds the letters of "parser" in order, far apart.
-  for (let n = 0; n < 9; n++) store.createIssue({ title: `Put a red arrow beside the error ${n}`, body: "Nothing else." });
+  for (let n = 0; n < 9; n++) await store.createIssue({ title: `Put a red arrow beside the error ${n}`, body: "Nothing else." });
   openPalette([...commands, { id: "parser-docs", label: "Open parser docs", keys: ["g", "p"], run: () => {} }]);
   type("parser");
   await settle();

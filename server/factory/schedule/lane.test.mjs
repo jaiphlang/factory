@@ -53,13 +53,13 @@ test("the lane is held while a stopped sync leaves your commits out, and only th
   assert.equal(laneHoldStatus(factory), null);
 });
 
-test("a stopped sync is the idle reason and the note on the approved patches it holds", () => {
+test("a stopped sync is the idle reason and the note on the approved patches it holds", async () => {
   const approved = { id: "I-2", state: "approved", patch: { id: "p2", base_sha: "old" } };
   const stale = { id: "I-4", state: "approved", patch: { id: "p4", base_sha: "old" } };
   const queued = { id: "I-5", state: "queued" };
   const issues = [approved, stale, queued];
   const factory = holdFactory(issues);
-  noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
   for (const issue of [approved, stale]) {
     assert.equal(issue.waiting, TEXT);
     assert.equal(issue.wait_kind, "lane", "held by your branch, not by another issue");
@@ -72,7 +72,7 @@ test("a stopped sync is the idle reason and the note on the approved patches it 
   assert.match(syncHoldText(factory), /taking your main failed/);
 
   factory.repo = { needsSync: () => false, head: () => "head", replaysCleanly: () => false };
-  noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
   for (const issue of [approved, stale, queued]) assert.equal(issue.waiting, undefined);
   assert.equal(idleReason(factory), null);
   assert.equal(laneHoldStatus(factory), null);

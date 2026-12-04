@@ -38,12 +38,12 @@ function setup({ isolation = "host", active = [], snapshot = release() } = {}) {
 
 const pending = (stateDir) => join(stateDir, "pending-update.json");
 
-test("Update is refused with the plain reason when it is off, and when there is no release", () => {
+test("Update is refused with the plain reason when it is off, and when there is no release", async () => {
   const { factory } = setup({ snapshot: release({ can_update: false, blocker: "This install follows a branch, not a release, so update it with git." }) });
-  assert.throws(() => requestUpdate(factory), (error) => error instanceof ActionError && /follows a branch/.test(error.message));
+  await assert.rejects(async () => requestUpdate(factory), (error) => error instanceof ActionError && /follows a branch/.test(error.message));
   assert.equal(factory.updateWait, undefined);
   const none = setup({ snapshot: null }).factory;
-  assert.throws(() => requestUpdate(none), /no newer release/);
+  await assert.rejects(async () => requestUpdate(none), /no newer release/);
   assert.equal(updateStatus(none), null);
 });
 

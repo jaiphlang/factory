@@ -23,52 +23,13 @@ import { join } from "node:path";
 
 import { attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
 import { applyRecipe, checkExpected, LedgerConflict } from "../core/recipe.mjs";
-import { DEFAULT_PRIORITY, priorityFromSeverity } from "../core/priority.mjs";
-import { COLUMNS, CURRENT_SCHEMA, FileBackend, inspectLedger, refuseNewer, versionPath, writeVersion } from "./file-backend.mjs";
-import { newIssue } from "./new-issue.mjs";
-import { assignDeep, Views } from "./views.mjs";
+import { COLUMNS, CURRENT_SCHEMA, FileBackend, inspectLedger, openBackend, refuseNewer, SqliteBackend, versionPath, writeVersion } from "./backends.mjs";
+import { ACTIVE_STATES, HUMAN_STATES, historyEntry, newIssue, remapSeverity, STATES } from "./issue-shape.mjs";
+import { assignDeep, tracked, Views } from "./views.mjs";
 import { SearchIndex } from "./search.mjs";
 
-export { CURRENT_SCHEMA, FileBackend, LedgerConflict, inspectLedger, refuseNewer, versionPath, writeVersion };
+export { ACTIVE_STATES, CURRENT_SCHEMA, FileBackend, HUMAN_STATES, LedgerConflict, SqliteBackend, STATES, inspectLedger, refuseNewer, versionPath, writeVersion };
 
-export const STATES = [
-  "queued", // waiting for triage: where every new issue starts
-  "triaging",
-  "needs_info", // triage asked the requester a question
-  "plan_review", // a human approves, revises, or rejects the plan
-  "ready", // approved plan, waiting for a build slot
-  "building",
-  "delegated", // a child factory works on it; the factory polls it for the outcome
-  "built", // the builder's patch, waiting for the reviewing agent
-  "reviewing", // an agent reviews the patch
-  "reviewed", // stored by older factories (waiting for the check); migration 0006 moves it to built
-  "merging", // Integrate is replaying, testing and landing it
-  "review", // a human decides on the patch
-  "approved", // approved, waiting for Integrate
-  "landing", // landed; the host validates the workflows it changes (or a sync resolution lands)
-  "done", // landed as a commit in the factory's clone
-  "reverted", // landed, then undone
-  "rejected",
-  "split", // triage turned the request into other issues: new ones, or plans of existing ones
-  "attention", // something went wrong; a human decides what happens next
-];
-
-// States in which a human, not the factory, has the next move.
-export const HUMAN_STATES = ["needs_info", "plan_review", "review", "attention"];
-export const ACTIVE_STATES = ["triaging", "building", "reviewing", "merging", "landing"];
-
-// Field-change rows keep the same columns; the field name is recovered from
-// a note like `priority medium → low`. A first-word match is not enough:
-// auto-merge's Approved note is `risk N is within your threshold…`.
-const FIELD_NOTE = /^(priority|after|tier|effort|risk) .* → /;
-
-function historyEntry(row) {
-  const entry = { at: row.at, from: row.from, to: row.to, by: row.by, note: row.note };
-  if (STATES.includes(row.to)) return entry;
-  const field = FIELD_NOTE.exec(row.note ?? "")?.[1];
-  if (field) entry.field = field;
-  return entry;
-}
 // How many rows before the start dispatchesSince also reads.
 const STRAGGLERS = 50;
 
@@ -85,14 +46,28 @@ const DEFAULT_STATE = {
 };
 
 export class Store {
-  // `options.backend` keeps the ledger; the default is the folder at `dir`,
+  // Opens a ledger on any backend, one whose load answers later included.
+  static async open(dir, options = {}) {
+    const backend = options.backend ?? openBackend(dir, options);
+    const store = new Store(dir, { ...options, backend, loaded: await backend.load() });
+    await store.started;
+    return store;
+  }
+
+  // `options.backend` keeps the ledger; the default is the one FACTORY_LEDGER
+  // names at `dir` (backends.mjs): the folder of files unless it says sqlite,
   // which refuses a newer or older schema before writing anything (guard.mjs).
-  // Proposed issues are migrated at start (migrations/0001-proposed.mjs).
+  // `new Store` needs a backend whose load answers at once; Store.open takes
+  // any. Proposed issues are migrated at start (migrations/0001-proposed.mjs).
   constructor(dir, options = {}) {
-    this.backend = options.backend ?? new FileBackend(dir, options);
+    this.backend = options.backend ?? openBackend(dir, options);
     this.views = new Views(options.guard ? { mode: options.guard } : undefined);
     this.dir = this.backend.dir;
-    const loaded = this.backend.load();
+    const loaded = options.loaded ?? this.backend.load();
+    if (typeof loaded?.then === "function") throw new Error("this ledger's backend loads later: open it with Store.open");
+    // Writes go one at a time, in the order asked (enqueue).
+    this.queue = Promise.resolve();
+    this.waiting = 0;
     this.dispatched = loaded.dispatch;
     // How much of each issue's history and runs is already in the logs.
     this.logged = new Map();
@@ -129,22 +104,11 @@ export class Store {
       else issue.runs.push({ run_id: row.run_id, def: row.def, started_at: row.at, status: row.status, ...(label ? { label } : {}) });
     }
     for (const issue of this.issues.values()) this.markLogged(issue);
-    // Older files stored a severity. It is ignored; an open issue still at
-    // the default medium priority takes the mapped one once, then the key
-    // is dropped from memory (and from the file when that remap writes).
-    const closed = new Set(["done", "reverted", "rejected", "split"]);
-    for (const issue of this.issues.values()) {
-      const mapped = priorityFromSeverity(issue.severity);
-      if (mapped && issue.priority === DEFAULT_PRIORITY && mapped !== issue.priority && !closed.has(issue.state)) {
-        issue.history.push({
-          at: new Date().toISOString(), by: "factory", field: "priority",
-          from: issue.priority, to: mapped, note: `priority ${issue.priority} → ${mapped}`,
-        });
-        issue.priority = mapped;
-        this.saveIssue(issue);
-      }
-      delete issue.severity;
-    }
+    // Older files stored a severity: an open issue still at the default
+    // priority takes the mapped one once (issue-shape.mjs).
+    const remapped = [...this.issues.values()].filter(remapSeverity).map((issue) => this.saveIssue(issue));
+    // Store.open waits for these; with a file backend they are written now.
+    this.started = Promise.all(remapped);
 
     this.state = { ...DEFAULT_STATE, ...(loaded.state ?? {}) };
   }
@@ -154,9 +118,26 @@ export class Store {
     return this.redact && this.secretValues?.length ? this.redact(value, this.secretValues) : value;
   }
 
+  // Machine state changes in memory first; this writes it as it is then.
   saveState() {
-    this.scrub(this.state);
-    this.backend.writeState(this.state);
+    return this.enqueue(async () => {
+      this.scrub(this.state);
+      await this.backend.writeState(this.state);
+    });
+  }
+
+  // Every write waits its turn: one at a time, in the order asked, so a
+  // check made when its turn comes (expect, a draft's version, the next id)
+  // holds when it writes. An idle queue starts the write at once, so a
+  // backend that writes at once (files) has written before this returns.
+  // The promise must be awaited (views.mjs tracked).
+  enqueue(work) {
+    const run = this.waiting === 0 ? (async () => work())() : this.queue.then(work);
+    this.waiting += 1;
+    this.queue = run.then(() => {}, () => {}).finally(() => {
+      this.waiting -= 1;
+    });
+    return tracked(run, this.views.mode);
   }
 
   // ---- issues -------------------------------------------------------------
@@ -172,12 +153,14 @@ export class Store {
   }
 
   createIssue(fields) {
-    const id = this.nextId();
-    const issue = newIssue(id, new Date().toISOString(), fields);
-    this.logged.set(id, { history: 0, runs: new Map() });
-    this.write(issue);
-    this.issues.set(id, issue);
-    return this.views.view(issue, id);
+    return this.enqueue(async () => {
+      const id = this.nextId();
+      const issue = newIssue(id, new Date().toISOString(), fields);
+      this.logged.set(id, { history: 0, runs: new Map() });
+      await this.write(issue);
+      this.issues.set(id, issue);
+      return this.views.view(issue, id);
+    });
   }
 
   // Read-only views (views.mjs): change an issue with update.
@@ -215,9 +198,13 @@ export class Store {
   // messages to the draft. `expect` ({ state } or a function of the issue) is
   // checked first; a mismatch writes nothing and throws LedgerConflict.
   // `ref` is the issue's view or id, or a draft from draft(): that draft is
-  // written as the issue, and refreshed with what was written. Returns the
-  // issue's view.
-  update(ref, recipe = () => {}, { expect } = {}) {
+  // written as the issue, and refreshed with what was written. Resolves to
+  // the issue's view. Everything is checked when the write's turn comes.
+  update(ref, recipe = () => {}, options = {}) {
+    return this.enqueue(() => this.change(ref, recipe, options));
+  }
+
+  async change(ref, recipe, { expect } = {}) {
     const id = typeof ref === "string" ? ref : ref?.id;
     const issue = this.issues.get(id);
     if (!issue) throw new Error(`no such issue: ${id}`);
@@ -233,7 +220,7 @@ export class Store {
     const draft = this.views.plain(given);
     applyRecipe(draft, recipe, STATES);
     const written = this.views.plain(draft);
-    this.write(written);
+    await this.write(written);
     assignDeep(issue, written);
     if (fromDraft) {
       assignDeep(ref, this.views.plain(written));
@@ -264,7 +251,7 @@ export class Store {
   // Writes an issue and its new log rows, then updates the search index.
   // The issue is written even when the index is not: the next search reads
   // it again.
-  write(issue) {
+  async write(issue) {
     this.scrub(issue);
     issue.updated_at = new Date().toISOString();
     const logged = this.logged.get(issue.id) ?? { history: 0, runs: new Map() };
@@ -274,7 +261,7 @@ export class Store {
       if (logged.runs.get(run.run_id) === run.status) continue;
       runs.push({ at: logged.runs.has(run.run_id) ? new Date().toISOString() : run.started_at, issue: issue.id, run_id: run.run_id, def: run.def, status: run.status });
     }
-    this.backend.writeIssue(issue, { history, runs });
+    await this.backend.writeIssue(issue, { history, runs });
     this.versions.set(issue.id, this.version(issue.id) + 1);
     try {
       this.index.put(issue, this.backend.stampOf(issue.id));
@@ -306,10 +293,10 @@ export class Store {
   }
 
   savePatch(id, text) {
-    this.backend.putPatch(id, text);
+    return this.enqueue(() => this.backend.putPatch(id, text));
   }
 
-  readPatch(id) {
+  async readPatch(id) {
     return this.backend.readPatch(id);
   }
 
@@ -322,8 +309,10 @@ export class Store {
     const kind = imageKind(bytes);
     if (!kind) throw new Error("only PNG, JPEG, GIF and WebP images can be attached");
     const name = attachmentName(bytes, kind);
-    this.backend.putAttachment(name, bytes);
-    return name;
+    return this.enqueue(async () => {
+      await this.backend.putAttachment(name, bytes);
+      return name;
+    });
   }
 
   // The file of a stored attachment, or null.
@@ -335,12 +324,12 @@ export class Store {
 
   addActive(entry) {
     this.state.active.push(entry);
-    this.saveState();
+    return this.saveState();
   }
 
   removeActive(runId) {
     this.state.active = this.state.active.filter((entry) => entry.run_id !== runId);
-    this.saveState();
+    return this.saveState();
   }
 
   // ---- dispatch log (activity feed and the daily run budget) -------------
@@ -348,12 +337,14 @@ export class Store {
   logDispatch(entry) {
     if (entry.note) entry.note = this.scrub(entry.note);
     const record = Object.fromEntries(COLUMNS.dispatch.map((column) => [column, entry[column] === undefined || entry[column] === null ? "" : String(entry[column])]));
-    this.backend.appendDispatch(record);
-    this.dispatched.push(record);
+    return this.enqueue(async () => {
+      await this.backend.appendDispatch(record);
+      this.dispatched.push(record);
+    });
   }
 
   // The rows of one log: "history", "runs" or "dispatch", as stored.
-  logRows(name) {
+  async logRows(name) {
     return this.backend.readLog(name);
   }
 

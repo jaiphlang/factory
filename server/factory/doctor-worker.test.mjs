@@ -23,7 +23,7 @@ const config = { isolation: "docker", workerImage: "worker:1", workerMemory: "",
 
 // Containers as stand-ins: each start is a new container, unless `failStart`
 // says the next agent start fails. `results` is what every worker says of a run.
-function containers(t) {
+async function containers(t) {
   const fake = { made: 0, failStart: false, results: new Map(), invoked: [], cancelled: [], stopped: [], restarted: [], docker: [] };
   t.mock.method(Worker.prototype, "start", async function () {
     if (this.role === "agent" && fake.failStart) {
@@ -55,7 +55,7 @@ function containers(t) {
 // Two issues building on the agent container: I-0001's build hangs since
 // T0, I-0002's started a minute before the watchdog looks and goes on.
 async function fakeFactory(t) {
-  const fake = containers(t);
+  const fake = await containers(t);
   const workers = new Workers(config);
   workers.runDocker = async (args) => {
     fake.docker.push(args);
@@ -94,7 +94,7 @@ async function fakeFactory(t) {
     needsDef: (def) => def in factory.defParams,
     parseResult: (run) => JSON.parse(run.result_text),
     // A build that succeeds is done with; what its patch holds is not this test's.
-    settleBuild(target) { store.transition(target, "built", "factory", "built"); },
+    async settleBuild(target) { await store.transition(target, "built", "factory", "built"); },
     runs: { keyForRunId: () => null }, // no journal: silent since the start
   };
   factory.dispatch = (...args) => Factory.prototype.dispatch.apply(factory, args);

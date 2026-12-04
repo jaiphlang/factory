@@ -13,10 +13,10 @@ import { noteUpdate, restartForRelease } from "./release-update.mjs";
 export const RETRY_MS = 60 * 60 * 1000;
 
 // One sentence in Activity, once per distinct reason; always false.
-function refuse(factory, state, sentence) {
+async function refuse(factory, state, sentence) {
   state.refused = sentence;
   state.at = factory.clock.wall();
-  if (state.noted !== sentence) noteUpdate(factory, `automatic update refused: ${sentence}`);
+  if (state.noted !== sentence) await noteUpdate(factory, `automatic update refused: ${sentence}`);
   state.noted = sentence;
   return false;
 }
@@ -25,7 +25,7 @@ async function prove(factory, state) {
   const { config, releaseOptions } = factory;
   const found = await verifyProvenance({ home: config.home, tag: state.tag, ...releaseOptions });
   if (found.error) {
-    refuse(factory, state, found.error);
+    await refuse(factory, state, found.error);
     return;
   }
   state.proven = found;
@@ -62,7 +62,7 @@ export async function driveAutoUpdate(factory, nowMs) {
     factory.updateWait = null;
     return refuse(factory, state, `${String(error.message).split("\n")[0]}`);
   }
-  noteUpdate(factory, `updating to ${release.version} automatically (${state.proven.via}): restarting for the launcher to check out ${commit.slice(0, 12)}`);
+  await noteUpdate(factory, `updating to ${release.version} automatically (${state.proven.via}): restarting for the launcher to check out ${commit.slice(0, 12)}`);
   factory.requestRestart?.();
   return true;
 }

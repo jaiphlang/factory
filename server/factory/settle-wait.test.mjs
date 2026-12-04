@@ -34,7 +34,7 @@ for (const def of ["sync", "undo"]) {
     await factory.settle(entry);
     assert.deepEqual(settled, []);
     assert.ok(store.state.active.includes(entry));
-    store.removeActive("save-1");
+    await store.removeActive("save-1");
     await factory.settle(entry);
     assert.deepEqual(settled, [def]);
     assert.equal(store.state.active.length, 0);

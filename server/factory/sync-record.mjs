@@ -1,5 +1,5 @@
 // The last sync result kept in state, with when a failing error first appeared.
-export function recordSync(factory, record) {
+export async function recordSync(factory, record) {
   factory.repo?.invalidate?.();
   const prior = factory.store.state.sync;
   const at = new Date().toISOString();
@@ -9,7 +9,7 @@ export function recordSync(factory, record) {
     next.since = same ? prior.since || prior.at : at;
   }
   factory.store.state.sync = next;
-  factory.store.saveState();
+  await factory.store.saveState();
   const { ok, status, error } = next;
   factory.log(ok ? `synced with your ${factory.baseBranch}: ${status}` : `sync ${status === "unresolved" ? "stopped on a conflict" : "failed"}: ${error}`);
 }

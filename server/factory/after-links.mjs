@@ -10,7 +10,7 @@ import { WaitGraph, afterWait } from "./scheduler.mjs";
 // build) still waits for, or null; the scheduler's `after` rule decides
 // (afterWait in schedule/after.mjs). A dependency that will never be done
 // sends the issue to a human.
-export function waitingFor(factory, issue) {
+export async function waitingFor(factory, issue) {
   const wait = afterWait(issue, (id) => factory.store.getIssue(id));
   if (!wait) return null;
   if (!wait.gone) return wait.target;
@@ -18,9 +18,9 @@ export function waitingFor(factory, issue) {
   const verb = issue.state === "ready" ? "built" : "integrated";
   const draft = factory.store.draft(issue);
   recordFieldChange(draft, "after", "", "waitingFor");
-  factory.needsAttention(draft, draft.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${wait.gone}. Retry to ${verb === "built" ? "build" : "integrate"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${wait.gone}`);
+  await factory.needsAttention(draft, draft.state, `This issue was to be ${verb} after ${target?.id ?? "another issue"}, which ${wait.gone}. Retry to ${verb === "built" ? "build" : "integrate"} it anyway, or reject it.`, `${target?.id ?? "its dependency"} ${wait.gone}`);
   // No run failed: the page offers Retry, not a build.
-  factory.store.update(draft, (next) => {
+  await factory.store.update(draft, (next) => {
     next.after_closed = target?.id ?? draft.id;
   });
   return null;
@@ -28,9 +28,9 @@ export function waitingFor(factory, issue) {
 
 // Sends every ready issue and approved patch whose `after` closed without
 // landing to a person, once, before the scheduler decides on the rest.
-export function releaseClosedAfter(factory, issues) {
+export async function releaseClosedAfter(factory, issues) {
   for (const issue of issues) {
-    if (issue.after && (issue.state === "ready" || (issue.state === "approved" && issue.type === "patch"))) waitingFor(factory, issue);
+    if (issue.after && (issue.state === "ready" || (issue.state === "approved" && issue.type === "patch"))) await waitingFor(factory, issue);
   }
 }
 

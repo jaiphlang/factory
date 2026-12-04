@@ -30,7 +30,7 @@ async function startOne(name, { token = "", parent }) {
   const started = await start({ ...process.env, ...settings, FACTORY_WORKSPACE: repo, FACTORY_STATE: state, FACTORY_CONFIG: config, FACTORY_TOKEN: token, FACTORY_PROJECT: `${name}-project` });
   const url = `http://127.0.0.1:${started.config.port}`;
   // Paused, so their issues stay where the test put them.
-  started.factory.setPaused(true);
+  await started.factory.setPaused(true);
   const call = async (path, body) => {
     const response = await fetch(`${url}${path}`, {
       method: body === undefined ? "GET" : "POST",

@@ -65,12 +65,12 @@ test("saving for this machine leaves the clone with no new commit, and reset res
     assert.equal(factory.config.maxConcurrent, 9);
     assert.deepEqual(localStatus(factory).overrides, ["policy.max_agents", "policy.risk_threshold"]);
     assert.deepEqual(localStatus(factory).loose, ["highest risk accepted without you"]);
-    resetLocal(factory, "policy.max_agents");
+    await resetLocal(factory, "policy.max_agents");
     assert.equal(factory.config.policy.max_agents, 4);
     assert.equal(factory.config.maxConcurrent, 4);
     assert.equal(factory.config.policy.risk_threshold, 8);
     assert.equal(head(), before);
-    resetLocal(factory, "policy.risk_threshold");
+    await resetLocal(factory, "policy.risk_threshold");
     assert.equal(factory.config.policy.risk_threshold, 3);
     assert.deepEqual(localStatus(factory).overrides, []);
     assert.equal(factory.config.maxConcurrent, 4);
@@ -84,7 +84,7 @@ test("a bad local value is refused with the factory.json message and is not writ
   try {
     const config = loadConfig({ FACTORY_WORKSPACE: workspace });
     const expected = message(() => applyBehaviour(config, { policy: { max_agents: 0 } }));
-    assert.throws(() => updateSettings(factory, { where: "machine", policy: { max_agents: 0 } }), { message: expected });
+    await assert.rejects(async () => updateSettings(factory, { where: "machine", policy: { max_agents: 0 } }), { message: expected });
     assert.equal(factory.config.policy.max_agents, 4);
     assert.deepEqual(localStatus(factory).overrides, []);
   } finally {
@@ -108,7 +108,7 @@ test("a repository save does not copy a local value into factory.json", async ()
     assert.equal(written.policy.max_agents, 4);
     assert.equal(written.policy.risk_threshold, 2);
     assert.equal(JSON.parse(readFileSync(factory.config.localFile, "utf8")).policy.max_agents, 9);
-    settingsSaved(factory, { run_id: "save-1", files: [FILE] }, true);
+    await settingsSaved(factory, { run_id: "save-1", files: [FILE] }, true);
     assert.equal(factory.config.policy.max_agents, 9);
     assert.equal(factory.config.policy.risk_threshold, 2);
     assert.equal(factory.config.maxConcurrent, slots, "a repository save still waits for a restart");

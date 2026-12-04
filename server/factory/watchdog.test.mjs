@@ -183,7 +183,7 @@ test("a gap over the threshold is a pause; the monotonic clock tells sleep from 
 // A factory whose ticks a fake clock drives, every 30 seconds: `to(m)`
 // ticks up to minute m; `sleep(m)` jumps the wall clock m minutes while
 // the monotonic clock stands still, as on macOS.
-function clocked(factory) {
+async function clocked(factory) {
   let wall = T0;
   let mono = 0;
   return {
@@ -206,7 +206,7 @@ test("an hour asleep flags no run; stall checks resume after the grace period an
   const building = issue("I-0005", "building");
   const runs = journal("run-5", [step(0), beat(3, 183)]);
   const factory = fakeFactory({ issues: [building], runs, active: [{ run_id: "run-5", def: "build", issue: "I-0005", stage: "build", started_at: at(0) }] });
-  const clock = clocked(factory);
+  const clock = await clocked(factory);
   await clock.to(9);
   await clock.sleep(60);
   assert.deepEqual(factory.store.activity.map((entry) => entry.note), [
@@ -229,7 +229,7 @@ test("an hour asleep flags no run; stall checks resume after the grace period an
 test("a run that goes on after the wake is not flagged, and its stage deadline moves on by the pause", async () => {
   const runs = journal("run-6", [step(0)]);
   const factory = fakeFactory({ runs, active: [{ run_id: "run-6", def: "triage", stage: "triage", started_at: at(0) }] });
-  const clock = clocked(factory);
+  const clock = await clocked(factory);
   await clock.to(20);
   await clock.sleep(60);
   runs.add([step(82), step(86)]);
@@ -279,7 +279,7 @@ test("a prompt that prints for 30 minutes with no journal event is never flagged
   // jaiph's heartbeat from a silent spell before the output came is out of date.
   const runs = prompting("run-10", [beat(3, 180)]);
   const factory = fakeFactory({ issues: [issue("I-0010", "building")], runs, active: [building("run-10")] });
-  const clock = clocked(factory);
+  const clock = await clocked(factory);
   for (let minute = 4; minute <= 30; minute += 1) {
     runs.print(minute);
     await clock.to(minute + 0.5);
@@ -313,7 +313,7 @@ test("in a prompt, a growing heartbeat is flagged once it reaches stall_minutes"
 test("in a prompt with no heartbeat, output that stops growing is flagged after stall_minutes", async () => {
   const runs = prompting("run-13");
   const factory = fakeFactory({ issues: [issue("I-0010", "building")], runs, active: [building("run-13")] });
-  const clock = clocked(factory);
+  const clock = await clocked(factory);
   runs.print(1);
   await clock.to(10.5);
   assert.deepEqual(symptoms(factory), [], "printed nine and a half minutes ago");

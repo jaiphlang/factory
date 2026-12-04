@@ -59,7 +59,7 @@ export async function fileRoutes({ config, store, factory, repo, files, skills }
       return send(200, record ?? { status: "running" });
     }
     if (id === "prompt" && method === "POST") {
-      return send(201, factory.createFlowEdit(body.instruction, by));
+      return send(201, await factory.createFlowEdit(body.instruction, by));
     }
   }
 

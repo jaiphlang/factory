@@ -39,29 +39,29 @@ export function shipInfo(factory) {
 }
 
 // Ship button or schedule. A ship already queued stays the one that runs.
-export function queueShip(factory, { by = "human", schedule = "" } = {}) {
+export async function queueShip(factory, { by = "human", schedule = "" } = {}) {
   if (factory.store.state.pull?.pending) return;
   factory.store.state.pull = { at: new Date().toISOString(), ok: true, error: "", pending: true, by, ...(schedule ? { schedule } : {}) };
-  factory.store.saveState();
+  await factory.store.saveState();
 }
 
 // The outcome: shipped to a commit with what the steps did, or refused (the
 // pull; the steps did not run), or failed (a step, or the flow itself).
 // Status, Activity and a schedule's last run all show it.
-function finish(factory, pull, fields, runId = "") {
+async function finish(factory, pull, fields, runId = "") {
   factory.repo?.invalidate?.();
   const at = new Date().toISOString();
   const { by = "human", schedule } = pull ?? {};
   const earlier = ships(factory);
   factory.store.state.pull = { at, by, ...(schedule ? { schedule } : {}), pending: false, head: "", steps: "", refused: false, ...fields };
   if (fields.ok && fields.head) recordShip(factory, earlier, { commit: fields.head, at, carried: pull?.carrying ?? null });
-  factory.store.saveState();
+  await factory.store.saveState();
   const note = fields.ok
     ? `shipped to ${fields.head.slice(0, 10)}${fields.steps ? `: ${clip(fields.steps.replace(/\s*\n\s*/g, "; "), 200)}` : ""}`
     : `ship ${fields.refused ? "refused" : "failed"}: ${clip(fields.error, 200)}`;
-  factory.store.logDispatch({ at, kind: "ship", by, note });
+  await factory.store.logDispatch({ at, kind: "ship", by, note });
   factory.log(note);
-  if (schedule) factory.settleScheduled({ schedule, run_id: runId }, fields.ok ? "succeeded" : fields.refused ? "refused" : "failed", note);
+  if (schedule) await factory.settleScheduled({ schedule, run_id: runId }, fields.ok ? "succeeded" : fields.refused ? "refused" : "failed", note);
   // The journal is already on disk. Redact it now; retention deletes it later.
   if (factory.config?.stateDir) {
     try {
@@ -82,7 +82,7 @@ export async function driveShip(factory) {
   if (needsSync) {
     const problem = factory.syncProblem();
     if (problem) {
-      finish(factory, pull, { ok: false, refused: true, error: `the factory's clone cannot take your new commits: ${problem}` });
+      await finish(factory, pull, { ok: false, refused: true, error: `the factory's clone cannot take your new commits: ${problem}` });
     } else if (factory.needsDef("sync")) {
       await factory.startSync({ by: pull.by ?? "human" });
     }
@@ -100,12 +100,12 @@ export async function driveShip(factory) {
   } catch (error) {
     // A busy worker takes it on a later tick.
     if (error instanceof WorkerBusy) throw error;
-    finish(factory, pull, { ok: false, refused: false, error: `the ship could not start: ${error.message}` });
+    await finish(factory, pull, { ok: false, refused: false, error: `the ship could not start: ${error.message}` });
     return;
   }
   // Pending until the run is active, so the outcome is never read in between.
   pull.pending = false;
-  factory.store.saveState();
+  await factory.store.saveState();
 }
 
 function hidden(factory, text) {
@@ -133,9 +133,9 @@ function outcome(factory, entry, run, status, text) {
   return { ok: true, error: "", head, steps: clip(hidden(factory, steps), 1500) };
 }
 
-export function settleShip(factory, entry, run, status, text) {
+export async function settleShip(factory, entry, run, status, text) {
   const { carrying } = factory.store.state.pull ?? {};
-  finish(factory, { by: entry.by, schedule: entry.schedule, carrying }, { def: entry.def, ...outcome(factory, entry, run, status, text) }, entry.run_id);
+  await finish(factory, { by: entry.by, schedule: entry.schedule, carrying }, { def: entry.def, ...outcome(factory, entry, run, status, text) }, entry.run_id);
 }
 
 // ---- what shipped -----------------------------------------------------------

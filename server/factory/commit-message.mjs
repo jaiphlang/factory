@@ -66,8 +66,8 @@ export function commitAuthor(factory, issue, info) {
 // The patch Integrate gets for `issue`: its stored patch, rewritten as one
 // mail with the commit message and author above. When the clone no longer
 // has the patch's base, the stored patch goes as it is.
-export function integrationPatch(factory, issue) {
-  const text = factory.store.readPatch(issue.id);
+export async function integrationPatch(factory, issue) {
+  const text = await factory.store.readPatch(issue.id);
   if (text === null) return null;
   let info = null;
   try {

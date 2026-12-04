@@ -16,20 +16,20 @@ function ledger() {
   return new Store(join(dir, "ledger"));
 }
 
-function seed(store, review) {
-  const issue = store.createIssue({ title: "reviewed", state: "queued" });
-  store.update(issue, (draft) => Object.assign(draft, { state: "review", review }));
+async function seed(store, review) {
+  const issue = await store.createIssue({ title: "reviewed", state: "queued" });
+  await store.update(issue, (draft) => Object.assign(draft, { state: "review", review }));
   return issue.id;
 }
 
-test("a stored recommendation becomes the review's status, and its reason the reason", () => {
+test("a stored recommendation becomes the review's status, and its reason the reason", async () => {
   const store = ledger();
-  const merge = seed(store, { recommendation: "merge", verdict_reason: "Small and tested.", summary: "s", notes: "" });
-  const replan = seed(store, { recommendation: "replan", verdict_reason: "Wrong module.", summary: "s", notes: "n" });
-  const reject = seed(store, { recommendation: "reject", summary: "s", notes: "n" });
-  const odd = seed(store, { recommendation: "maybe", summary: "s", notes: "" });
-  const none = seed(store, null);
-  up({ store });
+  const merge = await seed(store, { recommendation: "merge", verdict_reason: "Small and tested.", summary: "s", notes: "" });
+  const replan = await seed(store, { recommendation: "replan", verdict_reason: "Wrong module.", summary: "s", notes: "n" });
+  const reject = await seed(store, { recommendation: "reject", summary: "s", notes: "n" });
+  const odd = await seed(store, { recommendation: "maybe", summary: "s", notes: "" });
+  const none = await seed(store, null);
+  await up({ store });
   const review = (issue) => store.getIssue(issue).review;
   assert.deepEqual(review(merge), { status: "approve", reason: "Small and tested.", summary: "s", notes: "" });
   assert.equal(review(replan).status, "reject");
@@ -42,11 +42,11 @@ test("a stored recommendation becomes the review's status, and its reason the re
   assert.deepEqual(touches, ["ledger"]);
 });
 
-test("running it again changes nothing", () => {
+test("running it again changes nothing", async () => {
   const store = ledger();
-  const issue = seed(store, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "" });
-  up({ store });
+  const issue = await seed(store, { recommendation: "merge", verdict_reason: "Fine.", summary: "s", notes: "" });
+  await up({ store });
   const once = JSON.stringify(store.getIssue(issue));
-  up({ store });
+  await up({ store });
   assert.equal(JSON.stringify(store.getIssue(issue)), once);
 });

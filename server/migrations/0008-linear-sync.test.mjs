@@ -16,23 +16,23 @@ function ledger() {
   return new Store(join(dir, "ledger"));
 }
 
-function seed(store, state, type) {
-  const issue = store.createIssue({ title: `${type} in ${state}`, state: "queued", type });
-  store.update(issue, (draft) => {
+async function seed(store, state, type) {
+  const issue = await store.createIssue({ title: `${type} in ${state}`, state: "queued", type });
+  await store.update(issue, (draft) => {
     draft.state = state;
   });
   return issue.id;
 }
 
-test("an open sync-conflict issue is closed with a note, and the sync record that named it is dropped", () => {
+test("an open sync-conflict issue is closed with a note, and the sync record that named it is dropped", async () => {
   const store = ledger();
-  const open = seed(store, "review", "sync");
-  const landed = seed(store, "done", "sync");
-  const change = seed(store, "approved", "change");
+  const open = await seed(store, "review", "sync");
+  const landed = await seed(store, "done", "sync");
+  const change = await seed(store, "approved", "change");
   store.state.sync = { ok: false, error: "conflict", upstream: "abc", conflict: { issue: open, files: ["a.txt"] } };
   store.state.conflict_approval = { issue: open, text: `Approve ${open} to unblock merging` };
-  store.saveState();
-  up({ store });
+  await store.saveState();
+  await up({ store });
   const read = (issueId) => store.getIssue(issueId);
   assert.equal(read(open).state, "rejected");
   assert.match(read(open).thread.at(-1).text, /no longer resolved in an issue/);
@@ -42,15 +42,15 @@ test("an open sync-conflict issue is closed with a note, and the sync record tha
   assert.equal("conflict_approval" in store.state, false);
 
   const before = store.listIssues().map((issue) => JSON.stringify(issue)).join("\n");
-  up({ store });
+  await up({ store });
   assert.equal(store.listIssues().map((issue) => JSON.stringify(issue)).join("\n"), before, "a second run changes nothing");
 });
 
-test("a sync record without a conflict issue stays", () => {
+test("a sync record without a conflict issue stays", async () => {
   const store = ledger();
   store.state.sync = { ok: false, error: "git fetch failed", upstream: "abc" };
-  store.saveState();
-  up({ store });
+  await store.saveState();
+  await up({ store });
   assert.equal(store.state.sync.error, "git fetch failed");
 });
 

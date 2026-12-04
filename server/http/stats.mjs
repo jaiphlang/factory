@@ -22,11 +22,11 @@ function windowHours(raw) {
   return hours;
 }
 
-export function statsFromLedger(store, { now = Date.now(), hours = 24 } = {}) {
+export async function statsFromLedger(store, { now = Date.now(), hours = 24 } = {}) {
   return buildStats({
-    history: store.logRows("history"),
-    runs: store.logRows("runs"),
-    dispatch: store.logRows("dispatch"),
+    history: await store.logRows("history"),
+    runs: await store.logRows("runs"),
+    dispatch: await store.logRows("dispatch"),
   }, { now, hours });
 }
 
@@ -38,7 +38,7 @@ export async function statsRoutes(ctx, { method, head, url, send }) {
   const key = `${dir}\0${hours}`;
   const hit = cache.get(key);
   if (hit && now - hit.at < TTL) return send(200, hit.body);
-  const body = statsFromLedger(ctx.store, { now, hours });
+  const body = await statsFromLedger(ctx.store, { now, hours });
   cache.set(key, { at: now, body });
   return send(200, body);
 }

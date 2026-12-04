@@ -44,12 +44,12 @@ export const CONFLICT_NOTE = "This patch conflicts with main now; Integrate will
 
 const git = (factory, ...args) => factory.repo.git(factory.config.cloneDir, ...args);
 
-function activity(factory, note) {
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "integrate", by: "factory", note });
+async function activity(factory, note) {
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "integrate", by: "factory", note });
 }
 
-function back(factory, issue, note) {
-  factory.store.transition(issue, "approved", "factory", note);
+async function back(factory, issue, note) {
+  await factory.store.transition(issue, "approved", "factory", note);
 }
 
 // Fast-forwards the clone to the commits Integrate returned, as far as each
@@ -96,9 +96,9 @@ const DESIGN_FILES = /^(web\/styles\.css|web\/design-preview\.[^/]+|docs\/design
 
 // The pixel test skipped, and this issue changes a design file: say so on the
 // issue and in the log. It does not block the landing.
-function noteDesignSkipped(factory, issue) {
+async function noteDesignSkipped(factory, issue) {
   if (!(issue.patch?.paths ?? []).some((path) => DESIGN_FILES.test(path))) return false;
-  factory.store.say(issue, "factory", "comment", DESIGN_NOTE);
+  await factory.store.say(issue, "factory", "comment", DESIGN_NOTE);
   return true;
 }
 
@@ -117,7 +117,7 @@ async function landed(factory, issue, commit, base) {
   dropHandoff(factory, issue);
   if (factory.changesWorkflows(issue) && factory.serves("validate_landed")) {
     issue.landing = { base_sha: base, commit };
-    factory.store.transition(issue, "approved", "factory", `integrated as ${commit.slice(0, 10)}; the host validates the workflows it changes`);
+    await factory.store.transition(issue, "approved", "factory", `integrated as ${commit.slice(0, 10)}; the host validates the workflows it changes`);
     try {
       await factory.startStage("land", issue);
       return;
@@ -125,30 +125,30 @@ async function landed(factory, issue, commit, base) {
       // startStage put it back in approved; the clone goes back too.
       git(factory, "reset", "--quiet", "--hard", base);
       delete issue.landing;
-      factory.store.say(issue, "factory", "comment", `The workflows this patch changes could not be validated (${clip(error.message, 300)}), so its landing was undone. It waits for Integrate.`);
+      await factory.store.say(issue, "factory", "comment", `The workflows this patch changes could not be validated (${clip(error.message, 300)}), so its landing was undone. It waits for Integrate.`);
       return;
     }
   }
   issue.commit = commit;
   issue.landed_at = new Date().toISOString();
   if (factory.changesWorkflows(issue)) factory.flowsChanged = true;
-  factory.store.transition(issue, "done", "factory", `landed as ${commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
+  await factory.store.transition(issue, "done", "factory", `landed as ${commit.slice(0, 10)} on ${factory.baseBranch} in the factory's clone`);
   await factory.afterLanding?.(issue);
 }
 
 // Resolving a conflict changed the patch's own lines: what was approved is
 // no longer what would land. The replayed patch goes to the agent review.
-function toReview(factory, issue, run, artifact, base, why) {
+async function toReview(factory, issue, run, artifact, base, why) {
   const tests = issue.patch?.check ?? "";
-  factory.takePatch(issue, run, { base_sha: base, check: tests }, "merged", artifact);
-  issue.key_changes = takeKeyChanges(issue.key_changes, {}, factory.store.readPatch(issue.id) ?? "", "patch");
+  await factory.takePatch(issue, run, { base_sha: base, check: tests }, "merged", artifact);
+  issue.key_changes = takeKeyChanges(issue.key_changes, {}, await factory.store.readPatch(issue.id) ?? "", "patch");
   issue.review = null;
   issue.quality = null;
   issue.merge = null;
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
-  factory.store.say(issue, "factory", "comment", why);
-  factory.store.transition(issue, "built", "factory", "the patch changed while it was replayed onto the newest commit; reviewing it again");
+  await factory.store.say(issue, "factory", "comment", why);
+  await factory.store.transition(issue, "built", "factory", "the patch changed while it was replayed onto the newest commit; reviewing it again");
 }
 
 const CHANGED = "Integrate had to resolve a conflict, and resolving it changed this patch's own added or removed lines, not only the code around them. What was approved is no longer what would land, so the replayed patch is the new patch and goes back to the agent review.";
@@ -156,7 +156,7 @@ const CHANGED = "Integrate had to resolve a conflict, and resolving it changed t
 // The tests or the contract failed with this patch, or its conflict could
 // not be resolved: back to Build with the output, within max_review_fixes.
 // No agent rewrites a submitted patch unless you send it to build.
-function failMember(factory, issue, kind, output, before) {
+async function failMember(factory, issue, kind, output, before) {
   const text = clip(String(output ?? "").trim(), 6000) || "(no output)";
   const after = before.length ? ` after ${before.join(", ")}` : "";
   const what = kind === "unresolved"
@@ -166,20 +166,20 @@ function failMember(factory, issue, kind, output, before) {
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
   if (issue.type === "patch") {
-    factory.needsAttention(issue, "approved", `${what}\n\nSend to build has an agent fix it, keeping the submitted patch; Retry integrates it again.`, `${short} in Integrate`);
+    await factory.needsAttention(issue, "approved", `${what}\n\nSend to build has an agent fix it, keeping the submitted patch; Retry integrates it again.`, `${short} in Integrate`);
     return;
   }
   const fixes = issue.review_fixes ?? 0;
   const limit = factory.policy.max_review_fixes;
   if (fixes >= limit) {
-    factory.needsAttention(issue, "approved", what, `${short} in Integrate`);
+    await factory.needsAttention(issue, "approved", what, `${short} in Integrate`);
     return;
   }
   issue.review_fixes = fixes + 1;
   issue.feedback = what;
   issue.fresh = false;
-  factory.store.say(issue, "factory", kind === "unresolved" ? "conflict unresolved" : "check failed", what);
-  factory.store.transition(issue, "ready", "factory", `${short} in Integrate; sent back to build (round ${issue.review_fixes} of ${limit})`);
+  await factory.store.say(issue, "factory", kind === "unresolved" ? "conflict unresolved" : "check failed", what);
+  await factory.store.transition(issue, "ready", "factory", `${short} in Integrate; sent back to build (round ${issue.review_fixes} of ${limit})`);
 }
 
 // Settles an Integrate run, whatever its status.
@@ -191,7 +191,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
     const record = issue?.runs.find((item) => item.run_id === entry.run_id);
     if (!record) continue;
     record.status = status;
-    factory.store.update(issue);
+    await factory.store.update(issue);
   }
   // A batch check from before Integrate: its issues were moved on start.
   if (entry.def !== INTEGRATE_DEF) return;
@@ -204,19 +204,19 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
   const waiting = () => members.filter((issue) => issue?.state === "merging");
   const what = entry.batch.length > 1 ? `a batch of ${entry.batch.length} (${entry.batch.join(", ")})` : entry.batch[0];
   if (cancelledByPerson(entry) && status !== "succeeded") {
-    for (const issue of waiting()) factory.needsAttention(issue, "approved", "You cancelled this integrate. Retry to integrate it again, or reject it.", "integrate cancelled by you");
+    for (const issue of waiting()) await factory.needsAttention(issue, "approved", "You cancelled this integrate. Retry to integrate it again, or reject it.", "integrate cancelled by you");
     return;
   }
   if (cancelCaller(entry) === "doctor" && status !== "succeeded") {
-    for (const issue of waiting()) factory.afterDoctor(issue, entry);
+    for (const issue of waiting()) await factory.afterDoctor(issue, entry);
     return;
   }
   if (status === "cancelled" && factory.cutOffByFactory(entry)) {
-    for (const issue of waiting()) factory.requeueInterrupted(issue, "check", text);
+    for (const issue of waiting()) await factory.requeueInterrupted(issue, "check", text);
     return;
   }
   if (!run || status === "interrupted" || (status !== "succeeded" && SERVICE_EXITED.test(text)) || factory.cutOffByShutdown(status, text)) {
-    for (const issue of waiting()) factory.requeueInterrupted(issue, "check", text);
+    for (const issue of waiting()) await factory.requeueInterrupted(issue, "check", text);
     return;
   }
   let result = null;
@@ -228,7 +228,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
   if (!result) {
     if (waiting().length === 1) return factory.failIssue(waiting()[0], "check", text || `run ${status}`);
     factory.batchOff = factory.repo.head();
-    for (const issue of waiting()) back(factory, issue, `integrating ${what} did not finish (${status}); each patch integrates alone until the next landing`);
+    for (const issue of waiting()) await back(factory, issue, `integrating ${what} did not finish (${status}); each patch integrates alone until the next landing`);
     return activity(factory, `could not integrate ${what} (${status}): ${clip(text, 300) || "no details"}; each patch integrates alone until the next landing`);
   }
   if (result.status === "interrupted") return checkInterrupted(factory, waiting(), what, result.output);
@@ -236,51 +236,54 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
   try {
     landing = landCommits(factory, entry, run, result, live);
   } catch (error) {
-    for (const issue of waiting()) factory.needsAttention(issue, "approved", `Integrate's result could not be landed: ${error.message}`, "integrate could not land");
+    for (const issue of waiting()) await factory.needsAttention(issue, "approved", `Integrate's result could not be landed: ${error.message}`, "integrate could not land");
     return activity(factory, `could not land ${what}: ${clip(error.message, 300)}`);
   }
   if (landing.moved) {
-    for (const issue of waiting()) back(factory, issue, "the clone moved while integrating, so nothing landed; integrating again");
+    for (const issue of waiting()) await back(factory, issue, "the clone moved while integrating, so nothing landed; integrating again");
     return activity(factory, `nothing of ${what} landed: the clone moved while it was integrated; it is integrated again`);
   }
   const done = landing.landed.map((item) => item.issue.id);
   for (const item of landing.landed) await landed(factory, item.issue, item.commit, entry.base_sha);
-  const unseen = result.design_skipped === true ? landing.landed.filter((item) => noteDesignSkipped(factory, item.issue)).map((item) => item.issue.id) : [];
+  const unseen = [];
+  if (result.design_skipped === true) {
+    for (const item of landing.landed) if (await noteDesignSkipped(factory, item.issue)) unseen.push(item.issue.id);
+  }
   const tip = landing.landed.at(-1)?.commit ?? entry.base_sha;
   const sent = [];
   if (landing.held) {
-    holdText(factory, landing.held.issue, run, landing.held.text, tip);
+    await holdText(factory, landing.held.issue, run, landing.held.text, tip);
     sent.push(landing.held.issue.id);
   }
   for (const item of Array.isArray(result.changed) ? result.changed : []) {
     const issue = live.find((member) => member.id === item?.id);
     if (!issue || issue.state !== "merging") continue;
     try {
-      toReview(factory, issue, run, String(item.patch), tip, CHANGED);
+      await toReview(factory, issue, run, String(item.patch), tip, CHANGED);
       sent.push(issue.id);
     } catch (error) {
-      factory.needsAttention(issue, "approved", `Integrate held this patch back because resolving its conflict changed its own lines, but the replayed patch could not be read: ${error.message}`, "integrate held the patch back");
+      await factory.needsAttention(issue, "approved", `Integrate held this patch back because resolving its conflict changed its own lines, but the replayed patch could not be read: ${error.message}`, "integrate held the patch back");
     }
   }
   const failed = ["failed", "unresolved"].includes(result.status) ? live.find((member) => member.id === result.failed_id) : null;
-  if (failed?.state === "merging") failMember(factory, failed, result.status, result.output, done);
-  for (const issue of waiting()) back(factory, issue, "not landed in this round; it waits for the next Integrate");
+  if (failed?.state === "merging") await failMember(factory, failed, result.status, result.output, done);
+  for (const issue of waiting()) await back(factory, issue, "not landed in this round; it waits for the next Integrate");
   const parts = [`landed ${done.length ? done.join(", ") : "nothing"}`];
   if (failed) parts.push(`${failed.id} ${result.status === "unresolved" ? "has a conflict recover could not resolve" : "fails the tests"}`);
   if (sent.length) parts.push(`${sent.join(", ")} went back to review: resolving a conflict changed its own lines`);
   if (unseen.length) parts.push(`${DESIGN_NOTE} (${unseen.join(", ")})`);
-  activity(factory, `integrated ${what}: ${parts.join("; ")}`);
+  await activity(factory, `integrated ${what}: ${parts.join("; ")}`);
   if (done.length) {
     factory.batchOff = null;
     factory.refreshLanded?.();
-    noteConflicts(factory);
+    await noteConflicts(factory);
   }
 }
 
 // The full check was killed by a signal: that says nothing about the
 // patches. They go back to approved, each alone next time, and no fix round
 // is used. A check that keeps being killed stops with a clear message.
-function checkInterrupted(factory, issues, what, output) {
+async function checkInterrupted(factory, issues, what, output) {
   const text = clip(String(output ?? "").trim(), 6000);
   const signal = /killed by (\w+)/.exec(text)?.[1] ?? "a signal";
   factory.batchOff = factory.repo.head();
@@ -289,19 +292,19 @@ function checkInterrupted(factory, issues, what, output) {
     const count = issue.interruptions ?? 0;
     if (count >= MAX_CHECK_KILLS) {
       stopped.push(issue.id);
-      factory.needsAttention(issue, "approved", `The check was killed by ${signal} ${MAX_CHECK_KILLS} times in a row, so Integrate stopped retrying. The patch itself was not blamed. Find what stops the check, then Retry.\n\n${text}`, "the check keeps being killed");
+      await factory.needsAttention(issue, "approved", `The check was killed by ${signal} ${MAX_CHECK_KILLS} times in a row, so Integrate stopped retrying. The patch itself was not blamed. Find what stops the check, then Retry.\n\n${text}`, "the check keeps being killed");
       continue;
     }
     issue.interruptions = count + 1;
-    back(factory, issue, `the check was killed by ${signal}, not by a failing test; integrating again, each patch alone`);
+    await back(factory, issue, `the check was killed by ${signal}, not by a failing test; integrating again, each patch alone`);
   }
-  activity(factory, `the check of ${what} was killed by ${signal}; ${issues.length > stopped.length ? "it is integrated again, each patch alone" : "retries stopped"}${stopped.length ? `; stopped for ${stopped.join(", ")} after ${MAX_CHECK_KILLS} kills in a row` : ""}`);
+  await activity(factory, `the check of ${what} was killed by ${signal}; ${issues.length > stopped.length ? "it is integrated again, each patch alone" : "retries stopped"}${stopped.length ? `; stopped for ${stopped.join(", ")} after ${MAX_CHECK_KILLS} kills in a row` : ""}`);
 }
 
 // The server's own check found a landed commit that is not the approved
 // change: it did not land, and goes back to the agent review as replayed.
-function holdText(factory, issue, run, text, base) {
-  factory.store.savePatch(issue.id, text);
+async function holdText(factory, issue, run, text, base) {
+  await factory.store.savePatch(issue.id, text);
   const facts = inspectPatch(text);
   issue.patch = { ...issue.patch, stage: "merged", base_sha: base, files: facts.paths.length, insertions: facts.insertions, deletions: facts.deletions, paths: facts.paths.slice(0, 200), id: facts.id, change_id: facts.change, run_id: run.run_id };
   issue.key_changes = takeKeyChanges(issue.key_changes, {}, text, "patch");
@@ -310,29 +313,29 @@ function holdText(factory, issue, run, text, base) {
   issue.merge = null;
   issue.approved_patch_id = "";
   issue.approved_change_id = "";
-  factory.store.say(issue, "factory", "comment", CHANGED);
-  factory.store.transition(issue, "built", "factory", "the patch changed while it was replayed onto the newest commit; reviewing it again");
+  await factory.store.say(issue, "factory", "comment", CHANGED);
+  await factory.store.transition(issue, "built", "factory", "the patch changed while it was replayed onto the newest commit; reviewing it again");
 }
 
 // After a landing: a non-blocking note on each patch waiting for review or
 // for Integrate that no longer applies to the new head. Said once per
 // patch; nothing else changes.
-export function noteConflicts(factory) {
+export async function noteConflicts(factory) {
   for (const issue of factory.store.listIssues()) {
     if (!["built", "reviewing", "review", "approved"].includes(issue.state) || !issue.patch?.id) continue;
-    const text = factory.store.readPatch(issue.id);
+    const text = await factory.store.readPatch(issue.id);
     if (text === null) continue;
     const clean = issue.patch.base_sha === factory.repo.head() || factory.repo.replaysCleanly(text);
     if (clean) {
       if (issue.conflict_note) {
-        factory.store.update(issue, (draft) => {
+        await factory.store.update(issue, (draft) => {
           delete draft.conflict_note;
         });
       }
       continue;
     }
     if (issue.conflict_note === issue.patch.id) continue;
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.conflict_note = draft.patch.id;
       op.say("factory", "comment", CONFLICT_NOTE);
     });

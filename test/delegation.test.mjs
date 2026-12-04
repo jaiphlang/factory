@@ -150,7 +150,7 @@ test("approving a child result does not land a patch a note left in place", asyn
     const created = await newIssue(`Built then delegated ${check}`, "Built here first.");
     const stored = app.store.getIssue(created.id);
     const patch = { id: `patch-${created.id}`, files: 1, insertions: 4, deletions: 1, paths: ["a.js"], check, base_sha: "abc1234" };
-    app.store.update(stored, (draft) => {
+    await app.store.update(stored, (draft) => {
       draft.patch = patch;
     });
     const noted = await act(created.id, "comment", { text: "send this to the child" });

@@ -41,7 +41,7 @@ function writeJournal(dir, date, name, runId, ts) {
   writeFileSync(join(path, "run_summary.jsonl"), journal(runId, ts));
 }
 
-test("the digest names a repeated failure and a conflict hot spot, and redacts a secret", () => {
+test("the digest names a repeated failure and a conflict hot spot, and redacts a secret", async () => {
   writeJournal(runs, "2026-11-24", "one", "run-fail-1", "2026-11-24T10:00:00Z");
   writeJournal(join(archive, "runs"), "2026-11-24", "two", "run-fail-2", "2026-11-24T11:00:00Z");
   execFileSync("tar", ["-czf", join(archive, "runs", "2026-11-24.tar.gz"), "-C", join(archive, "runs"), "2026-11-24"]);
@@ -141,7 +141,7 @@ type: "sync"
       { id: "I-0008", state: "attention", type: "sync", body: "- src/sync.js", thread: [] },
     ],
   };
-  const fromStore = buildDigest({ runsDirs: [runs], archiveDirs: [archive], ledger: ledgerFromStore(store), now, days: 7 });
+  const fromStore = buildDigest({ runsDirs: [runs], archiveDirs: [archive], ledger: await ledgerFromStore(store), now, days: 7 });
   assert.deepEqual(fromStore.reviews, fromFiles.reviews);
   assert.deepEqual(fromStore.conflicts, fromFiles.conflicts);
   assert.deepEqual(fromStore.watchdog, fromFiles.watchdog);

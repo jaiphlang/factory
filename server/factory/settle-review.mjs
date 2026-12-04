@@ -53,13 +53,13 @@ export function reviewFrom(result, paths, run, patch = {}) {
 // satisfied makes the patch approved, waiting for Integrate; reject goes
 // back to its builder; unsure, or anything a gate holds, waits for a
 // person in Review.
-export function settleReview(factory, issue, result, run) {
+export async function settleReview(factory, issue, result, run) {
   const patch = issue.patch ?? {};
   issue.review = reviewFrom(result, patch.paths ?? [], run, { id: patch.id, change_id: patch.change_id });
-  issue.key_changes = takeKeyChanges(issue.key_changes, result, factory.store.readPatch?.(issue.id) ?? "", "review");
+  issue.key_changes = takeKeyChanges(issue.key_changes, result, (await factory.store.readPatch?.(issue.id)) ?? "", "review");
   factory.scoreReview(issue, result);
-  if (factory.sendBack(issue)) return;
-  factory.landOrReview(issue, {
+  if (await factory.sendBack(issue)) return;
+  await factory.landOrReview(issue, {
     id: patch.id ?? "",
     change: patch.change_id ?? "",
     paths: patch.paths ?? [],

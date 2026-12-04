@@ -26,7 +26,7 @@ const iso = (ms) => new Date(ms).toISOString();
 
 // A fake clock for the watchdog: `wall` and `mono` move together, in steps
 // shorter than a pause, calling `tick(wall, mono)` after each.
-function clock(start, tick, mono = 0) {
+async function clock(start, tick, mono = 0) {
   const now = { wall: start, mono };
   return {
     now,
@@ -71,7 +71,7 @@ test("a build whose journal stops moving is flagged once, with its journal's tai
     workers: { current: () => [], byRun: () => null, restarting: false },
     log() {}, setup: () => [], idleReason: () => null, laneBusy: () => false, repo: { needsSync: () => false }, syncProblem: () => "",
   };
-  const time = clock(T0, (wall, mono) => watch(factory, wall, mono));
+  const time = await clock(T0, (wall, mono) => watch(factory, wall, mono));
 
   await time.advance(9 * MINUTE);
   assert.deepEqual(symptoms(factory), [], "nine quiet minutes are under the limit");
@@ -143,10 +143,10 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     // doctor is shown only this run, so no other run takes its slot.
     app.factory.watch = async () => {};
     app.factory.consultDoctor = async () => {};
-    app.factory.setPaused(true);
-    const time = clock(Date.now(), (wall, mono) => watchdog.call(app.factory, wall, mono), app.factory.clock.mono());
+    await app.factory.setPaused(true);
+    const time = await clock(Date.now(), (wall, mono) => watchdog.call(app.factory, wall, mono), app.factory.clock.mono());
     await time.advance((app.factory.policy.stall_minutes + 1) * MINUTE);
-    app.factory.setPaused(false);
+    await app.factory.setPaused(false);
     app.factory.symptoms = () => symptoms(app.factory).filter((symptom) => symptom.run_id === entry.run_id);
     await consultDoctor.call(app.factory, time.now.wall);
     delete app.factory.symptoms;
@@ -166,7 +166,7 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     // factory settles it and starts nothing after it.
     const again = await afterTicks(() => buildOf(entry.run_id));
     await afterTicks(() => buildOf(null) && holds(again.run_id));
-    app.factory.setPaused(true);
+    await app.factory.setPaused(true);
     writeFileSync(`${clone}.release`, "");
     assert.equal((await afterTicks(() => issueOf().state !== "building" && issueOf())).state, "built");
     assert.equal((await act(id, "reject")).status, 200);
@@ -187,7 +187,7 @@ test("the doctor kills a hung build's process, the run ends and the build starts
     delete app.factory.watch;
     delete app.factory.consultDoctor;
     delete app.factory.symptoms;
-    app.factory.setPaused(false);
+    await app.factory.setPaused(false);
     rmSync(`${clone}.hang`, { force: true });
     rmSync(`${clone}.release`, { force: true });
   }
@@ -237,18 +237,18 @@ test("a build whose agent prints for longer than stall_minutes is neither flagge
 
 test("an orphaned issue is requeued with a history note; the third time it goes to attention", async () => {
   let restore = () => {};
-  app.factory.setPaused(true);
+  await app.factory.setPaused(true);
   try {
-    const issue = app.store.createIssue({ title: "Orphaned while building", body: "x", by: "factory" });
+    const issue = await app.store.createIssue({ title: "Orphaned while building", body: "x", by: "factory" });
     // The factory's own ticks would call the watchdog with the real clock, at
     // moments the test does not choose: while this test runs only its fake
     // clock reaches it.
     const watchdog = Object.getPrototypeOf(app.factory).watch;
     app.factory.watch = async () => {};
     restore = () => { delete app.factory.watch; };
-    const time = clock(T0, (wall, mono) => watchdog.call(app.factory, wall, mono));
+    const time = await clock(T0, (wall, mono) => watchdog.call(app.factory, wall, mono));
     const orphan = async () => {
-      app.store.transition(issue, "building", "factory", "starting build");
+      await app.store.transition(issue, "building", "factory", "starting build");
       await time.advance(ORPHAN_GRACE_MS);
       await time.advance(ORPHAN_GRACE_MS);
       await time.advance(10 * MINUTE);
@@ -280,6 +280,6 @@ test("an orphaned issue is requeued with a history note; the third time it goes 
     assert.equal((await act(issue.id, "reject")).status, 200);
   } finally {
     restore();
-    app.factory.setPaused(false);
+    await app.factory.setPaused(false);
   }
 });

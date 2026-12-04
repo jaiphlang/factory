@@ -16,21 +16,21 @@ function ledger() {
   return new Store(join(dir, "ledger"));
 }
 
-function seed(store, state, extra = {}) {
-  const issue = store.createIssue({ title: `in ${state}`, state: "queued" });
-  store.update(issue, (draft) => Object.assign(draft, { state, patch: { id: "p", change_id: "c", paths: ["a.txt"], check: "passed", base_sha: "abc", batch: { after: "" } }, ...extra }));
+async function seed(store, state, extra = {}) {
+  const issue = await store.createIssue({ title: `in ${state}`, state: "queued" });
+  await store.update(issue, (draft) => Object.assign(draft, { state, patch: { id: "p", change_id: "c", paths: ["a.txt"], check: "passed", base_sha: "abc", batch: { after: "" } }, ...extra }));
   return issue.id;
 }
 
-test("an issue waiting for the old check goes to the agent review; approved ones wait for Integrate", () => {
+test("an issue waiting for the old check goes to the agent review; approved ones wait for Integrate", async () => {
   const store = ledger();
-  const reviewed = seed(store, "reviewed", { review_before_check: true, rebasing: "run-1", rebase_failures: 1 });
-  const merging = seed(store, "merging");
-  const approved = seed(store, "approved", { approved_patch_id: "p" });
-  const landing = seed(store, "landing");
-  const failed = seed(store, "attention", { failed_from: "reviewed" });
-  const sync = seed(store, "landing", { type: "sync" });
-  up({ store });
+  const reviewed = await seed(store, "reviewed", { review_before_check: true, rebasing: "run-1", rebase_failures: 1 });
+  const merging = await seed(store, "merging");
+  const approved = await seed(store, "approved", { approved_patch_id: "p" });
+  const landing = await seed(store, "landing");
+  const failed = await seed(store, "attention", { failed_from: "reviewed" });
+  const sync = await seed(store, "landing", { type: "sync" });
+  await up({ store });
   const read = (issueId) => store.getIssue(issueId);
   assert.equal(read(reviewed).state, "built");
   assert.match(read(reviewed).history.at(-1).note, /agent review now runs on the builder's patch first/);
@@ -47,7 +47,7 @@ test("an issue waiting for the old check goes to the agent review; approved ones
   assert.equal(read(sync).state, "landing", "a sync resolution keeps its own landing");
 
   const before = store.listIssues().map((issue) => JSON.stringify(issue)).join("\n");
-  up({ store });
+  await up({ store });
   assert.equal(store.listIssues().map((issue) => JSON.stringify(issue)).join("\n"), before, "a second run changes nothing");
 });
 

@@ -96,13 +96,13 @@ function card(store, id) {
 
 // One file of an issue's patch as bytes: as it was on the patch's base
 // ("before") or with the patch applied ("after"); null when it does not exist then.
-function fileBytes(repo, store, issue, path, side) {
+async function fileBytes(repo, store, issue, path, side) {
   if (!issue.patch || !issue.patch.paths.includes(path)) throw new HttpError(404, `the patch does not change ${path}`);
   const base = String(issue.patch.base_sha);
   if (!/^[0-9a-f]{7,64}$/.test(base)) throw new HttpError(409, "the patch has no base commit to read the file from");
   let bytes;
   try {
-    bytes = side === "before" ? repo.fileAt(base, path) : repo.fileAfter(base, store.readPatch(issue.id) ?? "", path);
+    bytes = side === "before" ? repo.fileAt(base, path) : repo.fileAfter(base, await store.readPatch(issue.id) ?? "", path);
   } catch (error) {
     throw new HttpError(409, `the patch no longer applies on its base: ${String(error.stderr || error.message).trim().split("\n")[0]}`);
   }
@@ -110,8 +110,8 @@ function fileBytes(repo, store, issue, path, side) {
 }
 
 // The same file as text for the Full file view.
-function fullFile(repo, store, issue, path, side) {
-  const bytes = fileBytes(repo, store, issue, path, side);
+async function fullFile(repo, store, issue, path, side) {
+  const bytes = await fileBytes(repo, store, issue, path, side);
   if (bytes === null) return { path, side, missing: true };
   if (bytes.subarray(0, 8000).includes(0)) return { path, side, binary: true, size: bytes.length };
   if (bytes.length > 2_000_000) return { path, side, too_large: true, size: bytes.length };
@@ -128,10 +128,10 @@ const MAX_MEDIA_BYTES = 10_000_000;
 const SEARCH_LIMIT = 8;
 
 // One image, audio or video file of a patch as raw bytes, for the Patch panel.
-function mediaFile(repo, store, issue, path, side) {
+async function mediaFile(repo, store, issue, path, side) {
   const type = MEDIA_TYPES[extname(path).toLowerCase()];
   if (!type) throw new HttpError(415, `${path} is not an image, audio or video file`);
-  const bytes = fileBytes(repo, store, issue, path, side);
+  const bytes = await fileBytes(repo, store, issue, path, side);
   if (bytes === null) throw new HttpError(404, `${path} does not exist ${side === "before" ? "before" : "after"} the patch`);
   if (bytes.length > MAX_MEDIA_BYTES) throw new HttpError(413, `${path} is larger than ${MAX_MEDIA_BYTES / 1_000_000} MB`);
   return { bytes, type };
@@ -190,9 +190,9 @@ const sameExternal = (store, external) => store.findIssue((issue) => issue.exter
   && (issue.external.project ?? "") === external.project && String(issue.external.id) === external.id);
 
 // Files a submitted patch; a patch that cannot be read is refused with why.
-function submitted(factory, fields) {
+async function submitted(factory, fields) {
   try {
-    return factory.submitPatch(fields);
+    return await factory.submitPatch(fields);
   } catch (error) {
     if (error instanceof ActionError) throw new HttpError(400, error.message);
     throw error;
@@ -205,12 +205,12 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       const bytes = Buffer.from(String(body.data ?? ""), "base64");
       let name;
       try {
-        name = store.saveAttachment(bytes);
+        name = await store.saveAttachment(bytes);
       } catch (error) {
         throw new HttpError(400, error.message);
       }
       // The ledger keeps who added it; Activity does not list an upload.
-      store.logDispatch?.({ at: new Date().toISOString(), kind: "attachment", by: actor, note: `attached ${name}` });
+      await store.logDispatch?.({ at: new Date().toISOString(), kind: "attachment", by: actor, note: `attached ${name}` });
       return send(201, { name, ref: `attachments/${name}` });
     }
     if (id && method === "GET") {
@@ -259,10 +259,10 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       if (seen) return send(200, seen);
       // A ready-made patch: its own subject is the title, and the message,
       // when there is one, goes along as a note for triage.
-      if (body.patch !== undefined && body.patch !== "") return send(201, submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim(), external, by: external ? "factory" : actor }));
+      if (body.patch !== undefined && body.patch !== "") return send(201, await submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim(), external, by: external ? "factory" : actor }));
       const title = String(body.title ?? "").trim() || provisionalTitle(text);
       if (!title) throw new HttpError(400, "a message is required");
-      const issue = store.createIssue({ title, body: text, source, priority, suggested_risk, external, by: external ? "factory" : actor });
+      const issue = await store.createIssue({ title, body: text, source, priority, suggested_risk, external, by: external ? "factory" : actor });
       return send(201, issue);
     }
     const issue = store.getIssue(id);
@@ -273,7 +273,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
         ...issue,
         ...(reason?.text ? { waiting: reason.text, ...(reason.kind ? { wait_kind: reason.kind } : {}) } : {}),
         ...shippedField(factory?.shippedMarks?.([issue]), issue),
-        has_patch: store.readPatch(issue.id) !== null,
+        has_patch: await store.readPatch(issue.id) !== null,
         base_branch: factory.baseBranch,
         // Each run with what the journal says about it, for the timeline.
         runs: issue.runs.map((run) => {
@@ -301,23 +301,23 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       return send(200, payload);
     }
     if (sub === "patch" && method === "GET") {
-      const patch = store.readPatch(issue.id);
+      const patch = await store.readPatch(issue.id);
       if (patch === null) throw new HttpError(404, "no patch for this issue yet");
       return send(200, patch);
     }
     if (sub === "file" && method === "GET") {
-      return send(200, fullFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after"));
+      return send(200, await fullFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after"));
     }
     if (sub === "raw" && method === "GET") {
-      const { bytes, type } = mediaFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after");
+      const { bytes, type } = await mediaFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after");
       return image(Readable.from([bytes]), bytes.length, type, { "cache-control": "no-store", "content-security-policy": "sandbox" });
     }
     // A client that told the issue's origin how it ended marks it, so the
     // outcome is listed as unreported no more.
     if (sub === "reported" && method === "POST") {
-      const marked = factory.markReported(issue, String(body.state ?? ""));
+      const marked = await factory.markReported(issue, String(body.state ?? ""));
       if (!marked.ok) throw new HttpError(409, marked.error);
-      store.logDispatch?.({ at: new Date().toISOString(), kind: "report", issue: issue.id, by: actor, note: `marked ${issue.id} as reported` });
+      await store.logDispatch?.({ at: new Date().toISOString(), kind: "report", issue: issue.id, by: actor, note: `marked ${issue.id} as reported` });
       return send(200, { id: issue.id, state: issue.state, reported: issue.external.reported });
     }
     if (sub === "delegate" && method === "POST") {

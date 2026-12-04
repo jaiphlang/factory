@@ -145,7 +145,7 @@ test("a refused start is a wait: the note is kept and cleared once it starts", a
   assert.equal(issue.waiting, undefined);
 });
 
-test("the agent review gets the builder's patch at its base and its tests outcome; Integrate is never started for one issue", () => {
+test("the agent review gets the builder's patch at its base and its tests outcome; Integrate is never started for one issue", async () => {
   const issue = { id: "I-1", title: "t", plan: "### Goal\nDo it.", body: "", type: "change", tier: "quick", effort: "low", patch: { base_sha: "abc", check: "passed" } };
   const factory = {
     forAgent: (text) => text,
@@ -153,15 +153,15 @@ test("the agent review gets the builder's patch at its base and its tests outcom
     referencedIssues: () => "",
     withRequests: (_issue, text) => text,
   };
-  const [def, args] = stageCall(factory, "review", issue);
+  const [def, args] = await stageCall(factory, "review", issue);
   assert.equal(def, "review");
   assert.deepEqual(Object.keys(args), ["id", "title", "plan", "patch", "base_sha", "tests", "tier", "effort"]);
   assert.equal(args.patch, "/handoff/review.patch");
   assert.equal(args.base_sha, "abc");
   assert.equal(args.tests, "passed");
-  assert.equal(stageCall(factory, "review", { ...issue, patch: { base_sha: "abc" } })[1].tests, "not run");
-  assert.throws(() => stageCall(factory, "check", issue), /Integrate takes approved patches as a batch/);
-  assert.deepEqual(stageCall(factory, "land", { ...issue, landing: { base_sha: "b0", commit: "c1" } }), ["validate_landed", { id: "I-1", base_sha: "b0" }]);
+  assert.equal((await stageCall(factory, "review", { ...issue, patch: { base_sha: "abc" } }))[1].tests, "not run");
+  await assert.rejects(async () => stageCall(factory, "check", issue), /Integrate takes approved patches as a batch/);
+  assert.deepEqual(await stageCall(factory, "land", { ...issue, landing: { base_sha: "b0", commit: "c1" } }), ["validate_landed", { id: "I-1", base_sha: "b0" }]);
   assert.equal(stageKey("merge"), "check"); // stored stage id
   assert.equal(STAGES.check.from, "approved");
   assert.equal(STAGES.check.during, "merging");

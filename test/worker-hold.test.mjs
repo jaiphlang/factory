@@ -48,9 +48,9 @@ test("with only the host worker down, agent runs settle and no host def starts",
   };
 
   const store = new Store(join(state, "ledger"));
-  store.addActive({ run_id: "run-selfcheck", def: "selfcheck", role: "agent", by: "startup" });
-  store.addActive({ run_id: "run-sync", def: "sync", role: "host", by: "factory", lane: true });
-  store.createIssue({ title: "Add a line", body: "x" });
+  await store.addActive({ run_id: "run-selfcheck", def: "selfcheck", role: "agent", by: "startup" });
+  await store.addActive({ run_id: "run-sync", def: "sync", role: "host", by: "factory", lane: true });
+  await store.createIssue({ title: "Add a line", body: "x" });
   const repo = { head: () => "a".repeat(40), needsSync: () => true, upstreamHead: () => "b".repeat(40), branch: "main", githubProject: () => "" };
   const factory = new Factory({ config, store, workers, runs: {}, repo });
 

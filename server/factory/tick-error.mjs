@@ -18,7 +18,7 @@ function openIssue(factory, fingerprint) {
   return factory.store.listIssues().find((issue) => issue.fingerprint === fingerprint && !CLOSED_STATES.includes(issue.state)) ?? null;
 }
 
-export function recordTickError(factory, raw, now = Date.now()) {
+export async function recordTickError(factory, raw, now = Date.now()) {
   const info = explainError(raw);
   factory.lastError = info.sentence;
   factory.lastErrorDetails = info.details;
@@ -30,19 +30,19 @@ export function recordTickError(factory, raw, now = Date.now()) {
   const known = openIssue(factory, fingerprint);
   if (known) {
     if (known.body !== body) {
-      factory.store.update(known, (draft) => {
+      await factory.store.update(known, (draft) => {
         draft.body = body;
       });
     }
     return;
   }
-  const issue = factory.store.createIssue({
+  const issue = await factory.store.createIssue({
     title: `Ticks keep failing: ${info.sentence}`.slice(0, 120), body, source: "factory", by: "factory", fingerprint, priority: "high",
   });
   factory.log(`the same tick error for ${Math.round(REPEAT_MS / 60000)}+ minutes; opened ${issue.id}`);
 }
 
-export function clearTickError(factory) {
+export async function clearTickError(factory) {
   factory.lastError = "";
   factory.lastErrorDetails = "";
   const key = factory.errorRun?.key;
@@ -50,6 +50,6 @@ export function clearTickError(factory) {
   if (!key) return;
   const issue = openIssue(factory, PREFIX + key);
   if (!issue) return;
-  if (UNSTARTED.includes(issue.state) && !holdsPatch(issue)) factory.store.transition(issue, "rejected", "factory", "the error stopped");
-  else factory.store.say(issue, "factory", "comment", "The error stopped. Close this when the cause is fixed.");
+  if (UNSTARTED.includes(issue.state) && !holdsPatch(issue)) await factory.store.transition(issue, "rejected", "factory", "the error stopped");
+  else await factory.store.say(issue, "factory", "comment", "The error stopped. Close this when the cause is fixed.");
 }

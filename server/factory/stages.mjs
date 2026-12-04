@@ -182,21 +182,21 @@ export function forAgent(factory, text, def) {
 
 // Puts the issue's current patch where the worker that needs it can read
 // it. Agents get this directory read-only.
-export function handoff(factory, issue, def) {
-  const patch = factory.store.readPatch(issue.id);
+export async function handoff(factory, issue, def) {
+  const patch = await factory.store.readPatch(issue.id);
   if (patch === null) return "";
   const file = join(factory.config.handoffDir, `${issue.id}.patch`);
   writeFileSync(file, patch);
   return factory.workers.for(def).path(file);
 }
 
-export function stageCall(factory, stage, issue) {
+export async function stageCall(factory, stage, issue) {
   if (stage === "triage") {
     const withhold = isUntrustedIssue(issue);
     const context = withReferences(factory.triageContext(issue), factory.referencedIssues(issue, withhold));
     if (issue.type === "patch") {
       // The patch is the request: triage reads it, never a description of it.
-      const input = factory.patchTriageInput(issue);
+      const input = await factory.patchTriageInput(issue);
       return ["triage", { id: issue.id, title: issue.title, body: input.body, context: `${input.section}\n\n${factory.forAgent(context, "triage")}` }];
     }
     return ["triage", { id: issue.id, title: issue.title, body: factory.forAgent(clip(issue.body, 40000), "triage"), context: factory.forAgent(context, "triage") }];
@@ -205,7 +205,7 @@ export function stageCall(factory, stage, issue) {
     const def = issue.type === "flows" ? "rewire" : "build";
     // A submitted patch is always the previous attempt: the build keeps it.
     // So is the partial work of a build stopped at its time budget (budget.mjs).
-    const prior = issue.type === "patch" || (issue.feedback && !issue.fresh) || resumesPartial(issue) ? factory.handoff(issue, def) : "";
+    const prior = issue.type === "patch" || (issue.feedback && !issue.fresh) || resumesPartial(issue) ? await factory.handoff(issue, def) : "";
     if (def === "rewire") {
       return [def, { id: issue.id, instruction: factory.forAgent(clip(issue.body, 20000), def), feedback: factory.forAgent(factory.builderFeedback(issue), def), prior_patch: prior }];
     }
@@ -218,7 +218,7 @@ export function stageCall(factory, stage, issue) {
       id: issue.id,
       title: issue.title,
       plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), "review"),
-      patch: factory.handoff(issue, "review"),
+      patch: await factory.handoff(issue, "review"),
       base_sha: issue.patch.base_sha ?? "",
       tests: issue.patch.check || "not run",
       // The build's tier; the review runs on the other one (agents.jh cross_pick).
@@ -267,12 +267,12 @@ export function needsDef(factory, def) {
 
 // The one note a stage waiting for a slot keeps on its issue. It is rewritten
 // in place, so waiting adds no history line per tick.
-export function noteWaiting(factory, issue, active, why = "") {
+export async function noteWaiting(factory, issue, active, why = "") {
   const agents = active.filter((entry) => entry.role === "agent");
   const holders = [...new Set(agents.map((entry) => entry.issue).filter(Boolean))];
   const text = why || `waiting for an agent slot: ${agents.length} of ${factory.config.maxConcurrent} in use${holders.length ? ` by ${holders.join(", ")}` : ""}`;
   if (issue.waiting === text && (why || issue.wait_kind === "slot")) return;
-  factory.store.update(issue, (draft) => {
+  await factory.store.update(issue, (draft) => {
     draft.waiting = text;
     if (!why) draft.wait_kind = "slot";
   });
@@ -294,20 +294,20 @@ export async function startStage(factory, stage, issue) {
   const back = (draft) => {
     draft.state = from;
   };
-  factory.store.update(issue, (draft) => {
+  await factory.store.update(issue, (draft) => {
     draft.state = during;
   }, { expect: { state: from } });
   try {
-    const [def, args] = factory.stageCall(key, issue);
+    const [def, args] = await factory.stageCall(key, issue);
     if (!needsDef(factory, def)) {
       // Not a failure: the issue waits, with the reason as its one note,
       // until the workflows have the def (loadDefs after they change).
-      factory.store.update(issue, back);
-      noteWaiting(factory, issue, active, `waiting for the workflows to have the ${def} def, which this version of the factory calls`);
+      await factory.store.update(issue, back);
+      await noteWaiting(factory, issue, active, `waiting for the workflows to have the ${def} def, which this version of the factory calls`);
       return;
     }
     const run = await factory.dispatch(def, args, { issue: issue.id, stage: key, lane: key === "land" });
-    factory.store.update(issue, (draft) => {
+    await factory.store.update(issue, (draft) => {
       if (key === "build") draft.attempts += 1;
       delete draft.waiting;
       draft.runs.push({ run_id: run.run_id, def, started_at: new Date().toISOString(), status: "running" });
@@ -315,10 +315,10 @@ export async function startStage(factory, stage, issue) {
     });
   } catch (error) {
     if (error instanceof WorkerBusy) {
-      factory.store.update(issue, back);
-      noteWaiting(factory, issue, active);
+      await factory.store.update(issue, back);
+      await noteWaiting(factory, issue, active);
     } else {
-      factory.store.update(issue, (draft, op) => {
+      await factory.store.update(issue, (draft, op) => {
         draft.history.push(started);
         op.transition(from, "factory", `could not start ${key}: ${error.message}`);
       });

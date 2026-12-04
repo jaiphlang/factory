@@ -203,7 +203,7 @@ test("a build stopped for time stores its partial work as the issue's previous a
   const { factory, issue, root } = setup();
   const { cloneDir } = realScratch(root, "build-I-0001");
   await watch(factory, T0 + 61 * MINUTE);
-  const stored = factory.store.readPatch("I-0001");
+  const stored = await factory.store.readPatch("I-0001");
   assert.match(stored, /^From [0-9a-f]{40} /, "a mail, not a plain diff");
   assert.equal(issue.patch.stage, "partial");
   assert.deepEqual(issue.patch.paths, ["a.txt"]);
@@ -218,7 +218,7 @@ test("work replayed from an earlier attempt stays in the stored partial patch", 
   const { cloneDir } = realScratch(root, "build-I-0001", { earlier: true });
   await watch(factory, T0 + 61 * MINUTE);
   assert.deepEqual(issue.patch.paths.sort(), ["a.txt", "earlier.txt"], "the earlier work and the new work, against the base");
-  const dir = replay(cloneDir, root, factory.store.readPatch("I-0001"));
+  const dir = replay(cloneDir, root, await factory.store.readPatch("I-0001"));
   assert.equal(readFileSync(join(dir, "earlier.txt"), "utf8"), "earlier work\n");
   assert.equal(readFileSync(join(dir, "a.txt"), "utf8"), "two\n");
 });
@@ -230,7 +230,7 @@ test("a rewire\'s partial work is stored under the workflows rules", async () =>
   mkdirSync(join(dir, ".jaiph"));
   writeFileSync(join(dir, ".jaiph", "x.jh"), "x\n");
   const entry = factory.store.state.active[0];
-  assert.equal(keepPartialWork(factory, entry, issue).stored, false, "a.txt is not the workflows' to change");
+  assert.equal((await keepPartialWork(factory, entry, issue)).stored, false, "a.txt is not the workflows' to change");
   writeFileSync(join(dir, "a.txt"), "one\n");
   await watch(factory, T0 + 61 * MINUTE);
   assert.deepEqual(issue.patch.paths, [".jaiph/x.jh"]);
@@ -243,7 +243,7 @@ test("partial work that touches .jaiph/ on an ordinary issue is only an artifact
   writeFileSync(join(dir, ".jaiph", "x.jh"), "x\n");
   await watch(factory, T0 + 61 * MINUTE);
   assert.equal(issue.patch, undefined);
-  assert.equal(factory.store.readPatch("I-0001"), null);
+  assert.equal(await factory.store.readPatch("I-0001"), null);
   assert.ok(existsSync(join(run, "artifacts", "partial-build-I-0001.patch")));
   assert.match(issue.error, /Retry to run the build again/);
   assert.doesNotMatch(issue.error, /partial work\b(?! is kept)/);
@@ -254,7 +254,7 @@ test("partial work over the size limit is not stored", async () => {
   realScratch(root, "build-I-0002");
   const entry = { run_id: "run-1", def: "build", stage: "build", key: "2026-11-27~10-00-00-factory.jh" };
   const issue = { id: "I-0002", title: "t", type: "change" };
-  assert.equal(keepPartialWork(factory, entry, issue, { limit: 50 }).stored, false);
+  assert.equal((await keepPartialWork(factory, entry, issue, { limit: 50 })).stored, false);
   assert.equal(issue.patch, undefined);
 });
 
@@ -264,6 +264,6 @@ test("a patch git would not write is not stored", async () => {
   factory.repo.squashDiffs = () => ({ text: "not a mail\n", stat: [] });
   await watch(factory, T0 + 61 * MINUTE);
   assert.equal(issue.patch, undefined);
-  assert.equal(factory.store.readPatch("I-0001"), null);
+  assert.equal(await factory.store.readPatch("I-0001"), null);
   assert.match(issue.error, /Retry to run the build again/);
 });

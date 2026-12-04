@@ -70,17 +70,17 @@ after(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-test("the stage is where an agent works, else where a human is waited for, else idle", () => {
+test("the stage is where an agent works, else where a human is waited for, else idle", async () => {
   const factory = makeFactory();
   assert.deepEqual(factoryStage(factory), { stage: "idle", working: false, detail: "" });
-  const plan = factory.store.createIssue({ title: "a" });
-  factory.store.transition(plan, "plan_review", "factory", "");
+  const plan = await factory.store.createIssue({ title: "a" });
+  await factory.store.transition(plan, "plan_review", "factory", "");
   assert.equal(factoryStage(factory).stage, "plan");
-  const review = factory.store.createIssue({ title: "b" });
-  factory.store.transition(review, "review", "factory", "");
+  const review = await factory.store.createIssue({ title: "b" });
+  await factory.store.transition(review, "review", "factory", "");
   assert.deepEqual(factoryStage(factory), { stage: "review", working: false, detail: "1 review, 1 plan review" });
-  const building = factory.store.createIssue({ title: "c" });
-  factory.store.transition(building, "building", "factory", "");
+  const building = await factory.store.createIssue({ title: "c" });
+  await factory.store.transition(building, "building", "factory", "");
   assert.deepEqual(factoryStage(factory), { stage: "build", working: true, detail: "1 building, 1 review, 1 plan review" });
   factory.paused = true;
   assert.equal(factoryStage(factory).stage, "stopped");

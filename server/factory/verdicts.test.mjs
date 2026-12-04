@@ -40,36 +40,36 @@ const build = (fields = {}) => ({ ...PLAIN_BUILD, reason: "", question: "", conf
 const review = (fields = {}) => ({ ...PLAIN_REVIEW, quality_score: 9, quality_note: "Clean.", confidence_agreement: "agree", key_changes: [], ...fields });
 
 // Build, then the agent review, stopping where the issue leaves the line.
-function drive(factory, issue, buildResult, reviewResult) {
-  factory.settleBuild(issue, buildResult, run);
+async function drive(factory, issue, buildResult, reviewResult) {
+  await factory.settleBuild(issue, buildResult, run);
   if (issue.state !== "built") return issue;
   issue.state = "reviewing";
-  factory.settleReview(issue, reviewResult, run);
+  await factory.settleReview(issue, reviewResult, run);
   return issue;
 }
 
-test("workflows that return no score fields merge by the other gates", () => {
-  const issue = drive(factoryWith(), newIssue(), PLAIN_BUILD, PLAIN_REVIEW);
+test("workflows that return no score fields merge by the other gates", async () => {
+  const issue = await drive(factoryWith(), newIssue(), PLAIN_BUILD, PLAIN_REVIEW);
   assert.equal(issue.state, "approved");
   assert.deepEqual(issue.merge, { auto: true, reasons: [] });
   assert.equal(issue.confidence, null);
   assert.equal(issue.quality, null);
 });
 
-test("high scores merge, and the history says the scores met the minimum", () => {
-  const issue = drive(factoryWith(), newIssue(), build(), review());
+test("high scores merge, and the history says the scores met the minimum", async () => {
+  const issue = await drive(factoryWith(), newIssue(), build(), review());
   assert.equal(issue.state, "approved");
   assert.match(issue.history.at(-1).note, /confidence 9 and quality 9 meet your minimum/);
 });
 
-test("a low-risk patch with confidence 5 waits for a human with the reason", () => {
-  const issue = drive(factoryWith(), newIssue(), build({ confidence_score: 5, confidence_reason: "implementation", confidence_note: "The retry path is untested." }), review());
+test("a low-risk patch with confidence 5 waits for a human with the reason", async () => {
+  const issue = await drive(factoryWith(), newIssue(), build({ confidence_score: 5, confidence_reason: "implementation", confidence_note: "The retry path is untested." }), review());
   assert.equal(issue.state, "review");
   assert.deepEqual(issue.merge.reasons, ["confidence 5 is below your minimum of 7: The retry path is untested."]);
 });
 
-test("a guess about the requirements asks the requester right after the build, keeping the patch", () => {
-  const issue = drive(factoryWith(), newIssue(), build({ confidence_score: 6, confidence_reason: "requirements", confidence_note: "The plan names no module.", assumptions: [{ text: "It belongs in the parser." }] }), review());
+test("a guess about the requirements asks the requester right after the build, keeping the patch", async () => {
+  const issue = await drive(factoryWith(), newIssue(), build({ confidence_score: 6, confidence_reason: "requirements", confidence_note: "The plan names no module.", assumptions: [{ text: "It belongs in the parser." }] }), review());
   assert.equal(issue.state, "needs_info");
   assert.equal(issue.confidence.score, 5, "an open requirements assumption caps it at 5");
   assert.match(issue.question, /confidence 5, below your minimum of 7/);
@@ -79,84 +79,84 @@ test("a guess about the requirements asks the requester right after the build, k
   assert.equal(issue.review, null, "no review was spent on the guess");
 });
 
-test("a workflow edit that guessed is not asked about: it always waits for a human", () => {
+test("a workflow edit that guessed is not asked about: it always waits for a human", async () => {
   const issue = { ...newIssue(), type: "flows" };
   const factory = factoryWith({ paths: [".jaiph/factory/flows/triage.jh"] });
-  factory.settleBuild(issue, build({ confidence_score: 3, confidence_reason: "requirements", assumptions: [{ text: "x" }] }), run);
+  await factory.settleBuild(issue, build({ confidence_score: 3, confidence_reason: "requirements", assumptions: [{ text: "x" }] }), run);
   assert.equal(issue.state, "built");
   assert.equal(issue.confidence.score, 3);
 });
 
-test("a score out of range never fails the build: it is not scored, and the patch waits", () => {
-  const issue = drive(factoryWith(), newIssue(), build({ confidence_score: 0, confidence_note: "" }), review({ quality_score: 11 }));
+test("a score out of range never fails the build: it is not scored, and the patch waits", async () => {
+  const issue = await drive(factoryWith(), newIssue(), build({ confidence_score: 0, confidence_note: "" }), review({ quality_score: 11 }));
   assert.equal(issue.state, "review");
   assert.match(issue.history.find((entry) => entry.to === "built").note, /confidence not scored/);
   assert.equal(issue.merge.reasons.length, 2);
   for (const reason of issue.merge.reasons) assert.match(reason, /not scored/);
 });
 
-test("quality 4 goes back to build with the notes, and to a human after max_review_fixes", () => {
+test("quality 4 goes back to build with the notes, and to a human after max_review_fixes", async () => {
   const factory = factoryWith();
   const issue = newIssue();
   for (let round = 1; round <= POLICY.max_review_fixes; round += 1) {
-    drive(factory, issue, build(), review({ quality_score: 4, quality_note: "No test for the new branch." }));
+    await drive(factory, issue, build(), review({ quality_score: 4, quality_note: "No test for the new branch." }));
     assert.equal(issue.state, "ready", `round ${round}`);
     assert.match(issue.feedback, /^Quality 4 of 10 is below 5: No test for the new branch\./);
     assert.match(issue.history.at(-1).note, new RegExp(`quality 4 is below 5; sent back to build \\(round ${round} of 2\\)`));
     issue.state = "building";
   }
-  drive(factory, issue, build(), review({ quality_score: 4, quality_note: "No test for the new branch." }));
+  await drive(factory, issue, build(), review({ quality_score: 4, quality_note: "No test for the new branch." }));
   assert.equal(issue.state, "review");
   assert.deepEqual(issue.merge.reasons, ["quality 4 is below your minimum of 7: No test for the new branch."]);
 });
 
-test("quality between the rebuild line and the minimum waits for a human without a rebuild", () => {
-  const issue = drive(factoryWith(), newIssue(), build(), review({ quality_score: 6, quality_note: "Docs not updated." }));
+test("quality between the rebuild line and the minimum waits for a human without a rebuild", async () => {
+  const issue = await drive(factoryWith(), newIssue(), build(), review({ quality_score: 6, quality_note: "Docs not updated." }));
   assert.equal(issue.state, "review");
   assert.equal(issue.review_fixes, 0);
   assert.deepEqual(issue.merge.reasons, ["quality 6 is below your minimum of 7: Docs not updated."]);
 });
 
-test("one blocking defect still rejects the patch, whatever the quality", () => {
-  const issue = drive(factoryWith(), newIssue(), build(), review({ status: "reject", notes: "Breaks the API.", quality_score: 9 }));
+test("one blocking defect still rejects the patch, whatever the quality", async () => {
+  const issue = await drive(factoryWith(), newIssue(), build(), review({ status: "reject", notes: "Breaks the API.", quality_score: 9 }));
   assert.equal(issue.state, "ready");
   assert.equal(issue.feedback, "Breaks the API.");
 });
 
-test("high scores never bypass the line limit or the sensitive paths", () => {
-  const long = drive(factoryWith({ lines: 900 }), newIssue(), build({ confidence_score: 10 }), review({ quality_score: 10 }));
+test("high scores never bypass the line limit or the sensitive paths", async () => {
+  const long = await drive(factoryWith({ lines: 900 }), newIssue(), build({ confidence_score: 10 }), review({ quality_score: 10 }));
   assert.equal(long.state, "review");
   assert.deepEqual(long.merge.reasons, ["900 changed lines is over the limit of 200"]);
-  const sensitive = drive(factoryWith({ paths: ["package.json"] }), newIssue(), build({ confidence_score: 10 }), review({ quality_score: 10 }));
+  const sensitive = await drive(factoryWith({ paths: ["package.json"] }), newIssue(), build({ confidence_score: 10 }), review({ quality_score: 10 }));
   assert.equal(sensitive.state, "review");
   assert.match(sensitive.merge.reasons.join(";"), /it touches package\.json/);
 });
 
-test("an unsure reviewer leaves the patch for a person in Review, whatever the scores", () => {
-  const issue = drive(factoryWith(), newIssue(), build(), review({ status: "unsure", notes: "Cannot tell whether the plan is right." }));
+test("an unsure reviewer leaves the patch for a person in Review, whatever the scores", async () => {
+  const issue = await drive(factoryWith(), newIssue(), build(), review({ status: "unsure", notes: "Cannot tell whether the plan is right." }));
   assert.equal(issue.state, "review");
   assert.equal(issue.review_fixes, 0, "unsure is not sent back to build");
   assert.deepEqual(issue.merge.reasons, ["the reviewing agent says \"unsure\""]);
 });
 
-test("a builder that needs an answer asks it, and one that failed goes to Needs attention with its reason", () => {
-  const asked = drive(factoryWith(), newIssue(), build({ status: "needs_info", question: "Which module?" }), review());
+test("a builder that needs an answer asks it, and one that failed goes to Needs attention with its reason", async () => {
+  const asked = await drive(factoryWith(), newIssue(), build({ status: "needs_info", question: "Which module?" }), review());
   assert.equal(asked.state, "needs_info");
   assert.equal(asked.question, "Which module?");
   assert.deepEqual(asked.thread.at(-1), { by: "agent", kind: "question", text: "Which module?" });
   assert.equal(asked.patch, undefined, "no patch is taken");
   const factory = factoryWith();
   factory.needsAttention = (issue, from, message) => Object.assign(issue, { state: "attention", failed_from: from, error: message });
-  const failed = drive(factory, newIssue(), build({ status: "failed", reason: "The plan asks for an API this repository does not have." }), review());
+  const failed = await drive(factory, newIssue(), build({ status: "failed", reason: "The plan asks for an API this repository does not have." }), review());
   assert.equal(failed.state, "attention");
   assert.equal(failed.failed_from, "ready");
   assert.match(failed.error, /could not build this: The plan asks for an API this repository does not have\./);
 });
 
-test("a result without a valid status is a failed run with a clear message", () => {
-  assert.throws(() => factoryWith().settleBuild(newIssue(), { base_sha: "b", check: "passed" }, run), /The build returned no status; it must be one of built, needs_info, failed/);
-  const issue = drive(factoryWith(), newIssue(), build(), review());
+test("a result without a valid status is a failed run with a clear message", async () => {
+  await assert.rejects(async () => factoryWith().settleBuild(newIssue(), { base_sha: "b", check: "passed" }, run), /The build returned no status; it must be one of built, needs_info, failed/);
+  const issue = await drive(factoryWith(), newIssue(), build(), review());
   issue.state = "reviewing";
-  assert.throws(() => factoryWith().settleReview(issue, { recommendation: "merge" }, run), /The agent review returned no status; it must be one of approve, reject, unsure/);
-  assert.throws(() => factoryWith().settleReview(issue, { status: "merge" }, run), /returned the status "merge"/);
+  await assert.rejects(async () => factoryWith().settleReview(issue, { recommendation: "merge" }, run), /The agent review returned no status; it must be one of approve, reject, unsure/);
+  await assert.rejects(async () => factoryWith().settleReview(issue, { status: "merge" }, run), /returned the status "merge"/);
 });

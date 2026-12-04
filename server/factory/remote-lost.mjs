@@ -14,30 +14,30 @@ export function remoteReached(factory, entry) {
 }
 
 // Ends `entry` with `text`, on its issue when a stage of it is running.
-export function failRemoteRun(factory, entry, text) {
+export async function failRemoteRun(factory, entry, text) {
   factory.remoteMisses?.delete(entry.run_id);
-  factory.store.removeActive(entry.run_id);
+  await factory.store.removeActive(entry.run_id);
   void factory.workers?.releaseRun?.(entry.run_id);
   const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
   const stage = entry.stage ? stageKey(entry.stage) : "";
   if (issue && STAGES[stage] && issue.state === STAGES[stage].during) {
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = "failed";
-    factory.needsAttention(issue, STAGES[stage].from, text, `${stageLabel(stage)} failed`);
+    await factory.needsAttention(issue, STAGES[stage].from, text, `${stageLabel(stage)} failed`);
     return;
   }
   factory.log(text);
 }
 
 // Settle found the worker without the run, or its run interrupted.
-export function remoteLost(factory, entry) {
+export async function remoteLost(factory, entry) {
   const host = factory.workers.byRun(entry).host;
-  failRemoteRun(factory, entry, `The agent worker on ${host} no longer has this run: it was probably stopped with the factory. It was not started again on this machine. Retry runs it again.`);
+  await failRemoteRun(factory, entry, `The agent worker on ${host} no longer has this run: it was probably stopped with the factory. It was not started again on this machine. Retry runs it again.`);
 }
 
 // The worker did not answer for this run. Fails it once that has lasted
 // UNREACHABLE_MS; returns whether it did.
-export function remoteUnreached(factory, entry) {
+export async function remoteUnreached(factory, entry) {
   const misses = (factory.remoteMisses ??= new Map());
   const now = factory.clock.wall();
   const first = misses.get(entry.run_id) ?? now;
@@ -45,6 +45,6 @@ export function remoteUnreached(factory, entry) {
   const limit = factory.unreachableMs ?? UNREACHABLE_MS;
   if (now - first < limit) return false;
   const host = factory.workers.byRun(entry).host;
-  failRemoteRun(factory, entry, `The agent worker on ${host} has not answered for ${Math.round((now - first) / 60000)} minutes, so this run was marked failed. It was not started again on this machine. Retry runs it again once the host is back.`);
+  await failRemoteRun(factory, entry, `The agent worker on ${host} has not answered for ${Math.round((now - first) / 60000)} minutes, so this run was marked failed. It was not started again on this machine. Retry runs it again once the host is back.`);
   return true;
 }

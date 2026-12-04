@@ -19,11 +19,11 @@ const auditName = (result, def) => {
 };
 
 // Files the findings of a scheduled run's result. Returns { findings, filed }.
-export function fileFindings(factory, entry, result, runId) {
+export async function fileFindings(factory, entry, result, runId) {
   const findings = result.findings.filter((finding) => finding && typeof finding === "object");
   const name = auditName(result, entry.def);
   let filed = 0;
-  for (const finding of findings) if (factory.fileFinding(finding, name, runId)) filed += 1;
+  for (const finding of findings) if (await factory.fileFinding(finding, name, runId)) filed += 1;
   return { findings: findings.length, filed };
 }
 
@@ -47,7 +47,7 @@ function evidenceUntrusted(factory, finding) {
 // whose fix was delivered is filed again, because it has come back.
 // A finding that proposes a workflow change is a workflow edit (it always
 // needs a human). Evidence from an untrusted issue marks this one untrusted.
-export function fileFinding(factory, finding, source, runId) {
+export async function fileFinding(factory, finding, source, runId) {
   const fingerprint = String(finding.fingerprint ?? "");
   // The newest issue filed for the same root cause, if any.
   const known = fingerprint && factory.store.listIssues().find((issue) => issue.fingerprint === fingerprint);
@@ -60,7 +60,7 @@ export function fileFinding(factory, finding, source, runId) {
     `_Filed by the ${source} audit (run ${runId})._`,
     known ? `_Seen before as ${known.id}, which was delivered. It is back._` : "",
   ].filter(Boolean).join("\n\n");
-  factory.store.createIssue({
+  await factory.store.createIssue({
     title: finding.title,
     body,
     source: `audit:${source}`,

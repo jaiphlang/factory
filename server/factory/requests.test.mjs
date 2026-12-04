@@ -65,7 +65,7 @@ async function twoRequests() {
 
 test("two successive requests both reach the builder's feedback, oldest first, with dates", async () => {
   const { issue, factory } = await twoRequests();
-  const { feedback, prior_patch: prior } = stageCall(factory, "build", issue)[1];
+  const { feedback, prior_patch: prior } = (await stageCall(factory, "build", issue))[1];
   assert.equal(feedback, [
     `${REQUESTS_HEADING}:`,
     "",
@@ -100,14 +100,14 @@ test("approving the plan starts a fresh list", async () => {
 
 test("a new triage starts a fresh list", async () => {
   const { issue, factory } = await twoRequests();
-  settleTriage(factory, issue, { status: "planned", reason: "", question: "", form: "", tasks: [{ kind: "chore", risk: 5, summary: "s", title: "t", plan: "### Goal\nAgain." }] });
+  await settleTriage(factory, issue, { status: "planned", reason: "", question: "", form: "", tasks: [{ kind: "chore", risk: 5, summary: "s", title: "t", plan: "### Goal\nAgain." }] });
   assert.equal(requestsText(factory, issue), "");
 });
 
 test("an issue from before the list passes its feedback on as it is", async () => {
   const issue = { ...planned(), state: "ready", feedback: "Rename it." };
   const factory = fakeFactory(issue);
-  assert.equal(stageCall(factory, "build", issue)[1].feedback, "Rename it.");
+  assert.equal((await stageCall(factory, "build", issue))[1].feedback, "Rename it.");
   issue.state = "review";
   await act(factory, issue.id, "request_changes", { text: "Also add a test." });
   assert.equal(issue.requests_from, 0);
@@ -116,7 +116,7 @@ test("an issue from before the list passes its feedback on as it is", async () =
 
 test("the agent review and Integrate's recover get the list after the plan", async () => {
   const { issue, factory } = await twoRequests();
-  for (const plan of [stageCall(factory, "review", issue)[1].plan, agentPlan(factory, issue, "integrate")]) {
+  for (const plan of [(await stageCall(factory, "review", issue))[1].plan, agentPlan(factory, issue, "integrate")]) {
     assert.ok(plan.startsWith("### Goal\nDo it.\n\n## Change requests so far"));
     assert.match(plan, /Keep the old name\.[\s\S]*Add a test\./);
   }
@@ -142,27 +142,27 @@ test("a long list clips older requests to their first lines and keeps the newest
   assert.ok(tight.includes("third line 40"));
 });
 
-test("a patch left by a build stopped for time is the previous attempt, with a note that it is unfinished", () => {
+test("a patch left by a build stopped for time is the previous attempt, with a note that it is unfinished", async () => {
   const issue = { ...planned(), state: "ready", feedback: "", patch: { stage: "partial", id: "p1" } };
   const factory = fakeFactory(issue);
-  const { feedback, prior_patch: prior } = stageCall(factory, "build", issue)[1];
+  const { feedback, prior_patch: prior } = (await stageCall(factory, "build", issue))[1];
   assert.equal(prior, "/handoff/I-1.patch");
   assert.equal(feedback, UNFINISHED);
   assert.match(feedback, /stopped at its time budget and is unfinished/);
   assert.match(feedback, /"dropped"/, "it does not claim the work is there when the replay was dropped");
   issue.type = "flows";
-  assert.equal(stageCall(factory, "build", issue)[1].prior_patch, "/handoff/I-1.patch", "a rewire continues too");
+  assert.equal((await stageCall(factory, "build", issue))[1].prior_patch, "/handoff/I-1.patch", "a rewire continues too");
 });
 
-test("without a stored partial patch, or on a build from a clean base, there is no previous attempt", () => {
+test("without a stored partial patch, or on a build from a clean base, there is no previous attempt", async () => {
   const issue = { ...planned(), state: "ready", feedback: "", patch: { stage: "built", id: "p1" } };
   const factory = fakeFactory(issue);
-  assert.equal(stageCall(factory, "build", issue)[1].prior_patch, "");
-  assert.equal(stageCall(factory, "build", issue)[1].feedback, "");
+  assert.equal((await stageCall(factory, "build", issue))[1].prior_patch, "");
+  assert.equal((await stageCall(factory, "build", issue))[1].feedback, "");
   issue.patch.stage = "partial";
   issue.fresh = true;
-  assert.equal(stageCall(factory, "build", issue)[1].prior_patch, "");
-  assert.equal(stageCall(factory, "build", issue)[1].feedback, "");
+  assert.equal((await stageCall(factory, "build", issue))[1].prior_patch, "");
+  assert.equal((await stageCall(factory, "build", issue))[1].feedback, "");
 });
 
 test("a requested-changes round after a partial patch keeps both texts, and a built patch replaces the note", async () => {

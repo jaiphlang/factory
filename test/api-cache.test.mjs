@@ -61,7 +61,7 @@ test("a write drops every cached answer, and a GET from before it is not kept", 
   answers = {};
 });
 
-test("changes only the page knows about redraw from the cache; writes refresh", () => {
+test("changes only the page knows about redraw from the cache; writes refresh", async () => {
   const app = read("web/app.js");
   assert.match(app, /hashchange", \(\) => refresh\(true, "navigate"\)/);
   assert.match(read("web/lib/state.js"), /redraw: \(\) => hooks\.refresh\(true, "redraw"\)/);

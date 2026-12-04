@@ -25,11 +25,11 @@ export async function cancelActiveRun(factory, issue, who) {
   await cancelRun(factory, entry, who, alreadyFinished);
   // Settle may have already taken the entry; do not overwrite a finished run.
   if (!factory.store.state.active.some((item) => item.run_id === entry.run_id)) return false;
-  factory.store.update(issue, (draft) => {
+  await factory.store.update(issue, (draft) => {
     const record = draft.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = "cancelled";
   });
-  factory.store.removeActive(entry.run_id);
+  await factory.store.removeActive(entry.run_id);
   await factory.workers?.releaseRun?.(entry.run_id);
   return true;
 }
@@ -84,7 +84,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // A delegated issue stays with the child. The note is recorded; the
       // poll keeps following the child, and this factory does not build it.
       if (issue.state === "delegated") {
-        write((draft, op) => op.say(actor, "comment", note));
+        await write((draft, op) => op.say(actor, "comment", note));
         break;
       }
       // Any other open issue goes back to triage. Cancel an in-flight run
@@ -92,7 +92,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} added a note to ${issue.id}` });
       refresh();
       const requeue = !CLOSED_STATES.includes(issue.state);
-      write((draft, op) => {
+      await write((draft, op) => {
         // Sending it back ends a finished delegation, so a later question is ours.
         if (requeue) draft.delegated = null;
         op.say(actor, "comment", note);
@@ -104,12 +104,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       // Only the order among waiting issues changes; a running one keeps running.
       if (CLOSED_STATES.includes(issue.state)) throw new ActionError(`the priority of ${issue.id} cannot change while it is ${issue.state}`);
       if (!isPriority(priority)) throw new ActionError(`priority must be one of ${PRIORITIES.join(", ")}`);
-      write((draft) => recordFieldChange(draft, "priority", priority, actor));
+      await write((draft) => recordFieldChange(draft, "priority", priority, actor));
       break;
     case "answer":
       expect("needs_info");
       requireNote("an answer");
-      write((draft, op) => {
+      await write((draft, op) => {
         // An answer takes back an issue a child factory did not finish: it is triaged here.
         draft.delegated = null;
         op.say(actor, "answer", note);
@@ -122,7 +122,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       break;
     case "approve_plan":
       expect("plan_review");
-      write((draft, op) => {
+      await write((draft, op) => {
         if (typeof plan === "string" && plan.trim() && plan !== draft.plan) {
           draft.plan = plan;
           op.say(actor, "edited plan", "The plan was edited before approval.");
@@ -137,7 +137,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
     case "revise_plan":
       expect("plan_review");
       requireNote("feedback for the new plan");
-      write((draft, op) => {
+      await write((draft, op) => {
         op.say(actor, "plan feedback", note);
         op.transition("queued", actor, "plan sent back for revision");
       });
@@ -147,7 +147,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       if (delegatedResult(issue)) {
         // Nothing lands here: the change is in the child's repository.
         // Drop any earlier approval so the tick does not land the old patch.
-        write((draft, op) => {
+        await write((draft, op) => {
           draft.approved_patch_id = "";
           draft.approved_change_id = "";
           op.transition("done", actor, `result on ${draft.delegated.child} approved`);
@@ -159,7 +159,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       }
       // What you approve is this exact change; Integrate lands it. If
       // resolving a conflict changes it, it comes back to review.
-      write((draft, op) => {
+      await write((draft, op) => {
         draft.approved_patch_id = draft.patch.id;
         draft.approved_change_id = draft.patch.change_id ?? "";
         op.transition("approved", actor, "patch approved");
@@ -173,10 +173,10 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} requested changes on ${issue.id}` });
       refresh();
       if (!["review", "attention"].includes(issue.state)) {
-        write((draft, op) => op.say(actor, "requested changes", note));
+        await write((draft, op) => op.say(actor, "requested changes", note));
         throw new ActionError(racedReason(issue));
       }
-      write((draft, op) => {
+      await write((draft, op) => {
         // Kept in the thread; the builder and reviewers get every request
         // since the plan was approved (requests.mjs). An issue from before
         // that list existed starts it here.
@@ -199,7 +199,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       expect("attention");
       if (issue.type !== "patch" || !["approved", "built", "reviewed"].includes(issue.failed_from)) throw new ActionError(`"send_to_build" is for a submitted patch that failed in Integrate; ${issue.id} is not one`);
       if (issue.after_closed) throw new ActionError(`${issue.id} waits because ${issue.after_closed} closed, not because it failed; retry to integrate it anyway`);
-      write((draft, op) => {
+      await write((draft, op) => {
         draft.feedback = note || `The submitted patch failed in Integrate. Fix it, keeping the submitted change:\n\n${draft.error}`;
         draft.fresh = false;
         draft.error = "";
@@ -218,10 +218,10 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       await cancelActiveRun(factory, issue, { caller: "human", reason: `${actor} rejected ${issue.id}` });
       refresh();
       if (!REJECTABLE.includes(issue.state)) {
-        if (note) write((draft, op) => op.say(actor, "rejected", note));
+        if (note) await write((draft, op) => op.say(actor, "rejected", note));
         throw new ActionError(racedReason(issue));
       }
-      write((draft, op) => {
+      await write((draft, op) => {
         if (note) op.say(actor, "rejected", note);
         op.transition("rejected", actor, "rejected");
       });
@@ -230,7 +230,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
     }
     case "retry":
       expect("attention");
-      write((draft, op) => {
+      await write((draft, op) => {
         draft.error = "";
         draft.fresh = Boolean(fresh);
         draft.limit_retries = 0;
@@ -242,7 +242,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
       break;
     case "reopen":
       expect("rejected");
-      write((draft, op) => {
+      await write((draft, op) => {
         draft.review_fixes = 0;
         // A rejection ends the delegation. Reopening triages the issue here.
         draft.delegated = null;
@@ -266,6 +266,6 @@ export async function cancelIssue(factory, id, by = "human") {
   const entry = factory.store.state.active.find((item) => item.issue === id || item.batch?.includes(id));
   if (!entry) throw new ActionError(`${id} has no run in flight`);
   // Marked first, so settling reads it as your cancel, not as a failure.
-  markCancelled(factory, entry, { caller: by, reason: `${id} cancelled from the issue page` });
+  await markCancelled(factory, entry, { caller: by, reason: `${id} cancelled from the issue page` });
   await factory.workers.byRun(entry).cancel(entry.run_id);
 }

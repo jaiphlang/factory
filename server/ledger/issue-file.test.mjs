@@ -21,14 +21,14 @@ const issue = {
   ],
 };
 
-test("an issue file round-trips exactly, whatever the text contains", () => {
+test("an issue file round-trips exactly, whatever the text contains", async () => {
   const text = serializeIssue(issue);
   const back = parseIssue(text);
   assert.deepEqual({ ...back, history: undefined, runs: undefined }, { ...issue, history: undefined, runs: undefined });
   assert.equal(serializeIssue(back), text);
 });
 
-test("the file reads as Markdown: a title, then the request", () => {
+test("the file reads as Markdown: a title, then the request", async () => {
   const text = serializeIssue(issue);
   assert.match(text, /^---\nid: "I-0007"\n/);
   assert.match(text, /\n# I-0007: Fix the flaky retry test\n/);
@@ -36,7 +36,7 @@ test("the file reads as Markdown: a title, then the request", () => {
   assert.match(text, /\n\\<!-- factory:section plan -->\nnot a real section/, "a forged marker in the request is escaped");
 });
 
-test("a file written before tier, effort, delegation and forms existed still loads", () => {
+test("a file written before tier, effort, delegation and forms existed still loads", async () => {
   const old = serializeIssue(issue).replace(/^(tier|effort|delegated|form|requests_from|child|hold): .*\n/gm, "");
   const back = parseIssue(old);
   assert.equal(back.tier, undefined);
@@ -48,7 +48,7 @@ test("a file written before tier, effort, delegation and forms existed still loa
   assert.equal(back.title, issue.title);
 });
 
-test("a file written before priorities existed loads as medium; a set one round-trips", () => {
+test("a file written before priorities existed loads as medium; a set one round-trips", async () => {
   const old = serializeIssue(issue).replace(/^priority: .*\n/m, "");
   assert.equal(parseIssue(old).priority, "medium");
   assert.equal(parseIssue(serializeIssue({ ...issue, priority: "low" })).priority, "low");
@@ -57,7 +57,7 @@ test("a file written before priorities existed loads as medium; a set one round-
   assert.match(serializeIssue(issue), /\npriority: "high"\n/);
 });
 
-test("a file that named a model loads it as a tier", () => {
+test("a file that named a model loads it as a tier", async () => {
   for (const [model, tier] of [["sonnet", "quick"], ["opus", "deep"], ["", ""]]) {
     const old = serializeIssue(issue).replace(/^tier: .*$/m, `model: ${JSON.stringify(model)}`);
     const back = parseIssue(old);
@@ -66,20 +66,20 @@ test("a file that named a model loads it as a tier", () => {
   }
 });
 
-test("an old issue file with a risk label loads as a number", () => {
+test("an old issue file with a risk label loads as a number", async () => {
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: "high" })).risk, 10);
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: "low" })).risk, 2);
   assert.equal(parseIssue(serializeIssue({ ...issue, risk: 4 })).risk, 4);
 });
 
-test("serializeIssue does not write severity; an old header still parses the key", () => {
+test("serializeIssue does not write severity; an old header still parses the key", async () => {
   assert.equal(/\nseverity: /.test(serializeIssue(issue)), false);
   const old = serializeIssue(issue).replace(/\npriority: /, "\nseverity: \"high\"\npriority: ");
   assert.equal(parseIssue(old).severity, "high");
   assert.equal(/\nseverity: /.test(serializeIssue({ ...issue, severity: "high" })), false);
 });
 
-test("a file written before suggested_risk existed still loads; a set one round-trips", () => {
+test("a file written before suggested_risk existed still loads; a set one round-trips", async () => {
   const old = serializeIssue(issue).replace(/^suggested_risk: .*\n/m, "");
   assert.equal(parseIssue(old).suggested_risk, undefined);
   assert.equal(parseIssue(serializeIssue({ ...issue, suggested_risk: 7 })).suggested_risk, 7);

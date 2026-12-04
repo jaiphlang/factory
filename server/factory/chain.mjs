@@ -14,10 +14,10 @@ export function knownChild(factory, id) {
   return allChildren(factory).some((child) => child.id === name) ? name : "";
 }
 
-function remember(factory, issue, text) {
+async function remember(factory, issue, text) {
   if ((issue.hold ?? "") === text) return;
   if (!text && issue.hold == null) return;
-  factory.store.update(issue, (draft) => {
+  await factory.store.update(issue, (draft) => {
     draft.hold = text;
   });
 }
@@ -25,7 +25,7 @@ function remember(factory, issue, text) {
 // The split request names the part that failed or was rejected, with the
 // same sentence the waiting part shows. A chain that is merely running
 // names nothing here: each part already shows what it waits for.
-function noteParents(factory, issues) {
+async function noteParents(factory, issues) {
   for (const parent of issues) {
     if (parent.state !== "split") continue;
     let text = "";
@@ -37,16 +37,16 @@ function noteParents(factory, issues) {
       text = reasonFor(target, part.after);
       break;
     }
-    remember(factory, parent, text);
+    await remember(factory, parent, text);
   }
 }
 
 // A part filed because its predecessor looked landed. Reject after the
 // child reported done sends it back to ready. The child's issue id is kept
 // so a later release follows that issue instead of filing another.
-function holdBack(factory, issue, why) {
+async function holdBack(factory, issue, why) {
   const record = issue.delegated;
-  factory.store.update(issue, (draft, op) => {
+  await factory.store.update(issue, (draft, op) => {
     draft.delegated = record?.issue
       ? { child: record.child, issue: record.issue, state: "held", error: "", ...(record.at ? { at: record.at } : {}) }
       : null;
@@ -61,22 +61,22 @@ export async function advanceChains(factory, issues = factory.store.listIssues()
     if (issue.state !== "delegated" || !issue.child || !issue.after) continue;
     const target = factory.store.getIssue(issue.after);
     if (landed(target) || !stuck(target)) continue;
-    holdBack(factory, issue, reasonFor(target, issue.after));
+    await holdBack(factory, issue, reasonFor(target, issue.after));
   }
   for (const issue of issues) {
     if (issue.state !== "ready" || !issue.child) continue;
     const target = issue.after ? factory.store.getIssue(issue.after) : null;
     if (issue.after && !landed(target)) {
-      remember(factory, issue, "");
+      await remember(factory, issue, "");
       continue;
     }
     try {
       await factory.delegate(issue.id, issue.child);
-      remember(factory, issue, "");
+      await remember(factory, issue, "");
     } catch (error) {
       if (issue.hold !== error.message) factory.log(`chain ${issue.id}: ${error.message}`);
-      remember(factory, issue, error.message);
+      await remember(factory, issue, error.message);
     }
   }
-  noteParents(factory, issues);
+  await noteParents(factory, issues);
 }

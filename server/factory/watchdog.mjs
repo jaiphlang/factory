@@ -93,9 +93,9 @@ export function journalActivity(events) {
 }
 
 // One sentence in Activity, and on the issue when there is one.
-function tell(factory, issue, text) {
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue?.id ?? "", by: "watchdog", note: text });
-  if (issue) factory.store.say(issue, "watchdog", "comment", text);
+async function tell(factory, issue, text) {
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue?.id ?? "", by: "watchdog", note: text });
+  if (issue) await factory.store.say(issue, "watchdog", "comment", text);
   factory.log(`watchdog: ${issue ? `${issue.id}: ` : ""}${text}`);
 }
 
@@ -103,16 +103,16 @@ function tell(factory, issue, text) {
 // goes to attention instead, and nothing more is done. `why` is what went
 // wrong, as a clause; `more` follows the message then. Returns whether the
 // fix may go ahead.
-export function intervene(factory, issue, stage, why, more = "") {
+export async function intervene(factory, issue, stage, why, more = "") {
   const key = stageKey(stage);
   const count = issue.interventions ?? 0;
   if (count >= MAX_INTERVENTIONS) {
-    factory.needsAttention(issue, STAGES[key].from,
+    await factory.needsAttention(issue, STAGES[key].from,
       `${why} after ${count} fixes in a row, so the watchdog stopped and left it for you to retry or reject.${more ? `\n\n${more}` : ""}`,
       `the watchdog stopped after ${count} fixes in a row`);
     return false;
   }
-  factory.store.update(issue, (draft) => {
+  await factory.store.update(issue, (draft) => {
     draft.interventions = count + 1;
   });
   return true;
@@ -121,14 +121,14 @@ export function intervene(factory, issue, stage, why, more = "") {
 // Puts an issue whose run is gone back where its stage starts, with one
 // sentence: `why`, then what the watchdog did (`did`). A landing may have
 // committed before it stopped, so it waits for a human instead.
-function requeue(factory, issue, stage, why, did = "put it back in line") {
+async function requeue(factory, issue, stage, why, did = "put it back in line") {
   const key = stageKey(stage);
   if (key === "land") {
-    factory.needsAttention(issue, STAGES.land.from, `${why}, and the landing may have committed, so check the clone, then retry or reject.`, "the watchdog found the landing without its run");
+    await factory.needsAttention(issue, STAGES.land.from, `${why}, and the landing may have committed, so check the clone, then retry or reject.`, "the watchdog found the landing without its run");
     return;
   }
-  if (!intervene(factory, issue, key, why)) return;
-  factory.store.transition(issue, STAGES[key].from, "watchdog", `${why}, so the watchdog ${did} (fix ${issue.interventions} of ${MAX_INTERVENTIONS}).`);
+  if (!await intervene(factory, issue, key, why)) return;
+  await factory.store.transition(issue, STAGES[key].from, "watchdog", `${why}, so the watchdog ${did} (fix ${issue.interventions} of ${MAX_INTERVENTIONS}).`);
 }
 
 // Whether `id` has held since at least `ms` ago. Conditions not seen in a
@@ -139,7 +139,7 @@ function held(state, seen, id, now, ms) {
   return now - state.since.get(id) >= ms;
 }
 
-function orphans(factory, state, seen, now) {
+async function orphans(factory, state, seen, now) {
   // An Integrate run holds every issue of its batch.
   const running = new Set(factory.store.state.active.flatMap((entry) => [entry.issue, ...(entry.batch ?? [])]).filter(Boolean));
   for (const issue of factory.store.listIssues()) {
@@ -148,7 +148,7 @@ function orphans(factory, state, seen, now) {
     const id = `orphan:${issue.id}`;
     if (!held(state, seen, id, now, ORPHAN_GRACE_MS)) continue;
     state.since.delete(id);
-    requeue(factory, issue, stageKey(stage), `The issue was ${issue.state} with no ${stageLabel(stage)} run in flight`);
+    await requeue(factory, issue, stageKey(stage), `The issue was ${issue.state} with no ${stageLabel(stage)} run in flight`);
   }
 }
 
@@ -159,12 +159,12 @@ async function staleRuns(factory) {
   for (const entry of [...factory.store.state.active]) {
     const worker = factory.workers.byRun(entry);
     if (!worker?.down || current.includes(worker)) continue;
-    factory.store.removeActive(entry.run_id);
+    await factory.store.removeActive(entry.run_id);
     await factory.workers?.releaseRun?.(entry.run_id);
     const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
     const why = `The worker running ${entry.def} run ${short(entry.run_id)} is gone`;
-    if (issue && entry.stage && issue.state === STAGES[stageKey(entry.stage)]?.during) requeue(factory, issue, entry.stage, why, "cleared the run and put the issue back in line");
-    else tell(factory, null, `${why}, so the watchdog cleared the run.`);
+    if (issue && entry.stage && issue.state === STAGES[stageKey(entry.stage)]?.during) await requeue(factory, issue, entry.stage, why, "cleared the run and put the issue back in line");
+    else await tell(factory, null, `${why}, so the watchdog cleared the run.`);
   }
 }
 
@@ -178,7 +178,7 @@ async function revive(factory, state, symptoms, now) {
       try {
         await worker.start();
         state.revived.delete(worker.role);
-        tell(factory, null, `The ${worker.label} stopped and its own restart failed, so the watchdog started it again.`);
+        await tell(factory, null, `The ${worker.label} stopped and its own restart failed, so the watchdog started it again.`);
         continue;
       } catch (error) {
         state.revived.set(worker.role, { at: now, error: error.message });
@@ -272,7 +272,7 @@ const symptomId = (symptom) => `${symptom.type}:${symptom.run_id ?? symptom.work
 
 // Says each new symptom once, in its one sentence, in Activity and on its
 // issue: a run's once while the run is in flight, another once while it holds.
-function announce(factory, state, symptoms) {
+async function announce(factory, state, symptoms) {
   const active = new Set(factory.store.state.active.map((entry) => entry.run_id));
   const ids = new Set(symptoms.map(symptomId));
   for (const [id, runId] of state.told) if (runId ? !active.has(runId) : !ids.has(id)) state.told.delete(id);
@@ -282,19 +282,19 @@ function announce(factory, state, symptoms) {
     state.told.set(id, symptom.run_id ?? "");
     // A repeating tick error already has its banner and its one issue.
     if (symptom.type === "tick_error") factory.log(`watchdog: ${symptom.text}`);
-    else tell(factory, symptom.issue ? factory.store.getIssue(symptom.issue) : null, symptom.text);
+    else await tell(factory, symptom.issue ? factory.store.getIssue(symptom.issue) : null, symptom.text);
   }
 }
 
 // A pause since the last tick: said once, and the timers the watchdog
 // holds move on by it.
-function wake(factory, state, now, mono) {
+async function wake(factory, state, now, mono) {
   const graceMs = (factory.policy.pause_grace_minutes ?? 5) * 60000;
   const pause = notePause(state, now, mono, { tickMs: factory.config?.tickMs, graceMs });
   if (!pause) return;
   for (const [id, since] of state.since) state.since.set(id, since + pause.ms);
   const resume = graceMs ? `in ${minutes(graceMs)} minutes` : "now";
-  tell(factory, null, `The machine was asleep or paused for ${minutes(pause.ms)} minutes, so the watchdog leaves that time out of its stall checks and resumes them ${resume}.`);
+  await tell(factory, null, `The machine was asleep or paused for ${minutes(pause.ms)} minutes, so the watchdog leaves that time out of its stall checks and resumes them ${resume}.`);
 }
 
 // The watchdog's pass, at the end of every tick (also paused, or after the
@@ -302,10 +302,10 @@ function wake(factory, state, now, mono) {
 // milliseconds; without `mono` (a pass outside the tick) no pause is measured.
 export async function watch(factory, now = Date.now(), mono = null) {
   const state = stateOf(factory);
-  if (mono !== null) wake(factory, state, now, mono);
+  if (mono !== null) await wake(factory, state, now, mono);
   const seen = new Set();
   const symptoms = [];
-  orphans(factory, state, seen, now);
+  await orphans(factory, state, seen, now);
   await staleRuns(factory);
   await revive(factory, state, symptoms, now);
   const over = runs(factory, state, symptoms, now);
@@ -318,7 +318,7 @@ export async function watch(factory, now = Date.now(), mono = null) {
   const at = new Date(now).toISOString();
   const before = new Map(state.symptoms.map((symptom) => [symptomId(symptom), symptom.since]));
   state.symptoms = symptoms.map((symptom) => ({ ...symptom, since: before.get(symptomId(symptom)) ?? at }));
-  announce(factory, state, state.symptoms);
+  await announce(factory, state, state.symptoms);
 }
 
 // What the watchdog sees now, for the doctor and /api/status: each symptom

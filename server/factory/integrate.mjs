@@ -23,9 +23,15 @@ export const INTEGRATE_DEF = "integrate";
 
 // The approved issues Integrate takes, in landing order: by priority, then
 // oldest. A submitted patch waits for its `after` here.
-export function mergeable(factory, issues) {
-  const waits = (issue) => issue.type === "patch" && Boolean(factory.waitingFor(issue));
-  return byPriority(issues).filter((issue) => issue.state === "approved" && issue.patch && !waits(issue));
+export async function mergeable(factory, issues) {
+  const taken = [];
+  for (const issue of byPriority(issues)) {
+    if (issue.state !== "approved" || !issue.patch) continue;
+    // A dependency that will never land sends the issue to a person (after-links.mjs).
+    if (issue.type === "patch" && (await factory.waitingFor(issue))) continue;
+    taken.push(issue);
+  }
+  return taken;
 }
 
 const alone = (factory, issue) => factory.changesWorkflows(issue);
@@ -33,8 +39,8 @@ const alone = (factory, issue) => factory.changesWorkflows(issue);
 // The batch Integrate takes next, in landing order, or null when nothing
 // is approved. Consecutive patches up to check_batch; a workflow change, or
 // a head a batch failed to run on, goes alone.
-export function nextBatch(factory, issues) {
-  const ready = mergeable(factory, issues);
+export async function nextBatch(factory, issues) {
+  const ready = await mergeable(factory, issues);
   if (ready.length === 0) return null;
   const [first] = ready;
   const size = factory.policy.check_batch ?? 1;
@@ -72,11 +78,12 @@ function strongest(members) {
 export async function startIntegrate(factory, members) {
   const head = factory.repo.head();
   const ids = members.map((issue) => issue.id);
-  const patches = members.map((issue) => {
-    const text = integrationPatch(factory, issue);
+  const patches = [];
+  for (const issue of members) {
+    const text = await integrationPatch(factory, issue);
     if (text === null) throw new Error(`${issue.id} has no stored patch`);
-    return handOff(factory, `${issue.id}.integrate.patch`, text);
-  });
+    patches.push(handOff(factory, `${issue.id}.integrate.patch`, text));
+  }
   const plans = members.map((issue) => handOff(factory, `${issue.id}.plan.md`, agentPlan(factory, issue, INTEGRATE_DEF)));
   const label = members.length > 1 ? `integrate (batch of ${members.length})` : "";
   const args = { ids: ids.join("\n"), patches: patches.join("\n"), plans: plans.join("\n"), base_sha: head, ...strongest(members) };
@@ -93,7 +100,7 @@ export async function startIntegrate(factory, members) {
   const at = new Date().toISOString();
   const note = members.length > 1 ? `starting integrate: a batch of ${members.length} (${ids.join(", ")})` : "starting integrate";
   for (const issue of members) {
-    factory.store.update(issue, (draft) => {
+    await factory.store.update(issue, (draft) => {
       delete draft.waiting;
       draft.history.push({ at, from: draft.state, to: "merging", by: "factory", note });
       draft.state = "merging";

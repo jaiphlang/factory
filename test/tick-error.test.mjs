@@ -53,51 +53,51 @@ function factory() {
 }
 const RAW = "agent worker exited with code 1 before listening:\nE_ENV_MISSING flows/a.jh KEY_ONE";
 
-test("a repeating tick error opens exactly one issue, updates it, and closes it when the error stops", () => {
+test("a repeating tick error opens exactly one issue, updates it, and closes it when the error stops", async () => {
   const f = factory();
   const t0 = 1_000_000;
-  recordTickError(f, RAW, t0);
-  recordTickError(f, RAW, t0 + 60_000);
+  await recordTickError(f, RAW, t0);
+  await recordTickError(f, RAW, t0 + 60_000);
   assert.equal(f.store.listIssues().length, 0, "a short-lived error is only a banner");
   assert.match(f.lastError, /KEY_ONE/);
-  recordTickError(f, RAW, t0 + REPEAT_MS + 1);
-  recordTickError(f, RAW + "\nmore", t0 + REPEAT_MS + 5000);
-  recordTickError(f, RAW, t0 + REPEAT_MS + 9000);
+  await recordTickError(f, RAW, t0 + REPEAT_MS + 1);
+  await recordTickError(f, RAW + "\nmore", t0 + REPEAT_MS + 5000);
+  await recordTickError(f, RAW, t0 + REPEAT_MS + 9000);
   const issues = f.store.listIssues();
   assert.equal(issues.length, 1);
   assert.match(issues[0].body, /KEY_ONE/);
   assert.equal(issues[0].priority, "high");
   assert.equal("severity" in issues[0], false);
-  clearTickError(f);
+  await clearTickError(f);
   assert.equal(f.lastError, "");
   assert.equal(f.store.listIssues()[0].state, "rejected");
-  recordTickError(f, RAW, t0 + 10 * REPEAT_MS);
-  recordTickError(f, RAW, t0 + 12 * REPEAT_MS);
+  await recordTickError(f, RAW, t0 + 10 * REPEAT_MS);
+  await recordTickError(f, RAW, t0 + 12 * REPEAT_MS);
   assert.equal(f.store.listIssues().length, 2, "a new episode opens a new issue");
 });
 
-test("an issue already in progress is left open with a note when the error stops", () => {
+test("an issue already in progress is left open with a note when the error stops", async () => {
   const f = factory();
-  recordTickError(f, RAW, 0);
-  recordTickError(f, RAW, REPEAT_MS + 1);
+  await recordTickError(f, RAW, 0);
+  await recordTickError(f, RAW, REPEAT_MS + 1);
   const [issue] = f.store.listIssues();
-  f.store.transition(issue, "building", "factory");
-  clearTickError(f);
+  await f.store.transition(issue, "building", "factory");
+  await clearTickError(f);
   assert.equal(f.store.getIssue(issue.id).state, "building");
   assert.equal(f.store.getIssue(issue.id).thread.at(-1).kind, "comment");
 });
 
-test("an issue holding the patch its build asked about is not closed as unstarted", () => {
+test("an issue holding the patch its build asked about is not closed as unstarted", async () => {
   const f = factory();
-  recordTickError(f, RAW, 0);
-  recordTickError(f, RAW, REPEAT_MS + 1);
+  await recordTickError(f, RAW, 0);
+  await recordTickError(f, RAW, REPEAT_MS + 1);
   const [issue] = f.store.listIssues();
-  f.store.update(issue, (draft, op) => {
+  await f.store.update(issue, (draft, op) => {
     draft.patch = { stage: "built", check: "passed", paths: ["a.js"] };
     op.transition("building", "factory");
   });
-  f.store.transition(issue, "needs_info", "agent", "the builder guessed about the requirements");
-  clearTickError(f);
+  await f.store.transition(issue, "needs_info", "agent", "the builder guessed about the requirements");
+  await clearTickError(f);
   assert.equal(f.store.getIssue(issue.id).state, "needs_info", "its patch is not dropped by closing it");
   assert.equal(f.store.getIssue(issue.id).thread.at(-1).kind, "comment");
 });

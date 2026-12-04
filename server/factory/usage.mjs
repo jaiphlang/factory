@@ -57,7 +57,7 @@ export async function probeQuota(factory, now = Date.now()) {
   const readings = fullReadings(factory, state.usage?.readings, now);
   for (const provider of Object.keys(readings)) readings[provider] = { ...readings[provider], out_of_quota: provider !== due };
   state.quota_probes = { ...probes, [due]: new Date(now).toISOString() };
-  factory.store.saveState();
+  await factory.store.saveState();
   try {
     await factory.dispatch("agent_ping", { readings: JSON.stringify(readings) }, { by: "factory", probe: due });
     factory.log(`${due} is out of quota; probing it with one ping`);
@@ -67,7 +67,7 @@ export async function probeQuota(factory, now = Date.now()) {
 }
 
 // A probe ended: success ends the mark, a usage limit renews it.
-export function settleQuotaProbe(factory, entry, status, text) {
+export async function settleQuotaProbe(factory, entry, status, text) {
   const provider = entry.probe;
   const marks = { ...(factory.store.state.out_of_quota ?? {}) };
   if (status === "succeeded") {
@@ -77,7 +77,7 @@ export function settleQuotaProbe(factory, entry, status, text) {
     marks[provider] = new Date().toISOString();
   }
   factory.store.state.out_of_quota = marks;
-  factory.store.saveState();
+  await factory.store.saveState();
 }
 
 // While an agent the capacity check chose for a tier is out of quota, the
@@ -165,13 +165,13 @@ export function failedPromptProvider(factory, runId) {
 }
 
 // Marks `provider` out of quota from now (outOfQuota).
-export function markOutOfQuota(factory, provider, at = new Date().toISOString()) {
+export async function markOutOfQuota(factory, provider, at = new Date().toISOString()) {
   if (!provider) return;
   factory.store.state.out_of_quota = { ...(factory.store.state.out_of_quota ?? {}), [provider]: at };
-  factory.store.saveState();
+  await factory.store.saveState();
 }
 
-function probe(factory, by) {
+async function probe(factory, by) {
   return factory.dispatch("capacity", { credentials: credentials(factory) }, { by });
 }
 
@@ -214,16 +214,16 @@ export function checkCapacity(factory, by = "human") {
 // the run's last prompt failed (not a stage that refused to start for want
 // of capacity, which ran none), its provider is out of quota. settle.mjs
 // calls this as "<stage> of <issue id> stopped on a usage limit…".
-export function capacityExhausted(factory, detail, now = Date.now()) {
+export async function capacityExhausted(factory, detail, now = Date.now()) {
   const id = /\bof (\S+) stopped on a usage limit/.exec(String(detail))?.[1];
   const issue = id ? factory.store.getIssue?.(id) : null;
-  markOutOfQuota(factory, failedPromptProvider(factory, issue?.runs?.at(-1)?.run_id), new Date(now).toISOString());
+  await markOutOfQuota(factory, failedPromptProvider(factory, issue?.runs?.at(-1)?.run_id), new Date(now).toISOString());
   const last = factory.store.state.usage ?? {};
   factory.store.state.usage = { ...last, at: new Date().toISOString(), ok: false, stale: true, why: detail };
-  factory.store.saveState();
+  await factory.store.saveState();
 }
 
-export function settleUsage(factory, run, status, text) {
+export async function settleUsage(factory, run, status, text) {
   const record = { at: new Date().toISOString(), ok: false, why: "", tiers: {}, readings: null };
   try {
     if (status !== "succeeded") throw new Error(clip(text, 400) || `capacity check ${status}`);
@@ -238,7 +238,7 @@ export function settleUsage(factory, run, status, text) {
   }
   const before = factory.store.state.usage;
   factory.store.state.usage = record;
-  factory.store.saveState();
+  await factory.store.saveState();
   if (!before || before.ok !== record.ok || before.stale) {
     const tiers = Object.entries(record.tiers).map(([tier, agent]) => `${tier} on ${agent || "none"}`).join(", ");
     factory.log(record.ok ? `agents have capacity: ${tiers}` : `holding agent work: ${record.why}`);

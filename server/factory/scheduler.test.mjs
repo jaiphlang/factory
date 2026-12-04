@@ -266,17 +266,17 @@ function guardFactory(issues) {
   };
 }
 
-test("the tick guard logs one line naming a cycle and shows one warning, once", () => {
+test("the tick guard logs one line naming a cycle and shows one warning, once", async () => {
   const issues = [issue("I-1", "ready", { after: "I-2" }), issue("I-2", "ready", { after: "I-1" })];
   const factory = guardFactory(issues);
-  noteWaitReasons(factory, issues);
-  noteWaitReasons(factory, issues);
-  noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
   assert.equal(factory.logged.length, 1);
   assert.match(factory.logged[0], /WAIT CYCLE: I-1 waits for I-2 waits for I-1/);
   assert.match(factory.waitCycle, /^I-1, I-2 wait for each other/);
   issues[1].after = "";
-  noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
   assert.equal(factory.waitCycle, "", "the notice goes when the cycle is gone");
   assert.equal(factory.logged.length, 1);
 });

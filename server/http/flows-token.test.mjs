@@ -52,7 +52,7 @@ test("the workflows' token files and reads issues and marks an outcome, and noth
   assert.equal((await call("flows-token", "GET", `/issues/${filed.json.id}`)).status, 200);
 
   const issue = store.getIssue(filed.json.id);
-  store.transition(issue, "rejected", "human", "no");
+  await store.transition(issue, "rejected", "human", "no");
   const unreported = await call("flows-token", "GET", "/issues?external=tracker&unreported=1");
   assert.equal(unreported.json.issues.length, 1);
   assert.equal(unreported.json.issues[0].outcome, "Jaiph Factory is not working on this issue.", "an untrusted author gets the fixed sentence");

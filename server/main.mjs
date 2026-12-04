@@ -20,12 +20,12 @@ function log(message) {
 
 // An issue left in an in-flight state with no run on record means the control
 // plane died between claiming it and recording the run. It goes back in line.
-function recoverOrphans(store, factory) {
+async function recoverOrphans(store, factory) {
   for (const issue of store.listIssues()) {
     if (!ACTIVE_STATES.includes(issue.state)) continue;
     if (store.state.active.some((entry) => entry.issue === issue.id)) continue;
     const stage = Object.keys(STAGES).find((name) => STAGES[name].during === issue.state);
-    factory.requeueInterrupted(issue, stage, "The factory restarted while this stage was starting. Retry it.");
+    await factory.requeueInterrupted(issue, stage, "The factory restarted while this stage was starting. Retry it.");
   }
 }
 
@@ -51,7 +51,7 @@ export async function start(env = process.env) {
   // A restart asked for by `jaiph-factory restart` leaves the commit it
   // shipped to. An ordinary restart leaves no marker and nothing extra.
   const shipped = takeRestartMarker(config.stateDir);
-  if (shipped) store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "factory", note: `restarted after ship to ${shipped}` });
+  if (shipped) await store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "factory", note: `restarted after ship to ${shipped}` });
   const workers = new Workers(config, log);
   // A container is never stopped under a run the ledger lists as in flight.
   workers.activeRuns = () => store.state.active;
@@ -147,15 +147,15 @@ export async function start(env = process.env) {
     if (!defs.includes(schedule.def)) refuse(`schedule "${schedule.id}" names def "${schedule.def}", which factory.jh does not export`);
   }
   for (const note of legacyNotes(config)) log(note);
-  recoverOrphans(store, factory);
-  factory.restoreWrongFix();
+  await recoverOrphans(store, factory);
+  await factory.restoreWrongFix();
   // Settings older factories kept in the ledger move into factory.json once.
   if (factory.hasLegacySettings() && config.settingsWritable) {
     await factory.writeSettings(() => {}, "Move settings from the ledger into factory.json", undefined, "startup")
       .then((run) => log(run ? "moving settings from the ledger into factory.json" : "the ledger's settings were already in factory.json"))
       .catch((error) => log(`could not move settings into factory.json: ${error.message}`));
   }
-  factory.proposeAdaptation();
+  await factory.proposeAdaptation();
   if (workers.up("agent") && !store.state.active.some((entry) => entry.def === "selfcheck")) {
     await factory.dispatch("selfcheck", {}, { by: "startup" }).catch((error) => log(`selfcheck: ${error.message}`));
   }
@@ -175,10 +175,10 @@ export async function start(env = process.env) {
   // Set a token, on a factory that has none and was not told to run without
   // one (the route checks): stored like init's, required from the next
   // request, and its login link printed here. Returns the file, never the token.
-  const setToken = (by = "human") => {
+  const setToken = async (by = "human") => {
     config.token = createToken(config.stateDir, { replace: true });
     config.tokenSource = "stored";
-    store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "token set; sign in again", by });
+    await store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "token set; sign in again", by });
     announceToken(config, address(), log);
     return { file: tokenFile(config.stateDir) };
   };
@@ -201,10 +201,11 @@ export async function start(env = process.env) {
   // applies at once, and a parent that is down does not unblock them.
   await factory.refreshParentPolicy();
   const timer = setInterval(() => factory.tick(), config.tickMs);
-  factory.tick();
+  // The first tick runs while start returns; the tick records its own errors.
+  void factory.tick();
   // The agents' read-only copy of the child factories' data.
   const childTimer = setInterval(() => factory.snapshotChildren(), SNAPSHOT_MS);
-  factory.snapshotChildren();
+  void factory.snapshotChildren();
 
   log(`project "${config.project}" (${config.workspace}), branch ${repo.branch}`);
   log(`clone ${config.cloneDir}; ledger ${store.dir}; runs ${config.runsDir}`);

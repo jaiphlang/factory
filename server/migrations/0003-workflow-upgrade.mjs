@@ -175,7 +175,7 @@ export function workflowUpgradeDiff(ctx) {
   return { parts, failures };
 }
 
-export function openWorkflowUpgrade(ctx) {
+export async function openWorkflowUpgrade(ctx) {
   const fingerprint = workflowUpgradeFingerprint(ctx.factoryVersion);
   if (ctx.store.listIssues().some((issue) => issue.fingerprint === fingerprint)) return null;
   let found;

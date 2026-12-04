@@ -66,7 +66,7 @@ function setup() {
   factory.dispatch = async (def, args, link, on = null) => {
     const run = { run_id: `run-${factory.dispatched.length + 1}` };
     factory.dispatched.push({ def, args, link, ...(on ? { on } : {}) });
-    store.addActive({ run_id: run.run_id, def, ...link });
+    await store.addActive({ run_id: run.run_id, def, ...link });
     return run;
   };
   // A scratch copy of the clone, as the flows open one.
@@ -82,10 +82,10 @@ function setup() {
     git(dir, "branch", "--force", "rewritten", "HEAD");
     git(dir, "bundle", "create", "--quiet", join(artifacts, runId, name), `${onto}..rewritten`);
   };
-  const land = (id, path, text) => {
+  const land = async (id, path, text) => {
     const sha = commit(cloneDir, path, text, id);
-    const issue = store.createIssue({ title: `Landed ${id}`, state: "done" });
-    store.update(issue, (draft) => {
+    const issue = await store.createIssue({ title: `Landed ${id}`, state: "done" });
+    await store.update(issue, (draft) => {
       draft.commit = sha;
     });
     return issue;
@@ -124,8 +124,8 @@ test("sync: with the agent worker down it runs on the host worker, so a fix for 
 
 test("sync: unshipped commits are rebased onto your main, and each landed issue's commit follows", async () => {
   const { workspace, cloneDir, factory, repo, scratch, publish, land } = setup();
-  const one = land("I-0001", "c.txt", "factory\n");
-  const two = land("I-0002", "a.txt", "one\ntwo\nthree\nfour\n");
+  const one = await land("I-0001", "c.txt", "factory\n");
+  const two = await land("I-0002", "a.txt", "one\ntwo\nthree\nfour\n");
   const old = [one.commit, two.commit];
   const upstream = commit(workspace, "d.txt", "yours\n", "your commit");
   await factory.startSync();
@@ -152,8 +152,8 @@ test("sync: unshipped commits are rebased onto your main, and each landed issue'
 
 test("sync: a clone whose commits are all on your main as equivalent patches moves to it, and each landed issue's commit follows", async () => {
   const { workspace, factory, repo, land } = setup();
-  const one = land("I-0001", "c.txt", "factory\n");
-  const two = land("I-0002", "d.txt", "more\n");
+  const one = await land("I-0001", "c.txt", "factory\n");
+  const two = await land("I-0002", "d.txt", "more\n");
   // Your main has the same patches under other hashes (a history rewrite).
   const mine = [commit(workspace, "c.txt", "factory\n", "same one"), commit(workspace, "d.txt", "more\n", "same two")];
   await factory.startSync();
@@ -168,7 +168,7 @@ test("sync: a clone whose commits are all on your main as equivalent patches mov
 
 test("sync: a fast-forward that leaves an unshipped commit unaccounted for is not applied", async () => {
   const { workspace, factory, repo, land } = setup();
-  const one = land("I-0001", "c.txt", "factory\n");
+  const one = await land("I-0001", "c.txt", "factory\n");
   const upstream = commit(workspace, "d.txt", "yours\n", "your commit");
   await factory.startSync();
   const { link } = factory.dispatched[0];
@@ -181,7 +181,7 @@ test("sync: a fast-forward that leaves an unshipped commit unaccounted for is no
 
 test("sync: a result that does not account for every unshipped commit, or a clone that moved, is not applied", async () => {
   const { workspace, factory, repo, scratch, publish, land } = setup();
-  const one = land("I-0001", "c.txt", "factory\n");
+  const one = await land("I-0001", "c.txt", "factory\n");
   const upstream = commit(workspace, "d.txt", "yours\n", "your commit");
   await factory.startSync();
   const { link } = factory.dispatched[0];
@@ -204,12 +204,12 @@ test("sync: a result that does not account for every unshipped commit, or a clon
 
 test("sync: a conflict recover could not resolve holds the lane until you retry with a note", async () => {
   const { workspace, factory, repo, land } = setup();
-  land("I-0001", "a.txt", "one\ntwo\nthree\nfour\n");
+  await land("I-0001", "a.txt", "one\ntwo\nthree\nfour\n");
   commit(workspace, "a.txt", "one\ntwo\nthree\nmine\n", "your edit");
   await factory.startSync();
   const { link } = factory.dispatched[0];
   const base = repo.head();
-  factory.store.removeActive("run-1");
+  await factory.store.removeActive("run-1");
   const summary = "abc (Landed I-0001) conflicts in a.txt, and it could not be resolved: waiting for capacity";
   await factory.settleSync({ run_id: "run-1", ...link }, asRun({ status: "unresolved", head: base, rewritten: {}, summary }), "succeeded", "");
   assert.equal(repo.head(), base);
@@ -231,7 +231,7 @@ test("sync: a conflict recover could not resolve holds the lane until you retry 
 test("sync: a rebase that changes the workflows is validated before landed issues follow it, and rolled back when invalid", async () => {
   const { workspace, factory, repo, scratch, publish, land } = setup();
   // Both sides change the workflows: together they were never validated.
-  const one = land("I-0001", "flows/factory.jh", "# v2\n");
+  const one = await land("I-0001", "flows/factory.jh", "# v2\n");
   const upstream = commit(workspace, "flows/lib.jh", "# yours\n", "your workflow change");
   const attempt = async () => {
     factory.dispatched = [];
@@ -265,8 +265,8 @@ test("sync: a rebase that changes the workflows is validated before landed issue
 
 test("undo: an unshipped commit is dropped, the commits after it are replayed, and the issue is undone", async () => {
   const { cloneDir, factory, repo, scratch, publish, land } = setup();
-  const one = land("I-0001", "c.txt", "factory\n");
-  const two = land("I-0002", "e.txt", "more\n");
+  const one = await land("I-0001", "c.txt", "factory\n");
+  const two = await land("I-0002", "e.txt", "more\n");
   const parent = git(cloneDir, "rev-parse", `${one.commit}^`);
   await factory.undo(one.id);
   const [{ def, args, link }] = factory.dispatched;
@@ -288,7 +288,7 @@ test("undo: an unshipped commit is dropped, the commits after it are replayed, a
 
 test("undo: a shipped commit files an Undo issue with the inverse patch, which undoes the issue when it lands", async () => {
   const { root, workspace, cloneDir, factory, artifacts, land } = setup();
-  const one = land("I-0001", "c.txt", "factory\n");
+  const one = await land("I-0001", "c.txt", "factory\n");
   git(workspace, "pull", "--quiet", "--ff-only", cloneDir, "main");
   await factory.undo(one.id, "human");
   const [{ def, args, link }] = factory.dispatched;
@@ -311,10 +311,10 @@ test("undo: a shipped commit files an Undo issue with the inverse patch, which u
   assert.deepEqual(filed.patch.paths, ["c.txt"]);
   assert.equal(filed.patch.base_sha, base);
   assert.equal(factory.store.getIssue(one.id).state, "done", "undone only when the Undo issue lands");
-  factory.store.removeActive("run-1");
+  await factory.store.removeActive("run-1");
   await assert.rejects(factory.undo(one.id), /already undoes/);
 
-  factory.store.update(filed, (draft) => Object.assign(draft, { commit: "f".repeat(40), state: "done" }));
+  await factory.store.update(filed, (draft) => Object.assign(draft, { commit: "f".repeat(40), state: "done" }));
   await factory.afterLanding(filed);
   const undone = factory.store.getIssue(one.id);
   assert.equal(undone.state, "reverted");
@@ -323,11 +323,11 @@ test("undo: a shipped commit files an Undo issue with the inverse patch, which u
 
 test("undo refuses an issue that has not landed", async () => {
   const { factory, store } = setup();
-  const open = store.createIssue({ title: "Not landed", state: "ready" });
+  const open = await store.createIssue({ title: "Not landed", state: "ready" });
   await assert.rejects(factory.undo(open.id), /has not landed/);
 });
 
-test("a save restarts the worker only when it writes the workflows", () => {
+test("a save restarts the worker only when it writes the workflows", async () => {
   const fake = () => ({
     config: { flowsRel: "flows", handoffDir: mkdtempSync(join(tmpdir(), "factory-handoff-")) },
     flowsChanged: false,
@@ -336,25 +336,25 @@ test("a save restarts the worker only when it writes the workflows", () => {
     settingsSaved() {},
   });
   const settings = fake();
-  settleSave(settings, { run_id: "a", files: [".jaiph/factory/factory.json"] }, { result_text: '{"commit":"c1"}' }, "succeeded", "");
+  await settleSave(settings, { run_id: "a", files: [".jaiph/factory/factory.json"] }, { result_text: '{"commit":"c1"}' }, "succeeded", "");
   assert.equal(settings.flowsChanged, false);
   const flows = fake();
-  settleSave(flows, { run_id: "b", files: ["flows/build.jh"] }, { result_text: '{"commit":"c2"}' }, "succeeded", "");
+  await settleSave(flows, { run_id: "b", files: ["flows/build.jh"] }, { result_text: '{"commit":"c2"}' }, "succeeded", "");
   assert.equal(flows.flowsChanged, true);
 });
 
-test("sync: the error's since time is kept while the same error persists and cleared when the sync succeeds", () => {
+test("sync: the error's since time is kept while the same error persists and cleared when the sync succeeds", async () => {
   const factory = { store: { state: {}, saveState() {} }, baseBranch: "main", log() {} };
-  recordSync(factory, { status: "failed", error: "conflict in a.txt", upstream: "u" });
+  await recordSync(factory, { status: "failed", error: "conflict in a.txt", upstream: "u" });
   const first = factory.store.state.sync.since;
   assert.ok(first, "a failing sync records when its error began");
   factory.store.state.sync.since = "2026-01-01T00:00:00.000Z";
   factory.store.state.sync.at = "2026-01-01T00:00:00.000Z";
-  recordSync(factory, { status: "failed", error: "conflict in a.txt", upstream: "u" });
+  await recordSync(factory, { status: "failed", error: "conflict in a.txt", upstream: "u" });
   assert.equal(factory.store.state.sync.since, "2026-01-01T00:00:00.000Z", "the same error keeps its start");
   assert.notEqual(factory.store.state.sync.at, "2026-01-01T00:00:00.000Z", "while at is the latest attempt");
-  recordSync(factory, { status: "failed", error: "another problem", upstream: "u" });
+  await recordSync(factory, { status: "failed", error: "another problem", upstream: "u" });
   assert.notEqual(factory.store.state.sync.since, "2026-01-01T00:00:00.000Z", "a different error starts again");
-  recordSync(factory, { ok: true, status: "in-sync", upstream: "u" });
+  await recordSync(factory, { ok: true, status: "in-sync", upstream: "u" });
   assert.equal(factory.store.state.sync.since, undefined, "success clears it");
 });

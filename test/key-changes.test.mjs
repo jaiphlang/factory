@@ -102,10 +102,10 @@ test("review highlights are sanitized: only patch paths, no duplicates, at most 
   assert.deepEqual(reviewHighlights([{ path: "a.js", note: "array" }], paths), [{ path: "a.js", note: "array" }]);
 });
 
-test("settling a review stores the highlights and leaves the merge decision alone", () => {
+test("settling a review stores the highlights and leaves the merge decision alone", async () => {
   // The check no longer stores a review. This is the agent review of a patch
   // whose check already passed, which is what feeds the gates.
-  const settle = (highlights) => {
+  const settle = async (highlights) => {
     const moves = [];
     const factory = {
       policy: { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
@@ -117,11 +117,11 @@ test("settling a review stores the highlights and leaves the merge decision alon
       id: "I-1", type: "change", risk: 2, approved_patch_id: "",
       patch: { stage: "merged", check: "passed", id: "p1", change_id: "c1", paths: ["a.js", "b.js"], insertions: 2, deletions: 2 },
     };
-    settleReview(factory, issue, { status: "approve", reason: "  Small and checked.  ", summary: "s", notes: "", highlights }, { run_id: "r1" });
+    await settleReview(factory, issue, { status: "approve", reason: "  Small and checked.  ", summary: "s", notes: "", highlights }, { run_id: "r1" });
     return { issue, moves };
   };
-  const plain = settle(undefined);
-  const marked = settle(JSON.stringify([{ path: "b.js", note: "why" }, { path: "nope.js", note: "no" }]));
+  const plain = await settle(undefined);
+  const marked = await settle(JSON.stringify([{ path: "b.js", note: "why" }, { path: "nope.js", note: "no" }]));
   assert.equal(plain.issue.review.reason, "Small and checked.");
   assert.deepEqual(plain.issue.review.highlights, []);
   assert.deepEqual(marked.issue.review.highlights, [{ path: "b.js", note: "why" }]);
@@ -130,7 +130,7 @@ test("settling a review stores the highlights and leaves the merge decision alon
   assert.equal(marked.issue.merge.auto, true);
 });
 
-test("a review result without a reason stores an empty reason", () => {
+test("a review result without a reason stores an empty reason", async () => {
   const factory = {
     policy: { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2 },
     store: { transition() {} },
@@ -140,7 +140,7 @@ test("a review result without a reason stores an empty reason", () => {
     id: "I-1", type: "change", risk: 2, approved_patch_id: "",
     patch: { stage: "merged", check: "passed", paths: ["a.js"], insertions: 1, deletions: 1 },
   };
-  settleReview(factory, issue, { status: "unsure", summary: "s", notes: "" }, { run_id: "r1" });
+  await settleReview(factory, issue, { status: "unsure", summary: "s", notes: "" }, { run_id: "r1" });
   assert.equal(issue.review.reason, "");
 });
 
@@ -292,7 +292,7 @@ test("the file name link opens All changes before scrolling", () => {
   assert.equal(all.open, true);
 });
 
-test("building stores a checked list, reviewing can replace it, and a replay drops ranges without remapping", () => {
+test("building stores a checked list, reviewing can replace it, and a replay drops ranges without remapping", async () => {
   const text = middle("a.js");
   const later = "diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -40,3 +40,3 @@\n a\n-b\n+c\n";
   const factoryFor = (patchText) => wire({
@@ -308,42 +308,42 @@ test("building stores a checked list, reviewing can replace it, and a replay dro
   const built = { id: "I-1", type: "change", risk: 2, approved_patch_id: "" };
   const withList = { ...factoryFor(text), mergeDecision: (issue, seen) => mergeDecision({ policy: factoryFor(text).policy, refusesPaths: () => false }, issue, seen) };
   Object.assign(withList, { mergeDecision: (issue, seen) => mergeDecision(withList, issue, seen) });
-  settleBuild(factoryFor(text), built, { status: "built", check: "passed", key_changes: [{ path: "a.js", start: 10, end: 10, note: "the core" }, { path: "a.js", start: 80, end: 90, note: "no" }] }, { run_id: "r1" });
+  await settleBuild(factoryFor(text), built, { status: "built", check: "passed", key_changes: [{ path: "a.js", start: 10, end: 10, note: "the core" }, { path: "a.js", start: 80, end: 90, note: "no" }] }, { run_id: "r1" });
   assert.deepEqual(built.key_changes.kept, [{ path: "a.js", start: 10, end: 10, note: "the core" }]);
   assert.equal(built.key_changes.dropped, 1);
   const bare = { id: "I-2", type: "change", risk: 2, approved_patch_id: "" };
-  settleBuild(factoryFor(text), bare, { status: "built", check: "passed" }, { run_id: "r1" });
+  await settleBuild(factoryFor(text), bare, { status: "built", check: "passed" }, { run_id: "r1" });
   assert.equal(bare.key_changes, null);
 
   const reviewed = { ...built, patch: { paths: ["a.js"], check: "passed" } };
-  settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "", key_changes: [] }, { run_id: "r2" });
+  await settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "", key_changes: [] }, { run_id: "r2" });
   assert.equal(reviewed.key_changes.cited[0].note, "the core", "[] keeps the builder's list");
-  settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "Dropped the wide range.", key_changes: [{ path: 3 }] }, { run_id: "r3" });
+  await settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "Dropped the wide range.", key_changes: [{ path: 3 }] }, { run_id: "r3" });
   assert.equal(reviewed.key_changes.cited[0].note, "the core");
-  settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "Cited the lines around it.", key_changes: [{ path: "a.js", start: 11, end: 12, note: "around it" }] }, { run_id: "r4" });
+  await settleReview(factoryFor(text), reviewed, { status: "approve", reason: "Fine.", summary: "s", notes: "Cited the lines around it.", key_changes: [{ path: "a.js", start: 11, end: 12, note: "around it" }] }, { run_id: "r4" });
   assert.deepEqual(reviewed.key_changes.kept.map((item) => item.note), ["around it"]);
 
   const replayed = { id: "I-3", type: "change", risk: 2, approved_patch_id: "", review: { status: "approve", notes: "", highlights: [] }, key_changes: checkCited([{ path: "a.js", start: 10, end: 10, note: "the core" }], text) };
   const twin = { id: "I-4", type: "change", risk: 2, approved_patch_id: "", review: { status: "approve", notes: "", highlights: [] } };
   // Integrate replaced the patch (integrate-settle.mjs); the gates then
   // decide as for any reviewed patch, whatever the excerpts say.
-  const replay = (issue, patchText) => {
+  const replay = async (issue, patchText) => {
     const factory = factoryFor(patchText);
     factory.mergeDecision = (target, seen) => mergeDecision(factory, target, seen);
     issue.key_changes = takeKeyChanges(issue.key_changes, {}, patchText, "patch");
     issue.patch = { check: "passed", paths: ["a.js"] };
-    landOrReview(factory, issue, { id: "p1", paths: ["a.js"], lines: 2, change: "c1" });
+    await landOrReview(factory, issue, { id: "p1", paths: ["a.js"], lines: 2, change: "c1" });
     return issue;
   };
-  replay(replayed, later);
-  replay(twin, later);
+  await replay(replayed, later);
+  await replay(twin, later);
   assert.equal(replayed.key_changes.kept.length, 0);
   assert.equal(replayed.key_changes.cited[0].start, 10);
   assert.deepEqual(replayed.merge, twin.merge);
   assert.equal(replayed.merge.auto, true);
 });
 
-test("the build prompt asks for key_changes and the review prompt checks that list", () => {
+test("the build prompt asks for key_changes and the review prompt checks that list", async () => {
   const build = readFileSync(new URL("../flows/build.jh", import.meta.url), "utf8");
   const review = readFileSync(new URL("../flows/review.jh", import.meta.url), "utf8");
   const prompt = review.slice(review.indexOf("def review_within("), review.indexOf("# The review stage."));
@@ -364,10 +364,10 @@ test("the build prompt asks for key_changes and the review prompt checks that li
     confidence: null, patch: { base_sha: "abc", check: "passed" },
     key_changes: { cited: [{ path: "a.js", start: 10, end: 12, note: "the limit" }], kept: [], dropped: 0 },
   };
-  const [, args] = stageCall(factory, "review", issue);
+  const [, args] = await stageCall(factory, "review", issue);
   assert.match(args.plan, /<builder_key_changes/);
   assert.match(args.plan, /a\.js:10-12 the limit/);
   issue.key_changes = null;
-  const [, plain] = stageCall(factory, "review", issue);
+  const [, plain] = await stageCall(factory, "review", issue);
   assert.doesNotMatch(plain.plan, /builder_key_changes/);
 });

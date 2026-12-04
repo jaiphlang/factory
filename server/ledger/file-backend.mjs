@@ -1,7 +1,8 @@
 // Where the ledger is kept today: a folder of open files (docs/ledger.md).
 // The store (index.mjs) holds the ledger in memory and decides what to
 // write; a backend only keeps it. Another backend (docs/ledger-store.md)
-// answers the same calls:
+// answers the same calls, each at once or with a promise (the store awaits
+// every one; Store.open awaits load):
 //
 //   load()                 { issues, history, runs, dispatch, state }: every
 //                          issue as stored (without history and runs), the

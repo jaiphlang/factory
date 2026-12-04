@@ -114,10 +114,10 @@ function ledgerFromDirs(dirs) {
 }
 
 // The same from the store, which holds the conversation as `thread`.
-export function ledgerFromStore(store) {
+export async function ledgerFromStore(store) {
   return {
-    history: store.logRows("history"),
-    runs: store.logRows("runs"),
+    history: await store.logRows("history"),
+    runs: await store.logRows("runs"),
     issues: store.listIssues().map((issue) => ({ ...issue, messages: issue.thread ?? [] })),
   };
 }
@@ -267,9 +267,9 @@ export function buildDigest({ runsDirs = [], archiveDirs = [], ledgerDirs = [], 
 // /handoff/audit/digest.json when it is there (flows/schedules/
 // improvement_audit.jh). `window` is the audit's days, "" for 7. `ledger` is
 // the store, or a folder of ledger files.
-export function handOffAuditDigest(config, ledger, window, now = Date.now()) {
+export async function handOffAuditDigest(config, ledger, window, now = Date.now()) {
   const days = Number.parseInt(window, 10);
-  const source = typeof ledger === "string" ? { ledgerDirs: [ledger] } : { ledger: ledgerFromStore(ledger) };
+  const source = typeof ledger === "string" ? { ledgerDirs: [ledger] } : { ledger: await ledgerFromStore(ledger) };
   const digest = buildDigest({ runsDirs: [config.runsDir], archiveDirs: [config.archiveDir], ...source, days: days > 0 ? days : 7, now });
   const dir = join(config.handoffDir, "audit");
   mkdirSync(dir, { recursive: true });

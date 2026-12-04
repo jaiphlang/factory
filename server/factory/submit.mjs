@@ -101,12 +101,12 @@ function readSubmission(factory, text, name, trusted) {
 // Files a submitted patch as an issue of type "patch" waiting for triage,
 // with the patch stored as its patch, and gates it at once. Throws an
 // ActionError when the submission cannot be read as a patch.
-export function submitPatch(factory, { text, name = "", source = "human", by = "human", priority = "", suggested_risk = "", note = "", external = null }) {
+export async function submitPatch(factory, { text, name = "", source = "human", by = "human", priority = "", suggested_risk = "", note = "", external = null }) {
   const submitted = readSubmission(factory, String(text ?? ""), String(name), !external || Boolean(external.trusted));
-  const issue = factory.store.createIssue({
+  const issue = await factory.store.createIssue({
     title: submitted.title, body: submitted.body, source, by, priority, suggested_risk, external, type: "patch", note: `patch submitted from ${source}${name ? ` (${name})` : ""}`,
   });
-  factory.store.savePatch(issue.id, submitted.text);
+  await factory.store.savePatch(issue.id, submitted.text);
   const facts = inspectPatch(submitted.text);
   const bytes = Buffer.byteLength(submitted.text);
   const patch = {
@@ -127,53 +127,63 @@ export function submitPatch(factory, { text, name = "", source = "human", by = "
   // Kept apart from the patch, which the check replaces: the page shows
   // where it came from. author and email are as the mail claims them;
   // credited: the commit names them as its author.
-  factory.store.update(issue, (draft, op) => {
+  await factory.store.update(issue, (draft, op) => {
     draft.patch = patch;
     draft.submitted = { file: String(name), base_sha: submitted.base, author: submitted.author, email: submitted.email, credited: submitted.credited };
     if (note) op.say(by, "comment", note);
   });
-  factory.refusesSubmitted(issue);
+  await factory.refusesSubmitted(issue);
   return issue;
 }
 
 // A .patch or .diff file from the drop folder. One that cannot be read as
 // a patch still becomes an issue, waiting for you with the reason.
-export function ingestPatchFile(factory, path, name) {
+export async function ingestPatchFile(factory, path, name) {
   let text;
   try {
     if (statSync(path).size > PATCH_MAX_BYTES) throw new ActionError(`the file is over the ${PATCH_MAX_BYTES / 1_000_000} MB the factory accepts`);
     text = readFileSync(path, "utf8");
-    return factory.submitPatch({ text, name, source: "file", by: "file" });
+    return await factory.submitPatch({ text, name, source: "file", by: "file" });
   } catch (error) {
     if (!(error instanceof ActionError)) throw error;
-    const issue = factory.store.createIssue({ title: `Submitted patch ${name}`, source: "file", by: "file", type: "patch", note: `patch submitted from file (${name})` });
-    factory.needsAttention(issue, "queued", `${name} was refused: ${error.message}. Fix it and drop it in the inbox again.`, "submitted patch refused");
+    const issue = await factory.store.createIssue({ title: `Submitted patch ${name}`, source: "file", by: "file", type: "patch", note: `patch submitted from file (${name})` });
+    await factory.needsAttention(issue, "queued", `${name} was refused: ${error.message}. Fix it and drop it in the inbox again.`, "submitted patch refused");
     return issue;
   }
 }
 
 // The gate before triage. A queued patch issue whose stored patch fails
 // it goes to you with the reason. Returns true when it was refused.
-export function refusesSubmitted(factory, issue) {
+// Before the tick schedules: a queued submitted patch that fails a gate goes
+// to a person, so triage never takes it. The scheduler reads which ones were
+// (schedule/state.mjs); reading state never writes.
+export async function refuseSubmittedPatches(factory, issues) {
+  factory.refusedPatches = new Set();
+  for (const issue of issues) {
+    if (issue.state === "queued" && issue.type === "patch" && (await factory.refusesSubmitted(issue))) factory.refusedPatches.add(issue.id);
+  }
+}
+
+export async function refusesSubmitted(factory, issue) {
   if (issue.type !== "patch") return false;
-  const problem = patchProblem(factory.store.readPatch(issue.id));
+  const problem = patchProblem(await factory.store.readPatch(issue.id));
   if (!problem) return false;
-  factory.needsAttention(issue, "queued", `${problem}\n\nA submitted patch that fails a gate never reaches an agent. Submit a corrected patch, or reject this issue.`, `submitted patch refused before triage: ${problem.split("\n")[0]}`);
+  await factory.needsAttention(issue, "queued", `${problem}\n\nA submitted patch that fails a gate never reaches an agent. Submit a corrected patch, or reject this issue.`, `submitted patch refused before triage: ${problem.split("\n")[0]}`);
   return true;
 }
 
 // What triage reads for a patch issue: the patch itself as the body,
 // clipped, and a section for the context with the diffstat and the path
 // of the whole patch, which triage reads when the body is clipped.
-export function patchTriageInput(factory, issue) {
-  const text = factory.store.readPatch(issue.id) ?? "";
+export async function patchTriageInput(factory, issue) {
+  const text = await factory.store.readPatch(issue.id) ?? "";
   const facts = issue.patch ?? {};
   const stat = facts.stat ?? (facts.paths ?? []).map((path) => [path, "?", "?"]);
   const lines = stat.slice(0, STAT_LINES).map(([path, insertions, deletions]) => `${path} | +${insertions} -${deletions}`);
   if (stat.length > STAT_LINES) lines.push(`... and ${stat.length - STAT_LINES} more file(s)`);
   const clipped = text.length > TRIAGE_PATCH_CHARS;
   const section = [
-    `<submitted_patch file="${factory.handoff(issue, "triage")}" base="${facts.base_sha ?? ""}" clipped="${clipped ? "yes" : "no"}">`,
+    `<submitted_patch file="${await factory.handoff(issue, "triage")}" base="${facts.base_sha ?? ""}" clipped="${clipped ? "yes" : "no"}">`,
     `${facts.files ?? stat.length} file(s) changed, +${facts.insertions ?? 0} -${facts.deletions ?? 0}`,
     ...lines,
     "</submitted_patch>",
@@ -205,7 +215,7 @@ function trailer(key, { author = "", email = "" }) {
 // has the factory as author and the submitter as a trailer: "Co-authored-by:"
 // when the submission credited them, "Submitted-by:" when not. A mail git
 // would not write is returned as it is, for the gates to refuse.
-export function authoredPatch(factory, issue, text, stage, base) {
+export async function authoredPatch(factory, issue, text, stage, base) {
   if (issue.type !== "patch" || !issue.submitted || inspectPatch(text).malformed) return text;
   let meta;
   if (stage === "built") {
@@ -213,7 +223,7 @@ export function authoredPatch(factory, issue, text, stage, base) {
     const key = issue.submitted.credited ? "Co-authored-by" : "Submitted-by";
     meta = { message: [info.subject, info.message, trailer(key, issue.submitted)].filter(Boolean).join("\n\n") };
   } else {
-    const stored = factory.store.readPatch(issue.id);
+    const stored = await factory.store.readPatch(issue.id);
     if (!stored) return text;
     const info = factory.repo.mailInfo(stored);
     meta = { author: info.author, email: info.email, date: info.date, message: [info.subject, info.message].filter(Boolean).join("\n\n") };

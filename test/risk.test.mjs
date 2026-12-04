@@ -69,10 +69,10 @@ test("a low suggested risk cannot change the risk used by the merge decision", (
   assert.equal(mergeDecision(factory(3), issue(2, 10), facts).auto, true);
 });
 
-test("a workflow edit is rated 10, so only a threshold of 10 lets its plan through", () => {
+test("a workflow edit is rated 10, so only a threshold of 10 lets its plan through", async () => {
   const created = [];
   const edit = { policy: { risk_threshold: 9 }, store: { createIssue: (issue) => { created.push(issue); return issue; } } };
-  createFlowEdit(edit, "Add a stage");
+  await createFlowEdit(edit, "Add a stage");
   assert.equal(created[0].risk, 10);
   assert.equal(planGate(edit, created[0].risk), "plan_review");
   assert.equal(planGate(factory(10), created[0].risk), "ready");

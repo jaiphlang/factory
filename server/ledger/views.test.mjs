@@ -16,12 +16,12 @@ function ledger() {
   return dir;
 }
 
-test("update writes first, then changes the issue every view shows", () => {
+test("update writes first, then changes the issue every view shows", async () => {
   const dir = ledger();
   const store = new Store(dir, { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
+  const issue = await store.createIssue({ title: "Fix it" });
   const runs = issue.runs;
-  const returned = store.update(issue.id, (draft, op) => {
+  const returned = await store.update(issue.id, (draft, op) => {
     draft.plan = "Do the thing.";
     draft.runs.push({ run_id: "r1", def: "triage", started_at: "2026-01-01T00:00:00.000Z", status: "running" });
     op.say("human", "comment", "Go.");
@@ -38,48 +38,47 @@ test("update writes first, then changes the issue every view shows", () => {
   assert.deepEqual(reread.history.map((entry) => entry.to), ["queued", "triaging"]);
 });
 
-test("a write that fails leaves the issue in memory as it was", () => {
+test("a write that fails leaves the issue in memory as it was", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
+  const issue = await store.createIssue({ title: "Fix it" });
   const writeIssue = store.backend.writeIssue.bind(store.backend);
   store.backend.writeIssue = () => {
     throw new Error("disk full");
   };
-  assert.throws(() => store.transition(issue, "triaging", "factory"), /disk full/);
+  await assert.rejects(store.transition(issue, "triaging", "factory"), /disk full/);
   assert.equal(issue.state, "queued");
   assert.equal(issue.history.length, 1);
   store.backend.writeIssue = writeIssue;
-  store.transition(issue, "triaging", "factory");
-  assert.deepEqual(store.logRows("history").map((row) => row.to), ["queued", "triaging"], "the failed change left no log row");
+  await store.transition(issue, "triaging", "factory");
+  assert.deepEqual((await store.logRows("history")).map((row) => row.to), ["queued", "triaging"], "the failed change left no log row");
 });
 
-test("a recipe that throws writes nothing", () => {
+test("a recipe that throws writes nothing", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
-  assert.throws(() => store.update(issue, (draft) => {
+  const issue = await store.createIssue({ title: "Fix it" });
+  await assert.rejects(store.update(issue, (draft) => {
     draft.plan = "half";
     throw new Error("stop");
   }), /stop/);
   assert.equal(issue.plan, "");
-  assert.throws(() => store.update(issue, async () => {}), /must not be async/);
-  assert.throws(() => store.update(issue, (draft, op) => op.transition("nowhere", "factory")), /unknown issue state: nowhere/);
+  await assert.rejects(store.update(issue, async () => {}), /must not be async/);
+  await assert.rejects(store.update(issue, (draft, op) => op.transition("nowhere", "factory")), /unknown issue state: nowhere/);
 });
 
-test("expect refuses a change to an issue that moved on", () => {
+test("expect refuses a change to an issue that moved on", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
-  store.transition(issue, "triaging", "factory");
-  const conflict = assert.throws(() => store.update(issue, (draft, op) => op.transition("ready", "factory"), { expect: { state: "queued" } }), LedgerConflict);
-  assert.equal(conflict, undefined);
+  const issue = await store.createIssue({ title: "Fix it" });
+  await store.transition(issue, "triaging", "factory");
+  await assert.rejects(store.update(issue, (draft, op) => op.transition("ready", "factory"), { expect: { state: "queued" } }), LedgerConflict);
   assert.equal(issue.state, "triaging");
-  store.update(issue, (draft, op) => op.transition("ready", "factory"), { expect: { state: "triaging" } });
+  await store.update(issue, (draft, op) => op.transition("ready", "factory"), { expect: { state: "triaging" } });
   assert.equal(issue.state, "ready");
-  assert.throws(() => store.update(issue, () => {}, { expect: (current) => current.plan === "x" }), /I-0001 changed: it is ready now/);
+  await assert.rejects(store.update(issue, () => {}, { expect: (current) => current.plan === "x" }), /I-0001 changed: it is ready now/);
 });
 
-test("the guard refuses, records or allows a write to a view", () => {
+test("the guard refuses, records or allows a write to a view", async () => {
   const strict = new Store(ledger(), { guard: "throw" });
-  const issue = strict.createIssue({ title: "Fix it" });
+  const issue = await strict.createIssue({ title: "Fix it" });
   assert.throws(() => {
     issue.plan = "sneaky";
   }, /I-0001: "plan" was changed outside the store/);
@@ -92,9 +91,9 @@ test("the guard refuses, records or allows a write to a view", () => {
   const log = join(ledger(), "guard.jsonl");
   const recording = new Store(ledger(), { guard: "record" });
   recording.views.log = log;
-  const other = recording.createIssue({ title: "Fix it" });
+  const other = await recording.createIssue({ title: "Fix it" });
   other.plan = "legacy";
-  recording.saveIssue(other);
+  await recording.saveIssue(other);
   assert.equal(new Store(recording.dir).getIssue(other.id).plan, "legacy", "a recorded write still goes through");
   const [entry] = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(entry.issue, other.id);
@@ -102,33 +101,33 @@ test("the guard refuses, records or allows a write to a view", () => {
   assert.match(entry.at, /views\.test\.mjs/);
 
   const open = new Store(ledger(), { guard: "allow" });
-  const third = open.createIssue({ title: "Fix it" });
+  const third = await open.createIssue({ title: "Fix it" });
   third.plan = "allowed";
   assert.equal(third.plan, "allowed");
 });
 
-test("a value taken from one view and put into another issue is stored as plain data", () => {
+test("a value taken from one view and put into another issue is stored as plain data", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const first = store.createIssue({ title: "One" });
-  store.update(first, (draft) => {
+  const first = await store.createIssue({ title: "One" });
+  await store.update(first, (draft) => {
     draft.delegated = { child: "web", issue: "I-0003", state: "building" };
   });
-  const second = store.createIssue({ title: "Two" });
-  store.update(second, (draft) => {
+  const second = await store.createIssue({ title: "Two" });
+  await store.update(second, (draft) => {
     draft.delegated = first.delegated;
     draft.children = first.children.filter(() => true);
   });
   assert.deepEqual(store.snapshot(second).delegated, { child: "web", issue: "I-0003", state: "building" });
   assert.equal(structuredClone(store.snapshot(second)).delegated.child, "web");
-  store.update(first, (draft) => {
+  await store.update(first, (draft) => {
     draft.delegated.state = "done";
   });
   assert.equal(second.delegated.state, "building", "the two issues share nothing");
 });
 
-test("views read like plain issues", () => {
+test("views read like plain issues", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
+  const issue = await store.createIssue({ title: "Fix it" });
   assert.equal(store.getIssue(issue.id), issue);
   assert.equal(store.listIssues()[0], issue);
   assert.equal(store.findIssue((item) => item.title === "Fix it"), issue);
@@ -138,7 +137,7 @@ test("views read like plain issues", () => {
   assert.deepEqual(Object.keys(store.snapshot(issue)), Object.keys(issue));
 });
 
-test("assignDeep keeps lists and their entries, replaces other objects, and drops removed keys", () => {
+test("assignDeep keeps lists and their entries, replaces other objects, and drops removed keys", async () => {
   const runs = [{ run_id: "a", status: "running" }];
   const first = runs[0];
   const delegated = { child: "web", issue: "" };
@@ -155,21 +154,21 @@ test("assignDeep keeps lists and their entries, replaces other objects, and drop
   assert.equal(target.delegated.issue, "I-3");
 });
 
-test("a record taken from a view before a change keeps its old values", () => {
+test("a record taken from a view before a change keeps its old values", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
-  store.update(issue, (draft) => {
+  const issue = await store.createIssue({ title: "Fix it" });
+  await store.update(issue, (draft) => {
     draft.delegated = { child: "web", issue: "", state: "", error: "" };
   });
   const prior = issue.delegated;
-  store.update(issue, (draft) => {
+  await store.update(issue, (draft) => {
     draft.delegated = { child: "api", issue: "I-9", state: "", error: "" };
   });
   assert.equal(prior.child, "web");
   assert.equal(issue.delegated.child, "api");
 });
 
-test("the guard's mode comes from FACTORY_LEDGER_GUARD, warn by default", () => {
+test("the guard's mode comes from FACTORY_LEDGER_GUARD, warn by default", async () => {
   assert.equal(guardMode({}), "warn");
   assert.equal(guardMode({ FACTORY_LEDGER_GUARD: "allow" }), "allow");
   assert.equal(guardMode({ FACTORY_LEDGER_GUARD: "throw" }), "throw");
@@ -178,55 +177,91 @@ test("the guard's mode comes from FACTORY_LEDGER_GUARD, warn by default", () => 
   assert.equal(new Views({ mode: "throw" }).plain(null), null);
 });
 
-test("a draft is changed privately, written with update, and refreshed", () => {
+test("a draft is changed privately, written with update, and refreshed", async () => {
   const dir = ledger();
   const store = new Store(dir, { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
+  const issue = await store.createIssue({ title: "Fix it" });
   const draft = store.draft(issue.id);
   draft.plan = "Step one.";
   draft.attempts += 1;
   assert.equal(issue.plan, "", "nothing shows before the write");
-  store.transition(draft, "triaging", "factory");
+  await store.transition(draft, "triaging", "factory");
   assert.equal(issue.state, "triaging");
   assert.equal(issue.plan, "Step one.");
   assert.equal(draft.state, "triaging", "the draft holds what was written");
   assert.equal(draft.history.length, 2);
   draft.plan = "Step two.";
-  store.update(draft);
+  await store.update(draft);
   assert.equal(new Store(dir).getIssue(issue.id).plan, "Step two.");
   assert.equal(store.draft("I-9999"), null);
 });
 
-test("a draft of an issue that changed since is refused", () => {
+test("a draft of an issue that changed since is refused", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
+  const issue = await store.createIssue({ title: "Fix it" });
   const draft = store.draft(issue);
-  store.transition(issue, "triaging", "factory");
+  await store.transition(issue, "triaging", "factory");
   draft.plan = "stale";
-  assert.throws(() => store.update(draft), /I-0001 changed since it was read: it is triaging now/);
+  await assert.rejects(store.update(draft), /I-0001 changed since it was read: it is triaging now/);
   assert.equal(issue.plan, "");
   const fresh = store.draft(issue);
   fresh.plan = "current";
-  store.update(fresh);
+  await store.update(fresh);
   assert.equal(issue.plan, "current");
 });
 
-test("a draft of a draft is the same draft", () => {
+test("a draft of a draft is the same draft", async () => {
   const store = new Store(ledger(), { guard: "throw" });
-  const issue = store.createIssue({ title: "Fix it" });
+  const issue = await store.createIssue({ title: "Fix it" });
   const draft = store.draft(issue);
   draft.plan = "in progress";
   assert.equal(store.draft(draft), draft);
   assert.equal(store.draft(draft).plan, "in progress");
 });
 
-test("warn lets a write through and names its place once", (t) => {
+test("warn lets a write through and names its place once", async (t) => {
   const store = new Store(ledger(), { guard: "warn" });
-  const issue = store.createIssue({ title: "Fix it" });
+  const issue = await store.createIssue({ title: "Fix it" });
   const said = [];
   t.mock.method(console, "warn", (line) => said.push(line));
   for (const plan of ["one", "two"]) issue.plan = plan;
   assert.equal(issue.plan, "two");
   assert.equal(said.length, 1);
   assert.match(said[0], /I-0001 "plan" was changed outside the store at .*views\.test\.mjs/);
+});
+
+test("writes take turns: two changes asked for together both land, and expect is checked at its turn", async () => {
+  const dir = ledger();
+  const store = new Store(dir, { guard: "throw" });
+  const issue = await store.createIssue({ title: "Fix it" });
+  const first = store.update(issue, (draft, op) => op.transition("triaging", "factory"), { expect: { state: "queued" } });
+  const second = store.update(issue, (draft, op) => op.transition("ready", "factory"), { expect: { state: "queued" } });
+  const third = store.update(issue, (draft) => {
+    draft.plan = "kept";
+  });
+  await first;
+  await assert.rejects(second, /I-0001 changed: it is triaging now/);
+  await third;
+  const reread = new Store(dir).getIssue(issue.id);
+  assert.equal(reread.state, "triaging");
+  assert.equal(reread.plan, "kept");
+  const ids = await Promise.all([store.createIssue({ title: "A" }), store.createIssue({ title: "B" })]);
+  assert.deepEqual(ids.map((item) => item.id), ["I-0002", "I-0003"]);
+});
+
+test("a write nobody awaits is named in the log, and its failure is not left unhandled", async (t) => {
+  const store = new Store(ledger(), { guard: "warn" });
+  const issue = await store.createIssue({ title: "Fix it" });
+  const said = [];
+  t.mock.method(console, "warn", (line) => said.push(line));
+  store.backend.writeIssue = () => {
+    throw new Error("disk full");
+  };
+  store.update(issue, (draft) => {
+    draft.plan = "floating";
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(said.some((line) => /a write asked for at .*views\.test\.mjs.* is not awaited/.test(line)), said.join("\n"));
+  assert.ok(said.some((line) => /which nothing waited for, failed: disk full/.test(line)), said.join("\n"));
+  assert.equal(issue.plan, "");
 });

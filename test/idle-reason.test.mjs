@@ -40,13 +40,13 @@ test("a worker restarting", () => {
   assert.equal(idleReason(fake({ issues: [issue("I-1", "queued")], restarting: true })).code, "worker_restarting");
 });
 
-test("merges held by a sync that stopped on a conflict say so", () => {
+test("merges held by a sync that stopped on a conflict say so", async () => {
   const reason = idleReason(fake({ issues: [issue("I-1", "approved")], sync: true }));
   assert.equal(reason.code, "sync_conflict");
   assert.equal(reason.text, "Merging and landing wait: taking your main stopped on a conflict the agent could not resolve. Retry the sync, with a note for the agent if it helps.");
   // The hold is the lane's (your branch), not another issue's.
   const issues = [issue("I-1", "approved")];
-  noteWaitReasons(fake({ issues, sync: true }), issues);
+  await noteWaitReasons(fake({ issues, sync: true }), issues);
   assert.equal(issues[0].wait_kind, "lane");
   assert.match(issues[0].waiting, /^Merging and landing wait: taking your main/);
 });
@@ -60,25 +60,25 @@ test("daily budget used up", () => {
   assert.equal(idleReason(fake({ issues: [issue("I-1", "ready")], budget: true })).code, "budget");
 });
 
-test("agent capacity held", () => {
+test("agent capacity held", async () => {
   const issues = [issue("I-1", "queued")];
   const factory = fake({ issues, usage: "holding" });
-  noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
   assert.equal(issues[0].wait_kind, "capacity");
   assert.equal(idleReason(factory).code, "capacity");
 });
 
-test("waiting on `after` dependencies names them", () => {
+test("waiting on `after` dependencies names them", async () => {
   const issues = [issue("I-1", "ready", "I-5"), issue("I-2", "ready", "I-6"), issue("I-5", "plan_review"), issue("I-6", "needs_info")];
   const factory = fake({ issues });
-  noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
   assert.equal(issues[0].wait_kind, "blocked");
   const reason = idleReason(factory);
   assert.equal(reason.code, "after");
   assert.match(reason.text, /I-5, I-6/);
   // Something else can start: no reason, even once waiting is written.
   const extra = [...issues, issue("I-3", "ready")];
-  noteWaitReasons(fake({ issues: extra }), extra);
+  await noteWaitReasons(fake({ issues: extra }), extra);
   assert.equal(idleReason(fake({ issues: extra })), null);
 });
 

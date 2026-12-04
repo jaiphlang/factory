@@ -25,7 +25,7 @@ async function startChild() {
   writeFileSync(config, JSON.stringify({ check: "true", parent: { url: base } }));
   const started = await start({ ...process.env, ...settings, FACTORY_WORKSPACE: repo, FACTORY_STATE: state, FACTORY_CONFIG: config, FACTORY_TOKEN: SECRET, FACTORY_PROJECT: "kid-project" });
   const url = `http://127.0.0.1:${started.config.port}`;
-  started.factory.setPaused(true);
+  await started.factory.setPaused(true);
   const call = async (path, body) => {
     const response = await fetch(`${url}${path}`, {
       method: body === undefined ? "GET" : "POST",
@@ -56,7 +56,7 @@ test("the parent lists a child's review and approving it there approves it on th
   const queued = (await kid.call("/api/issues", { title: "Still queued", body: "Not waiting." })).json;
   const created = (await kid.call("/api/issues", { title: "Waiting review", body: "A patch is ready." })).json;
   const issue = kid.started.store.getIssue(created.id);
-  kid.started.store.update(issue, (draft, op) => {
+  await kid.started.store.update(issue, (draft, op) => {
     draft.patch = { id: "patch-1", files: 1, insertions: 1, deletions: 0, check: "passed", paths: ["README.md"], base_sha: "a".repeat(40) };
     op.transition("review", "factory", "ready for review");
   });

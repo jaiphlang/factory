@@ -6,15 +6,15 @@
 import { cancelCaller, cancelledBy, recordCancel } from "../core/cancel.mjs";
 
 // Marks an entry cancelled without calling the worker (the caller does it).
-export function markCancelled(factory, entry, who) {
+export async function markCancelled(factory, entry, who) {
   recordCancel(entry, who, (line) => factory.log?.(line));
-  factory.store.saveState?.();
+  await factory.store.saveState?.();
 }
 
 // Marks the entry, then cancels the run through its worker. `tolerate` gets
 // a worker error and returns true when it should be ignored.
 export async function cancelRun(factory, entry, who, tolerate = () => false) {
-  markCancelled(factory, entry, who);
+  await markCancelled(factory, entry, who);
   try {
     await factory.workers.byRun(entry).cancel(entry.run_id);
   } catch (error) {

@@ -33,8 +33,8 @@ function serial(factory, work) {
   return next;
 }
 
-function say(factory, note) {
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "archive", by: "factory", note });
+async function say(factory, note) {
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "archive", by: "factory", note });
   factory.log(note);
 }
 
@@ -64,7 +64,7 @@ export function archiveRuns(factory, now = Date.now()) {
     try {
       await archive.clearCache();
       const moved = await archive.move({ now, days: factory.config.retention.days, keep: keptRunIds(factory) });
-      if (moved.count) say(factory, moved.note);
+      if (moved.count) await say(factory, moved.note);
       return moved;
     } catch (error) {
       factory.log(`could not archive old runs: ${error.message}`);
@@ -84,7 +84,7 @@ export function shrinkArchive(factory) {
       return [];
     });
     for (const step of steps) {
-      if (step.kind === "delete") say(factory, `deleted the archived runs of ${step.date}: the archive is over run_archive_max_gb and run_archive_delete is on`);
+      if (step.kind === "delete") await say(factory, `deleted the archived runs of ${step.date}: the archive is over run_archive_max_gb and run_archive_delete is on`);
       else factory.log(`compressed the archived runs of ${step.date}`);
     }
     return steps;

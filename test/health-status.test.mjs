@@ -16,8 +16,8 @@ test("the status payload has health findings and recent interventions", async ()
   assert.equal(empty.pause, null);
 
   const issue = await newIssue("Health shows interventions");
-  app.factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue.id, by: "doctor", note: "Dr. Watson killed a hung process of build run 3f2a9c1e." });
-  app.factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by: "x", note: "not health" });
+  await app.factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue.id, by: "doctor", note: "Dr. Watson killed a hung process of build run 3f2a9c1e." });
+  await app.factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by: "x", note: "not health" });
   const { health } = (await api("/api/status")).json;
   assert.equal(health.interventions.length, 1);
   assert.equal(health.interventions[0].issue, issue.id);
@@ -27,8 +27,8 @@ test("the status payload has health findings and recent interventions", async ()
 
 test("interventions carry a level: a budget stop is a warning, the machine's sleep is info", async () => {
   const at = new Date().toISOString();
-  app.factory.store.logDispatch({ at, kind: "watchdog", issue: "", by: "watchdog", note: "The machine was asleep or paused for 52 minutes, so the watchdog resumes later." });
-  app.factory.store.logDispatch({ at, kind: "watchdog", issue: "", by: "watchdog", note: "The build run 3f2a9c1e ran over its 30-minute budget, so the factory stopped it." });
+  await app.factory.store.logDispatch({ at, kind: "watchdog", issue: "", by: "watchdog", note: "The machine was asleep or paused for 52 minutes, so the watchdog resumes later." });
+  await app.factory.store.logDispatch({ at, kind: "watchdog", issue: "", by: "watchdog", note: "The build run 3f2a9c1e ran over its 30-minute budget, so the factory stopped it." });
   const { interventions } = (await api("/api/status")).json.health;
   assert.equal(interventions[0].level, "warning");
   assert.equal(interventions.find((entry) => /asleep/.test(entry.text)).level, "info");

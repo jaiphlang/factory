@@ -95,7 +95,7 @@ function setAction(entry, { def, args, worker, env }) {
 
 const checkSaved = (factory, id) => (config) => checkAction(factory, config.schedules.find((schedule) => schedule.id === id));
 
-export function createSchedule(factory, body, by = "human") {
+export async function createSchedule(factory, body, by = "human") {
   const { id, title, cron, enabled, ...action } = fieldsOf(body);
   const entry = { id, ...(title === undefined ? {} : { title }), cron };
   setAction(entry, action);
@@ -127,12 +127,12 @@ export async function updateSchedule(factory, id, body, by = "human") {
   const saved = factory.store.state.schedules[id];
   if (rename && saved?.last) {
     factory.store.state.schedules[newId] = { last: saved.last };
-    factory.store.saveState();
+    await factory.store.saveState();
   }
   return run;
 }
 
-export function deleteSchedule(factory, id, by = "human") {
+export async function deleteSchedule(factory, id, by = "human") {
   existing(factory, id);
   notRunning(factory, id, "delete");
   return factory.writeSettings((raw) => {
@@ -161,18 +161,18 @@ export async function runSchedule(factory, schedule, by) {
   const args = withEveryParam(factory, schedule);
   // The audit's digest is built here and handed off: no runs, archive or
   // ledger is mounted into a local agent container.
-  if (schedule.def === AUDIT_DEF && !host) handOffAuditDigest(factory.config, factory.store, args.window ?? "");
+  if (schedule.def === AUDIT_DEF && !host) await handOffAuditDigest(factory.config, factory.store, args.window ?? "");
   return factory.dispatch(schedule.def, args, { schedule: schedule.id, by }, on, host ? "host" : null);
 }
 
 // Queues the ship, as the Ship button does; it returns no run, which starts
 // in the lane. On its clock it ships only when there is something to ship.
-function shipBySchedule(factory, schedule, by) {
+async function shipBySchedule(factory, schedule, by) {
   if (by === "cron" && factory.repo.ahead() === 0 && !factory.repo.needsSync()) {
     factory.log(`schedule ${schedule.id}: nothing new to ship`);
     return null;
   }
-  factory.queueShip({ by, schedule: schedule.id });
+  await factory.queueShip({ by, schedule: schedule.id });
   return null;
 }
 
@@ -182,7 +182,7 @@ function shipBySchedule(factory, schedule, by) {
 // source "audit:<result.source, else the def>" (audits.mjs): the
 // convention the shipped audits use, so their agent output never holds
 // the factory's API token.
-export function settleScheduled(factory, entry, status, text, run = null) {
+export async function settleScheduled(factory, entry, status, text, run = null) {
   const saved = (factory.store.state.schedules[entry.schedule] ??= {});
   const output = String(text ?? "").trimEnd();
   const last = { at: new Date().toISOString(), run_id: entry.run_id, status, summary: output.length > 1500 ? `…${output.slice(-1500)}` : output };
@@ -196,9 +196,9 @@ export function settleScheduled(factory, entry, status, text, run = null) {
   }
   if (result && typeof result === "object" && !Array.isArray(result)) {
     if (typeof result.summary === "string") last.summary = result.summary.slice(0, 1500);
-    if (Array.isArray(result.findings)) Object.assign(last, factory.fileFindings(entry, result, run.run_id));
+    if (Array.isArray(result.findings)) Object.assign(last, await factory.fileFindings(entry, result, run.run_id));
   }
   saved.last = last;
-  factory.store.saveState();
+  await factory.store.saveState();
   factory.log(`schedule ${entry.schedule} ${status}${last.findings === undefined ? "" : `: ${last.findings} finding(s), ${last.filed} new`}`);
 }

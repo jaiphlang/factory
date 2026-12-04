@@ -114,7 +114,7 @@ test("key renames become a commit and an Activity note, and a second start chang
   assert.equal(readFileSync(join(state, "ledger", "dispatch.csv")).equals(dispatch), true);
   assert.equal(git(clone, "status", "--porcelain"), status);
   let calls = 0;
-  up({ store, factoryJson: file, commitFactoryFile() { calls += 1; } });
+  await up({ store, factoryJson: file, commitFactoryFile() { calls += 1; } });
   assert.equal(calls, 0, "running the migration again does not commit");
 });
 

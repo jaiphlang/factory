@@ -51,7 +51,7 @@ const SERVED = { ship: ["commit", "target", "branch"], sync: ["upstream", "branc
 
 test("the button runs the ship def with the clone's head, on your checkout and branch, in the lane", async () => {
   const factory = fakeFactory();
-  queueShip(factory);
+  await queueShip(factory);
   await driveShip(factory);
   assert.deepEqual(factory.dispatched, [{ def: "ship", args: { commit: HEAD, target: "/work", branch: "main" }, link: { by: "human", lane: true, commit: HEAD } }]);
   assert.equal(factory.store.state.pull.pending, false);
@@ -61,7 +61,7 @@ test("the button runs the ship def with the clone's head, on your checkout and b
 
 test("workflows without a ship def ship nothing: no pull_into fallback, the ship stays queued", async () => {
   const factory = fakeFactory({ defs: { pull_into: ["target", "branch"] } });
-  queueShip(factory);
+  await queueShip(factory);
   await driveShip(factory);
   assert.deepEqual(factory.dispatched, []);
   assert.equal(factory.store.state.pull.pending, true);
@@ -75,8 +75,8 @@ test("the button's subtitle is the first line of the ship def's description", ()
 
 test("a Ship schedule queues the same ship, and a second press while one waits changes nothing", async () => {
   const factory = fakeFactory();
-  queueShip(factory, { by: "cron", schedule: "ship" });
-  queueShip(factory, { by: "human" });
+  await queueShip(factory, { by: "cron", schedule: "ship" });
+  await queueShip(factory, { by: "human" });
   assert.equal(factory.store.state.pull.schedule, "ship");
   await driveShip(factory);
   assert.deepEqual(factory.dispatched[0].link, { by: "cron", lane: true, commit: HEAD, schedule: "ship" });
@@ -86,7 +86,7 @@ test("a ship that needs your commits first syncs, then ships", async () => {
   let behind = true;
   const factory = fakeFactory();
   factory.repo.needsSync = () => behind;
-  queueShip(factory);
+  await queueShip(factory);
   await driveShip(factory);
   assert.deepEqual(factory.dispatched.map((entry) => entry.def), ["sync"]);
   assert.equal(factory.store.state.pull.pending, true);
@@ -100,7 +100,7 @@ test("a sync that stopped refuses the ship before it runs", async () => {
   const factory = fakeFactory();
   factory.syncProblem = () => "F2 conflicts in a.txt, and it could not be resolved";
   factory.repo.needsSync = () => true;
-  queueShip(factory);
+  await queueShip(factory);
   await driveShip(factory);
   assert.deepEqual(factory.dispatched, []);
   assert.equal(factory.store.state.pull.ok, false);
@@ -108,16 +108,16 @@ test("a sync that stopped refuses the ship before it runs", async () => {
   assert.match(factory.store.state.pull.error, /cannot take your new commits: F2 conflicts/);
 });
 
-const settled = (def, status, resultText, text = "", link = {}) => {
+const settled = async (def, status, resultText, text = "", link = {}) => {
   const factory = fakeFactory({ defs: SERVED });
-  settleShip(factory, { def, run_id: "r1", by: "human", ...link }, { result_text: resultText }, status, text);
+  await settleShip(factory, { def, run_id: "r1", by: "human", ...link }, { result_text: resultText }, status, text);
   return factory;
 };
 
 const result = (fields) => JSON.stringify({ status: "shipped", commit: "abc1234def5678", steps: [], reason: "", ...fields });
 
-test("shipped: the commit it shipped and what each step did, in the status and Activity", () => {
-  const factory = settled("ship", "succeeded", result({ steps: ["restarted the factory", "pushed to origin", " "] }));
+test("shipped: the commit it shipped and what each step did, in the status and Activity", async () => {
+  const factory = await settled("ship", "succeeded", result({ steps: ["restarted the factory", "pushed to origin", " "] }));
   const pull = factory.store.state.pull;
   assert.equal(pull.ok, true);
   assert.equal(pull.head, "abc1234def5678");
@@ -126,28 +126,28 @@ test("shipped: the commit it shipped and what each step did, in the status and A
   assert.deepEqual(factory.store.dispatches.map((entry) => [entry.kind, entry.note]), [["ship", "shipped to abc1234def: restarted the factory; pushed to origin"]]);
 });
 
-test("refused: nothing changed, with the flow's reason", () => {
-  const refused = settled("ship", "succeeded", result({ status: "refused", reason: "your checkout has uncommitted changes" }));
+test("refused: nothing changed, with the flow's reason", async () => {
+  const refused = await settled("ship", "succeeded", result({ status: "refused", reason: "your checkout has uncommitted changes" }));
   assert.equal(refused.store.state.pull.ok, false);
   assert.equal(refused.store.state.pull.refused, true);
   assert.equal(refused.store.state.pull.error, "your checkout has uncommitted changes");
   assert.equal(refused.store.dispatches[0].note, "ship refused: your checkout has uncommitted changes");
 });
 
-test("failed: a step the flow returned as failed, or a run that failed, is a failure, not a refusal", () => {
-  const step = settled("ship", "succeeded", result({ status: "failed", steps: ["pulled"], reason: "the deploy timed out" }));
+test("failed: a step the flow returned as failed, or a run that failed, is a failure, not a refusal", async () => {
+  const step = await settled("ship", "succeeded", result({ status: "failed", steps: ["pulled"], reason: "the deploy timed out" }));
   assert.equal(step.store.state.pull.ok, false);
   assert.equal(step.store.state.pull.refused, false);
   assert.equal(step.store.dispatches[0].note, "ship failed: the deploy timed out");
-  const failed = settled("ship", "failed", "", "restart: the launcher is not running");
+  const failed = await settled("ship", "failed", "", "restart: the launcher is not running");
   assert.equal(failed.store.state.pull.refused, false);
   assert.equal(failed.store.dispatches[0].note, "ship failed: restart: the launcher is not running");
-  assert.match(settled("ship", "succeeded", "not json").store.state.pull.error, /returned no JSON result/);
-  assert.match(settled("ship", "succeeded", result({ status: "pulled" })).store.state.pull.error, /unknown status: pulled/);
-  assert.match(settled("ship", "succeeded", JSON.stringify({ head: "c2", refused: "", steps: "" })).store.state.pull.error, /unknown status: none/, "the old result shape is not read as a ship");
+  assert.match((await settled("ship", "succeeded", "not json")).store.state.pull.error, /returned no JSON result/);
+  assert.match((await settled("ship", "succeeded", result({ status: "pulled" }))).store.state.pull.error, /unknown status: pulled/);
+  assert.match((await settled("ship", "succeeded", JSON.stringify({ head: "c2", refused: "", steps: "" }))).store.state.pull.error, /unknown status: none/, "the old result shape is not read as a ship");
 });
 
-test("a ship outcome does not keep a short ship_env value, and the ship journal is redacted", () => {
+test("a ship outcome does not keep a short ship_env value, and the ship journal is redacted", async () => {
   const short = "s3cr";
   const secret = "ship-secret-9f3a2c1b";
   const state = mkdtempSync(join(tmpdir(), "factory-ship-settle-"));
@@ -160,7 +160,7 @@ test("a ship outcome does not keep a short ship_env value, and the ship journal 
   factory.config.shipSecrets = [short, secret];
   const logged = [];
   factory.log = (line) => logged.push(line);
-  settleShip(factory, { def: "ship", run_id: "r1", by: "human" }, {
+  await settleShip(factory, { def: "ship", run_id: "r1", by: "human" }, {
     result_text: result({ commit: "abc1234def", steps: [`pushed ${short}`] }),
   }, "succeeded", `stderr ${secret}`);
   const dumped = JSON.stringify({ pull: factory.store.state.pull, notes: factory.store.dispatches, logged });
@@ -171,13 +171,13 @@ test("a ship outcome does not keep a short ship_env value, and the ship journal 
   assert.equal(journal.includes(secret), false);
 });
 
-test("a ship outcome does not keep a ship_env value in status, Activity or the log", () => {
+test("a ship outcome does not keep a ship_env value in status, Activity or the log", async () => {
   const secret = "ship-secret-9f3a2c1b";
   const factory = fakeFactory({ defs: SERVED });
   factory.config.shipSecrets = [secret];
   const logged = [];
   factory.log = (line) => logged.push(line);
-  settleShip(factory, { def: "ship", run_id: "r1", by: "human" }, {
+  await settleShip(factory, { def: "ship", run_id: "r1", by: "human" }, {
     result_text: result({ commit: "abc1234def", steps: [`pushed ${secret}`] }),
   }, "succeeded", `stderr ${secret}`);
   const dumped = JSON.stringify({ pull: factory.store.state.pull, notes: factory.store.dispatches, logged });
@@ -186,10 +186,10 @@ test("a ship outcome does not keep a ship_env value in status, Activity or the l
   assert.match(logged[0], /\[redacted\]/);
 });
 
-test("a Ship schedule records the outcome as its last run", () => {
-  const shipped = settled("ship", "succeeded", result({ commit: "abc1234" }), "", { schedule: "ship", by: "cron" });
+test("a Ship schedule records the outcome as its last run", async () => {
+  const shipped = await settled("ship", "succeeded", result({ commit: "abc1234" }), "", { schedule: "ship", by: "cron" });
   assert.deepEqual(shipped.scheduled, [{ schedule: "ship", run_id: "r1", status: "succeeded", text: "shipped to abc1234" }]);
   assert.equal(shipped.store.state.pull.schedule, "ship");
-  const refused = settled("ship", "succeeded", result({ status: "refused", reason: "your checkout has uncommitted changes" }), "", { schedule: "ship", by: "cron" });
+  const refused = await settled("ship", "succeeded", result({ status: "refused", reason: "your checkout has uncommitted changes" }), "", { schedule: "ship", by: "cron" });
   assert.equal(refused.scheduled[0].status, "refused");
 });

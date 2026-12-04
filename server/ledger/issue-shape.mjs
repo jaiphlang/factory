@@ -1,7 +1,65 @@
-// What a new issue holds: every field, with what it means. The store
-// (index.mjs) gives it an id and writes it.
+// What an issue is: the states it can be in, what a new one holds, how a
+// history row reads back, and the one change older files get when read.
+// The store (index.mjs) gives a new issue its id and writes it.
 
+import { DEFAULT_PRIORITY, priorityFromSeverity } from "../core/priority.mjs";
 import { openingFields } from "./issue-file.mjs";
+
+export const STATES = [
+  "queued", // waiting for triage: where every new issue starts
+  "triaging",
+  "needs_info", // triage asked the requester a question
+  "plan_review", // a human approves, revises, or rejects the plan
+  "ready", // approved plan, waiting for a build slot
+  "building",
+  "delegated", // a child factory works on it; the factory polls it for the outcome
+  "built", // the builder's patch, waiting for the reviewing agent
+  "reviewing", // an agent reviews the patch
+  "reviewed", // stored by older factories (waiting for the check); migration 0006 moves it to built
+  "merging", // Integrate is replaying, testing and landing it
+  "review", // a human decides on the patch
+  "approved", // approved, waiting for Integrate
+  "landing", // landed; the host validates the workflows it changes (or a sync resolution lands)
+  "done", // landed as a commit in the factory's clone
+  "reverted", // landed, then undone
+  "rejected",
+  "split", // triage turned the request into other issues: new ones, or plans of existing ones
+  "attention", // something went wrong; a human decides what happens next
+];
+
+// States in which a human, not the factory, has the next move.
+export const HUMAN_STATES = ["needs_info", "plan_review", "review", "attention"];
+export const ACTIVE_STATES = ["triaging", "building", "reviewing", "merging", "landing"];
+
+// Field-change rows keep the same columns; the field name is recovered from
+// a note like `priority medium → low`. A first-word match is not enough:
+// auto-merge's Approved note is `risk N is within your threshold…`.
+const FIELD_NOTE = /^(priority|after|tier|effort|risk) .* → /;
+
+export function historyEntry(row) {
+  const entry = { at: row.at, from: row.from, to: row.to, by: row.by, note: row.note };
+  if (STATES.includes(row.to)) return entry;
+  const field = FIELD_NOTE.exec(row.note ?? "")?.[1];
+  if (field) entry.field = field;
+  return entry;
+}
+
+const CLOSED = new Set(["done", "reverted", "rejected", "split"]);
+
+// Older files stored a severity. It is ignored; an open issue still at the
+// default medium priority takes the mapped one once, recorded as a field
+// change. The key is dropped. Returns whether the issue must be written.
+export function remapSeverity(issue) {
+  const mapped = priorityFromSeverity(issue.severity);
+  delete issue.severity;
+  if (!mapped || issue.priority !== DEFAULT_PRIORITY || mapped === issue.priority || CLOSED.has(issue.state)) return false;
+  issue.history.push({
+    at: new Date().toISOString(), by: "factory", field: "priority",
+    from: issue.priority, to: mapped, note: `priority ${issue.priority} → ${mapped}`,
+  });
+  issue.priority = mapped;
+  return true;
+}
 
 export function newIssue(id, now, { title, body = "", source = "human", state = "queued", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", undoes = "", note = "" }) {
   return {

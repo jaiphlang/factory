@@ -46,10 +46,10 @@ function setup() {
   // A ship as the factory runs it: queued, dispatched (it notes what it
   // carries), then the flow fast-forwards your checkout and returns its head.
   const ship = async () => {
-    queueShip(factory);
+    await queueShip(factory);
     await driveShip(factory);
     git(workspace, "pull", "--quiet", "--ff-only", cloneDir, "main");
-    settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ status: "shipped", commit: git(workspace, "rev-parse", "HEAD"), steps: [], reason: "" }) }, "succeeded", "");
+    await settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ status: "shipped", commit: git(workspace, "rev-parse", "HEAD"), steps: [], reason: "" }) }, "succeeded", "");
   };
   return { factory, issues, land, ship, cloneDir };
 }
@@ -99,10 +99,10 @@ test("an old ledger: its last successful pull counts as a ship; with none, your 
   assert.equal(landedWaiting(factory), 2, "the landed issues among the commits ahead of your checkout");
 });
 
-test("a refused or failed ship records no ship", () => {
+test("a refused or failed ship records no ship", async () => {
   const { factory } = setup();
-  settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ status: "refused", commit: "", steps: [], reason: "your checkout has uncommitted changes in 2 files" }) }, "succeeded", "");
-  settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: "" }, "failed", "boom");
+  await settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: JSON.stringify({ status: "refused", commit: "", steps: [], reason: "your checkout has uncommitted changes in 2 files" }) }, "succeeded", "");
+  await settleShip(factory, { def: "ship", run_id: "r", by: "human" }, { result_text: "" }, "failed", "boom");
   assert.equal(factory.store.state.ships, undefined);
   assert.equal(lastShip(factory), null);
 });

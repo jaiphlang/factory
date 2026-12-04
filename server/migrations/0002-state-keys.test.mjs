@@ -48,18 +48,18 @@ test("old policy keys in state.json are rewritten, and a second start leaves the
   assert.equal(JSON.parse(readFileSync(join(state, "version.json"), "utf8")).schema_version, CURRENT_SCHEMA);
 });
 
-test("an existing risk threshold is kept, and running the rewrite again writes nothing", () => {
+test("an existing risk threshold is kept, and running the rewrite again writes nothing", async () => {
   const state = mkdtempSync(join(tmpdir(), "m0002-keep-"));
   dirs.push(state);
   const ledger = join(state, "ledger");
   const store = new Store(ledger);
   const old = { plan_approval: "always", risk_threshold: 4, usage_threshold: 1, max_parallel_builds: 2 };
   store.state.policy = old;
-  store.saveState();
-  up({ store, migratePolicy });
+  await store.saveState();
+  await up({ store, migratePolicy });
   assert.deepEqual(store.state.policy, migratePolicy(old));
   assert.equal(store.state.policy.risk_threshold, 4);
   const saved = readFileSync(join(ledger, "state.json"));
-  up({ store, migratePolicy });
+  await up({ store, migratePolicy });
   assert.equal(readFileSync(join(ledger, "state.json")).equals(saved), true);
 });

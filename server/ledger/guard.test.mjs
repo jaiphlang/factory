@@ -45,7 +45,7 @@ function files(dir) {
   return out;
 }
 
-test("a new ledger records the current schema beside ledger/", () => {
+test("a new ledger records the current schema beside ledger/", async () => {
   const state = stateDir();
   new Store(join(state, "ledger"), { factoryVersion: "0.1.0" });
   assert.equal(existsSync(join(state, "ledger", "version.json")), false);
@@ -55,14 +55,14 @@ test("a new ledger records the current schema beside ledger/", () => {
   new Store(join(state, "ledger"));
 });
 
-test("a ledger path that is not named ledger records the schema inside it", () => {
+test("a ledger path that is not named ledger records the schema inside it", async () => {
   const dir = stateDir();
   new Store(dir, { factoryVersion: "0.1.0" });
   assert.equal(JSON.parse(readFileSync(join(dir, "version.json"), "utf8")).schema_version, CURRENT_SCHEMA);
   new Store(dir);
 });
 
-test("an older ledger is refused and not changed", () => {
+test("an older ledger is refused and not changed", async () => {
   const state = stageOld();
   const ledger = join(state, "ledger");
   const before = files(ledger);
@@ -75,7 +75,7 @@ test("an older ledger is refused and not changed", () => {
   assert.equal(existsSync(join(ledger, "inbox")), false);
 });
 
-test("a newer schema and an unreadable version are refused and not changed", () => {
+test("a newer schema and an unreadable version are refused and not changed", async () => {
   const state = stageOld();
   const ledger = join(state, "ledger");
   const version = join(state, "version.json");

@@ -35,19 +35,19 @@ const factory = {
   withRequests: (issue, text) => withRequests(factory, issue, text),
 };
 
-test("build gets the tier by risk and triage's effort; the review gets the build's tier", () => {
+test("build gets the tier by risk and triage's effort; the review gets the build's tier", async () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low", risk: 8, patch: { base_sha: "abc" } };
   // deep_from_risk is 7 when the workflows' agents.jh does not say.
-  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort], ["deep", "low"]);
-  assert.equal(stageCall(factory, "build", { ...issue, risk: 2 })[1].tier, "quick");
-  const [def, args] = stageCall(factory, "review", issue);
+  assert.deepEqual([(await stageCall(factory, "build", issue))[1].tier, (await stageCall(factory, "build", issue))[1].effort], ["deep", "low"]);
+  assert.equal((await stageCall(factory, "build", { ...issue, risk: 2 }))[1].tier, "quick");
+  const [def, args] = await stageCall(factory, "review", issue);
   assert.equal(def, "review");
   assert.deepEqual([args.tier, args.effort], ["deep", "low"]);
 });
 
-test("an issue created before tier and effort existed builds deep with no effort", () => {
+test("an issue created before tier and effort existed builds deep with no effort", async () => {
   const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", patch: { base_sha: "abc" } };
-  assert.deepEqual([stageCall(factory, "build", issue)[1].tier, stageCall(factory, "build", issue)[1].effort, stageCall(factory, "review", issue)[1].effort], ["deep", "", ""]);
+  assert.deepEqual([(await stageCall(factory, "build", issue))[1].tier, (await stageCall(factory, "build", issue))[1].effort, (await stageCall(factory, "review", issue))[1].effort], ["deep", "", ""]);
 });
 
 // Just enough of the factory for settleTriage: it records what was said and
@@ -75,21 +75,21 @@ const planned = (extra) => ({ status: "planned", reason: "", question: "", form:
 const split = (tasks) => ({ status: "split", reason: "Cut by area.", question: "", form: "", tasks: tasks.map(task) });
 const asking = (form) => ({ status: "needs_info", reason: "s", question: "Which database?", form, tasks: [] });
 
-test("a question with a valid form keeps the form on the issue", () => {
+test("a question with a valid form keeps the form on the issue", async () => {
   const { fake, logged } = triageFactory();
   const issue = { id: "I-1", state: "triaging", form: null };
-  settleTriage(fake, issue, asking(JSON.stringify([{ id: "db", label: "Which database?", type: "radio", options: ["Postgres", "SQLite"] }])));
+  await settleTriage(fake, issue, asking(JSON.stringify([{ id: "db", label: "Which database?", type: "radio", options: ["Postgres", "SQLite"] }])));
   assert.equal(issue.state, "needs_info");
   assert.equal(issue.question, "Which database?");
   assert.deepEqual(issue.form.map((field) => [field.id, field.type, field.options]), [["db", "radio", ["Postgres", "SQLite"]]]);
   assert.deepEqual(logged, []);
 });
 
-test("a bad or missing form leaves the plain question, with no error", () => {
+test("a bad or missing form leaves the plain question, with no error", async () => {
   for (const form of ["[{\"id\":\"db\",\"label\":\"<b>x</b>\",\"type\":\"radio\"}]", "{not json", undefined, ""]) {
     const { fake, said, logged } = triageFactory();
     const issue = { id: "I-1", state: "triaging", form: [{ id: "old" }] };
-    settleTriage(fake, issue, asking(form));
+    await settleTriage(fake, issue, asking(form));
     assert.equal(issue.state, "needs_info");
     assert.equal(issue.form, null, "an earlier form does not linger either");
     assert.deepEqual(said.map((entry) => entry.text), ["Which database?"]);
@@ -97,29 +97,29 @@ test("a bad or missing form leaves the plain question, with no error", () => {
   }
 });
 
-test("a plan clears the question and its form", () => {
+test("a plan clears the question and its form", async () => {
   const { fake } = triageFactory();
   const issue = { id: "I-1", state: "triaging", question: "Which database?", form: [{ id: "db" }] };
-  settleTriage(fake, issue, planned({}));
+  await settleTriage(fake, issue, planned({}));
   assert.equal(issue.state, "plan_review");
   assert.deepEqual([issue.question, issue.form], ["", null]);
 });
 
 
 
-test("triage sets the priority it gives, and the plan shows the change", () => {
+test("triage sets the priority it gives, and the plan shows the change", async () => {
   const { fake } = triageFactory();
   const issue = { id: "I-1", state: "triaging", priority: "medium" };
-  settleTriage(fake, issue, planned({ priority: "high" }));
+  await settleTriage(fake, issue, planned({ priority: "high" }));
   assert.equal(issue.priority, "high");
   assert.match(issue.plan, /\nPriority: high \(was medium\)\.$/);
 });
 
-test("triage records each field it changes, and skips an unchanged one", () => {
+test("triage records each field it changes, and skips an unchanged one", async () => {
   const { fake } = triageFactory();
   fake.dependency = (id) => id;
   const issue = { id: "I-1", state: "triaging", history: [], priority: "medium", risk: "", tier: "", effort: "", after: "" };
-  settleTriage(fake, issue, planned({ priority: "low", risk: 8, tier: "deep", effort: "high", after: "I-9" }));
+  await settleTriage(fake, issue, planned({ priority: "low", risk: 8, tier: "deep", effort: "high", after: "I-9" }));
   const changes = Object.fromEntries(issue.history.filter((entry) => entry.field).map((entry) => [entry.field, entry]));
   assert.deepEqual(["priority", "tier", "effort", "risk", "after"].map((field) => [field, changes[field].from, changes[field].to, changes[field].by]), [
     ["priority", "medium", "low", "triage"],
@@ -131,33 +131,33 @@ test("triage records each field it changes, and skips an unchanged one", () => {
   assert.equal(issue.history.filter((entry) => entry.field).length, 5);
 });
 
-test("triage adds no history entry for a field it leaves as it is", () => {
+test("triage adds no history entry for a field it leaves as it is", async () => {
   const { fake } = triageFactory();
   fake.dependency = () => "I-9";
   const issue = { id: "I-1", state: "triaging", history: [], priority: "low", risk: 5, tier: "quick", effort: "low", after: "I-9" };
-  settleTriage(fake, issue, planned({ priority: "low", risk: 5, tier: "quick", effort: "low", after: "I-9" }));
+  await settleTriage(fake, issue, planned({ priority: "low", risk: 5, tier: "quick", effort: "low", after: "I-9" }));
   assert.deepEqual(issue.history.filter((entry) => entry.field), []);
 });
 
-test("triage does not copy the suggested risk into the issue's risk", () => {
+test("triage does not copy the suggested risk into the issue's risk", async () => {
   const { fake } = triageFactory();
   const issue = { id: "I-1", state: "triaging", priority: "medium", suggested_risk: 1, body: "", title: "t" };
-  settleTriage(fake, issue, planned({ risk: 8 }));
+  await settleTriage(fake, issue, planned({ risk: 8 }));
   assert.equal(issue.risk, 8);
   assert.equal(issue.suggested_risk, 1);
 });
 
-test("a priority chosen with the new issue is kept when triage gives none or an unknown one", () => {
+test("a priority chosen with the new issue is kept when triage gives none or an unknown one", async () => {
   for (const priority of ["", "urgent"]) {
     const { fake } = triageFactory();
     const issue = { id: "I-1", state: "triaging", priority: "low" };
-    settleTriage(fake, issue, planned({ priority }));
+    await settleTriage(fake, issue, planned({ priority }));
     assert.equal(issue.priority, "low");
     assert.equal(issue.plan, plan, "nothing changed, so the plan says nothing");
   }
 });
 
-test("each task of a split takes its own priority, or the request's", () => {
+test("each task of a split takes its own priority, or the request's", async () => {
   const { fake } = triageFactory();
   const created = [];
   const states = [];
@@ -170,68 +170,68 @@ test("each task of a split takes its own priority, or the request's", () => {
   fake.store.saveIssue = () => {};
   fake.splitIssue = (target, tasks) => splitIssue(fake, target, tasks);
   const issue = { id: "I-1", state: "triaging", priority: "low", body: "", title: "t" };
-  settleTriage(fake, issue, split([{ title: "a", priority: "high" }, { title: "b" }]));
+  await settleTriage(fake, issue, split([{ title: "a", priority: "high" }, { title: "b" }]));
   assert.deepEqual(created.map((task) => task.priority), ["high", "low"]);
   assert.deepEqual(states, ["queued", "queued"], "a split-off issue is created waiting for triage");
   assert.equal(issue.state, "split");
 });
 
-test("a submitted patch is planned as one issue: never split, never folded in", () => {
+test("a submitted patch is planned as one issue: never split, never folded in", async () => {
   const { fake } = triageFactory();
   fake.splitIssue = () => assert.fail("a patch is never split");
   const issue = { id: "I-1", type: "patch", state: "triaging", priority: "medium", body: "", title: "t" };
-  settleTriage(fake, issue, split([{ title: "a", existing: "I-7" }, { title: "b" }]));
+  await settleTriage(fake, issue, split([{ title: "a", existing: "I-7" }, { title: "b" }]));
   assert.deepEqual([issue.state, issue.title], ["plan_review", "a"]);
 });
 
-test("past the plan gate a submitted patch skips the build; above it, it waits for you", () => {
+test("past the plan gate a submitted patch skips the build; above it, it waits for you", async () => {
   for (const [gate, state] of [["ready", "built"], ["plan_review", "plan_review"]]) {
     const { fake } = triageFactory();
     fake.planGate = () => gate;
     const issue = { id: "I-1", type: "patch", state: "triaging" };
-    settleTriage(fake, issue, planned({}));
+    await settleTriage(fake, issue, planned({}));
     assert.equal(issue.state, state);
   }
   const { fake } = triageFactory();
   fake.planGate = () => "ready";
   const change = { id: "I-2", type: "change", state: "triaging" };
-  settleTriage(fake, change, planned({}));
+  await settleTriage(fake, change, planned({}));
   assert.equal(change.state, "ready");
 });
 
-test("triage never folds a request into a submitted patch", () => {
+test("triage never folds a request into a submitted patch", async () => {
   const { fake } = triageFactory();
   const target = { id: "I-7", type: "patch", state: "plan_review", title: "A patch", body: "diff" };
   fake.store.getIssue = (id) => (id === "I-7" ? target : null);
   let parts = null;
   fake.splitIssue = (issue, tasks) => { parts = tasks; };
   const issue = { id: "I-1", type: "change", state: "triaging" };
-  settleTriage(fake, issue, split([{ title: "a", existing: "I-7" }]));
+  await settleTriage(fake, issue, split([{ title: "a", existing: "I-7" }]));
   assert.equal(parts, null);
   assert.equal(issue.state, "plan_review", "it is planned as an issue of its own");
   assert.equal(target.body, "diff");
 });
 
-test("an approved submitted patch whose dependency closed waits for you to retry, saying so", () => {
+test("an approved submitted patch whose dependency closed waits for you to retry, saying so", async () => {
   const { fake } = triageFactory();
   fake.store.getIssue = (id) => (id === "I-7" ? { id: "I-7", state: "rejected" } : null);
   fake.store.saveIssue = () => {};
   fake.needsAttention = (target, from, message) => Object.assign(target, { state: "attention", failed_from: from, error: message, after_closed: "" });
   const issue = { id: "I-1", type: "patch", state: "approved", after: "I-7", history: [] };
-  assert.equal(waitingFor(fake, issue), null);
+  assert.equal(await waitingFor(fake, issue), null);
   assert.deepEqual([issue.state, issue.failed_from, issue.after, issue.after_closed], ["attention", "approved", "", "I-7"]);
   const change = issue.history.find((entry) => entry.field === "after");
   assert.deepEqual([change.from, change.to, change.by], ["I-7", "", "waitingFor"]);
   assert.match(issue.error, /to be integrated after I-7, which is rejected\. Retry to integrate it anyway/);
 });
 
-test("an issue holding the patch its build asked about cannot take another request", () => {
+test("an issue holding the patch its build asked about cannot take another request", async () => {
   const { fake } = triageFactory();
   const target = { id: "I-7", type: "change", state: "needs_info", patch: { stage: "built" }, delegated: null, title: "Guessed", body: "b", thread: [] };
   fake.store.getIssue = (id) => (id === "I-7" ? target : null);
   fake.store.saveIssue = () => {};
   const issue = { id: "I-1", state: "triaging", priority: "medium", body: "", title: "t" };
-  settleTriage(fake, issue, split([{ title: "a", existing: "I-7" }]));
+  await settleTriage(fake, issue, split([{ title: "a", existing: "I-7" }]));
   assert.equal(target.state, "needs_info", "its plan is not rewritten, so its patch is not dropped");
   assert.equal(issue.state, "plan_review", "the request becomes its own issue");
   assert.deepEqual([issue.title, issue.plan], ["a", plan]);
@@ -241,22 +241,22 @@ test("an issue holding the patch its build asked about cannot take another reque
   other.store.getIssue = (id) => (id === "I-7" ? open : null);
   other.store.saveIssue = () => {};
   other.splitIssue = (from, tasks) => splitIssue(other, from, tasks);
-  settleTriage(other, { id: "I-2", state: "triaging", priority: "medium", body: "", title: "t2" }, split([{ title: "a", existing: "I-7" }]));
+  await settleTriage(other, { id: "I-2", state: "triaging", priority: "medium", body: "", title: "t2" }, split([{ title: "a", existing: "I-7" }]));
   assert.equal(open.state, "plan_review");
 });
 
-test("a planned answer with several tasks, or one folded in, is not a plan: the run fails", () => {
+test("a planned answer with several tasks, or one folded in, is not a plan: the run fails", async () => {
   const { fake } = triageFactory();
   const issue = { id: "I-1", state: "triaging", priority: "medium" };
-  assert.throws(() => settleTriage(fake, issue, { ...split([{ title: "a" }, { title: "b" }]), status: "planned" }), /triage answered planned with 2 task\(s\); planned is one new task, split is the rest/);
-  assert.throws(() => settleTriage(fake, issue, { status: "plan" }), /The triage returned the status "plan"; it must be one of planned, split, needs_info, declined/);
+  await assert.rejects(async () => settleTriage(fake, issue, { ...split([{ title: "a" }, { title: "b" }]), status: "planned" }), /triage answered planned with 2 task\(s\); planned is one new task, split is the rest/);
+  await assert.rejects(async () => settleTriage(fake, issue, { status: "plan" }), /The triage returned the status "plan"; it must be one of planned, split, needs_info, declined/);
   assert.equal(issue.state, "triaging");
 });
 
-test("a declined request keeps triage's reason", () => {
+test("a declined request keeps triage's reason", async () => {
   const { fake, said } = triageFactory();
   const issue = { id: "I-1", state: "triaging" };
-  settleTriage(fake, issue, { status: "declined", reason: "Out of scope.", question: "", form: "", tasks: [] });
+  await settleTriage(fake, issue, { status: "declined", reason: "Out of scope.", question: "", form: "", tasks: [] });
   assert.equal(issue.state, "rejected");
   assert.equal(issue.summary, "Out of scope.");
   assert.deepEqual(said, [{ by: "agent", kind: "declined", text: "Out of scope." }]);

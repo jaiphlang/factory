@@ -156,18 +156,18 @@ async function switchChild(factory, id, running, by) {
     await request(factory, child, "POST", "/pause", { paused: !running });
   } catch (error) {
     if (error instanceof ActionError) throw error;
-    factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", note: `could not ${verb} child ${child.id}`, by });
+    await factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", note: `could not ${verb} child ${child.id}`, by });
     throw new ActionError(`could not ${verb} child "${child.id}": ${error.message}`);
   }
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", note: `${running ? "started" : "stopped"} child ${child.id}`, by });
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", note: `${running ? "started" : "stopped"} child ${child.id}`, by });
   factory.log(`${running ? "started" : "stopped"} child factory ${child.id}`);
   return childNode(factory, child, 0);
 }
 
-export function startChild(factory, id, by = "human") {
+export async function startChild(factory, id, by = "human") {
   return switchChild(factory, id, true, by);
 }
 
-export function stopChild(factory, id, by = "human") {
+export async function stopChild(factory, id, by = "human") {
   return switchChild(factory, id, false, by);
 }

@@ -23,7 +23,7 @@ export function scoreReview(factory, issue, result) {
 // confidence: ask the requester before a review is spent on the guess. The
 // patch stays on the issue (see holdsPatch in intake.mjs). Returns true
 // when it asked.
-export function askAfterBuild(factory, issue) {
+export async function askAfterBuild(factory, issue) {
   if (issue.type === "flows" || !guessedRequirements(factory.policy, issue.confidence)) return false;
   const { score, assumptions, note } = issue.confidence;
   const min = factory.policy.min_confidence;
@@ -35,8 +35,8 @@ export function askAfterBuild(factory, issue) {
     "Your answer goes to triage with the request, and the next build starts from its plan.",
   ].filter(Boolean).join("\n\n");
   issue.form = null;
-  factory.store.say(issue, "agent", "question", issue.question);
-  factory.store.transition(issue, "needs_info", "agent", `the builder guessed about the requirements: confidence ${score} is below your minimum of ${min}`);
+  await factory.store.say(issue, "agent", "question", issue.question);
+  await factory.store.transition(issue, "needs_info", "agent", `the builder guessed about the requirements: confidence ${score} is below your minimum of ${min}`);
   return true;
 }
 
@@ -45,7 +45,7 @@ export function askAfterBuild(factory, issue) {
 // takes one of max_review_fixes rounds; after them the issue waits for a
 // human. Returns true when it sent the issue back. A submitted patch is
 // never rebuilt without you: it waits for you with the reviewer's notes.
-export function sendBack(factory, issue) {
+export async function sendBack(factory, issue) {
   const fixes = issue.review_fixes ?? 0;
   const { max_review_fixes: limit, rebuild_below_quality: rebuild } = factory.policy;
   const { status, notes, summary } = issue.review;
@@ -59,8 +59,8 @@ export function sendBack(factory, issue) {
   issue.approved_change_id = "";
   const round = `round ${issue.review_fixes} of ${limit}`;
   issue.feedback = text;
-  factory.store.say(issue, "agent", "review rejected", text);
+  await factory.store.say(issue, "agent", "review rejected", text);
   const why = status === "reject" ? "reviewer rejected" : `quality ${issue.quality.score} is below ${rebuild}`;
-  factory.store.transition(issue, "ready", "agent", `${why}; sent back to build (${round})`);
+  await factory.store.transition(issue, "ready", "agent", `${why}; sent back to build (${round})`);
   return true;
 }

@@ -40,7 +40,7 @@ test("a ship grant forwards a value and grants an empty key empty, without the v
   assert.ok(!args.join("\n").includes(SECRET));
 });
 
-test("a value shorter than 8 characters is removed as its own token", () => {
+test("a value shorter than 8 characters is removed as its own token", async () => {
   const short = "s3cr";
   const text = redactRun(`steps used ${short} and SHIP_TOKEN=${short} inside s3cret`, [short]);
   assert.equal(text, "steps used [redacted] and SHIP_TOKEN=[redacted] inside s3cret");
@@ -51,7 +51,7 @@ test("a value shorter than 8 characters is removed as its own token", () => {
   const store = new Store(dir);
   store.redact = redactInPlace;
   store.secretValues = [short];
-  const issue = store.createIssue({ title: "Deploy", body: `the token is ${short}` });
+  const issue = await store.createIssue({ title: "Deploy", body: `the token is ${short}` });
   assert.equal(issue.body.includes(short), false);
   assert.equal(readFileSync(join(dir, "issues", `${issue.id}.md`), "utf8").includes(short), false);
 });
@@ -69,18 +69,18 @@ test("the value is redacted from a run's text and from a status tree", () => {
   assert.equal(status.clone.pull.head, "abc");
 });
 
-test("an issue, the dispatch log and status do not keep the value", () => {
+test("an issue, the dispatch log and status do not keep the value", async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-ship-secret-"));
   const store = new Store(dir);
   store.redact = redactInPlace;
   store.secretValues = [SECRET];
-  const issue = store.createIssue({ title: "Deploy", body: `the token is ${SECRET}` });
+  const issue = await store.createIssue({ title: "Deploy", body: `the token is ${SECRET}` });
   assert.equal(issue.body.includes(SECRET), false);
   assert.equal(readFileSync(join(dir, "issues", `${issue.id}.md`), "utf8").includes(SECRET), false);
-  store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "human", note: `shipped with ${SECRET}` });
+  await store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "human", note: `shipped with ${SECRET}` });
   assert.equal(store.dispatches()[0].note.includes(SECRET), false);
   store.state.pull = { steps: SECRET, ok: true };
-  store.saveState();
+  await store.saveState();
   assert.equal(readFileSync(join(dir, "state.json"), "utf8").includes(SECRET), false);
 
   const body = status({

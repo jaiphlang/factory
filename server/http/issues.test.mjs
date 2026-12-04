@@ -119,13 +119,13 @@ test("a split issue lists its parts predecessor first", async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-chain-order-"));
   try {
     const store = new Store(dir);
-    const parent = store.createIssue({ title: "Span", body: "both" });
-    const later = store.createIssue({ title: "Client", body: "c", parent: parent.id, child: "web" });
-    const earlier = store.createIssue({ title: "API", body: "a", parent: parent.id, child: "api" });
-    store.update(later, (draft) => {
+    const parent = await store.createIssue({ title: "Span", body: "both" });
+    const later = await store.createIssue({ title: "Client", body: "c", parent: parent.id, child: "web" });
+    const earlier = await store.createIssue({ title: "API", body: "a", parent: parent.id, child: "api" });
+    await store.update(later, (draft) => {
       draft.after = earlier.id;
     });
-    store.update(parent, (draft) => {
+    await store.update(parent, (draft) => {
       draft.state = "split";
       draft.children = [later.id, earlier.id];
     });
@@ -177,8 +177,8 @@ test("an issue lists the issues that wait for it, and reject passes the dependen
   const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
   try {
     const store = new Store(dir);
-    const a = store.createIssue({ title: "A" });
-    const b = store.createIssue({ title: "B", after: a.id });
+    const a = await store.createIssue({ title: "A" });
+    const b = await store.createIssue({ title: "B", after: a.id });
     const acted = [];
     const factory = {
       baseBranch: "main",
@@ -239,8 +239,8 @@ test("via parent is honoured only from the factory token or an open factory", as
     const factory = { baseBranch: "main", store, act: (...args) => act(factory, ...args) };
     // Approves a fresh issue in review the way the route does, and returns the stored issue.
     const approve = async (principal) => {
-      const issue = store.createIssue({ title: "A" });
-      store.update(issue, (draft, op) => {
+      const issue = await store.createIssue({ title: "A" });
+      await store.update(issue, (draft, op) => {
         draft.patch = { id: "p1" };
         op.transition("review", "factory", "ready");
       });

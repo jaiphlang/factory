@@ -5,11 +5,11 @@
 export const id = "0001-proposed";
 export const touches = ["ledger"];
 
-export function up(ctx) {
+export async function up(ctx) {
   for (const issue of ctx.store.listIssues()) {
     if (issue.state !== "proposed") continue;
     const flows = issue.type === "flows";
-    ctx.store.transition(
+    await ctx.store.transition(
       issue,
       flows ? "ready" : "queued",
       "factory",

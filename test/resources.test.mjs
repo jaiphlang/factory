@@ -36,7 +36,7 @@ test("a related repository is added, edited and removed, saved to factory.json, 
   assert.equal((await saveSettings({ add_context: { name: "other", path: other, branch: "" } })).status, 200);
   assert.deepEqual(fileContext(), [LIB, { name: "other", path: other }]);
   assert.match(cloneGit("log", "-1", "--format=%s"), /Change settings: context/);
-  const added = await waitFor("the new checkout", async () => (await listed("other"))?.commit ? listed("other") : null);
+  const added = await waitFor("the new checkout", async () => (await listed("other"))?.commit ? await listed("other") : null);
   assert.equal(added.branch, "main");
   assert.equal(readFileSync(join(app.config.contextDir, "other", "README.md"), "utf8"), "main\n");
   assert.match(readFileSync(join(app.config.handoffDir, "context.md"), "utf8"), /^- other: /m);

@@ -11,13 +11,13 @@ import { Store } from "../ledger/index.mjs";
 import { fileFinding } from "./audits.mjs";
 import { mergeDecision } from "./gates.mjs";
 
-test("filing an audit finding maps its severity onto priority and stores none", () => {
+test("filing an audit finding maps its severity onto priority and stores none", async () => {
   const f = { store: new Store(mkdtempSync(join(tmpdir(), "audit-"))) };
   const cases = [
     ["info", "low"], ["low", "low"], ["medium", "medium"], ["high", "high"], ["critical", "high"],
   ];
   for (const [severity, priority] of cases) {
-    assert.equal(fileFinding(f, { title: severity, body: "x", fingerprint: `fp-${severity}`, severity }, "security", "r1"), true);
+    assert.equal(await fileFinding(f, { title: severity, body: "x", fingerprint: `fp-${severity}`, severity }, "security", "r1"), true);
     const issue = f.store.listIssues().find((item) => item.fingerprint === `fp-${severity}`);
     assert.equal(issue.priority, priority, severity);
     assert.equal("severity" in issue, false, severity);
@@ -39,40 +39,40 @@ const finding = (fingerprint, extra = {}) => ({
 });
 const filed = (fingerprint) => store.listIssues().filter((issue) => issue.fingerprint === fingerprint);
 
-test("a finding is filed once, a rejected one stays rejected, and a delivered one comes back", () => {
-  assert.equal(fileFinding(factory, finding("improvement:once"), "improvement", "run-1"), true);
+test("a finding is filed once, a rejected one stays rejected, and a delivered one comes back", async () => {
+  assert.equal(await fileFinding(factory, finding("improvement:once"), "improvement", "run-1"), true);
   assert.equal(filed("improvement:once").length, 1);
   assert.equal(filed("improvement:once")[0].state, "queued");
   assert.equal(filed("improvement:once")[0].source, "audit:improvement");
-  assert.equal(fileFinding(factory, finding("improvement:once"), "improvement", "run-2"), false);
+  assert.equal(await fileFinding(factory, finding("improvement:once"), "improvement", "run-2"), false);
   assert.equal(filed("improvement:once").length, 1);
 
-  store.transition(filed("improvement:once")[0], "rejected", "human", "Accepted risk.");
-  assert.equal(fileFinding(factory, finding("improvement:once"), "improvement", "run-3"), false);
+  await store.transition(filed("improvement:once")[0], "rejected", "human", "Accepted risk.");
+  assert.equal(await fileFinding(factory, finding("improvement:once"), "improvement", "run-3"), false);
 
-  assert.equal(fileFinding(factory, finding("improvement:back"), "improvement", "run-4"), true);
-  store.transition(filed("improvement:back")[0], "done", "factory");
-  assert.equal(fileFinding(factory, finding("improvement:back"), "improvement", "run-5"), true);
+  assert.equal(await fileFinding(factory, finding("improvement:back"), "improvement", "run-4"), true);
+  await store.transition(filed("improvement:back")[0], "done", "factory");
+  assert.equal(await fileFinding(factory, finding("improvement:back"), "improvement", "run-5"), true);
   assert.equal(filed("improvement:back").length, 2);
 });
 
-test("untrusted evidence marks the issue, and a trusted mention does not", () => {
-  const outside = store.createIssue({ title: "Outside report", body: "A note.", untrusted: "octocat" });
-  const trusted = store.createIssue({ title: "Our own", body: "A note." });
-  const imported = store.createIssue({ title: "From GitHub", body: "A note.", external: { type: "github", author: "octocat", trusted: false } });
+test("untrusted evidence marks the issue, and a trusted mention does not", async () => {
+  const outside = await store.createIssue({ title: "Outside report", body: "A note.", untrusted: "octocat" });
+  const trusted = await store.createIssue({ title: "Our own", body: "A note." });
+  const imported = await store.createIssue({ title: "From GitHub", body: "A note.", external: { type: "github", author: "octocat", trusted: false } });
 
-  assert.equal(fileFinding(factory, finding("improvement:untrusted", { untrusted: outside.id, body: `Evidence includes ${outside.id}.` }), "improvement", "run-6"), true);
+  assert.equal(await fileFinding(factory, finding("improvement:untrusted", { untrusted: outside.id, body: `Evidence includes ${outside.id}.` }), "improvement", "run-6"), true);
   assert.equal(filed("improvement:untrusted")[0].untrusted, outside.id);
 
-  assert.equal(fileFinding(factory, finding("improvement:trusted", { body: `See ${trusted.id}.` }), "improvement", "run-7"), true);
+  assert.equal(await fileFinding(factory, finding("improvement:trusted", { body: `See ${trusted.id}.` }), "improvement", "run-7"), true);
   assert.equal(filed("improvement:trusted")[0].untrusted, "");
 
-  assert.equal(fileFinding(factory, finding("improvement:imported", { body: `See ${imported.id}.` }), "improvement", "run-8"), true);
+  assert.equal(await fileFinding(factory, finding("improvement:imported", { body: `See ${imported.id}.` }), "improvement", "run-8"), true);
   assert.equal(filed("improvement:imported")[0].untrusted, imported.id);
 });
 
-test("a workflow change is a proposal that needs a human", () => {
-  assert.equal(fileFinding(factory, finding("improvement:flows", { proposal: "flows", body: "Change flows/build.jh so the repair stops." }), "improvement", "run-9"), true);
+test("a workflow change is a proposal that needs a human", async () => {
+  assert.equal(await fileFinding(factory, finding("improvement:flows", { proposal: "flows", body: "Change flows/build.jh so the repair stops." }), "improvement", "run-9"), true);
   const issue = filed("improvement:flows")[0];
   assert.equal(issue.type, "flows");
   assert.equal(issue.state, "ready");

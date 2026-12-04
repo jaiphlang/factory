@@ -95,14 +95,14 @@ function refusing() {
   return { factory, seen };
 }
 
-test("a malformed patch is refused with the reason, and never merges alone", () => {
+test("a malformed patch is refused with the reason, and never merges alone", async () => {
   const facts = { paths: ["src/a.js"], lines: 2, malformed: 'line 31 follows the signature: "--- a/.jaiph/x"' };
   const { factory, seen } = refusing();
-  assert.equal(refusesPaths(factory, { type: "change" }, facts, "build"), true);
+  assert.equal(await refusesPaths(factory, { type: "change" }, facts, "build"), true);
   assert.equal(seen[0].from, "ready");
   assert.equal(seen[0].note, "patch refused after build: it is malformed");
   assert.match(seen[0].message, /line 31 follows the signature: "--- a\/\.jaiph\/x"/);
-  assert.equal(refusesPaths(refusing().factory, { type: "change" }, { ...facts, malformed: "" }, "build"), false);
+  assert.equal(await refusesPaths(refusing().factory, { type: "change" }, { ...facts, malformed: "" }, "build"), false);
 
   const policy = { auto_land: "low", risk_threshold: 10, auto_land_max_lines: 200, sensitive_paths: [] };
   const issue = { type: "change", risk: 1, review: { status: "approve" }, patch: { check: "passed" } };
@@ -111,7 +111,7 @@ test("a malformed patch is refused with the reason, and never merges alone", () 
   assert.match(decision.reasons[0], /malformed/);
 });
 
-test("a second mail needs a human; an ordinary patch merges as before", () => {
+test("a second mail needs a human; an ordinary patch merges as before", async () => {
   const mail = (file) => `From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\nFrom: t <t@example.invalid>\nSubject: [PATCH] x\n\n---\ndiff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-old\n+new\n-- \n2.39.0\n\n`;
   const policy = { auto_land: "low", risk_threshold: 10, auto_land_max_lines: 200, sensitive_paths: [] };
   const issue = { type: "change", risk: 1, review: { status: "approve" }, patch: { check: "passed" } };
@@ -121,5 +121,5 @@ test("a second mail needs a human; an ordinary patch merges as before", () => {
   const twice = inspectPatch(mail("src/a.js") + mail(".jaiph/x"));
   assert.match(twice.malformed, /starts a second mail/);
   assert.equal(mergeDecision({ policy }, issue, twice).auto, false);
-  assert.equal(refusesPaths(refusing().factory, issue, twice, "build"), true);
+  assert.equal(await refusesPaths(refusing().factory, issue, twice, "build"), true);
 });

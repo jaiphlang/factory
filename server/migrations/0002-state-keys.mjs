@@ -5,12 +5,12 @@
 export const id = "0002-state-keys";
 export const touches = ["state.json"];
 
-export function up(ctx) {
+export async function up(ctx) {
   const policy = ctx.store.state.policy;
   if (!policy || typeof policy !== "object" || Array.isArray(policy)) return;
   if (typeof ctx.migratePolicy !== "function") throw new Error("no policy rewrite was provided");
   const next = ctx.migratePolicy(policy);
   if (JSON.stringify(next) === JSON.stringify(policy)) return;
   ctx.store.state.policy = next;
-  ctx.store.saveState();
+  await ctx.store.saveState();
 }

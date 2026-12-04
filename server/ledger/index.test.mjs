@@ -15,19 +15,19 @@ function ledger() {
   return dir;
 }
 
-test("a new issue starts waiting for triage, and nothing waits to be accepted", () => {
+test("a new issue starts waiting for triage, and nothing waits to be accepted", async () => {
   const store = new Store(ledger());
-  assert.equal(store.createIssue({ title: "Fix it" }).state, "queued");
+  assert.equal((await store.createIssue({ title: "Fix it" })).state, "queued");
   assert.equal(STATES[0], "queued");
   assert.ok(!STATES.includes("proposed"));
   assert.ok(!HUMAN_STATES.includes("proposed"));
-  assert.throws(() => store.transition(store.createIssue({ title: "Again" }), "proposed", "human"), /unknown issue state: proposed/);
+  await assert.rejects(async () => store.transition(await store.createIssue({ title: "Again" }), "proposed", "human"), /unknown issue state: proposed/);
 });
 
-test("the constructor does not migrate a proposed issue", () => {
+test("the constructor does not migrate a proposed issue", async () => {
   const dir = ledger();
   const store = new Store(dir);
-  const issue = store.createIssue({ title: "Waiting to be accepted", state: "proposed", by: "factory" });
+  const issue = await store.createIssue({ title: "Waiting to be accepted", state: "proposed", by: "factory" });
   assert.equal(new Store(dir).getIssue(issue.id).state, "proposed");
 });
 
@@ -36,13 +36,13 @@ function plantSeverity(dir, id, severity) {
   writeFileSync(path, readFileSync(path, "utf8").replace(/\npriority: /, `\nseverity: ${JSON.stringify(severity)}\npriority: `));
 }
 
-test("an old severity header is dropped; open default-priority issues remap once", () => {
+test("an old severity header is dropped; open default-priority issues remap once", async () => {
   const dir = ledger();
   const store = new Store(dir);
-  const open = store.createIssue({ title: "Old finding" });
-  const closed = store.createIssue({ title: "Closed finding", state: "done" });
-  const set = store.createIssue({ title: "Already high", priority: "high" });
-  const unknown = store.createIssue({ title: "Unknown severity" });
+  const open = await store.createIssue({ title: "Old finding" });
+  const closed = await store.createIssue({ title: "Closed finding", state: "done" });
+  const set = await store.createIssue({ title: "Already high", priority: "high" });
+  const unknown = await store.createIssue({ title: "Unknown severity" });
   plantSeverity(dir, open.id, "high");
   plantSeverity(dir, closed.id, "critical");
   plantSeverity(dir, set.id, "critical");
@@ -70,11 +70,11 @@ test("an old severity header is dropped; open default-priority issues remap once
   assert.equal(again.getIssue(open.id).priority, "high");
 });
 
-test("a field-change history row reloads with its field, and older rows have none", () => {
+test("a field-change history row reloads with its field, and older rows have none", async () => {
   const dir = ledger();
   const store = new Store(dir);
-  const issue = store.createIssue({ title: "Fix it" });
-  store.update(issue, (draft) => {
+  const issue = await store.createIssue({ title: "Fix it" });
+  await store.update(issue, (draft) => {
     draft.history.push({
     at: new Date().toISOString(), by: "human", field: "priority", from: "medium", to: "low", note: "priority medium → low",
   });
@@ -87,11 +87,11 @@ test("a field-change history row reloads with its field, and older rows have non
   assert.equal(change.by, "human");
 });
 
-test("an auto-merge Approved note is still a state change after reload", () => {
+test("an auto-merge Approved note is still a state change after reload", async () => {
   const dir = ledger();
   const store = new Store(dir);
-  const issue = store.createIssue({ title: "Merge it" });
-  store.update(issue, (draft) => {
+  const issue = await store.createIssue({ title: "Merge it" });
+  await store.update(issue, (draft) => {
     draft.history.push(
     { at: "2026-01-01T00:00:01Z", by: "triage", field: "risk", from: "", to: "2", note: "risk  → 2" },
     { at: "2026-01-01T00:00:02Z", from: "reviewed", to: "approved", by: "agent",
@@ -108,14 +108,14 @@ test("an auto-merge Approved note is still a state change after reload", () => {
   assert.match(approved.note, /risk 2 is within your threshold/);
 });
 
-test("a run's label comes back from its dispatch note when the ledger is read again", () => {
+test("a run's label comes back from its dispatch note when the ledger is read again", async () => {
   const dir = ledger();
   const store = new Store(dir);
-  const issue = store.createIssue({ title: "Merge it" });
+  const issue = await store.createIssue({ title: "Merge it" });
   const at = new Date().toISOString();
-  store.logDispatch({ at, kind: "run", def: "review_merge", run_id: "r1", issue: issue.id, stage: "check", note: "check-only" });
-  store.logDispatch({ at, kind: "run", def: "build", run_id: "r0", issue: issue.id, stage: "build" });
-  store.update(issue, (draft) => {
+  await store.logDispatch({ at, kind: "run", def: "review_merge", run_id: "r1", issue: issue.id, stage: "check", note: "check-only" });
+  await store.logDispatch({ at, kind: "run", def: "build", run_id: "r0", issue: issue.id, stage: "build" });
+  await store.update(issue, (draft) => {
     draft.runs.push({ run_id: "r0", def: "build", started_at: at, status: "succeeded" });
     draft.runs.push({ run_id: "r1", def: "review_merge", started_at: at, status: "running", label: "check-only" });
   });

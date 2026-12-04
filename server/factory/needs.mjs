@@ -117,7 +117,7 @@ export async function actOnChild(factory, segments, body = {}, by = "human") {
   if (body?.via !== "parent") {
     const token = tokenOf(factory, child);
     const note = scrub(`${VERB[action]} ${target.issueId} on child ${target.path}`, token);
-    factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note });
+    await factory.store.logDispatch({ at: new Date().toISOString(), kind: "child", by, note });
   }
   return { id: String(data?.id ?? target.issueId), state: String(data?.state ?? "") };
 }

@@ -23,7 +23,7 @@ function fakeDocker(containers = [], failing = new Set()) {
   return { docker, calls, stops: () => calls.filter((args) => args[0] === "stop").map((args) => args[1]) };
 }
 
-function setup(t, fake, extra = {}) {
+async function setup(t, fake, extra = {}) {
   let made = 0;
   t.mock.method(Worker.prototype, "start", async function () { if (this.role === "agent") this.container = `jaiph-factory-${++made}`; });
   t.mock.method(Worker.prototype, "stop", async function () {});
@@ -47,7 +47,7 @@ test("agent containers are labelled with this factory's state directory, process
 
 test("a new container runs for new work while the old one drains, and the old one is not stopped under a live run", async (t) => {
   const fake = fakeDocker();
-  const { workers } = setup(t, fake);
+  const { workers } = await setup(t, fake);
   await workers.start();
   const old = workers.agent;
   await workers.refreshAgent(["run-a"]);
@@ -65,7 +65,7 @@ test("a new container runs for new work while the old one drains, and the old on
 
 test("a retired container is stopped after its last run settles, not before, and it is logged", async (t) => {
   const fake = fakeDocker();
-  const { workers, lines } = setup(t, fake);
+  const { workers, lines } = await setup(t, fake);
   await workers.start();
   const old = workers.agent;
   const current = () => workers.agent;
@@ -89,7 +89,7 @@ test("a retired container is stopped after its last run settles, not before, and
 
 test("a retired container whose run left the active set, including after a cancel or interruption, is stopped; the current container is not", async (t) => {
   const fake = fakeDocker();
-  const { workers, lines } = setup(t, fake);
+  const { workers, lines } = await setup(t, fake);
   await workers.start();
   const old = workers.agent;
   await workers.refreshAgent(["run-a"]);
@@ -105,7 +105,7 @@ test("a retired container whose run left the active set, including after a cance
 
 test("after a second workflow refresh, a retired container that only lists a run an older container is serving is stopped on the next tick", async (t) => {
   const fake = fakeDocker();
-  const { workers, lines } = setup(t, fake);
+  const { workers, lines } = await setup(t, fake);
   await workers.start();
   const older = workers.agent;
   await workers.refreshAgent(["run-a"]);
@@ -129,7 +129,7 @@ test("after a second workflow refresh, a retired container that only lists a run
 
 test("over the cap, retired containers with no live run are stopped and ones with a live run stay", async (t) => {
   const fake = fakeDocker();
-  const { workers, lines } = setup(t, fake, { maxConcurrent: 1 });
+  const { workers, lines } = await setup(t, fake, { maxConcurrent: 1 });
   await workers.start();
   const live = workers.agent;
   await workers.refreshAgent(["run-a"]);
@@ -150,7 +150,7 @@ test("over the cap, retired containers with no live run are stopped and ones wit
 
 test("over the cap, extra containers that still have a live run stay and that is logged", async (t) => {
   const fake = fakeDocker();
-  const { workers, lines } = setup(t, fake, { maxConcurrent: 1 });
+  const { workers, lines } = await setup(t, fake, { maxConcurrent: 1 });
   await workers.start();
   const first = workers.agent;
   await workers.refreshAgent(["run-a"]);
@@ -170,7 +170,7 @@ test("over the cap, extra containers that still have a live run stay and that is
 
 test("a container replaced with no runs in flight is stopped at once", async (t) => {
   const fake = fakeDocker();
-  const { workers } = setup(t, fake);
+  const { workers } = await setup(t, fake);
   await workers.start();
   const old = workers.agent;
   await workers.refreshAgent([]);
@@ -181,7 +181,7 @@ test("a container replaced with no runs in flight is stopped at once", async (t)
 test("a failed stop is logged, does not throw, and is tried again", async (t) => {
   const failing = new Set(["jaiph-factory-1"]);
   const fake = fakeDocker([], failing);
-  const { workers, lines } = setup(t, fake);
+  const { workers, lines } = await setup(t, fake);
   await workers.start();
   await workers.refreshAgent(["run-a"]);
 
@@ -202,7 +202,7 @@ test("at start, only this factory's containers from an earlier process are stopp
     ["jaiph-factory-ch11d000", "/state/children/web", "4242@1000"],
     ["jaiph-factory-n01abe10", "", ""],
   ]);
-  const { workers, lines } = setup(t, fake);
+  const { workers, lines } = await setup(t, fake);
   await workers.start();
   assert.deepEqual(fake.stops(), ["jaiph-factory-0ld0ld00"]);
   assert.ok(lines.includes("stopped agent container jaiph-factory-0ld0ld00: left by an earlier factory process (4242@1000)"), lines.join("\n"));
@@ -212,7 +212,7 @@ test("at start, only this factory's containers from an earlier process are stopp
 
 test("a container with a live run is left alone on retire and on a factory stop; the client alone is ended", async (t) => {
   const fake = fakeDocker();
-  const { workers } = setup(t, fake);
+  const { workers } = await setup(t, fake);
   const stops = [];
   t.mock.method(Worker.prototype, "stop", async function (options) { stops.push([this.container, options]); });
   const active = [{ run_id: "run-a", role: "agent" }];
@@ -233,7 +233,7 @@ test("a container with a live run is left alone on retire and on a factory stop;
 
 test("an empty retired container is stopped with docker stop and its client ends without escalation", async (t) => {
   const fake = fakeDocker();
-  const { workers } = setup(t, fake);
+  const { workers } = await setup(t, fake);
   const stops = [];
   t.mock.method(Worker.prototype, "stop", async function (options) { stops.push(options); });
   await workers.start();
@@ -246,7 +246,7 @@ test("an empty retired container is stopped with docker stop and its client ends
 
 test("a stop Docker refuses leaves the client of a retired container alone", async (t) => {
   const fake = fakeDocker([], new Set(["jaiph-factory-1"]));
-  const { workers } = setup(t, fake);
+  const { workers } = await setup(t, fake);
   const stops = [];
   t.mock.method(Worker.prototype, "stop", async function (options) { stops.push(options); });
   await workers.start();
@@ -259,8 +259,8 @@ test("at start, an earlier container that holds a live run is adopted with its p
   const inspected = ["{\"5247/tcp\":[{\"HostIp\":\"127.0.0.1\",\"HostPort\":\"41234\"}]}", "[\"PATH=/bin\",\"JAIPH_SERVE_TOKEN=tok-old\"]"].join("\t");
   const fake = fakeDocker([["jaiph-factory-0ld0ld00", "/state", "4242@1000"]]);
   const docker = fake.docker;
-  fake.docker = async (args) => (args[0] === "inspect" ? { ok: true, stdout: `${inspected}\n`, stderr: "" } : docker(args));
-  const { workers, lines } = setup(t, fake);
+  fake.docker = async (args) => (args[0] === "inspect" ? { ok: true, stdout: `${inspected}\n`, stderr: "" } : await docker(args));
+  const { workers, lines } = await setup(t, fake);
   const asked = [];
   t.mock.method(Worker.prototype, "getRun", async function (id) {
     asked.push([this.container, id]);
@@ -292,8 +292,8 @@ test("at start, an earlier container that holds a live run is adopted with its p
 test("an earlier container Docker cannot describe is left as it is while runs are in flight", async (t) => {
   const fake = fakeDocker([["jaiph-factory-0ld0ld00", "/state", "4242@1000"]]);
   const docker = fake.docker;
-  fake.docker = async (args) => (args[0] === "inspect" ? { ok: false, stdout: "", stderr: "Docker is not responding" } : docker(args));
-  const { workers, lines } = setup(t, fake);
+  fake.docker = async (args) => (args[0] === "inspect" ? { ok: false, stdout: "", stderr: "Docker is not responding" } : await docker(args));
+  const { workers, lines } = await setup(t, fake);
   workers.runDocker = fake.docker;
   workers.activeRuns = () => [{ run_id: "run-a", role: "agent" }];
   await workers.start();
@@ -310,7 +310,7 @@ test("at start, Created and Exited containers of this factory are removed; runni
     ["jaiph-factory-dd", "/other", "4@4", "created"],
     ["jaiph-factory-ee", "", "", "created"],
   ]);
-  const { workers } = setup(t, fake);
+  const { workers } = await setup(t, fake);
   workers.activeRuns = () => [{ run_id: "run-a", role: "agent" }];
   await workers.start();
   assert.deepEqual(fake.calls.filter((args) => args[0] === "rm"), [["rm", "-f", "jaiph-factory-aa"], ["rm", "-f", "jaiph-factory-bb"]]);

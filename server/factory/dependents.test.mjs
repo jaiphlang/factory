@@ -27,8 +27,8 @@ function setup(t, result = null) {
 
 test("rejecting sends each dependent back to triage with the reason and clears after", async (t) => {
   const { factory, issue } = setup(t);
-  const a = issue("Launch workers through ssh");
-  const b = issue("Keep runs on the remote host", { after: a.id });
+  const a = await issue("Launch workers through ssh");
+  const b = await issue("Keep runs on the remote host", { after: a.id });
   await factory.act(a.id, "reject", { text: "we keep Docker only" });
   assert.equal(a.state, "rejected");
   assert.equal(b.state, "queued");
@@ -40,35 +40,35 @@ test("rejecting sends each dependent back to triage with the reason and clears a
 
 test("a dependent marked reject is rejected with the reason", async (t) => {
   const { factory, issue } = setup(t);
-  const a = issue("A");
-  const b = issue("B", { after: a.id, state: "plan_review" });
+  const a = await issue("A");
+  const b = await issue("B", { after: a.id, state: "plan_review" });
   await factory.act(a.id, "reject", { text: "not needed", dependents: { [b.id]: "reject" } });
   assert.equal(b.state, "rejected");
   assert.equal(b.thread.at(-1).text, `Rejected with ${a.id}: not needed`);
   assert.equal(b.history.at(-1).note, `rejected with ${a.id}`);
 });
 
-test("a chain lists every open dependent once, nearest first, and stops at closed issues", (t) => {
+test("a chain lists every open dependent once, nearest first, and stops at closed issues", async (t) => {
   const { factory, issue } = setup(t);
-  const a = issue("A");
-  const b = issue("B", { after: a.id });
-  const c = issue("C", { after: b.id });
-  const done = issue("D", { after: a.id, state: "done" });
-  issue("E", { after: done.id });
+  const a = await issue("A");
+  const b = await issue("B", { after: a.id });
+  const c = await issue("C", { after: b.id });
+  const done = await issue("D", { after: a.id, state: "done" });
+  await issue("E", { after: done.id });
   // A cycle ends the walk instead of looping.
-  const loop = issue("F", { after: c.id });
-  factory.store.update(c, (draft) => Object.assign(draft, { after: loop.id }));
-  issue("G", { after: loop.id });
+  const loop = await issue("F", { after: c.id });
+  await factory.store.update(c, (draft) => Object.assign(draft, { after: loop.id }));
+  await issue("G", { after: loop.id });
   assert.deepEqual(factory.dependentsOf(a.id).map((other) => other.id), [b.id]);
-  factory.store.update(c, (draft) => Object.assign(draft, { after: b.id }));
+  await factory.store.update(c, (draft) => Object.assign(draft, { after: b.id }));
   assert.deepEqual(factory.dependentsOf(a.id).map((other) => other.title), ["B", "C", "F", "G"]);
 });
 
 test("each dependent down a chain gets its own choice, applied once", async (t) => {
   const { factory, issue } = setup(t);
-  const a = issue("A");
-  const b = issue("B", { after: a.id });
-  const c = issue("C", { after: b.id });
+  const a = await issue("A");
+  const b = await issue("B", { after: a.id });
+  const c = await issue("C", { after: b.id });
   await factory.act(a.id, "reject", { text: "", dependents: { [b.id]: "reject" } });
   assert.equal(b.state, "rejected");
   assert.equal(b.thread.at(-1).text, `Rejected with ${a.id}`);
@@ -77,21 +77,21 @@ test("each dependent down a chain gets its own choice, applied once", async (t) 
   assert.equal(c.history.filter((entry) => entry.to === "queued").length, 1);
 });
 
-function building(store, issue, a) {
-  const b = issue("B", { after: a.id, state: "building" });
-  store.update(b, (draft) => draft.runs.push({ run_id: "run-1", def: "build", status: "running" }));
+async function building(store, issue, a) {
+  const b = await issue("B", { after: a.id, state: "building" });
+  await store.update(b, (draft) => draft.runs.push({ run_id: "run-1", def: "build", status: "running" }));
   const entry = { issue: b.id, run_id: "run-1", stage: "build", def: "build" };
-  store.addActive(entry);
+  await store.addActive(entry);
   return { b, entry };
 }
 
 test("the factory's own release leaves a dependent that already has a run going", async (t) => {
   const { store, factory, cancelled, issue } = setup(t);
-  const a = issue("A", { state: "done" });
-  const { b, entry } = building(store, issue, a);
+  const a = await issue("A", { state: "done" });
+  const { b, entry } = await building(store, issue, a);
   // The Undo issue that takes it out landed.
-  const undo = issue("Undo A", { state: "done", undoes: a.id });
-  store.update(undo, (draft) => Object.assign(draft, { commit: "abc123" }));
+  const undo = await issue("Undo A", { state: "done", undoes: a.id });
+  await store.update(undo, (draft) => Object.assign(draft, { commit: "abc123" }));
   await factory.afterLanding(undo);
   assert.equal(a.state, "reverted");
   assert.deepEqual(cancelled, []);
@@ -103,8 +103,8 @@ test("the factory's own release leaves a dependent that already has a run going"
 
 test("a person's reject still cancels a dependent with a run in flight, naming the caller", async (t) => {
   const { store, factory, cancelled, issue } = setup(t);
-  const a = issue("A");
-  const { b } = building(store, issue, a);
+  const a = await issue("A");
+  const { b } = await building(store, issue, a);
   const lines = [];
   factory.log = (line) => lines.push(line);
   await factory.act(a.id, "reject", { text: "no" });
@@ -119,10 +119,10 @@ test("a person's reject still cancels a dependent with a run in flight, naming t
 
 test("the dependents map: a missing entry goes to triage, a stranger or a bad choice is refused before anything changes", async (t) => {
   const { factory, issue } = setup(t);
-  const a = issue("A");
-  const b = issue("B", { after: a.id });
-  const c = issue("C", { after: a.id });
-  const other = issue("Other");
+  const a = await issue("A");
+  const b = await issue("B", { after: a.id });
+  const c = await issue("C", { after: a.id });
+  const other = await issue("Other");
   await assert.rejects(() => factory.act(a.id, "reject", { dependents: { [other.id]: "reject" } }), (error) => error instanceof ActionError && error.message === `${other.id} does not wait for ${a.id}`);
   await assert.rejects(() => factory.act(a.id, "reject", { dependents: { [b.id]: "later" } }), /must be "triage" or "reject"/);
   await assert.rejects(() => factory.act(a.id, "reject", { dependents: [b.id] }), /must be an object/);
@@ -133,7 +133,7 @@ test("the dependents map: a missing entry goes to triage, a stranger or a bad ch
 
 test("a rejection with no dependents is just a rejection", async (t) => {
   const { factory, issue } = setup(t);
-  const a = issue("A");
+  const a = await issue("A");
   await factory.act(a.id, "reject", { text: "no" });
   assert.equal(a.state, "rejected");
   assert.deepEqual(a.thread.map((entry) => entry.text), ["no"]);
@@ -142,10 +142,10 @@ test("a rejection with no dependents is just a rejection", async (t) => {
 
 test("a request triage declines sends its dependents back to triage", async (t) => {
   const { store, factory, issue } = setup(t, { status: "declined", reason: "a duplicate of I-0001", question: "", form: "", tasks: [] });
-  const a = issue("A", { state: "triaging" });
-  const b = issue("B", { after: a.id, state: "plan_review" });
+  const a = await issue("A", { state: "triaging" });
+  const b = await issue("B", { after: a.id, state: "plan_review" });
   const entry = { issue: a.id, run_id: "run-2", stage: "triage" };
-  store.addActive(entry);
+  await store.addActive(entry);
   await factory.settle(entry);
   assert.equal(a.state, "rejected");
   assert.equal(b.state, "queued");
@@ -155,14 +155,14 @@ test("a request triage declines sends its dependents back to triage", async (t) 
 
 test("a request triage folds into another issue sends its dependents back to triage", async (t) => {
   const { store, factory, issue } = setup(t);
-  const a = issue("A", { state: "triaging" });
-  const target = issue("Target", { after: a.id });
-  const b = issue("B", { after: a.id });
+  const a = await issue("A", { state: "triaging" });
+  const target = await issue("Target", { after: a.id });
+  const b = await issue("B", { after: a.id });
   factory.config.policy = { risk_threshold: 3 };
   const tasks = [{ title: "Target and A", plan: "Do both.", existing: target.id, risk: 2 }, { title: "The rest", plan: "Do the rest.", risk: 2 }];
   factory.workers.byRun().getRun = async (runId) => ({ run_id: runId, status: "succeeded", result_text: JSON.stringify({ status: "split", reason: "", question: "", form: "", tasks }) });
   const entry = { issue: a.id, run_id: "run-3", stage: "triage" };
-  store.addActive(entry);
+  await store.addActive(entry);
   await factory.settle(entry);
   assert.equal(a.state, "split");
   assert.equal(b.state, "queued");

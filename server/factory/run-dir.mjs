@@ -19,10 +19,10 @@ export function reportedKey(factory, run) {
 }
 
 // Keeps the directory the worker reported on the active entry, once.
-export function noteRunDir(factory, entry, run) {
+export async function noteRunDir(factory, entry, run) {
   if (entry.key) return;
   const key = reportedKey(factory, run);
   if (!key) return;
   entry.key = key;
-  factory.store.saveState();
+  await factory.store.saveState();
 }

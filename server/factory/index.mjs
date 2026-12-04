@@ -115,10 +115,10 @@ export class Factory {
     return this.repo.branch;
   }
 
-  setPaused(paused, by = "human") {
+  async setPaused(paused, by = "human") {
     this.store.state.paused = Boolean(paused);
-    this.store.saveState();
-    this.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: paused ? "paused" : "resumed", by });
+    await this.store.saveState();
+    await this.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: paused ? "paused" : "resumed", by });
   }
 
   // The worker image the next start uses: the saved setting, else
@@ -140,7 +140,7 @@ export class Factory {
       throw new ActionError(`The worker image ${image} is not on this machine. Build or pull it, then restart.`);
     }
     this.writeShutdownMarker();
-    this.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "restarting", by });
+    await this.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "restarting", by });
   }
 
   schedules() {
@@ -187,12 +187,12 @@ export class Factory {
     const run = await (on ? this.workers.invokeOn(on, def, args, key) : this.workers.invoke(def, args, key));
     if (on) this.workers.track(on, run.run_id);
     const entry = { run_id: run.run_id, def, role, started_at: new Date().toISOString(), ...link };
-    this.store.addActive(entry);
+    await this.store.addActive(entry);
     // Only agent work counts against the daily budget.
     const free = role === "host" || def === "selfcheck" || Boolean(link.schedule && !this.callsAgent(def));
     // (A scheduled def that takes no readings calls no agent, wherever it runs.)
     // A run's label ("check-only") is its note, so the issue's runs keep it.
-    this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link, note: link.label });
+    await this.store.logDispatch({ at: entry.started_at, kind: free ? "system" : "run", def, run_id: run.run_id, ...link, note: link.label });
     this.log(`started ${def} run ${run.run_id}${link.issue ? ` for ${link.issue}` : ""}`);
     return run;
   }
@@ -247,7 +247,7 @@ export class Factory {
       // A child refreshes its parent's policy in the background. A miss
       // keeps the last policy; it does not delay this tick.
       void this.refreshParentPolicy();
-      this.ingestDropFolder();
+      await this.ingestDropFolder();
       await this.reviveWorkers();
       // A worker that is down holds only what it serves: its runs wait to
       // settle and its defs to start; idleReason says why. One that is up
@@ -260,7 +260,7 @@ export class Factory {
         if (worker.running) await this.settle(entry);
         else {
           unsettled = true;
-          if (worker.connector?.facts.overNetwork) this.remoteUnreached(entry);
+          if (worker.connector?.facts.overNetwork) await this.remoteUnreached(entry);
         }
       }
       // The runs a restart cut off are settled by now: the marker has done its job.
@@ -303,7 +303,7 @@ export class Factory {
       await this.pollDelegated(issues);
       // A part for a child is filed only once the part it waits for has landed there.
       await this.advanceChains(issues);
-      this.releaseClosedAfter(issues);
+      await this.releaseClosedAfter(issues);
       const ready = this.setup().length === 0;
       const wantsAgent = agent && (this.dueSchedules.size > 0 || issues.some((issue) => ["queued", "ready", "built", "approved"].includes(issue.state)));
       // The capacity check runs on the host worker; without it only an open gate lets work start.
@@ -316,18 +316,19 @@ export class Factory {
       // priority, then stage in turn, then age (slots.mjs). Integrate's
       // batch takes a slot like any stage.
       const toIntegrate = ready && host ? await this.driveLane(issues) : null;
+      await this.refuseSubmittedPatches(issues);
       await this.fillSlots(issues, { ready, toIntegrate, allowed: agentsAllowed });
-      this.clearTickError();
+      await this.clearTickError();
     } catch (error) {
       if (!(error instanceof WorkerBusy)) {
-        this.recordTickError(error.message);
+        await this.recordTickError(error.message);
         this.log(`tick: ${error.message}`);
       }
     } finally {
       // Also paused or after a failed tick: the watchdog is what notices a
       // factory that keeps failing (watchdog.mjs).
       // Then the doctor, for the hung runs it found (doctor.mjs).
-      this.noteWaitReasons(this.store.listIssues().reverse());
+      await this.noteWaitReasons(this.store.listIssues().reverse());
       await this.watch(now.getTime(), this.clock.mono())
         .then(() => this.consultDoctor(now.getTime()))
         .catch((error) => this.log(`watchdog: ${error.message}`));

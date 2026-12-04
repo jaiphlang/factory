@@ -70,12 +70,12 @@ export async function writeSettings(factory, change, message, check, by = "human
   const content = `${JSON.stringify(raw, null, 2)}\n`;
   if (content === text) {
     // Nothing changes in the file: only drop ledger values it already has.
-    dropLegacy(factory);
+    await dropLegacy(factory);
     return null;
   }
   const run = await factory.saveFiles([{ path: FILE, content }], message, [], by);
   factory.store.state.settings_save = run.run_id;
-  factory.store.saveState();
+  await factory.store.saveState();
   return run;
 }
 
@@ -119,7 +119,7 @@ const CONTEXT_KEYS = ["add_context", "edit_context", "remove_context"];
 
 // worker_image: a string sets it, null or "" removes it (the environment or
 // the default applies). applyBehaviour validates it with the rest.
-export function updateSettings(factory, body, by = "human") {
+export async function updateSettings(factory, body, by = "human") {
   if (body.where === "machine") return saveMachine(factory, body, by);
   const { policy, check, worker_image: image } = body;
   const context = CONTEXT_KEYS.some((key) => body[key] !== undefined);
@@ -140,7 +140,7 @@ export function updateSettings(factory, body, by = "human") {
 
 // Reloads factory.json and lays state/local.json over it. The workers keep
 // the flows directory and the image they started with.
-function reloadConfig(factory, label = "factory.json") {
+async function reloadConfig(factory, label = "factory.json") {
   const { flowsRel, flowsDir, entry: served, workerImageSetting: image, context } = factory.config;
   try {
     loadBehaviour(factory.config);
@@ -149,7 +149,7 @@ function reloadConfig(factory, label = "factory.json") {
     const saved = factory.config.workerImageSetting;
     if (saved !== image) {
       const note = saved ? `worker image set to ${saved}` : "worker image setting cleared";
-      factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `${note}; used after a restart`, by: "human" });
+      await factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: `${note}; used after a restart`, by: "human" });
     }
     if (factory.config.flowsRel !== flowsRel) factory.log(`factory.json now names ${factory.config.flowsRel} for the workflows; restart the factory to switch`);
     Object.assign(factory.config, { flowsRel, flowsDir, entry: served });
@@ -194,7 +194,7 @@ function dropKey(overlay, dotted) {
   return next;
 }
 
-function commitLocal(factory, next) {
+async function commitLocal(factory, next) {
   const repo = JSON.parse(readFileSync(factory.config.configFile, "utf8"));
   try {
     applyBehaviour({ ...factory.config }, mergeFactory(repo, next));
@@ -202,22 +202,22 @@ function commitLocal(factory, next) {
     throw new ActionError(error.message);
   }
   writeLocalFile(factory.config.localFile, next);
-  reloadConfig(factory, "state/local.json");
+  await reloadConfig(factory, "state/local.json");
   applyAgentSlots(factory);
 }
 
 // Writes the changed keys to state/local.json. No commit.
-function saveMachine(factory, body, by) {
-  commitLocal(factory, putLocal(factory.config.localOverlay, body));
+async function saveMachine(factory, body, by) {
+  await commitLocal(factory, putLocal(factory.config.localOverlay, body));
   const keys = [...Object.keys(body.policy ?? {}), ...["check", "worker_image"].filter((key) => body[key] !== undefined)];
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", by, note: `changed this machine's settings: ${keys.join(", ") || "none"}` });
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", by, note: `changed this machine's settings: ${keys.join(", ") || "none"}` });
   return null;
 }
 
 // Drops one overlay key so the repository value applies. No commit.
-export function resetLocal(factory, key, by = "human") {
-  commitLocal(factory, dropKey(factory.config.localOverlay, String(key ?? "")));
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", by, note: `reset ${String(key ?? "")} on this machine to the repository value` });
+export async function resetLocal(factory, key, by = "human") {
+  await commitLocal(factory, dropKey(factory.config.localOverlay, String(key ?? "")));
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", by, note: `reset ${String(key ?? "")} on this machine to the repository value` });
 }
 
 // Where each overlay key sits, and which of them loosen landing.
@@ -230,27 +230,27 @@ export function localStatus(factory) {
 
 // After a save lands: reload factory.json when it changed, then the overlay,
 // and drop the legacy ledger values once a settings write landed.
-export function settingsSaved(factory, entry, ok) {
+export async function settingsSaved(factory, entry, ok) {
   if (ok && (entry.files ?? []).includes(FILE)) {
     try {
       applyBehaviour({ ...factory.config }, JSON.parse(readFileSync(factory.config.configFile, "utf8")));
     } catch (error) {
       factory.log(`factory.json was saved but cannot be loaded: ${error.message}`);
     }
-    reloadConfig(factory);
+    await reloadConfig(factory);
   }
   if (entry.run_id !== factory.store.state.settings_save) return;
   delete factory.store.state.settings_save;
-  if (ok) dropLegacy(factory);
-  else factory.store.saveState();
+  if (ok) await dropLegacy(factory);
+  else await factory.store.saveState();
 }
 
-function dropLegacy(factory) {
+async function dropLegacy(factory) {
   delete factory.store.state.policy;
   delete factory.store.state.check;
   for (const saved of Object.values(factory.store.state.schedules ?? {})) {
     delete saved.cron;
     delete saved.enabled;
   }
-  factory.store.saveState();
+  await factory.store.saveState();
 }

@@ -61,7 +61,7 @@ export async function runRoutes(ctx, call) {
       const active = store.state.active.find((entry) => entry.run_id === detail.run_id);
       // Settling reads this as your cancel, not as a failure.
       const who = { caller: by, reason: `cancelled through the API (run ${detail.run_id})` };
-      if (active) factory.markCancelled(active, who);
+      if (active) await factory.markCancelled(active, who);
       else factory.log?.(`cancel: ${by} cancelled run ${String(detail.run_id).slice(0, 8)}: ${who.reason}`);
       await workers.byRun(active ?? { run_id: detail.run_id }).cancel(detail.run_id);
       return send(202, { ok: true });

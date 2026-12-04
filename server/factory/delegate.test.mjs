@@ -100,7 +100,7 @@ after(() => {
 const fresh = (title = "Add a button") => factory.store.createIssue({ title, body: "Make it blue." });
 
 test("delegating a waiting issue files it on the child with the token", async () => {
-  const issue = fresh();
+  const issue = await fresh();
   await delegate(factory, issue.id, "web");
   assert.equal(issue.state, "delegated");
   const { at, ...record } = issue.delegated;
@@ -115,8 +115,8 @@ test("delegating a waiting issue files it on the child with the token", async ()
 
 test("an untrusted issue is refused before anything is posted or claimed", async () => {
   const external = { connector: "gh", type: "github", project: "o/r", id: "1", url: "", author: "mallory", trusted: false, reported: "" };
-  const outside = factory.store.createIssue({ title: "From outside", body: "x", external });
-  const tainted = factory.store.createIssue({ title: "Absorbed", body: "x", untrusted: "I-0999" });
+  const outside = await factory.store.createIssue({ title: "From outside", body: "x", external });
+  const tainted = await factory.store.createIssue({ title: "Absorbed", body: "x", untrusted: "I-0999" });
   const posts = child.requests.length;
   for (const issue of [outside, tainted]) {
     await assert.rejects(delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && /not trusted/.test(error.message));
@@ -124,7 +124,7 @@ test("an untrusted issue is refused before anything is posted or claimed", async
     assert.equal(issue.delegated ?? null, null);
   }
   assert.equal(child.requests.length, posts);
-  const trusted = factory.store.createIssue({ title: "Trusted outside", body: "x", external: { ...external, trusted: true } });
+  const trusted = await factory.store.createIssue({ title: "Trusted outside", body: "x", external: { ...external, trusted: true } });
   await delegate(factory, trusted.id, "web");
   assert.equal(trusted.state, "delegated");
   assert.equal(child.issues.get(trusted.delegated.issue).source, "api");
@@ -142,7 +142,7 @@ function childDecision(filed) {
 }
 
 test("delegating an audit finding files it with the audit source, and the child still waits for a human", async () => {
-  const finding = factory.store.createIssue({ title: "Quote the branch", body: "The name is interpolated.", source: "audit:security_audit" });
+  const finding = await factory.store.createIssue({ title: "Quote the branch", body: "The name is interpolated.", source: "audit:security_audit" });
   await delegate(factory, finding.id, "web");
   const filed = child.issues.get(finding.delegated.issue);
   assert.equal(filed.source, "audit:security_audit");
@@ -151,13 +151,13 @@ test("delegating an audit finding files it with the audit source, and the child 
   assert.equal(decision.auto, false);
   assert.match(decision.reasons.join(" "), /it was filed by the security_audit audit, and audit findings need a human to approve the patch/);
 
-  const derived = factory.store.createIssue({ title: "Part of the finding", body: "Split from it.", source: "human", audited: finding.id });
+  const derived = await factory.store.createIssue({ title: "Part of the finding", body: "Split from it.", source: "human", audited: finding.id });
   await delegate(factory, derived.id, "web");
   const part = child.issues.get(derived.delegated.issue);
   assert.equal(part.source, "audit:security_audit");
   assert.equal(childDecision(part).auto, false);
 
-  const orphan = factory.store.createIssue({ title: "Origin is gone", body: "Still marked.", source: "human", audited: "I-9999" });
+  const orphan = await factory.store.createIssue({ title: "Origin is gone", body: "Still marked.", source: "human", audited: "I-9999" });
   await delegate(factory, orphan.id, "web");
   const kept = child.issues.get(orphan.delegated.issue);
   assert.equal(kept.source, "audit:I-9999");
@@ -170,7 +170,7 @@ test("a child that drops or rejects the audit mark is refused, and no unmarked i
 
   child.dropAudit = true;
   try {
-    const issue = finding();
+    const issue = await finding();
     const before = posts().length;
     await assert.rejects(delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && MARK.test(error.message));
     assert.equal(issue.state, "queued");
@@ -186,7 +186,7 @@ test("a child that drops or rejects the audit mark is refused, and no unmarked i
 
   child.rejectAudit = true;
   try {
-    const issue = finding();
+    const issue = await finding();
     const before = child.issues.size;
     await assert.rejects(delegate(factory, issue.id, "web"), (error) => error instanceof ActionError && MARK.test(error.message));
     assert.equal(issue.state, "queued");
@@ -198,8 +198,8 @@ test("a child that drops or rejects the audit mark is refused, and no unmarked i
 });
 
 test("an issue holding the patch its build asked about is refused before anything is posted", async () => {
-  const issue = fresh("Guessed at the module");
-  factory.store.update(issue, (draft, op) => {
+  const issue = await fresh("Guessed at the module");
+  await factory.store.update(issue, (draft, op) => {
     draft.patch = { stage: "built", check: "passed", paths: ["a.js"] };
     op.transition("needs_info", "agent", "the builder guessed about the requirements");
   });
@@ -211,7 +211,7 @@ test("an issue holding the patch its build asked about is refused before anythin
 });
 
 test("polling follows the child, and its done moves the issue to review with the summary", async () => {
-  const issue = fresh();
+  const issue = await fresh();
   await delegate(factory, issue.id, "web");
   const remote = child.issues.get(issue.delegated.issue);
   remote.state = "building";
@@ -226,9 +226,9 @@ test("polling follows the child, and its done moves the issue to review with the
 });
 
 test("a patch already on a queued issue stays when the child is done", async () => {
-  const issue = fresh("Already built");
+  const issue = await fresh("Already built");
   const patch = { id: "old-patch", check: "failed", files: 1, insertions: 2, deletions: 0 };
-  factory.store.update(issue, (draft) => Object.assign(draft, { patch }));
+  await factory.store.update(issue, (draft) => Object.assign(draft, { patch }));
   await delegate(factory, issue.id, "web");
   child.issues.get(issue.delegated.issue).state = "done";
   await pollDelegated(factory);
@@ -238,8 +238,8 @@ test("a patch already on a queued issue stays when the child is done", async () 
 });
 
 test("a child that rejects or fails sends the issue to needs_info with the reason", async () => {
-  const rejected = fresh();
-  const failed = fresh();
+  const rejected = await fresh();
+  const failed = await fresh();
   await delegate(factory, rejected.id, "web");
   await delegate(factory, failed.id, "web");
   Object.assign(child.issues.get(rejected.delegated.issue), { state: "rejected", thread: [{ by: "human", kind: "rejected", text: "Out of scope here." }] });
@@ -252,7 +252,7 @@ test("a child that rejects or fails sends the issue to needs_info with the reaso
 });
 
 test("a network error while filing keeps the claim, and the next tick finds the child issue", async () => {
-  const issue = fresh("Lost the answer");
+  const issue = await fresh("Lost the answer");
   child.down = true;
   try {
     await assert.rejects(delegate(factory, issue.id, "web"), (error) => {
@@ -278,7 +278,7 @@ test("a network error while filing keeps the claim, and the next tick finds the 
 });
 
 test("a network error while filing returns the issue when the child never has it", async () => {
-  const issue = fresh("Never reached");
+  const issue = await fresh("Never reached");
   child.down = true;
   try {
     await assert.rejects(delegate(factory, issue.id, "web"), /cannot reach child "web"/);
@@ -292,7 +292,7 @@ test("a network error while filing returns the issue when the child never has it
 });
 
 test("a network error keeps the state and the poll retries on the next tick", async () => {
-  const issue = fresh();
+  const issue = await fresh();
   await delegate(factory, issue.id, "web");
   child.down = true;
   await pollDelegated(factory);
@@ -306,7 +306,7 @@ test("a network error keeps the state and the poll retries on the next tick", as
 });
 
 test("a bad token is a clear error and leaves the issue waiting", async () => {
-  const issue = fresh();
+  const issue = await fresh();
   await assert.rejects(delegate(factory, issue.id, "wrong"), (error) => {
     assert.ok(error instanceof ActionError);
     assert.equal(error.message, 'child "wrong" refused its token; check the token set for it');
@@ -318,18 +318,18 @@ test("a bad token is a clear error and leaves the issue waiting", async () => {
 
 test("delegation refuses this factory, unknown children and issues no longer waiting", async () => {
   factory.store.state.children = [{ id: "me", url: "http://localhost:7433", token: "" }];
-  await assert.rejects(delegate(factory, fresh().id, "me"), /is this factory/);
+  await assert.rejects(delegate(factory, (await fresh()).id, "me"), /is this factory/);
   factory.store.state.children = [{ id: "v6", url: "http://[::1]:7433", token: "" }];
-  await assert.rejects(delegate(factory, fresh().id, "v6"), /is this factory/);
+  await assert.rejects(delegate(factory, (await fresh()).id, "v6"), /is this factory/);
   factory.store.state.children = [];
-  await assert.rejects(delegate(factory, fresh().id, "nobody"), /unknown child: nobody/);
-  const done = factory.store.transition(fresh(), "review", "human");
+  await assert.rejects(delegate(factory, (await fresh()).id, "nobody"), /unknown child: nobody/);
+  const done = await factory.store.transition(await fresh(), "review", "human");
   await assert.rejects(delegate(factory, done.id, "web"), /only an issue waiting for triage or an answer/);
 });
 
-function claimWithoutChildId(title) {
-  const issue = fresh(title);
-  factory.store.update(issue, (draft, op) => {
+async function claimWithoutChildId(title) {
+  const issue = await fresh(title);
+  await factory.store.update(issue, (draft, op) => {
     draft.delegated = { child: "web", issue: "", state: "", error: "" };
     op.transition("delegated", "human", "delegating to web");
   });
@@ -349,8 +349,10 @@ function heldPost() {
 
 test("a tick during the child accept leaves the claim, and the accept then tracks the child", async () => {
   const release = heldPost();
-  const issue = fresh("Slow file");
+  const issue = await fresh("Slow file");
   const pending = delegate(factory, issue.id, "web");
+  // The claim is written before the child is asked; let it land.
+  await new Promise((resolve) => setImmediate(resolve));
   try {
     await pollDelegated(factory);
     assert.equal(issue.state, "delegated");
@@ -367,11 +369,13 @@ test("a tick during the child accept leaves the claim, and the accept then track
 
 test("a child accept that finishes after the claim was released tracks the child again", async () => {
   const release = heldPost();
-  const issue = fresh("Released during accept");
+  const issue = await fresh("Released during accept");
   const pending = delegate(factory, issue.id, "web");
+  // The claim is written before the child is asked; let it land.
+  await new Promise((resolve) => setImmediate(resolve));
   try {
     assert.equal(issue.state, "delegated");
-    factory.store.update(issue, (draft, op) => {
+    await factory.store.update(issue, (draft, op) => {
       draft.delegated = null;
       op.transition("queued", "factory", "delegation to web did not finish; try again");
     });
@@ -386,7 +390,7 @@ test("a child accept that finishes after the claim was released tracks the child
 });
 
 test("a restart before the child issue id is saved finds that issue and follows it", async () => {
-  const issue = claimWithoutChildId("Recover me");
+  const issue = await claimWithoutChildId("Recover me");
   child.issues.set("I-decoy", { id: "I-decoy", title: issue.title, state: "queued", body: "same title, not this delegation" });
   child.issues.set("I-found", {
     id: "I-found", title: issue.title, state: "done", summary: "Recovered.",
@@ -399,8 +403,8 @@ test("a restart before the child issue id is saved finds that issue and follows 
 });
 
 test("a restart follows an audit finding only when the child kept the mark", async () => {
-  const kept = factory.store.createIssue({ title: "Recover finding", body: "x", source: "audit:security_audit" });
-  factory.store.update(kept, (draft, op) => {
+  const kept = await factory.store.createIssue({ title: "Recover finding", body: "x", source: "audit:security_audit" });
+  await factory.store.update(kept, (draft, op) => {
     draft.delegated = { child: "web", issue: "", state: "", error: "" };
     op.transition("delegated", "human", "delegating to web");
   });
@@ -412,8 +416,8 @@ test("a restart follows an audit finding only when the child kept the mark", asy
   assert.equal(kept.state, "delegated");
   assert.equal(kept.delegated.issue, "I-marked");
 
-  const dropped = factory.store.createIssue({ title: "Dropped finding", body: "y", source: "audit:docs_parity" });
-  factory.store.update(dropped, (draft, op) => {
+  const dropped = await factory.store.createIssue({ title: "Dropped finding", body: "y", source: "audit:docs_parity" });
+  await factory.store.update(dropped, (draft, op) => {
     draft.delegated = { child: "web", issue: "", state: "", error: "" };
     op.transition("delegated", "human", "delegating to web");
   });
@@ -429,7 +433,7 @@ test("a restart follows an audit finding only when the child kept the mark", asy
 });
 
 test("a lost answer that dropped the audit mark is not recovered as an unmarked issue", async () => {
-  const issue = factory.store.createIssue({ title: "Lost audit answer", body: "y", source: "audit:security_audit" });
+  const issue = await factory.store.createIssue({ title: "Lost audit answer", body: "y", source: "audit:security_audit" });
   child.loseAnswer = true;
   child.dropAudit = true;
   try {
@@ -448,7 +452,7 @@ test("a lost answer that dropped the audit mark is not recovered as an unmarked 
 });
 
 test("a delegation the child never filed returns to waiting", async () => {
-  const issue = claimWithoutChildId("Never filed");
+  const issue = await claimWithoutChildId("Never filed");
   child.issues.set("I-other", { id: "I-other", title: issue.title, state: "queued", body: "unrelated" });
   await pollDelegated(factory);
   assert.equal(issue.state, "queued");
@@ -457,7 +461,7 @@ test("a delegation the child never filed returns to waiting", async () => {
 });
 
 test("a network error while recovering an unfinished delegation keeps it for the next tick", async () => {
-  const issue = claimWithoutChildId("Retry recover");
+  const issue = await claimWithoutChildId("Retry recover");
   child.down = true;
   try {
     await pollDelegated(factory);
@@ -478,16 +482,16 @@ test("a network error while recovering an unfinished delegation keeps it for the
   assert.equal(issue.delegated.error, "");
 });
 
-test("children are added and removed in settings and never show their token", () => {
-  assert.throws(() => addChild(factory, { id: "me", url: "http://127.0.0.1:7433", token: "t" }), /is this factory/);
-  assert.throws(() => addChild(factory, { id: "web", url: "http://example.test", token: "t" }), /child ids must be unique/);
-  assert.throws(() => addChild(factory, { id: "ftp", url: "ftp://example.test", token: "t" }), /http or https/);
-  addChild(factory, { id: "api", url: "https://api.example.test/", token: "s3cret" });
+test("children are added and removed in settings and never show their token", async () => {
+  await assert.rejects(async () => addChild(factory, { id: "me", url: "http://127.0.0.1:7433", token: "t" }), /is this factory/);
+  await assert.rejects(async () => addChild(factory, { id: "web", url: "http://example.test", token: "t" }), /child ids must be unique/);
+  await assert.rejects(async () => addChild(factory, { id: "ftp", url: "ftp://example.test", token: "t" }), /http or https/);
+  await addChild(factory, { id: "api", url: "https://api.example.test/", token: "s3cret" });
   const listed = children(factory);
   assert.deepEqual(listed.find((entry) => entry.id === "api"), { id: "api", url: "https://api.example.test", source: "settings", token_env: "", token: "set" });
   assert.ok(!JSON.stringify(listed).includes("s3cret"));
   assert.ok(!JSON.stringify(listed).includes("child-secret"));
-  assert.throws(() => removeChild(factory, "web"), /set in factory.json/);
-  removeChild(factory, "api");
+  await assert.rejects(async () => removeChild(factory, "web"), /set in factory.json/);
+  await removeChild(factory, "api");
   assert.ok(!children(factory).some((entry) => entry.id === "api"));
 });

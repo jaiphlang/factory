@@ -72,14 +72,14 @@ function fakeFactory() {
   return factory;
 }
 
-test("a format-patch series becomes one issue: one mail on its base, with the first subject and the author", () => {
+test("a format-patch series becomes one issue: one mail on its base, with the first subject and the author", async () => {
   const factory = fakeFactory();
-  const issue = factory.submitPatch({ text: series, name: "greet.patch" });
+  const issue = await factory.submitPatch({ text: series, name: "greet.patch" });
   assert.equal(issue.type, "patch");
   assert.equal(issue.state, "queued");
   assert.equal(issue.title, "Add a greeting");
   assert.match(issue.body, /People asked for one\.[\s\S]*Greet the world too/);
-  const stored = factory.store.readPatch(issue.id);
+  const stored = await factory.store.readPatch(issue.id);
   const facts = inspectPatch(stored);
   assert.equal(facts.malformed, "");
   assert.deepEqual(facts.paths, ["greet.txt"]);
@@ -91,58 +91,58 @@ test("a format-patch series becomes one issue: one mail on its base, with the fi
   assert.deepEqual(issue.submitted, { file: "greet.patch", base_sha: root, author: "Ann Author", email: "ann@example.invalid", credited: true }, "kept apart from the patch the check replaces");
   // Out of order in the file: [PATCH n/m] puts them back.
   const { mails } = splitMails(series);
-  const shuffled = factory.submitPatch({ text: `${mails[1]}\n${mails[0]}` });
+  const shuffled = await factory.submitPatch({ text: `${mails[1]}\n${mails[0]}` });
   assert.equal(shuffled.title, "Add a greeting");
   assert.equal(shuffled.patch.id, issue.patch.id);
   assert.equal(shuffled.patch.base_sha, git("rev-parse", "HEAD"), "without the trailer the base is the clone's head");
 });
 
-test("mails that do not apply in sequence are refused", () => {
+test("mails that do not apply in sequence are refused", async () => {
   const factory = fakeFactory();
-  assert.throws(() => factory.submitPatch({ text: second }), (error) => error instanceof ActionError && /does not apply/.test(error.message));
+  await assert.rejects(async () => factory.submitPatch({ text: second }), (error) => error instanceof ActionError && /does not apply/.test(error.message));
   const [one, two] = splitMails(series).mails;
   // Unnumbered, the file order is the order: the second mail first does not apply.
   const unnumbered = (mail) => mail.replace(/\[PATCH \d\/\d\] /, "");
-  assert.throws(() => factory.submitPatch({ text: `${unnumbered(two)}\n${unnumbered(one)}` }), /mail 1 of 2 does not apply/);
+  await assert.rejects(async () => factory.submitPatch({ text: `${unnumbered(two)}\n${unnumbered(one)}` }), /mail 1 of 2 does not apply/);
   assert.equal(factory.store.issues.length, 0);
 });
 
-test("a plain git diff is titled by its file name and based on the clone's head", () => {
+test("a plain git diff is titled by its file name and based on the clone's head", async () => {
   const factory = fakeFactory();
   const diff = "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n # demo\n+More.\n";
-  const issue = factory.submitPatch({ text: diff, name: "more-readme.diff", note: "Please take this." });
+  const issue = await factory.submitPatch({ text: diff, name: "more-readme.diff", note: "Please take this." });
   assert.equal(issue.title, "more-readme");
   assert.equal(issue.patch.base_sha, git("rev-parse", "HEAD"));
-  assert.equal(inspectPatch(factory.store.readPatch(issue.id)).malformed, "");
+  assert.equal(inspectPatch(await factory.store.readPatch(issue.id)).malformed, "");
   assert.deepEqual(issue.thread.map(({ at, ...entry }) => entry), [{ by: "human", kind: "comment", text: "Please take this." }]);
 });
 
-test("a patch that touches .jaiph goes to you before triage, with the reason", () => {
+test("a patch that touches .jaiph goes to you before triage, with the reason", async () => {
   const factory = fakeFactory();
   const diff = "diff --git a/.jaiph/x.jh b/.jaiph/x.jh\nnew file mode 100644\n--- /dev/null\n+++ b/.jaiph/x.jh\n@@ -0,0 +1 @@\n+x\n";
-  const issue = factory.submitPatch({ text: diff });
+  const issue = await factory.submitPatch({ text: diff });
   assert.equal(issue.state, "attention");
   assert.equal(issue.failed_from, "queued");
   assert.match(issue.error, /may not change anything under \.jaiph\/[\s\S]*- \.jaiph\/x\.jh/);
   // A retry is gated again.
   issue.state = "queued";
-  assert.equal(factory.refusesSubmitted(issue), true);
+  assert.equal(await factory.refusesSubmitted(issue), true);
   assert.equal(issue.state, "attention");
 });
 
-test("a mail smuggled in after the signature is refused", () => {
+test("a mail smuggled in after the signature is refused", async () => {
   const factory = fakeFactory();
   const [one] = splitMails(series).mails;
   const smuggled = one.replace(/^-- \n.*$/m, "-- \n--- a/.jaiph/x\n+++ b/.jaiph/x\n@@ -1 +1 @@\n-a\n+b");
-  assert.throws(() => factory.submitPatch({ text: smuggled }), /not one git writes/);
+  await assert.rejects(async () => factory.submitPatch({ text: smuggled }), /not one git writes/);
 });
 
-test("triage reads the patch clipped, with the diffstat and the whole patch's path", () => {
+test("triage reads the patch clipped, with the diffstat and the whole patch's path", async () => {
   const factory = fakeFactory();
   const lines = Array.from({ length: 6000 }, (_, index) => `+line ${index}`).join("\n");
   const diff = `diff --git a/big.txt b/big.txt\nnew file mode 100644\n--- /dev/null\n+++ b/big.txt\n@@ -0,0 +1,6000 @@\n${lines}\n`;
-  const issue = factory.submitPatch({ text: diff, name: "big.patch" });
-  const [def, args] = stageCall(factory, "triage", issue);
+  const issue = await factory.submitPatch({ text: diff, name: "big.patch" });
+  const [def, args] = await stageCall(factory, "triage", issue);
   assert.equal(def, "triage");
   assert.ok(args.body.length < TRIAGE_PATCH_CHARS + 100);
   assert.match(args.body, /truncated/);
@@ -151,14 +151,14 @@ test("triage reads the patch clipped, with the diffstat and the whole patch's pa
   assert.match(args.context, /Priority: medium/);
 });
 
-test("a patch issue builds with the submitted patch as its previous attempt", () => {
+test("a patch issue builds with the submitted patch as its previous attempt", async () => {
   const factory = fakeFactory();
   const issue = { id: "I-0009", type: "patch", title: "t", plan: "### Goal\nAdd it.", feedback: "", fresh: true };
-  const [def, args] = stageCall(factory, "build", issue);
+  const [def, args] = await stageCall(factory, "build", issue);
   assert.equal(def, "build");
   assert.equal(args.prior_patch, "/handoff/I-0009.patch");
   assert.ok(args.plan.endsWith(SUBMITTED_NOTE));
-  const change = stageCall(factory, "build", { ...issue, type: "change" })[1];
+  const change = (await stageCall(factory, "build", { ...issue, type: "change" }))[1];
   assert.deepEqual([change.prior_patch, change.plan], ["", "### Goal\nAdd it."]);
 });
 
@@ -168,44 +168,44 @@ const committed = (factory, mail) => {
   return { author: `${info.author} <${info.email}>`, message: `${info.subject}\n\n${info.message}` };
 };
 
-test("a trusted source's author is the commit's author; anyone else's is a trailer", () => {
+test("a trusted source's author is the commit's author; anyone else's is a trailer", async () => {
   const factory = fakeFactory();
-  const trusted = factory.submitPatch({ text: series, name: "greet.patch" });
-  assert.deepEqual(committed(factory, factory.store.readPatch(trusted.id)).author, "Ann Author <ann@example.invalid>");
-  assert.doesNotMatch(factory.store.readPatch(trusted.id), /Submitted-by/);
+  const trusted = await factory.submitPatch({ text: series, name: "greet.patch" });
+  assert.deepEqual(committed(factory, await factory.store.readPatch(trusted.id)).author, "Ann Author <ann@example.invalid>");
+  assert.doesNotMatch(await factory.store.readPatch(trusted.id), /Submitted-by/);
   // A connector's author who is not trusted is only claimed: the factory is
   // the author.
-  const untrusted = factory.submitPatch({ text: series, external: { type: "github", id: "7", trusted: false } });
-  const commit = committed(factory, factory.store.readPatch(untrusted.id));
+  const untrusted = await factory.submitPatch({ text: series, external: { type: "github", id: "7", trusted: false } });
+  const commit = committed(factory, await factory.store.readPatch(untrusted.id));
   assert.equal(commit.author, "Jaiph Factory <no-reply@jaiph.org>");
   assert.match(commit.message, /People asked for one\.[\s\S]*\n\nSubmitted-by: Ann Author <ann@example\.invalid>$/);
   assert.equal(untrusted.submitted.credited, false);
   // A plain diff names nobody.
-  const diff = factory.submitPatch({ text: "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n # demo\n+More.\n", name: "more.diff" });
-  assert.deepEqual(committed(factory, factory.store.readPatch(diff.id)), { author: "Jaiph Factory <no-reply@jaiph.org>", message: "more\n\n" });
+  const diff = await factory.submitPatch({ text: "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n # demo\n+More.\n", name: "more.diff" });
+  assert.deepEqual(committed(factory, await factory.store.readPatch(diff.id)), { author: "Jaiph Factory <no-reply@jaiph.org>", message: "more\n\n" });
 });
 
-test("the check's mail keeps the submission's authorship; a build's credits the submitter in a trailer", () => {
+test("the check's mail keeps the submission's authorship; a build's credits the submitter in a trailer", async () => {
   const factory = fakeFactory();
   const head = git("rev-parse", "HEAD");
   // What a run writes: the factory as author, the flows' message.
-  const runMail = (issue) => factory.repo.squashDiffs(head, [factory.store.readPatch(issue.id)], { message: `Add a greeting\n\nBuilt by jaiph-factory task ${issue.id}.` }).text;
-  const trusted = factory.submitPatch({ text: series });
-  const untrusted = factory.submitPatch({ text: series, external: { type: "github", id: "7", trusted: false } });
+  const runMail = async (issue) => factory.repo.squashDiffs(head, [await factory.store.readPatch(issue.id)], { message: `Add a greeting\n\nBuilt by jaiph-factory task ${issue.id}.` }).text;
+  const trusted = await factory.submitPatch({ text: series });
+  const untrusted = await factory.submitPatch({ text: series, external: { type: "github", id: "7", trusted: false } });
 
-  const merged = authoredPatch(factory, trusted, runMail(trusted), "merged", head);
-  assert.deepEqual(committed(factory, merged), committed(factory, factory.store.readPatch(trusted.id)));
+  const merged = await authoredPatch(factory, trusted, await runMail(trusted), "merged", head);
+  assert.deepEqual(committed(factory, merged), committed(factory, await factory.store.readPatch(trusted.id)));
   assert.equal(inspectPatch(merged).id, trusted.patch.id, "the change is the same");
-  const kept = committed(factory, authoredPatch(factory, untrusted, runMail(untrusted), "merged", head));
+  const kept = committed(factory, await authoredPatch(factory, untrusted, await runMail(untrusted), "merged", head));
   assert.equal(kept.author, "Jaiph Factory <no-reply@jaiph.org>");
   assert.match(kept.message, /Submitted-by: Ann Author <ann@example\.invalid>$/);
 
   // After Send to build an agent changed the code: the factory is the author.
   for (const [issue, trailer] of [[trusted, "Co-authored-by"], [untrusted, "Submitted-by"]]) {
-    const built = committed(factory, authoredPatch(factory, issue, runMail(issue), "built", head));
+    const built = committed(factory, await authoredPatch(factory, issue, await runMail(issue), "built", head));
     assert.equal(built.author, "Jaiph Factory <no-reply@jaiph.org>");
     assert.match(built.message, new RegExp(`Built by jaiph-factory task ${issue.id}\\.\n\n${trailer}: Ann Author <ann@example\\.invalid>$`));
   }
   const change = { id: "I-0099", type: "change" };
-  assert.equal(authoredPatch(factory, change, "anything", "built", head), "anything", "other issues are left alone");
+  assert.equal(await authoredPatch(factory, change, "anything", "built", head), "anything", "other issues are left alone");
 });

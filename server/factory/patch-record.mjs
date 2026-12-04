@@ -7,8 +7,8 @@ import { PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, patchFileSizes
 export const DEFAULT_FLOWS = ".jaiph/factory/flows";
 
 // Stores `text` as the issue's current patch with the facts read from it.
-export function recordPatch(factory, issue, text, facts, { stage, base_sha, check, run_id, bytes }) {
-  factory.store.savePatch(issue.id, text);
+export async function recordPatch(factory, issue, text, facts, { stage, base_sha, check, run_id, bytes }) {
+  await factory.store.savePatch(issue.id, text);
   issue.patch = {
     stage,
     base_sha,

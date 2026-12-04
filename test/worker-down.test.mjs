@@ -79,9 +79,9 @@ test("with only the agent worker down, a sync still runs and an approved patch w
   const inScratch = (...argv) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argv], { cwd: scratch, encoding: "utf8" });
   inScratch("add", "-A");
   inScratch("commit", "--quiet", "-m", "Add LANDED.md");
-  const issue = app.store.createIssue({ title: "Land while the agent is down", body: "x", state: "approved" });
-  app.store.savePatch(issue.id, inScratch("format-patch", "-1", "--stdout"));
-  app.store.update(issue, (draft) => {
+  const issue = await app.store.createIssue({ title: "Land while the agent is down", body: "x", state: "approved" });
+  await app.store.savePatch(issue.id, inScratch("format-patch", "-1", "--stdout"));
+  await app.store.update(issue, (draft) => {
     draft.patch = { stage: "merged", base_sha: head, files: 1, insertions: 1, deletions: 0, paths: ["LANDED.md"], check: "" };
   });
   rmSync(scratch, { recursive: true, force: true });

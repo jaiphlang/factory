@@ -82,16 +82,16 @@ export function scratchDiff(factory, dir, base = "HEAD") {
 // it passes the gates a built patch passes. Returns whether it did. The mail
 // is written the way a build writes its patch, so git am replays it. `limit`
 // is the size limit, a parameter for tests.
-export function storePartialPatch(factory, issue, runId, diff, base, limit = PATCH_MAX_BYTES) {
+export async function storePartialPatch(factory, issue, runId, diff, base, limit = PATCH_MAX_BYTES) {
   if (!base || !diff.trim() || Buffer.byteLength(diff) > limit) return false;
   try {
     const message = `${issue.title}\n\nBuilt by jaiph-factory task ${issue.id}.`;
     const { text: mail } = factory.repo.squashDiffs(base, [diff], { message });
-    const text = factory.authoredPatch(issue, mail, "built", base);
+    const text = await factory.authoredPatch(issue, mail, "built", base);
     const facts = inspectPatch(text);
     const bytes = Buffer.byteLength(text);
     if (bytes > limit || facts.malformed || facts.paths.length === 0 || forbiddenPaths(factory, issue, facts).length > 0) return false;
-    recordPatch(factory, issue, text, facts, { stage: "partial", base_sha: base, check: "", run_id: runId, bytes });
+    await recordPatch(factory, issue, text, facts, { stage: "partial", base_sha: base, check: "", run_id: runId, bytes });
     return true;
   } catch {
     return false;
@@ -101,7 +101,7 @@ export function storePartialPatch(factory, issue, runId, diff, base, limit = PAT
 // Writes the partial work of `issue`'s scratch clones into the run's
 // artifacts, and stores a build's or rewire's as the issue's previous
 // attempt. Returns { kept: the artifact names written, stored }.
-export function keepPartialWork(factory, entry, issue, { limit, works = null } = {}) {
+export async function keepPartialWork(factory, entry, issue, { limit, works = null } = {}) {
   const result = { kept: [], stored: false };
   if (!issue?.id) return result;
   const found = works ?? hostPartialWork(factory, issue);
@@ -115,7 +115,7 @@ export function keepPartialWork(factory, entry, issue, { limit, works = null } =
     mkdirSync(join(path, "artifacts"), { recursive: true });
     writeFileSync(join(path, "artifacts", artifact), diff);
     result.kept.push(artifact);
-    if (stageKey(entry.stage) === "build" && name === `${entry.def === "rewire" ? "flows" : "build"}-${issue.id}`) result.stored = storePartialPatch(factory, issue, entry.run_id, diff, base, limit);
+    if (stageKey(entry.stage) === "build" && name === `${entry.def === "rewire" ? "flows" : "build"}-${issue.id}`) result.stored = await storePartialPatch(factory, issue, entry.run_id, diff, base, limit);
   }
   return result;
 }
@@ -146,8 +146,8 @@ function hostPartialWork(factory, issue) {
 }
 
 // One line in Activity. The issue's own note is its needs-attention reason.
-function tell(factory, issue, text) {
-  factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue?.id ?? "", by: "watchdog", note: text });
+async function tell(factory, issue, text) {
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "watchdog", issue: issue?.id ?? "", by: "watchdog", note: text });
   factory.log(`budget: ${issue ? `${issue.id}: ` : ""}${text}`);
 }
 
@@ -156,7 +156,7 @@ function tell(factory, issue, text) {
 export async function stopOverBudget(factory, found) {
   for (const { entry, minutes } of found) {
     if (!factory.store.state.active.some((item) => item.run_id === entry.run_id) || entry.cancelled_by) continue;
-    factory.markCancelled(entry, { caller: "budget", reason: `over its ${minutes}-minute budget` });
+    await factory.markCancelled(entry, { caller: "budget", reason: `over its ${minutes}-minute budget` });
     const name = `${entry.def} run ${short(entry.run_id)}`;
     try {
       await factory.workers.byRun(entry).cancel(entry.run_id);
@@ -167,7 +167,7 @@ export async function stopOverBudget(factory, found) {
     const stage = stageKey(entry.stage);
     if (!issue || !STAGES[stage] || issue.state !== STAGES[stage].during) {
       // A scheduled run: settling reads the cancelled run as a failure of its schedule.
-      tell(factory, null, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it.`);
+      await tell(factory, null, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it.`);
       continue;
     }
     // A container's scratch clones are read where they are, through its connector.
@@ -175,8 +175,8 @@ export async function stopOverBudget(factory, found) {
       factory.log(`budget: the partial work of ${issue.id} could not be read: ${error.message}`);
       return [];
     }) ?? null;
-    const { kept, stored } = keepPartialWork(factory, entry, issue, { works });
-    factory.store.removeActive(entry.run_id);
+    const { kept, stored } = await keepPartialWork(factory, entry, issue, { works });
+    await factory.store.removeActive(entry.run_id);
     await factory.workers?.releaseRun?.(entry.run_id);
     const record = issue.runs.find((item) => item.run_id === entry.run_id);
     if (record) record.status = "cancelled";
@@ -184,9 +184,9 @@ export async function stopOverBudget(factory, found) {
     const partial = kept.length
       ? ` Its partial work is kept in the run's artifacts: ${kept.join(", ")} (run ${short(entry.run_id)}).`
       : " It left no partial work to keep.";
-    factory.needsAttention(issue, STAGES[stage].from,
+    await factory.needsAttention(issue, STAGES[stage].from,
       `The ${label} ran over its ${minutes}-minute budget, so the factory stopped it and did not retry.${partial} ${stored ? `Retry to continue the ${label} from its partial work` : `Retry to run the ${label} again`}, add a note, or reject the issue. The budget is budget_${stageOfRun(factory, entry)}_minutes in the workflows' lib/agents.jh.`,
       `${label} over its ${minutes}-minute budget`);
-    tell(factory, issue, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it; the issue waits for you.`);
+    await tell(factory, issue, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it; the issue waits for you.`);
   }
 }

@@ -29,7 +29,9 @@ export function stopReleaseWatch(factory) {
   factory.releaseWatch?.stop();
 }
 
-export const noteUpdate = (factory, text, by = "factory") => factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: text, by });
+export async function noteUpdate(factory, text, by = "factory") {
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "control", note: text, by });
+}
 
 // The status: the release with its changelog and the reason Update is off,
 // the wait in progress, and what the last wait ended with. null: no newer release.
@@ -47,20 +49,20 @@ export function updateStatus(factory) {
 
 // Update clicked: wait for the factory to be idle. Refused with the plain
 // reason when Update is off.
-export function requestUpdate(factory, by = "human") {
+export async function requestUpdate(factory, by = "human") {
   const release = factory.releaseWatch?.snapshot() ?? null;
   if (!release) throw new ActionError("There is no newer release to update to.");
   if (release.blocker) throw new ActionError(release.blocker);
   if (factory.updateWait) return;
   factory.updateNote = "";
   factory.updateWait = { since: factory.clock.wall() };
-  noteUpdate(factory, `update to ${release.version} requested; it waits until no run is in flight and nothing new starts meanwhile`, by);
+  await noteUpdate(factory, `update to ${release.version} requested; it waits until no run is in flight and nothing new starts meanwhile`, by);
 }
 
-export function cancelUpdate(factory, by = "human") {
+export async function cancelUpdate(factory, by = "human") {
   if (!factory.updateWait) return;
   factory.updateWait = null;
-  noteUpdate(factory, "update cancelled; work resumes", by);
+  await noteUpdate(factory, "update cancelled; work resumes", by);
 }
 
 // Called each tick before new work starts. True while an update holds new
@@ -73,17 +75,17 @@ export async function driveUpdate(factory, nowMs) {
     if (nowMs - wait.since < UPDATE_WAIT_MS) return true;
     factory.updateWait = null;
     factory.updateNote = GAVE_UP;
-    noteUpdate(factory, "update gave up waiting after 30 minutes; runs were still in flight");
+    await noteUpdate(factory, "update gave up waiting after 30 minutes; runs were still in flight");
     return false;
   }
   return applyUpdate(factory, wait);
 }
 
 async function applyUpdate(factory, wait) {
-  const stop = (reason) => {
+  const stop = async (reason) => {
     factory.updateWait = null;
     factory.updateNote = reason;
-    noteUpdate(factory, `update stopped: ${reason}`);
+    await noteUpdate(factory, `update stopped: ${reason}`);
     return false;
   };
   // The install may have changed while waiting: read it again, here, off the request path.
@@ -99,7 +101,7 @@ async function applyUpdate(factory, wait) {
     wait.restarting = false;
     return stop(`${String(error.message).split("\n")[0]}`);
   }
-  noteUpdate(factory, `updating to ${release.version}: restarting for the launcher to check it out`);
+  await noteUpdate(factory, `updating to ${release.version}: restarting for the launcher to check it out`);
   factory.requestRestart?.();
   return true;
 }
@@ -111,7 +113,7 @@ export async function restartForRelease(factory, release, commit) {
   if (factory.config.isolation === "docker") {
     const pin = await prefetchReleasedImage({ version: release.version, ...(factory.releaseOptions ?? {}) });
     if (pin.note) factory.log(pin.note);
-    if (pin.pulled) noteUpdate(factory, `pulled the worker image of ${release.version}`);
+    if (pin.pulled) await noteUpdate(factory, `pulled the worker image of ${release.version}`);
   }
   await factory.prepareRestart("update");
   const file = join(factory.config.stateDir, "pending-update.json");

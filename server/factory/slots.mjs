@@ -106,7 +106,7 @@ export async function fillSlots(factory, issues, { ready = true, toIntegrate = n
     factory.rotation = next.pointer;
     if (next.batch) batch = null;
   }
-  noteWaitReasons(factory, issues);
+  await noteWaitReasons(factory, issues);
 }
 
 // What Settings shows about the slots: the effective number, the saved

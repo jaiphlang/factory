@@ -43,10 +43,10 @@ export function outcomeMessage(factory, issue) {
 // Marks the outcome `state` of `issue` reported. The state must be the
 // issue's current end state, so an outcome is never marked before it
 // happened.
-export function markReported(factory, issue, state) {
+export async function markReported(factory, issue, state) {
   if (!issue.external) return { ok: false, error: `${issue.id} did not come from outside: it has no external origin` };
   if (!REPORT_STATES.includes(issue.state) || state !== issue.state) return { ok: false, error: `${issue.id} is ${issue.state}, not ${state}: only its current end state (${REPORT_STATES.join(", ")}) can be marked reported` };
-  factory.store.update(issue, (draft) => {
+  await factory.store.update(issue, (draft) => {
     draft.external.reported = state;
   });
   return { ok: true };

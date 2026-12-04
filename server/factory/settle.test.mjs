@@ -63,12 +63,12 @@ function splitFactory(existing) {
   return { factory, created };
 }
 
-test("splitting or folding an audit finding carries its origin, so the patch still waits", () => {
+test("splitting or folding an audit finding carries its origin, so the patch still waits", async () => {
   const target = { id: "I-0002", source: "human", title: "older", body: "", untrusted: "", audited: "", thread: [] };
   const { factory, created } = splitFactory([target]);
   const finding = { id: "I-0001", source: "audit:security_audit", state: "triaging", title: "finding", body: "", priority: "medium", external: null, untrusted: "", audited: "" };
   const plan = "### Goal\nFix it.";
-  splitIssue(factory, finding, [{ title: "part", plan, summary: "s" }, { title: "folded", plan, summary: "s", existing: "I-0002" }]);
+  await splitIssue(factory, finding, [{ title: "part", plan, summary: "s" }, { title: "folded", plan, summary: "s", existing: "I-0002" }]);
   assert.equal(created[0].audited, "I-0001");
   assert.equal(target.audited, "I-0001");
   // The folded issue was filed by a human: only the carried origin holds it.

@@ -125,7 +125,7 @@ test("an old factory.json loads the same before it is migrated, then one commit 
   assert.equal(readFileSync(file).equals(bytes), true);
   assert.equal(readFileSync(join(state, "ledger", "dispatch.csv")).equals(dispatch), true);
   let calls = 0;
-  up({ store, factoryJson: file, commitFactoryFile() { calls += 1; } });
+  await up({ store, factoryJson: file, commitFactoryFile() { calls += 1; } });
   assert.equal(calls, 0, "running the migration again does not commit");
 });
 

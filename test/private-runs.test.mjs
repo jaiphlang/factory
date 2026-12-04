@@ -204,8 +204,8 @@ test("settle deletes a run only after it has left the active list", async (t) =>
   Object.assign(workers.agent, { url: "http://127.0.0.1:9", child: {} });
   const store = new Store(join(state, "ledger"));
   store.state.active = [];
-  store.addActive({ run_id: "run-done", def: "selfcheck", role: "agent", by: "startup" });
-  store.addActive({ run_id: "run-going", def: "selfcheck", role: "agent", by: "startup" });
+  await store.addActive({ run_id: "run-done", def: "selfcheck", role: "agent", by: "startup" });
+  await store.addActive({ run_id: "run-going", def: "selfcheck", role: "agent", by: "startup" });
   const released = [];
   const runs = {
     keyForRunId: () => null,
@@ -333,12 +333,12 @@ test("a missing patch says where it looked", async () => {
   const { takePatch } = await import("../server/factory/settle.mjs");
   const make = (key, resolved) => ({ runs: { keyForRunId: () => key, resolve: () => resolved, artifactFile: () => null } });
   const run = { run_id: "r1" };
-  assert.throws(() => takePatch(make(null, null), {}, run, {}, "built"), /No run directory was found for run r1/);
-  assert.throws(() => takePatch(make("k", null), {}, run, {}, "built"), /Looked in run directory k, which does not exist/);
+  await assert.rejects(async () => takePatch(make(null, null), {}, run, {}, "built"), /No run directory was found for run r1/);
+  await assert.rejects(async () => takePatch(make("k", null), {}, run, {}, "built"), /Looked in run directory k, which does not exist/);
   const dir = mkdtempSync(join(tmpdir(), "no-artifacts-"));
-  assert.throws(() => takePatch(make("k", dir), {}, run, {}, "built"), /run directory k, which exists; its artifacts folder does not exist/);
+  await assert.rejects(async () => takePatch(make("k", dir), {}, run, {}, "built"), /run directory k, which exists; its artifacts folder does not exist/);
   mkdirSync(join(dir, "artifacts"));
-  assert.throws(() => takePatch(make("k", dir), {}, run, {}, "built"), /artifacts folder exists but has no changes.patch/);
+  await assert.rejects(async () => takePatch(make("k", dir), {}, run, {}, "built"), /artifacts folder exists but has no changes.patch/);
 });
 
 // Two container runs and a host worker's run all start in the same second.

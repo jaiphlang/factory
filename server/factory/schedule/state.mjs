@@ -41,7 +41,8 @@ export function gatherState(factory, issues, { ready = true, allowed = null, int
     capacity: { allowed: allowed ?? !["holding", "unknown"].includes(usage.state), holding: usage.state === "holding", why: usage.last?.why ?? "" },
     budget: { left },
     full,
-    refused: issues.filter((issue) => issue.state === "queued" && issue.type === "patch" && factory.refusesSubmitted?.(issue)).map((issue) => issue.id),
+    // Found by refuseSubmittedPatches before the tick schedules (submit.mjs).
+    refused: issues.filter((issue) => issue.state === "queued" && issue.type === "patch" && factory.refusedPatches?.has(issue.id)).map((issue) => issue.id),
     integrate: integrate?.length ? integrate.map((issue) => issue.id) : null,
     schedules,
     skip,

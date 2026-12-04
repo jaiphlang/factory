@@ -163,7 +163,7 @@ test("the audit's digest is built on the host and handed off with the handoff fi
   const { handOffAuditDigest } = await import("../server/factory/improvement-digest.mjs");
   const root = mkdtempSync(join(tmpdir(), "audit-handoff-"));
   const config = { runsDir: join(root, "runs"), archiveDir: join(root, "archive"), handoffDir: join(root, "handoff") };
-  const digest = handOffAuditDigest(config, join(root, "ledger"), "");
+  const digest = await handOffAuditDigest(config, join(root, "ledger"), "");
   const { readFileSync } = await import("node:fs");
   const written = JSON.parse(readFileSync(join(root, "handoff", "audit", "digest.json"), "utf8"));
   assert.deepEqual(written, digest);

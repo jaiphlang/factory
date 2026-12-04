@@ -33,7 +33,7 @@ const warned = new Set();
 // (<anonymous>)`): the code that wrote to the view.
 function writer(stack) {
   const lines = String(stack ?? "").split("\n").slice(1);
-  const outside = lines.find((line) => !/server\/ledger\/(views|index)\.mjs/.test(line) && !/\(node:/.test(line) && !/\(<anonymous>\)\s*$/.test(line));
+  const outside = lines.find((line) => !/server\/ledger\/(views|index|file-backend)\.mjs/.test(line) && !/\(node:/.test(line) && !/\(<anonymous>\)\s*$/.test(line));
   return (outside ?? lines[0] ?? "").trim().replace(/^at /, "");
 }
 
@@ -144,3 +144,40 @@ export function assignDeep(target, source) {
 }
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+// A write's promise, watched until something waits for it. A write nobody
+// awaits runs on while its caller goes on as if it had happened: in `throw`
+// the next turn of the event loop throws, naming where it was asked for; in
+// `warn` and `record` that place is logged once, and a failure of the write
+// is logged. Whoever awaits a write gets its failure; it is never left
+// unhandled.
+export function tracked(promise, mode) {
+  promise.catch(() => {});
+  if (mode === "allow") return promise;
+  let waited = false;
+  const stack = new Error().stack;
+  setImmediate(() => {
+    if (waited) return;
+    const at = writer(stack);
+    if (mode === "throw") throw new Error(`a ledger write asked for at ${at} is not awaited (docs/ledger-store.md)`);
+    promise.catch((error) => console.warn(`ledger: a write asked for at ${at}, which nothing waited for, failed: ${error.message}`));
+    const place = at.replace(/:\d+\)?$/, "");
+    if (warned.has(`write ${place}`)) return;
+    warned.add(`write ${place}`);
+    console.warn(`ledger: a write asked for at ${at} is not awaited (docs/ledger-store.md)`);
+  });
+  return {
+    then(resolve, reject) {
+      waited = true;
+      return promise.then(resolve, reject);
+    },
+    catch(reject) {
+      waited = true;
+      return promise.catch(reject);
+    },
+    finally(done) {
+      waited = true;
+      return promise.finally(done);
+    },
+  };
+}

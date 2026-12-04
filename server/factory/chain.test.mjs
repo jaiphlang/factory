@@ -96,17 +96,17 @@ function makeFactory() {
 
 const filed = (title) => [...child.issues.values()].filter((issue) => issue.title === title);
 
-function span(factory, tasks) {
-  const issue = factory.store.createIssue({ title: "Span the API and the client", body: "Change both." });
-  factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
-  settleTriage(factory, factory.store.draft(issue), { status: "split", reason: "API, then the client.", question: "", form: "", tasks });
+async function span(factory, tasks) {
+  const issue = await factory.store.createIssue({ title: "Span the API and the client", body: "Change both." });
+  await factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
+  await settleTriage(factory, factory.store.draft(issue), { status: "split", reason: "API, then the client.", question: "", form: "", tasks });
   const parts = issue.children.map((id) => factory.store.getIssue(id));
   return { issue, parts };
 }
 
 test("a request spanning two children is split, and the second part is delegated only after the first has landed", async () => {
   const factory = makeFactory();
-  const { issue, parts: [api, web] } = span(factory, [
+  const { issue, parts: [api, web] } = await span(factory, [
     { title: "Change the API", plan, summary: "api", child: "api", risk: "2" },
     { title: "Change the client", plan, summary: "client", child: "web", after: "1", risk: "2" },
   ]);
@@ -120,7 +120,7 @@ test("a request spanning two children is split, and the second part is delegated
   assert.match(split.text, new RegExp(`${api.id}: Change the API for api`));
   assert.match(split.text, new RegExp(`${web.id}: Change the client for web, after ${api.id}`));
 
-  const seen = triageContext(factory, factory.store.createIssue({ title: "Later", body: "x" }));
+  const seen = triageContext(factory, await factory.store.createIssue({ title: "Later", body: "x" }));
   assert.match(seen, /Child factories, one repository each: api, web/);
   assert.match(seen, new RegExp(`Chain:\\n- ${api.id} for api \\[ready\\]\\n- ${web.id} for web, after ${api.id} \\[ready\\]`));
 
@@ -134,7 +134,7 @@ test("a request spanning two children is split, and the second part is delegated
   child.issues.get(api.delegated.issue).state = "building";
   await pollDelegated(factory);
   await advanceChains(factory);
-  noteWaitReasons(factory, factory.store.listIssues());
+  await noteWaitReasons(factory, factory.store.listIssues());
   assert.equal(web.state, "ready");
   assert.equal(web.waiting, `waiting for ${api.id} (delegated)`);
   assert.equal(filed("Change the client").length, 0);
@@ -151,7 +151,7 @@ test("a request spanning two children is split, and the second part is delegated
 
 test("a failed first part holds the second, with the reason on it and on the parent", async () => {
   const factory = makeFactory();
-  const { issue, parts: [api, web] } = span(factory, [
+  const { issue, parts: [api, web] } = await span(factory, [
     { title: "Change the API again", plan, summary: "api", child: "api", risk: "2" },
     { title: "Update the client", plan, summary: "client", child: "web", after: "1", risk: "2" },
   ]);
@@ -162,7 +162,7 @@ test("a failed first part holds the second, with the reason on it and on the par
   assert.equal(api.delegated.state, "rejected");
 
   await advanceChains(factory);
-  noteWaitReasons(factory, factory.store.listIssues());
+  await noteWaitReasons(factory, factory.store.listIssues());
   const reason = `waiting for ${api.id} (rejected)`;
   assert.equal(web.state, "ready");
   assert.equal(web.waiting, reason);
@@ -178,7 +178,7 @@ test("a failed first part holds the second, with the reason on it and on the par
 test("a high-risk part waits for plan approval before it is delegated", async () => {
   const factory = makeFactory();
   factory.policy.risk_threshold = 3;
-  const { parts: [api, web] } = span(factory, [
+  const { parts: [api, web] } = await span(factory, [
     { title: "Change the API later", plan, summary: "api", child: "api", risk: "8" },
     { title: "Change the client later", plan, summary: "client", child: "web", after: "1", risk: "8" },
   ]);
@@ -192,12 +192,12 @@ test("a high-risk part waits for plan approval before it is delegated", async ()
 
 test("untrusted input is not delegated to a child", async () => {
   const factory = makeFactory();
-  const issue = factory.store.createIssue({
+  const issue = await factory.store.createIssue({
     title: "From outside", body: "do it",
     external: { type: "github", id: "1", author: "x", trusted: false, reported: "" },
   });
-  factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
-  settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "From outside", plan, child: "api", risk: 2 }] });
+  await factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
+  await settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "From outside", plan, child: "api", risk: 2 }] });
   assert.equal(issue.child, "");
   assert.match(issue.history.at(-1).note, /untrusted input stays in this factory/);
   await advanceChains(factory);
@@ -207,7 +207,7 @@ test("untrusted input is not delegated to a child", async () => {
 
 test("rejecting a part after its child is done holds the next part", async () => {
   const factory = makeFactory();
-  const { issue, parts: [api, web] } = span(factory, [
+  const { issue, parts: [api, web] } = await span(factory, [
     { title: "Change the API once", plan, summary: "api", child: "api", risk: "2" },
     { title: "Change the client once", plan, summary: "client", child: "web", after: "1", risk: "2" },
   ]);
@@ -224,7 +224,7 @@ test("rejecting a part after its child is done holds the next part", async () =>
   assert.equal(api.state, "rejected");
   assert.equal(api.delegated.state, "done", "the child result stays recorded");
   await advanceChains(factory);
-  noteWaitReasons(factory, factory.store.listIssues());
+  await noteWaitReasons(factory, factory.store.listIssues());
   const reason = `waiting for ${api.id} (rejected)`;
   assert.equal(web.state, "ready");
   assert.equal(web.child, "web");
@@ -238,7 +238,7 @@ test("rejecting a part after its child is done holds the next part", async () =>
   assert.equal(filed("Change the client once").length, filedOnce);
   assert.equal(issue.hold, reason);
 
-  factory.store.transition(api, "done", "human", "result accepted after all");
+  await factory.store.transition(api, "done", "human", "result accepted after all");
   await advanceChains(factory);
   assert.equal(web.state, "delegated");
   assert.equal(web.delegated.issue, remote);
@@ -247,7 +247,7 @@ test("rejecting a part after its child is done holds the next part", async () =>
 
 test("a lost claim returns a chain part to ready", async () => {
   const factory = makeFactory();
-  const { parts: [api, web] } = span(factory, [
+  const { parts: [api, web] } = await span(factory, [
     { title: "Change the API first", plan, summary: "api", child: "api", risk: "2" },
     { title: "Claim dropped", plan, summary: "client", child: "web", after: "1", risk: "2" },
   ]);
@@ -274,9 +274,9 @@ test("a lost claim returns a chain part to ready", async () => {
 
 test("a child this factory does not have stays here", async () => {
   const factory = makeFactory();
-  const issue = factory.store.createIssue({ title: "Local", body: "here" });
-  factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
-  settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "Local", plan, child: "nope", risk: 2 }] });
+  const issue = await factory.store.createIssue({ title: "Local", body: "here" });
+  await factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
+  await settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "Local", plan, child: "nope", risk: 2 }] });
   assert.equal(issue.child, "");
   assert.match(issue.history.at(-1).note, /nope is not a child of this factory, so this part stays here/);
   await advanceChains(factory);

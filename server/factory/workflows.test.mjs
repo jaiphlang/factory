@@ -62,7 +62,7 @@ test("a human who closes the issue is not asked again for the same workflows", a
   const factory = fakeFactory(problems);
   await watchWorkflows(factory);
   const [issue] = factory.store.listIssues();
-  factory.store.transition(issue, "rejected", "human", "I will pull and restart");
+  await factory.store.transition(issue, "rejected", "human", "I will pull and restart");
   for (let tick = 0; tick < 3; tick += 1) await watchWorkflows(factory);
   assert.equal(factory.store.listIssues().length, 1);
 });
@@ -73,7 +73,7 @@ test("an issue being built is told, not closed, when the workflows load again", 
   await watchWorkflows(factory);
   const [issue] = factory.store.listIssues();
   assert.match(issue.plan, /keeps serving the workflows it had loaded/);
-  factory.store.transition(issue, "building", "factory", "build started");
+  await factory.store.transition(issue, "building", "factory", "build started");
   problems.current = [];
   await watchWorkflows(factory);
   assert.equal(factory.store.getIssue(issue.id).state, "building");

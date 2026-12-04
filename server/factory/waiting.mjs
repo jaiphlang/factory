@@ -56,7 +56,7 @@ export function waitCounts(factory, issues, waits) {
 }
 
 // Writes each issue's reason in place. A missing-def note is left alone.
-export function noteWaitReasons(factory, issues) {
+export async function noteWaitReasons(factory, issues) {
   const { waits, cycle } = waitsOf(factory, issues);
   checkWaitGraph(factory, cycle);
   for (const issue of issues) {
@@ -64,7 +64,7 @@ export function noteWaitReasons(factory, issues) {
     const reason = waits[issue.id];
     if (!reason) {
       if (issue.waiting || issue.wait_kind) {
-        factory.store.update(issue, (draft) => {
+        await factory.store.update(issue, (draft) => {
           delete draft.waiting;
           delete draft.wait_kind;
         });
@@ -72,7 +72,7 @@ export function noteWaitReasons(factory, issues) {
       continue;
     }
     if (issue.waiting === reason.text && issue.wait_kind === reason.kind) continue;
-    factory.store.update(issue, (draft) => {
+    await factory.store.update(issue, (draft) => {
       draft.waiting = reason.text;
       draft.wait_kind = reason.kind;
     });

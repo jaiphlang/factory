@@ -19,30 +19,30 @@ function stage() {
   return state;
 }
 
-test("proposed issues move to triage, a workflow edit to build, and a second run changes nothing", () => {
+test("proposed issues move to triage, a workflow edit to build, and a second run changes nothing", async () => {
   assert.equal(id, "0001-proposed");
   assert.deepEqual(touches, ["ledger"]);
   const ledger = join(stage(), "ledger");
   const kept = readFileSync(join(ledger, "issues", "I-0004.md"), "utf8");
   const settings = readFileSync(join(ledger, "state.json"), "utf8");
   const store = new Store(ledger, { migrating: true });
-  up({ store });
+  await up({ store });
   assert.equal(store.getIssue("I-0001").state, "queued");
   assert.equal(store.getIssue("I-0002").state, "queued");
   assert.equal(store.getIssue("I-0002").external.trusted, false, "an untrusted import stays untrusted");
   assert.equal(store.getIssue("I-0003").state, "ready", "a workflow edit has no triage");
   // Loading drops an old severity onto priority, one field row, before the migration runs.
   const states = (issue) => issue.history.filter((entry) => !entry.field).map((entry) => [entry.from, entry.to, entry.by]);
-  const stateLog = (issueId) => store.logRows("history").filter((row) => row.issue === issueId && !row.note.startsWith("priority ")).map((row) => row.to);
+  const stateLog = async (issueId) => (await store.logRows("history")).filter((row) => row.issue === issueId && !row.note.startsWith("priority ")).map((row) => row.to);
   assert.deepEqual(states(store.getIssue("I-0001")), [["", "proposed", "factory"], ["proposed", "queued", "factory"]]);
   assert.match(store.getIssue("I-0001").history.find((entry) => entry.to === "queued").note, /sent to triage/);
   assert.match(store.getIssue("I-0003").history.find((entry) => entry.to === "ready").note, /sent to build/);
   assert.equal(store.getIssue("I-0004").history.length, 1, "other issues are not touched");
   assert.equal(readFileSync(join(ledger, "issues", "I-0004.md"), "utf8"), kept);
   assert.equal(readFileSync(join(ledger, "state.json"), "utf8"), settings);
-  assert.deepEqual(stateLog("I-0001"), ["proposed", "queued"]);
+  assert.deepEqual(await stateLog("I-0001"), ["proposed", "queued"]);
 
-  up({ store });
+  await up({ store });
   assert.equal(store.getIssue("I-0001").history.length, 3);
-  assert.deepEqual(stateLog("I-0001"), ["proposed", "queued"]);
+  assert.deepEqual(await stateLog("I-0001"), ["proposed", "queued"]);
 });

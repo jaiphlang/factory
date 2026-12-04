@@ -72,11 +72,11 @@ export function applyRewrite(factory, run, { base, onto, head, bundle, rewritten
 }
 
 // Each landed issue's stored commit follows the rewrite.
-function followRewrite(factory, rewritten) {
+async function followRewrite(factory, rewritten) {
   for (const issue of factory.store.listIssues()) {
     const now = issue.commit && rewritten[issue.commit];
     if (!now || now === issue.commit) continue;
-    factory.store.update(issue, (draft) => Object.assign(draft, { commit: now }));
+    await factory.store.update(issue, (draft) => Object.assign(draft, { commit: now }));
   }
 }
 
@@ -114,12 +114,12 @@ export async function startSync(factory, { by = "factory", feedback = "" } = {})
 
 // The sync took your commits and the clone is at its result: landed issues
 // follow the rewrite.
-function finishSync(factory, { upstream, result_status: status, summary, base_sha: base, head, rewritten = {} }) {
-  followRewrite(factory, rewritten);
+async function finishSync(factory, { upstream, result_status: status, summary, base_sha: base, head, rewritten = {} }) {
+  await followRewrite(factory, rewritten);
   if (flowsMoved(factory, base, head)) factory.flowsChanged = true;
-  recordSync(factory, { ok: true, status, summary, upstream });
+  await recordSync(factory, { ok: true, status, summary, upstream });
   factory.refreshLanded?.();
-  factory.noteConflicts?.();
+  await factory.noteConflicts?.();
 }
 
 export async function settleSync(factory, entry, run, status, text) {
@@ -156,7 +156,7 @@ export async function settleSync(factory, entry, run, status, text) {
     // Nothing writes the clone while a sync holds the lane; if it moved
     // anyway, the next tick syncs again.
     factory.store.state.sync = null;
-    factory.store.saveState();
+    await factory.store.saveState();
     factory.log("the clone moved while it synced; syncing again");
     return;
   }
@@ -167,7 +167,7 @@ export async function settleSync(factory, entry, run, status, text) {
   } catch (error) {
     return recordSync(factory, { status: "failed", error: error.message, upstream });
   }
-  finishSync(factory, link);
+  await finishSync(factory, link);
 }
 
 // Sync again now, with a note for the agent that resolves a conflict.
@@ -200,20 +200,20 @@ export async function undo(factory, id, by = "human") {
 }
 
 async function finishUndo(factory, issue, { base_sha: base, head, rewritten = {}, by = "human" }) {
-  followRewrite(factory, rewritten);
+  await followRewrite(factory, rewritten);
   if (flowsMoved(factory, base, head)) factory.flowsChanged = true;
-  factory.store.update(issue, (draft, op) => {
+  await factory.store.update(issue, (draft, op) => {
     draft.reverted_by = "";
     op.transition("reverted", by, `undone: ${draft.commit.slice(0, 10)} was dropped from the factory's clone before it shipped`);
   });
   factory.refreshLanded?.();
-  factory.noteConflicts?.();
+  await factory.noteConflicts?.();
   await factory.releaseDependents(issue, "reverted");
 }
 
 // The inverse patch becomes a submitted-patch issue "Undo I-x": high
 // priority, straight to the agent review, then Integrate like any patch.
-function fileUndoIssue(factory, issue, entry, run, result) {
+async function fileUndoIssue(factory, issue, entry, run, result) {
   const name = String(result.patch || "undo.patch");
   if (!ARTIFACT.test(name)) throw new Error(`the patch's name is not a plain file name: ${clip(name, 80)}`);
   const key = runKey(factory, run.run_id, run);
@@ -226,12 +226,12 @@ function fileUndoIssue(factory, issue, entry, run, result) {
   if (facts.paths.length === 0) throw new Error("the inverse patch changes no file");
   const why = clip(String(result.summary ?? "").trim(), 600) || `${issue.commit.slice(0, 10)} is already in your checkout`;
   const body = `Takes ${issue.id} ("${issue.title}") out: ${why}. This patch is the inverse of its commit ${issue.commit.slice(0, 12)}. When it lands, ${issue.id} is undone.`;
-  const created = factory.store.createIssue({
+  const created = await factory.store.createIssue({
     title: `Undo ${issue.id}`, body, plan: body, source: "human", by: entry.by ?? "human", type: "patch", state: "built", kind: "chore",
     priority: "high", risk: issue.risk || 5, tier: issue.tier ?? "", effort: issue.effort ?? "", undoes: issue.id,
     note: `undo of ${issue.id} filed as a patch`,
   });
-  factory.store.savePatch(created.id, text);
+  await factory.store.savePatch(created.id, text);
   const patch = {
     stage: "submitted",
     base_sha: SHA.test(String(result.base_sha)) ? String(result.base_sha) : issue.commit,
@@ -245,8 +245,8 @@ function fileUndoIssue(factory, issue, entry, run, result) {
     run_id: run.run_id,
     oversize: found.size > PATCH_SHOW_LIMIT ? { bytes: found.size, limit: PATCH_SHOW_LIMIT, largest: patchFileSizes(text).slice(0, 3) } : null,
   };
-  factory.store.update(created, (draft) => Object.assign(draft, { patch }));
-  factory.store.say(issue, "factory", "comment", `${created.id} takes this out: ${why}. This issue is undone when ${created.id} lands.`);
+  await factory.store.update(created, (draft) => Object.assign(draft, { patch }));
+  await factory.store.say(issue, "factory", "comment", `${created.id} takes this out: ${why}. This issue is undone when ${created.id} lands.`);
   return created;
 }
 
@@ -255,7 +255,7 @@ export async function settleUndo(factory, entry, run, status, text) {
   const issue = factory.store.getIssue(entry.issue);
   if (!issue) return;
   if (status !== "succeeded") {
-    factory.store.say(issue, "factory", "undo failed", clip(text, 2000) || `undo ${status}`);
+    await factory.store.say(issue, "factory", "undo failed", clip(text, 2000) || `undo ${status}`);
     return;
   }
   // A revert from before undo.jh returned its commit.
@@ -264,7 +264,7 @@ export async function settleUndo(factory, entry, run, status, text) {
     const result = factory.parseResult(run);
     const kind = String(result.status ?? "");
     if (kind === "needs_change") {
-      fileUndoIssue(factory, issue, entry, run, result);
+      await fileUndoIssue(factory, issue, entry, run, result);
       return;
     }
     if (kind !== "undone") throw new Error(`the undo returned an unknown status: ${clip(kind, 60) || "none"}`);
@@ -277,26 +277,26 @@ export async function settleUndo(factory, entry, run, status, text) {
     const expected = list(git(factory, "rev-list", `${issue.commit}..${base}`));
     const applied = applyRewrite(factory, run, { base, onto: parent, head, bundle: result.bundle, rewritten, expected });
     if (applied.moved) {
-      factory.store.say(issue, "factory", "undo failed", "The clone moved while this was undone, so nothing changed. Press Undo again.");
+      await factory.store.say(issue, "factory", "undo failed", "The clone moved while this was undone, so nothing changed. Press Undo again.");
       return;
     }
     const link = { validates: "undo", issue: issue.id, base_sha: base, head, rewritten, by: entry.by };
     if (await validateRewrite(factory, link)) return;
     await finishUndo(factory, issue, link);
   } catch (error) {
-    factory.store.say(issue, "factory", "undo failed", `The undo's result could not be applied: ${error.message}`);
+    await factory.store.say(issue, "factory", "undo failed", `The undo's result could not be applied: ${error.message}`);
   }
 }
 
 // A revert commit from a run started before this version.
-function settleRevertCommit(factory, issue, run) {
+async function settleRevertCommit(factory, issue, run) {
   let by;
   try {
     by = String(factory.parseResult(run).commit ?? "");
   } catch {
     by = "unknown";
   }
-  factory.store.update(issue, (draft, op) => {
+  await factory.store.update(issue, (draft, op) => {
     draft.reverted_by = by;
     op.transition("reverted", "human", `reverted by ${by.slice(0, 10)}`);
   });
@@ -309,7 +309,7 @@ export async function afterLanding(factory, issue) {
   const target = factory.store.getIssue(issue.undoes);
   if (!target || target.state !== "done") return;
   if (factory.changesWorkflows(target)) factory.flowsChanged = true;
-  factory.store.update(target, (draft, op) => {
+  await factory.store.update(target, (draft, op) => {
     draft.reverted_by = issue.commit;
     op.transition("reverted", "factory", `undone by ${issue.id}, landed as ${issue.commit.slice(0, 10)}`);
   });
@@ -333,16 +333,16 @@ export async function settleValidated(factory, entry, run, status, text) {
   }
   const why = clip(text, 1500) || `validation ${status}`;
   if (entry.validates === "sync") {
-    recordSync(factory, { status: "invalid", error: `with your ${factory.baseBranch} and the factory's commits together, the workflows would not load, so the clone stayed where it was: ${why}`, upstream: entry.upstream });
+    await recordSync(factory, { status: "invalid", error: `with your ${factory.baseBranch} and the factory's commits together, the workflows would not load, so the clone stayed where it was: ${why}`, upstream: entry.upstream });
     return;
   }
   const issue = factory.store.getIssue(entry.issue);
-  if (issue) factory.store.say(issue, "factory", "undo failed", `Without this commit the workflows would not load, so the clone stayed where it was: ${why}`);
+  if (issue) await factory.store.say(issue, "factory", "undo failed", `Without this commit the workflows would not load, so the clone stayed where it was: ${why}`);
 }
 
 // ---- saving files -----------------------------------------------------------
 
-export function settleSave(factory, entry, run, status, text) {
+export async function settleSave(factory, entry, run, status, text) {
   const record = { at: new Date().toISOString(), status, error: "", commit: "", files: entry.files ?? [] };
   if (status === "succeeded") {
     try {
@@ -357,10 +357,10 @@ export function settleSave(factory, entry, run, status, text) {
   }
   rmSync(join(factory.config.handoffDir, entry.save_dir ?? "missing"), { recursive: true, force: true });
   factory.store.state.saves[entry.run_id] = record;
-  factory.settingsSaved(entry, record.status === "succeeded");
+  await factory.settingsSaved(entry, record.status === "succeeded");
   const ids = Object.keys(factory.store.state.saves);
   for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete factory.store.state.saves[id];
-  factory.store.saveState();
+  await factory.store.saveState();
   if (record.status === "succeeded") factory.refreshLanded?.();
 }
 

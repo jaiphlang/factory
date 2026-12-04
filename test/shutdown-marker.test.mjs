@@ -27,7 +27,7 @@ const SIGINT = "run build terminated by signal SIGINT";
 
 test("stop writes the marker before the workers stop, and a run it killed goes back in line", async () => {
   const { app, marker } = await startOne();
-  app.factory.setPaused(true);
+  await app.factory.setPaused(true);
   const stopping = app.stop();
   assert.ok(app.factory.shuttingDown);
   assert.ok(existsSync(marker), "written synchronously by stop");
@@ -64,7 +64,7 @@ test("prepareRestart writes the marker", async () => {
 test("the marker waits while a run's worker is not running", async () => {
   const { app, marker } = await startOne();
   try {
-    app.factory.setPaused(true);
+    await app.factory.setPaused(true);
     app.factory.startupSettled = false;
     app.factory.writeShutdownMarker();
     app.store.state.active.push({ role: "agent", run_id: "r9", issue: "I-9", stage: "build", def: "build" });
@@ -83,10 +83,10 @@ test("the marker waits while a run's worker is not running", async () => {
 
 test("a run killed by SIGINT after stop is requeued by the stopping process", async () => {
   const { app } = await startOne();
-  app.factory.setPaused(true);
-  const issue = app.store.createIssue({ title: "Cut off", body: "x", state: "building" });
+  await app.factory.setPaused(true);
+  const issue = await app.store.createIssue({ title: "Cut off", body: "x", state: "building" });
   const entry = { role: "agent", run_id: "r9", issue: issue.id, stage: "build", def: "build" };
-  app.store.addActive(entry);
+  await app.store.addActive(entry);
   await app.stop();
   app.factory.workers = { byRun: () => ({ running: true, getRun: async () => ({ status: "failed", result_text: SIGINT }) }) };
   await app.factory.settle(entry);

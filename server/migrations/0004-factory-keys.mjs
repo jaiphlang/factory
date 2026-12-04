@@ -59,7 +59,7 @@ export function rewriteFactoryKeys(raw) {
   return { next, summary: parts.join("; "), changed: parts.length > 0 };
 }
 
-export function up(ctx) {
+export async function up(ctx) {
   if (!ctx.factoryJson || !existsSync(ctx.factoryJson)) return;
   let text;
   try {
@@ -80,7 +80,7 @@ export function up(ctx) {
   if (typeof ctx.commitFactoryFile !== "function") throw new Error("no commit was provided for factory.json");
   const result = ctx.commitFactoryFile(content, `Rewrite factory.json: ${rewritten.summary}`);
   if (!result?.committed && !result?.wrote) return;
-  ctx.store.logDispatch({
+  await ctx.store.logDispatch({
     at: new Date().toISOString(),
     kind: "control",
     note: `Rewrote factory.json: ${rewritten.summary}.`,

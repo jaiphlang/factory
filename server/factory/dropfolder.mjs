@@ -6,7 +6,7 @@ import { join } from "node:path";
 // Any *.md or *.txt file dropped into the drop folder becomes an issue:
 // first line is the title, the rest is the body. A *.patch or *.diff file
 // is a submitted patch (submit.mjs).
-export function ingestDropFolder(factory) {
+export async function ingestDropFolder(factory) {
   const dir = join(factory.store.dir, "inbox");
   for (const name of readdirSync(dir)) {
     const patch = /\.(patch|diff)$/i.test(name);
@@ -14,12 +14,12 @@ export function ingestDropFolder(factory) {
     const path = join(dir, name);
     try {
       if (patch) {
-        factory.ingestPatchFile(path, name);
+        await factory.ingestPatchFile(path, name);
       } else {
         const text = readFileSync(path, "utf8");
         const [first, ...rest] = text.split("\n");
         const title = first.replace(/^#+\s*/, "").trim() || name;
-        factory.store.createIssue({ title, body: rest.join("\n").trim(), source: "file", by: "file" });
+        await factory.store.createIssue({ title, body: rest.join("\n").trim(), source: "file", by: "file" });
       }
       renameSync(path, join(dir, "processed", `${Date.now()}-${name}`));
     } catch (error) {

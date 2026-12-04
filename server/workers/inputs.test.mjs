@@ -185,7 +185,7 @@ test("an agent in a capability-dropped container cannot change handoff files, a 
 });
 
 // A fake connector whose files live in a map. remove is slow, put is instant.
-function fakeWorker({ failRemove = false } = {}) {
+async function fakeWorker({ failRemove = false } = {}) {
   const files = new Set();
   const log = [];
   const connector = {
@@ -207,7 +207,7 @@ function fakeWorker({ failRemove = false } = {}) {
 }
 
 test("a put waits for a remove on the same worker, so the new run sees only its own files", async () => {
-  const { worker, files, log } = fakeWorker();
+  const { worker, files, log } = await fakeWorker();
   const workers = { config: { handoffDir: "old" } };
   await holdInput(workers, worker);
   const released = releaseInput(workers, worker);
@@ -220,7 +220,7 @@ test("a put waits for a remove on the same worker, so the new run sees only its 
 });
 
 test("a failing remove does not block the next put", async () => {
-  const { worker, log } = fakeWorker({ failRemove: true });
+  const { worker, log } = await fakeWorker({ failRemove: true });
   const workers = { config: { handoffDir: "d" } };
   await holdInput(workers, worker);
   await assert.rejects(releaseInput(workers, worker), /remove failed/);

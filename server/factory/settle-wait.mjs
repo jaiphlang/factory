@@ -19,7 +19,7 @@ function lands(entry) {
 }
 
 // True while the entry's result should stay unsettled.
-export function waitsForWriter(factory, entry) {
+export async function waitsForWriter(factory, entry) {
   if (!lands(entry) || entry.validates) return false;
   const writer = factory.store.state.active.find((item) => item.run_id !== entry.run_id && CLONE_WRITERS.includes(item.def));
   if (!writer) return false;
@@ -27,14 +27,14 @@ export function waitsForWriter(factory, entry) {
   const since = Date.parse(entry.writer_wait_since ?? "");
   if (Number.isNaN(since)) {
     entry.writer_wait_since = new Date().toISOString();
-    factory.store.saveState();
+    await factory.store.saveState();
     return true;
   }
   if (Date.now() - since < limit) return true;
   if (!entry.writer_wait_logged) {
     entry.writer_wait_logged = true;
-    factory.store.saveState();
-    factory.store.logDispatch({ at: new Date().toISOString(), kind: "integrate", by: "factory", note: `${writer.def} has held the clone for over ${Math.round(limit / 60000)} minutes; settling ${entry.batch ? entry.batch.join(", ") : entry.def} without waiting for it` });
+    await factory.store.saveState();
+    await factory.store.logDispatch({ at: new Date().toISOString(), kind: "integrate", by: "factory", note: `${writer.def} has held the clone for over ${Math.round(limit / 60000)} minutes; settling ${entry.batch ? entry.batch.join(", ") : entry.def} without waiting for it` });
   }
   return false;
 }

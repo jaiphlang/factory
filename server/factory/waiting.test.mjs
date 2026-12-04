@@ -97,21 +97,21 @@ test("an approved submitted patch waits for its after, not for a slot", () => {
   assert.equal(waitCounts(factory, issues).blocked, 1);
 });
 
-test("a missing-def note is kept, not replaced by a slot wait", () => {
+test("a missing-def note is kept, not replaced by a slot wait", async () => {
   const issue = { id: "I-9", state: "queued", waiting: "waiting for the workflows to have the triage def, which this version of the factory calls" };
   const factory = fake({ issues: [issue], active: [agent("I-1")], slots: 1 });
   assert.equal(waitReason(factory, issue).text, issue.waiting);
-  noteWaitReasons(factory, [issue]);
+  await noteWaitReasons(factory, [issue]);
   assert.match(issue.waiting, /triage def/);
 });
 
-test("the note is rewritten in place and adds no history", () => {
+test("the note is rewritten in place and adds no history", async () => {
   const queued = issue("I-9", "queued");
   const factory = fake({ issues: [queued], active: [agent("I-1")], slots: 1 });
   let saves = 0;
   factory.store.saveIssue = () => (saves += 1);
-  noteWaitReasons(factory, [queued]);
-  noteWaitReasons(factory, [queued]);
+  await noteWaitReasons(factory, [queued]);
+  await noteWaitReasons(factory, [queued]);
   assert.equal(queued.waiting, "waiting for an agent slot: 1 of 1 in use by I-1");
   assert.equal(queued.wait_kind, "slot");
   assert.equal(saves, 1);

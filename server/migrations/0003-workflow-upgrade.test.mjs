@@ -80,9 +80,9 @@ test("a workflow change opens one upgrade issue and the flow files stay byte-ide
   assert.equal(readdirSync(join(state, "ledger", "issues")).filter((name) => name.endsWith(".md")).length, 1);
   assert.deepEqual(bytes([example, same, shipped]), before);
   const again = new Store(join(state, "ledger"));
-  up({ store: again, cloneDir: clone, home, factoryJson: "", factoryVersion: "0.1.0" });
+  await up({ store: again, cloneDir: clone, home, factoryJson: "", factoryVersion: "0.1.0" });
   assert.equal(again.listIssues().length, 1, "the same release does not open another issue");
-  openWorkflowUpgrade({ store: again, cloneDir: clone, home, factoryJson: "", factoryVersion: "0.2.0" });
+  await openWorkflowUpgrade({ store: again, cloneDir: clone, home, factoryJson: "", factoryVersion: "0.2.0" });
   assert.equal(again.listIssues().length, 2, "a later release can open its own issue");
   assert.deepEqual(bytes([example, same, shipped]), before);
 });
@@ -94,7 +94,7 @@ test("no shipped record opens no issue, and a second call still does not", async
   assert.deepEqual(bytes([example, same]), before);
   assert.equal(existsSyncIssue(state), false);
   const store = new Store(join(state, "ledger"));
-  up({ store, cloneDir: clone, home, factoryJson: "", factoryVersion: "0.1.0" });
+  await up({ store, cloneDir: clone, home, factoryJson: "", factoryVersion: "0.1.0" });
   assert.equal(store.listIssues().length, 0);
 });
 
@@ -194,7 +194,7 @@ test("a diff larger than 1MB is filed, and a diff that cannot be built does not 
   assert.equal(filed[0].body.includes(broken.clone), false);
   assert.equal(filed[0].body.includes(broken.home), false);
   await openLedger({ stateDir: broken.state, factoryVersion: "0.1.0", cloneDir: broken.clone, home: broken.home });
-  up({ store, cloneDir: broken.clone, home: broken.home, factoryJson: "", factoryVersion: "0.1.0" });
+  await up({ store, cloneDir: broken.clone, home: broken.home, factoryJson: "", factoryVersion: "0.1.0" });
   assert.equal(store.listIssues().length, 1, "a repeat start does not open another issue");
   assert.deepEqual(bytes([broken.example, broken.same, broken.shipped]), intact);
 });

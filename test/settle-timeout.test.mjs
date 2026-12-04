@@ -13,7 +13,7 @@ import { Worker, Workers } from "../server/workers/index.mjs";
 
 const OK = { status: "succeeded", result_text: JSON.stringify({ ok: true }) };
 
-function fixture(t) {
+async function fixture(t) {
   const state = mkdtempSync(join(tmpdir(), "factory-timeout-"));
   const config = {
     isolation: "docker",
@@ -43,9 +43,9 @@ function fixture(t) {
   const store = new Store(join(state, "ledger"));
   // A new store shares the default active list until this replaces it.
   store.state.active = [];
-  store.addActive({ run_id: "run-slow", def: "build", role: "agent", stage: "build" });
-  store.addActive({ run_id: "run-ok", def: "selfcheck", role: "agent", by: "startup" });
-  store.createIssue({ title: "Add a line", body: "x" });
+  await store.addActive({ run_id: "run-slow", def: "build", role: "agent", stage: "build" });
+  await store.addActive({ run_id: "run-ok", def: "selfcheck", role: "agent", by: "startup" });
+  await store.createIssue({ title: "Add a line", body: "x" });
   const repo = { head: () => "a".repeat(40), needsSync: () => true, upstreamHead: () => "b".repeat(40), branch: "main", githubProject: () => "" };
   const logs = [];
   const factory = new Factory({ config, store, workers, runs: { keyForRunId: () => null }, repo, log: (line) => logs.push(line) });
@@ -66,7 +66,7 @@ test("a getRun timeout leaves that run active and the tick goes on", async (t) =
     }
     throw new Error(`unexpected fetch ${href}`);
   });
-  const { factory, store, invoked, logs } = fixture(t);
+  const { factory, store, invoked, logs } = await fixture(t);
   await factory.tick();
   assert.equal(factory.lastError, "");
   assert.equal(factory.lastErrorDetails, "");
@@ -87,7 +87,7 @@ test("a refused connection from a worker that still answers its health check lea
     if (id === "run-slow") throw REFUSED();
     return { run_id: id, ...OK };
   });
-  const { factory, store, invoked, logs } = fixture(t);
+  const { factory, store, invoked, logs } = await fixture(t);
   await factory.tick();
   assert.equal(factory.lastError, "");
   assert.ok(answered(store).includes("run-slow"));
@@ -102,7 +102,7 @@ test("a container that refuses connections and fails its health check loses only
     if (id === "run-slow") throw REFUSED();
     return { run_id: id, ...OK };
   });
-  const { factory, store, invoked, logs } = fixture(t);
+  const { factory, store, invoked, logs } = await fixture(t);
   await factory.tick();
   assert.equal(factory.lastError, "");
   assert.equal(answered(store).includes("run-slow"), false, "the lost run is settled, not left active");
@@ -117,7 +117,7 @@ test("a refused connection from a worker that is starting again leaves that run 
     if (id === "run-slow") throw REFUSED();
     return { run_id: id, ...OK };
   });
-  const { factory, store } = fixture(t);
+  const { factory, store } = await fixture(t);
   factory.workers.agent.restarting = true;
   await factory.tick();
   assert.equal(factory.lastError, "");
@@ -130,7 +130,7 @@ test("a worker that is not running during settle leaves that run active", async 
     if (id === "run-slow") throw new Error(`${this.label} is not running`);
     return { run_id: id, ...OK };
   });
-  const { factory, store, logs } = fixture(t);
+  const { factory, store, logs } = await fixture(t);
   await factory.tick();
   assert.equal(factory.lastError, "");
   assert.ok(answered(store).includes("run-slow"));
@@ -143,7 +143,7 @@ test("a disk error from getRun still fails the tick", async (t) => {
     if (id === "run-slow") throw new Error("disk full");
     return { run_id: id, ...OK };
   });
-  const { factory, store, invoked } = fixture(t);
+  const { factory, store, invoked } = await fixture(t);
   await factory.tick();
   assert.match(factory.lastError, /unexpected error/);
   assert.ok(answered(store).includes("run-slow"));
