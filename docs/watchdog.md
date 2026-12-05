@@ -10,6 +10,8 @@ At the end of every tick, also while paused or after a failed tick, `server/fact
 
 Fixes on an issue count (`interventions` on the issue) until one of its runs succeeds or you retry it. The third goes to Needs attention instead of another fix.
 
+The watchdog runs inside the tick, so a tick that hangs would stop it; a guard beside the ticks restarts the factory then ([crashes and hangs](operations.md#crashes-and-hangs)). Each tick also removes a stale lock a killed git left in the factory's clone (logged by `watchdog`).
+
 What needs a diagnosis becomes a typed symptom, said once in Activity and on its issue, and listed in `/api/status` as `symptoms` (`type`, the run and issue, a sentence, `since`, and for a run the tail of its journal): `stalled`, a run that shows no sign of life for [`policy.stall_minutes`](configuration.md) (default 60; see [how liveness is judged](#how-liveness-is-judged)); `overtime`, a run past its stage's limit (triage 30 minutes, build 180, agent review 60, merge 60, landing 20); `worker_down`, a worker that still does not start; `queue_idle` and `lane_idle`, work waiting with nothing running for `stall_minutes` and no known reason (paused, a tick error, [`idle`](gates.md#where-a-human-decides)); `tick_error`, the same tick error for five minutes, which also has its one issue. A `stalled` or `overtime` run of an issue goes to [Dr. Watson](#the-doctor); the other symptoms are only reported.
 
 ## How liveness is judged

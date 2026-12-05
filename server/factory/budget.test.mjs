@@ -267,3 +267,22 @@ test("a patch git would not write is not stored", async () => {
   assert.equal(await factory.store.readPatch("I-0001"), null);
   assert.match(issue.error, /Retry to run the build again/);
 });
+
+test("integrate has budget_integrate_minutes for each check a batch may run, and its settling decides the batch", async () => {
+  const { factory, cancelled } = setup({ def: "integrate", stage: "check", state: "merging" });
+  writeFileSync(join(factory.config.cloneDir, "flows", "lib", "agents.jh"), 'const budget_integrate_minutes = "45"\n');
+  const lone = { run_id: "run-1", def: "integrate", batch: ["I-0001"] };
+  assert.equal(overBudget(factory, lone, 44 * MINUTE), null);
+  assert.deepEqual(overBudget(factory, lone, 46 * MINUTE), { entry: lone, minutes: 45 });
+  const four = { run_id: "run-1", def: "integrate", batch: ["I-1", "I-2", "I-3", "I-4"] };
+  assert.equal(overBudget(factory, four, 130 * MINUTE), null, "a batch of 4 may check 3 times: the batch, then a bisect of 2 levels");
+  assert.equal(overBudget(factory, four, 136 * MINUTE).minutes, 135);
+
+  const entry = factory.store.state.active[0];
+  Object.assign(entry, { batch: ["I-0001"], issue: "I-0001" });
+  await stopOverBudget(factory, [{ entry, minutes: 45 }]);
+  assert.deepEqual(cancelled, ["run-1"]);
+  assert.equal(entry.cancelled_by.caller, "budget");
+  assert.equal(factory.store.state.active.length, 1, "the run settles as Integrate, which puts its members where they go");
+  assert.equal(factory.store.getIssue("I-0001").state, "merging");
+});

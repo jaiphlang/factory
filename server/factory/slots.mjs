@@ -7,6 +7,7 @@ import { ActionError } from "../core/errors.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { schedule, waiting } from "./scheduler.mjs";
 import { gatherState } from "./schedule/state.mjs";
+import { pausedStarts, pruneStartFailures, sharedStartFailure, startFailed, startSucceeded } from "./start-failures.mjs";
 import { STAGES, stageKey } from "./stages.mjs";
 import { noteWaitReasons } from "./waiting.mjs";
 
@@ -66,8 +67,17 @@ async function start(factory, item) {
     }
   }
   if (item.stage !== "schedule") {
-    await factory.startStage(item.stage, item.issue);
-    return item.issue.state === STAGES[stageKey(item.stage)].during;
+    // A start that fails passes the issue over (start-failures.mjs).
+    try {
+      await factory.startStage(item.stage, item.issue);
+    } catch (error) {
+      if (error instanceof WorkerBusy) throw error;
+      await startFailed(factory, item.stage, item.issue, error);
+      return false;
+    }
+    const started = item.issue.state === STAGES[stageKey(item.stage)].during;
+    if (started) startSucceeded(factory, item.stage, item.issue);
+    return started;
   }
   const { id } = item.schedule;
   factory.scheduleErrors ??= new Map();
@@ -87,11 +97,14 @@ async function start(factory, item) {
 // Fills the free agent slots with what the scheduler says starts next, one
 // start at a time: each start changes the state the next is decided on. The
 // rotation pointer moves only when something started. A worker at its limit
-// throws WorkerBusy, which ends the tick. When work still waits, each
-// waiting issue keeps one note that says why.
+// throws WorkerBusy, which ends the tick. A stage that fails to start is
+// passed over and tried again later (start-failures.mjs); an error several
+// issues fail with is thrown once the slots are filled, as a tick error.
+// When work still waits, each waiting issue keeps one note that says why.
 export async function fillSlots(factory, issues, { ready = true, toIntegrate = null, allowed = null } = {}) {
   pruneSchedules(factory);
-  const skip = [];
+  pruneStartFailures(factory, issues);
+  const skip = pausedStarts(factory);
   let batch = toIntegrate;
   for (let round = 0; round < 1000; round += 1) {
     const now = Date.now();
@@ -107,6 +120,8 @@ export async function fillSlots(factory, issues, { ready = true, toIntegrate = n
     if (next.batch) batch = null;
   }
   await noteWaitReasons(factory, issues);
+  const shared = sharedStartFailure(factory);
+  if (shared) throw new Error(`could not start work: ${shared}`);
 }
 
 // What Settings shows about the slots: the effective number, the saved

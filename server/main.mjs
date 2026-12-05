@@ -6,12 +6,12 @@ import { existsSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { ARCHIVE_EVERY_MS, Factory, SNAPSHOT_MS, STAGES } from "./factory/index.mjs";
+import { ARCHIVE_EVERY_MS, Factory, SNAPSHOT_MS, STAGES, hungText, startTickGuard } from "./factory/index.mjs";
 import { createHandler } from "./http/index.mjs";
 import { ACTIVE_STATES, openLedger } from "./boot.mjs";
 import { Workers, keepsRuns, runsViaApi } from "./workers/index.mjs";
 import {
-  ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, readClientSecret, resolveMaxAgents, resolveWorkerImage, takeRestartMarker, tokenFile, writeApiFile,
+  ContextRepos, Files, LandedTree, RESTART_EXIT, RemoteRuns, Repo, RunsReader, Skills, announceToken, createToken, legacyNotes, loadBehaviour, loadConfig, makeFlowsToken, readClientSecret, resolveMaxAgents, resolveWorkerImage, takeCrashNote, takeRestartMarker, tokenFile, writeApiFile, writeCrashNote,
 } from "./workspace/index.mjs";
 
 function log(message) {
@@ -52,6 +52,12 @@ export async function start(env = process.env) {
   // shipped to. An ordinary restart leaves no marker and nothing extra.
   const shipped = takeRestartMarker(config.stateDir);
   if (shipped) await store.logDispatch({ at: new Date().toISOString(), kind: "ship", by: "factory", note: `restarted after ship to ${shipped}` });
+  // A crash or a hung tick leaves the reason it stopped (workspace/crash.mjs).
+  const crash = takeCrashNote(config.stateDir);
+  if (crash) {
+    log(`started again after ${crash.reason}`);
+    await store.logDispatch({ at: new Date().toISOString(), kind: "control", by: "factory", note: `started again after ${crash.reason} (${crash.at})` });
+  }
   const workers = new Workers(config, log);
   // A container is never stopped under a run the ledger lists as in flight.
   workers.activeRuns = () => store.state.active;
@@ -169,6 +175,9 @@ export async function start(env = process.env) {
     factory.shuttingDown = true;
     log("restarting: stopping, then exiting for the launcher to start again");
     setTimeout(() => stop().finally(() => process.exit(RESTART_EXIT)), 200);
+    // A stop that hangs too (the same await a hung tick waits on) does not
+    // keep the factory from starting again.
+    setTimeout(() => process.exit(RESTART_EXIT), 60_000).unref();
   };
   factory.requestRestart = restart;
   const address = () => `http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}`;
@@ -203,6 +212,15 @@ export async function start(env = process.env) {
   const timer = setInterval(() => factory.tick(), config.tickMs);
   // The first tick runs while start returns; the tick records its own errors.
   void factory.tick();
+  // A tick that never ends silences the watchdog too: restart (tick-guard.mjs).
+  const stopGuard = startTickGuard(factory, {
+    onHung(hung) {
+      const reason = hungText(hung);
+      log(`${reason}; restarting`);
+      writeCrashNote(config.stateDir, reason);
+      restart();
+    },
+  });
   // The agents' read-only copy of the child factories' data.
   const childTimer = setInterval(() => factory.snapshotChildren(), SNAPSHOT_MS);
   void factory.snapshotChildren();
@@ -223,6 +241,7 @@ export async function start(env = process.env) {
     // Written before the workers stop: the runs they kill are settled by the next process.
     factory.writeShutdownMarker();
     clearInterval(timer);
+    stopGuard();
     clearInterval(contextTimer);
     clearInterval(archiveTimer);
     factory.stopReleaseWatch();

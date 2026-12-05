@@ -13,6 +13,7 @@ import * as budget from "./budget.mjs";
 import * as cancel from "./cancel.mjs";
 import * as chain from "./chain.mjs";
 import * as clone from "./clone.mjs";
+import * as cloneLocks from "./clone-locks.mjs";
 import * as delegation from "./delegate.mjs";
 import * as dependents from "./dependents.mjs";
 import * as descendants from "./descendants.mjs";
@@ -52,4 +53,7 @@ import * as workflows from "./workflows.mjs";
 export { ARCHIVE_EVERY_MS } from "./archive.mjs";
 export { INTEGRATE_DEF } from "./integrate.mjs";
 
-export const TOPICS = [actions, afterLinks, archive, assistant, audits, autoUpdate, budget, cancel, chain, clone, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, integrate, integrateSettle, intake, lane, needs, outcomes, parentPolicy, releaseUpdate, remoteLost, requests, schedules, settle, settleReview, settings, shutdown, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+export const TOPICS = [actions, afterLinks, archive, assistant, audits, autoUpdate, budget, cancel, chain, clone, cloneLocks, delegation, dependents, descendants, doctor, drift, dropfolder, factories, gates, idle, integrate, integrateSettle, intake, lane, needs, outcomes, parentPolicy, releaseUpdate, remoteLost, requests, schedules, settle, settleReview, settings, shutdown, siblings, ship, slots, stages, submit, tickError, usage, verdicts, waiting, watchdog, workflows];
+
+// Not a topic: the timer main.mjs runs beside the ticks.
+export { hungText, startTickGuard } from "./tick-guard.mjs";

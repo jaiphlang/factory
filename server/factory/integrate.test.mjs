@@ -317,6 +317,23 @@ test("a run that did not finish puts a batch back with each patch alone next tim
   assert.equal(issues[1].state, "attention");
 });
 
+test("an integrate stopped over its budget: a batch goes back with each patch alone, one patch waits for you", async () => {
+  const w = world();
+  const issues = [];
+  const { factory, patches } = factoryFor(w, issues);
+  issues.push(approved("I-1", patchOf(w, "a.txt", "1\n"), patches), approved("I-2", patchOf(w, "b.txt", "2\n"), patches));
+  const batch = { ...entryFor(w, issues), cancelled_by: { caller: "budget", reason: "over its 90-minute budget" } };
+  await factory.settleIntegrateRun(batch, { status: "cancelled", result_text: "" }, "cancelled", "");
+  assert.deepEqual(issues.map((issue) => issue.state), ["approved", "approved"]);
+  assert.equal(factory.batchOff, w.base);
+  issues[0].state = "merging";
+  const lone = { ...entryFor(w, [issues[0]]), cancelled_by: { caller: "budget", reason: "over its 45-minute budget" } };
+  await factory.settleIntegrateRun(lone, { status: "cancelled", result_text: "" }, "cancelled", "");
+  assert.equal(issues[0].state, "attention");
+  assert.equal(issues[0].failed_from, "approved", "Retry integrates it again; it does not go back to the build");
+  assert.match(issues[0].error, /Integrate ran over its 45-minute budget, so the factory stopped it and did not retry/);
+});
+
 test("the batch is approved patches in landing order; a workflow change goes alone; a submitted patch waits for its after", async () => {
   const w = world();
   const issues = [

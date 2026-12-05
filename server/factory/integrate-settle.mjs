@@ -27,7 +27,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { cancelCaller, cancelledByPerson } from "../core/cancel.mjs";
+import { cancelCaller, cancelledBy, cancelledByPerson } from "../core/cancel.mjs";
 import { limitKeyChanges, takeKeyChanges } from "../core/key-changes.mjs";
 import { compareReplay, inspectPatch } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
@@ -252,6 +252,7 @@ export async function settleIntegrateRun(factory, entry, run, status, text) {
     for (const issue of waiting()) await factory.needsAttention(issue, "approved", "You cancelled this integrate. Retry to integrate it again, or reject it.", "integrate cancelled by you");
     return;
   }
+  if (cancelCaller(entry) === "budget" && status !== "succeeded") return factory.integrateOverBudget(waiting(), what, cancelledBy(entry)?.reason);
   if (cancelCaller(entry) === "doctor" && status !== "succeeded") {
     for (const issue of waiting()) await factory.afterDoctor(issue, entry);
     return;

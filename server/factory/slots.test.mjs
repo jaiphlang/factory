@@ -202,3 +202,29 @@ test("Settings gets the split, the override and the max_parallel_builds warning"
   factory.policy.max_agents = 6;
   assert.equal(agentSlots(factory).note, "Changes to 6 after a restart");
 });
+
+test("an issue that cannot start is passed over: the next in line starts in the same tick, and the failing one waits its pause", async () => {
+  const issues = [{ id: "I-1", state: "ready" }, { id: "I-2", state: "ready" }];
+  const { factory, started, logged } = slotFactory(issues, { slots: 4 });
+  const startStage = factory.startStage;
+  factory.startStage = async (stage, issue) => {
+    if (issue.id === "I-1") throw new Error("the plan file for I-1 is missing");
+    return startStage(stage, issue);
+  };
+  await fill(factory, issues);
+  assert.deepEqual(started, ["build I-2"]);
+  assert.match(logged.join("\n"), /could not start build of I-1: the plan file for I-1 is missing; the next issue in line goes first/);
+  started.length = 0;
+  await fill(factory, issues);
+  assert.deepEqual(started, [], "I-1 is not tried again on the next tick");
+  assert.equal(issues[0].state, "ready");
+});
+
+test("an error every issue fails to start with is thrown once the slots are tried, as a tick error", async () => {
+  const issues = [{ id: "I-1", state: "ready" }, { id: "I-2", state: "queued" }];
+  const { factory } = slotFactory(issues, { slots: 4 });
+  factory.startStage = async () => {
+    throw new Error("the agent worker answered 500");
+  };
+  await assert.rejects(fill(factory, issues), /could not start work: the agent worker answered 500/);
+});

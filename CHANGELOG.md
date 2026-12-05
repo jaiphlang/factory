@@ -26,6 +26,7 @@ The release workflow publishes the section of a version as its release notes ([d
 - A banner tells you about a newer release, with its changelog, on every page. The factory checks GitHub Releases once a day and sends no user data; `update_check: false` turns the check off. On a supervised, clean release install whose `upgrade.json` verifies by its release attestation, **Update** waits until no run is in flight, pulls the release's worker image pin under Docker isolation, and restarts onto the release. **Cancel update** ends the wait ([docs](docs/updating.md#the-release-check)).
 
 - A host-worker schedule may list `env` names from the factory's environment; only that schedule's runs receive them ([schedules](docs/schedules.md#per-schedule-environment)).
+- The factory starts again by itself after a crash (an error nothing caught: a clean stop, status 70, and the launcher restarts it with a growing pause, giving up after five quick crashes in a row) and after a tick that hangs for 15 minutes (`FACTORY_TICK_HUNG_MS`). Activity says why once it is back. Every git command in the clone is killed after 10 minutes (`FACTORY_GIT_TIMEOUT_MS`), a lock a killed git left in the clone is removed, and a host worker a killed factory left running is stopped at the next start ([crashes and hangs](docs/operations.md#crashes-and-hangs)).
 - The ledger can be kept in SQLite (`FACTORY_LEDGER=sqlite`, one `ledger.db`) or Postgres (`FACTORY_LEDGER=postgres` with `FACTORY_LEDGER_URL`; `pg` is an optional dependency), as well as in files, the default. `kept-in.json` records which; `jaiph-factory ledger move --to files|sqlite|postgres` moves a stopped factory's ledger in any direction, checks the copy, and sets the old one aside; `jaiph-factory ledger set-aside` lists those copies and `--remove <name>` deletes one ([moving a ledger](docs/ledger.md#moving-a-ledger-between-backends), [Decision: ledger store](docs/ledger-store.md)).
 
 ### Changed
@@ -45,10 +46,14 @@ The release workflow publishes the section of a version as its release notes ([d
 - Scores on an issue sit in the reviewer's write-up (summary, then Scores, then the rest), not a separate panel.
 - Issues change only through the store, and its writes are asynchronous. A step that read an issue open can no longer move it out of done, reverted, rejected or split; the write fails as a conflict and Activity shows "refused a late step: …". A person's Reopen is the way back ([Decision: ledger store](docs/ledger-store.md)).
 - The improvement audit gets its digest from the store on every worker, the host included ([isolation](docs/isolation.md)).
+- Integrate has a time budget: `budget_integrate_minutes` for each check a batch may run (1 + ⌈log₂ n⌉ for a batch of n). Past it, a lone patch waits in Needs attention and a batch goes back with each patch integrating alone ([capacity](docs/capacity.md)).
+- A supervisor of your own should restart the factory on any error status, not only 75 ([operations](docs/operations.md#run-the-factory-under-a-supervisor)).
 
 ### Fixed
 
 - A factory restarted while it was reading agent capacity no longer holds every agent run for ten minutes: a check that never finished is made again at once ([capacity](docs/capacity.md)).
+- An issue whose stage cannot start no longer holds the whole line, failing every tick: it is passed over and tried again with a growing pause, and goes to Needs attention when it alone keeps failing for five minutes. An error several issues share stays a tick error and parks none of them ([the pipeline](docs/pipeline.md)).
+- The factory's own git takes no optional lock, so a `git status` it runs can no longer make a write beside it fail on `index.lock`.
 - An Integrate that landed its commit in the clone, but whose "done" write was lost (a dropped database connection, a kill), no longer sends a landed issue to Needs attention: the commit is found in the clone and the landing finished ([watchdog](docs/watchdog.md)).
 
 - A failed refresh no longer flashes above the page for an instant and vanishes. It was placed above the page before the page drew it among the notices, and the redraw from cached answers that followed cleared it as if the server had answered. It now appears with the other notices and stays until a refresh the server answers, or Dismiss.

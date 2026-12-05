@@ -6,9 +6,21 @@
 
 1. Have systemd, a container restart policy, or another supervisor start `jaiph-factory start` (or `demo`).
 2. Set [`FACTORY_SUPERVISED=1`](configuration.md) in that process's environment so the factory itself does not wrap a child launcher.
-3. Configure the supervisor to start the process again when it exits with status 75.
+3. Configure the supervisor to start the process again whenever it exits with an error: status 75 (a restart it asked for), 70 (a crash), or any other. `Restart=on-failure` in systemd, or `restart: unless-stopped` for a container.
 
-`jaiph-factory start` and `demo` already do this when you run them yourself: they set the variable on a child process and start it again on 75.
+`jaiph-factory start` and `demo` already do this when you run them yourself: they set the variable on a child process and start it again on 75 and after a crash ([crashes and hangs](#crashes-and-hangs)).
+
+## Crashes and hangs
+
+The factory starts again by itself after these, and says why in Activity once it is back ("started again after …"):
+
+- **A crash.** An error nothing caught, in the factory process, stops it as Ctrl-C would and exits with status 70. The launcher starts it again after a pause: 1 s after a factory that ran a minute or more, then 2, 4, 8 and 16 s while it keeps crashing within a minute of starting. The fifth such crash in a row, or a factory that fails within a minute of the launcher's first start (a setting to fix, with its error on the terminal), ends the launcher with the factory's status. The process killed by the system (out of memory, say) counts as a crash.
+- **A tick that hangs.** The watchdog and Dr. Watson run at the end of each tick, so a tick that never ends would silence them. A guard beside the ticks restarts the factory when one tick has run for 15 minutes ([`FACTORY_TICK_HUNG_MS`](configuration.md)), and the log and Activity name the step it hung on. Time the machine slept is not counted.
+- **A git that hangs.** Every git command the factory runs in its clone is killed after 10 minutes ([`FACTORY_GIT_TIMEOUT_MS`](configuration.md)), and that tick fails with "git <command> took longer than … and was stopped". Cloning at the first start has no limit.
+- **A worker left running.** A factory killed outright cannot stop its host worker (`jaiph serve`), which would go on running the runs it had while the next start runs them again. At start, before its own workers come up, the factory stops every `jaiph serve` on its state directory, and what each one started (SIGTERM, then SIGKILL after five seconds), and logs their pids. Agent containers left by an earlier process are adopted or stopped as before ([isolation](isolation.md)).
+- **A lock left in the clone.** A git killed mid-write leaves `.git/index.lock` (or `HEAD.lock`, or the branch's lock) behind, and every later write fails on it. At start the factory removes any such lock. While it runs, it removes one older than two minutes when no run that writes the clone is in flight, with a line in Activity by `watchdog`. The factory's own git takes no optional lock (`GIT_OPTIONAL_LOCKS=0`), so a read never blocks a write.
+
+Runs cut off by any of these go back in line on the next start, as after any restart ([the pipeline](pipeline.md)).
 
 On a laptop, keep the machine awake while it runs (`caffeinate -i jaiph-factory start` on macOS). Sleep is not a stall ([watchdog](watchdog.md#when-the-machine-sleeps)).
 

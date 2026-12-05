@@ -118,6 +118,8 @@ Environment:
 | `FACTORY_CONFIG` | Path of a `factory.json` to read in place of the repository's own. Settings and Schedules cannot write to it. |
 | `FACTORY_PROJECT` | Project name. Default: the basename of the workspace; wins over `project` in `factory.json`. |
 | `FACTORY_TICK_MS` | Scheduler tick in milliseconds. Default `5000`. |
+| `FACTORY_TICK_HUNG_MS` | How long one tick may run before the factory restarts itself, in milliseconds. Default `900000` (15 minutes). See [crashes and hangs](operations.md#crashes-and-hangs). |
+| `FACTORY_GIT_TIMEOUT_MS` | How long one git command in the factory's clone may run before it is killed, in milliseconds. Default `600000` (10 minutes). Keep it below `FACTORY_TICK_HUNG_MS`. |
 | `FACTORY_MAX_CONCURRENT` | Agent runs at once, in place of `policy.max_agents`, for older setups. Unset by default. Settings shows when it overrides the saved value. |
 | `FACTORY_USAGE_CMD` | Command that prints usage, in place of `claude -p "/usage"`. It runs on the host with the stored `claude` login, because a `claude setup-token` token cannot see the plan's usage. Without a stored login, set this or turn the capacity check off. |
 | `CURSOR_API_KEY` | Cursor credential, for the Cursor agents in `lib/agents.jh`. Handed to the agent worker; required under Docker isolation, where a stored login is not visible. See [Agent credentials](isolation.md#agent-credentials). |

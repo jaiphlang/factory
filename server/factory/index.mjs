@@ -32,10 +32,10 @@ import { ActionError } from "../core/errors.mjs";
 import { clip } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { DEFAULT_WORKER_IMAGE, resolveWorkerImage, validatePolicy } from "../workspace/index.mjs";
-import { ARCHIVE_EVERY_MS, TOPICS } from "./topics.mjs";
+import { ARCHIVE_EVERY_MS, TOPICS, hungText, startTickGuard } from "./topics.mjs";
 
 export { SNAPSHOT_MS } from "./descendants.mjs";
-export { ARCHIVE_EVERY_MS };
+export { ARCHIVE_EVERY_MS, hungText, startTickGuard };
 export { STAGES } from "./stages.mjs";
 
 // The Factory object holds the state every topic works on, the settings,
@@ -243,11 +243,19 @@ export class Factory {
   async tick(now = new Date(this.clock.wall())) {
     if (this.ticking) return;
     this.ticking = true;
+    // Which tick this is and what it is doing: the hung-tick guard
+    // (tick-guard.mjs) names the step when a tick never ends.
+    this.tickCount = (this.tickCount ?? 0) + 1;
+    const step = (name) => {
+      this.tickStep = name;
+    };
     try {
+      step("reading the drop folder");
       // A child refreshes its parent's policy in the background. A miss
       // keeps the last policy; it does not delay this tick.
       void this.refreshParentPolicy();
       await this.ingestDropFolder();
+      step("reviving workers");
       await this.reviveWorkers();
       // A worker that is down holds only what it serves: its runs wait to
       // settle and its defs to start; idleReason says why. One that is up
@@ -257,6 +265,7 @@ export class Factory {
       let unsettled = false;
       for (const entry of [...this.store.state.active]) {
         const worker = this.workers.byRun(entry);
+        step(`settling ${entry.def} run ${String(entry.run_id).slice(0, 8)}${entry.issue ? ` of ${entry.issue}` : ""}`);
         if (worker.running) await this.settle(entry);
         else {
           unsettled = true;
@@ -269,16 +278,21 @@ export class Factory {
         this.startupSettled = true;
         this.clearShutdownMarker();
       }
+      step("retiring workers");
       await this.workers.retire(this.store.state.active);
+      step("loading workflow changes");
       await this.applyFlowChanges(now.getTime());
       await this.watchWorkflows();
       // Only a human or a Ship schedule queues it: nothing ships after a landing.
+      step("shipping");
       if (host) await this.driveShip();
+      step("checking for an update");
       // An update waiting for no run in flight holds new work back, even when paused.
       this.updateHeld = Boolean((await this.driveUpdate(now.getTime())) || (await this.driveAutoUpdate(now.getTime())));
       // The scheduler holds everything while paused or updating (scheduler.mjs).
       if (this.paused || this.updateHeld) return;
 
+      step("starting schedules");
       const minute = now.toISOString().slice(0, 16);
       const newMinute = minute !== this.lastMinute;
       this.lastMinute = minute;
@@ -300,7 +314,9 @@ export class Factory {
       this.queueSchedules(due.filter((schedule) => !free(schedule)));
       // Oldest first: the line is a queue, not a stack.
       const issues = this.store.listIssues().reverse();
+      step("polling delegated issues");
       await this.pollDelegated(issues);
+      step("advancing chains");
       // A part for a child is filed only once the part it waits for has landed there.
       await this.advanceChains(issues);
       await this.releaseClosedAfter(issues);
@@ -308,6 +324,7 @@ export class Factory {
       const wantsAgent = agent && (this.dueSchedules.size > 0 || issues.some((issue) => ["queued", "ready", "built", "approved"].includes(issue.state)));
       // The capacity check runs on the host worker; without it only an open gate lets work start.
       const gate = () => (host ? this.usageAllows(now.getTime()) : ["off", "open"].includes(this.usage(now.getTime()).state));
+      step("checking capacity");
       const agentsAllowed = wantsAgent && !this.flowsChanged ? await gate() : false;
       // Keep the reading fresh while agents work, even with nothing new to start.
       if (host && !wantsAgent && this.store.state.active.some((entry) => entry.role === "agent")) await this.refreshUsage(now.getTime());
@@ -315,7 +332,11 @@ export class Factory {
       // The lane first (sync, landing); then every free agent slot, by
       // priority, then stage in turn, then age (slots.mjs). Integrate's
       // batch takes a slot like any stage.
+      step("clearing stale clone locks");
+      await this.clearStaleLocks(this.clock.wall());
+      step("driving the lane");
       const toIntegrate = ready && host ? await this.driveLane(issues) : null;
+      step("starting work");
       await this.refuseSubmittedPatches(issues);
       await this.fillSlots(issues, { ready, toIntegrate, allowed: agentsAllowed });
       await this.clearTickError();
@@ -328,11 +349,14 @@ export class Factory {
       // Also paused or after a failed tick: the watchdog is what notices a
       // factory that keeps failing (watchdog.mjs).
       // Then the doctor, for the hung runs it found (doctor.mjs).
+      step("noting wait reasons");
       await this.noteWaitReasons(this.store.listIssues().reverse());
+      step("running the watchdog and the doctor");
       await this.watch(now.getTime(), this.clock.mono())
         .then(() => this.consultDoctor(now.getTime()))
         .catch((error) => this.log(`watchdog: ${error.message}`));
       this.ticking = false;
+      this.tickStep = "";
     }
   }
 }

@@ -4,13 +4,14 @@
 // serves that commit's workflows directory from a read-only checkout under
 // <state>/last-good/<commit>, and goes back to the clone once they load again.
 
-import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { runGit } from "../core/git.mjs";
+
 function git(config, args, env) {
   try {
-    return execFileSync("git", args, { cwd: config.cloneDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...(env ? { env } : {}) }).trim();
+    return runGit(args, { cwd: config.cloneDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...(env ? { env } : {}) }).trim();
   } catch {
     return null;
   }

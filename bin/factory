@@ -99,7 +99,7 @@ ledger   Print where the ledger is kept: files, sqlite or postgres.
 }
 
 const {
-  DEFAULT_WORKER_IMAGE, FACTORY_VERSION, RESTART_EXIT, childEnv, clearRestartMarker, createToken, initRepository, localImageInputs, noteChildEnv, openLauncher, openUpdate, pullReleasedImage, readToken, recordPath, requestLauncher, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile, workerImageInputs, writeRestartMarker,
+  DEFAULT_WORKER_IMAGE, FACTORY_VERSION, RESTART_EXIT, childEnv, installCrashHandler, restartPlan, clearRestartMarker, createToken, initRepository, localImageInputs, noteChildEnv, openLauncher, openUpdate, pullReleasedImage, readToken, recordPath, requestLauncher, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile, workerImageInputs, writeRestartMarker,
 } = await import(join(home, "server", "workspace", "index.mjs"));
 const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
 
@@ -215,7 +215,8 @@ if (args.length) fail(`unexpected argument: ${args[0]}`);
 
 // The launcher supervises the factory: it runs it in a child process and
 // starts it again when it exits with RESTART_EXIT (the Restart button in
-// Settings). FACTORY_SUPERVISED=1 tells that child, or a factory under a
+// Settings), and after a crash, with a pause that grows while it keeps
+// crashing soon after starting (restartPlan in workspace/crash.mjs). FACTORY_SUPERVISED=1 tells that child, or a factory under a
 // supervisor of your own (systemd, a container restart policy), to run in
 // this process and leave the restarting to whoever started it.
 if (process.env.FACTORY_SUPERVISED !== "1") {
@@ -263,14 +264,30 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
     }
   };
   const mine = digest();
+  // When the running factory started, whether it was the first, and the
+  // crashes in a row that came soon after a start.
+  let startedAt = 0;
+  let first = true;
+  let quick = 0;
   const onExit = (code, signal) => {
     if (watching) return;
     if (code === RESTART_EXIT && !stopping) {
       console.error("jaiph-factory: starting again");
+      quick = 0;
       launch();
       return;
     }
-    process.exit(code ?? (signal ? 1 : 0));
+    const plan = stopping ? { restart: false } : restartPlan({ code, signal, ranMs: Date.now() - startedAt, first, quick });
+    if (!plan.restart) {
+      if (plan.reason) console.error(`jaiph-factory: the factory exited (${signal ?? `status ${code}`}) and is not started again: ${plan.reason}`);
+      process.exit(code ?? (signal ? 1 : 0));
+    }
+    quick = plan.quick;
+    console.error(`jaiph-factory: the factory exited (${signal ?? `status ${code}`}); starting it again in ${Math.round(plan.pauseMs / 1000)} s`);
+    setTimeout(() => {
+      if (stopping) process.exit(0);
+      launch();
+    }, plan.pauseMs);
   };
   const launch = () => {
     supervise().catch((error) => {
@@ -291,6 +308,8 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
     if (handOver) releaseLock();
     else noteChildEnv(stateDir, childEnv(process.env, "1"));
     watching = Boolean(update.watch);
+    first = startedAt === 0;
+    startedAt = Date.now();
     child = spawn(process.execPath, [self, "start"], {
       env: childEnv(process.env, handOver ? "" : "1"),
       stdio: "inherit",
@@ -341,6 +360,9 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
     let runRestart = () => { queued = true; };
     process.on("SIGUSR1", () => runRestart());
     const { stop, restart, factory } = await start();
+    // An error nothing caught stops the factory cleanly and exits with
+    // CRASH_EXIT; the launcher, or your own supervisor, starts it again.
+    installCrashHandler({ stateDir: factory.config.stateDir, stop });
     let asked = false;
     runRestart = () => {
       if (asked) return;

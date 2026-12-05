@@ -12,7 +12,11 @@
 // the size limit) is also stored as the issue's previous attempt, so Retry
 // continues from it (stages.mjs). A scheduled run that calls an agent has the audit
 // budget (budget_audit_minutes); past it, it is cancelled the same way and
-// its schedule shows the failure. A batch check is left to its own limits.
+// its schedule shows the failure. Integrate has budget_integrate_minutes
+// for each check it may run: a batch of n that fails bisects, so it gets
+// 1 + ceil(log2 n) of them. Past it, Integrate is cancelled and settles as a
+// failure (integrate-settle.mjs): a lone patch waits for a person, a batch
+// goes back to integrate each patch alone.
 //
 // A topic: the watchdog calls factory.overBudget for each run on every pass
 // and factory.stopOverBudget with what it found (watchdog.mjs).
@@ -32,8 +36,10 @@ const short = (runId) => String(runId).slice(0, 8);
 // The run's budget and how long it has worked, or null when it has none or
 // is not over it. `worked` is in milliseconds.
 export function overBudget(factory, entry, worked) {
-  if (entry.batch || entry.cancelled_by) return null;
-  const minutes = budgetMinutes(factory, entry);
+  if (entry.cancelled_by) return null;
+  const each = budgetMinutes(factory, entry);
+  const checks = entry.batch?.length > 1 ? 1 + Math.ceil(Math.log2(entry.batch.length)) : 1;
+  const minutes = each ? each * checks : each;
   if (!minutes || worked < minutes * 60000) return null;
   return { entry, minutes };
 }
@@ -163,6 +169,11 @@ export async function stopOverBudget(factory, found) {
     } catch (error) {
       factory.log(`budget: could not cancel ${name}: ${error.message}`);
     }
+    if (entry.batch) {
+      // Integrate settles its members itself, once the cancelled run ends.
+      await tell(factory, null, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it.`);
+      continue;
+    }
     const issue = entry.issue ? factory.store.getIssue(entry.issue) : null;
     const stage = stageKey(entry.stage);
     if (!issue || !STAGES[stage] || issue.state !== STAGES[stage].during) {
@@ -189,4 +200,17 @@ export async function stopOverBudget(factory, found) {
       `${label} over its ${minutes}-minute budget`);
     await tell(factory, issue, `The ${name} ran over its ${minutes}-minute budget, so the factory stopped it; the issue waits for you.`);
   }
+}
+
+// An Integrate the budget stopped, once its run ended (integrate-settle.mjs):
+// a lone patch waits for a person, a batch goes back with each patch alone
+// until the next landing. `members` are those still merging.
+export async function integrateOverBudget(factory, members, what, why = "over its budget") {
+  if (members.length === 1) {
+    await factory.needsAttention(members[0], "approved", `Integrate ran ${why}, so the factory stopped it and did not retry. Retry to integrate it again, or reject it. The budget is budget_integrate_minutes in the workflows' lib/agents.jh.`, "integrate over its budget");
+    return;
+  }
+  factory.batchOff = factory.repo.head();
+  for (const issue of members) await factory.store.transition(issue, "approved", "factory", `integrating ${what} ran ${why}; each patch integrates alone until the next landing`);
+  await factory.store.logDispatch({ at: new Date().toISOString(), kind: "integrate", by: "factory", note: `integrating ${what} ran ${why}, so the factory stopped it; each patch integrates alone until the next landing` });
 }

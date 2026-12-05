@@ -24,7 +24,7 @@
 
 import { shipGrantMap } from "../core/ship-env.mjs";
 import { AGENT_SECRETS, keepsRuns, runsViaApi } from "./commands.mjs";
-import { adoptOrphans, stopRetired } from "./drain.mjs";
+import { adoptOrphans, stopLeftoverServes, stopRetired } from "./drain.mjs";
 import { cloneFlows, flowsTree, stampProblems, workerProblems } from "./fallback.mjs";
 import { holdWorker } from "./held.mjs";
 import { RemoteWorker, agentKeys, hostRole, makeAgent } from "./connector.mjs";
@@ -280,6 +280,7 @@ export class Workers {
   // its error stays for the status, and revive() tries again. Containers an
   // earlier process left up are stopped or adopted first.
   async start() {
+    await stopLeftoverServes(this);
     if (this.agent.connector.facts.survivesFactoryRestart) await adoptOrphans(this);
     await this.host.start().catch((error) => this.log(`${this.host.label} could not start: ${error.message}`));
     if (this.split) await this.startAgent().catch((error) => this.log(`${this.agent.label} could not start: ${error.message}`));

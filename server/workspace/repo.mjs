@@ -1,18 +1,17 @@
 // The factory's own clone of the repository.
 //
-// The factory never commits to the checkout you work in; a pull only
-// fast-forwards it. It keeps a clone under the state directory, lands
-// reviewed patches there as commits, and you pull from it. This module creates the clone (installation, not work)
-// and answers read-only questions about it. Every later write to the clone
-// goes through the host defs in flows/host/ and flows/steps/land.jh, except commitFactoryFile,
-// which commits one factory.json key migration before the workers start.
+// The factory never commits to the checkout you work in; a pull only fast-forwards it. It keeps a
+// clone under the state directory, lands reviewed patches there as commits, and you pull from it.
+// This module creates the clone (installation, not work) and answers read-only questions about it.
+// Every later write to the clone goes through the host defs in flows/host/ and flows/steps/land.jh,
+// except commitFactoryFile, which commits one factory.json key migration before the workers start.
 
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
+import { clearLocks, runGit } from "../core/git.mjs";
 import { applyFlowsSetting } from "./config.mjs";
 import { AheadCache, aheadOf, cloneHead } from "./refs.mjs";
 
@@ -56,7 +55,7 @@ export class Repo {
   // The same output untrimmed: a patch must keep the blank line that ends
   // its last binary block, or git am calls it corrupt.
   gitText(cwd, ...args) {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 });
+    return runGit(args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024, ...(args[0] === "clone" ? { timeout: 0 } : {}) });
   }
 
   tryGit(cwd, ...args) {
@@ -117,6 +116,7 @@ export class Repo {
   // there and no run is alive yet, so the half-done operation is undone.
   abortInterrupted() {
     const gitDir = join(this.config.cloneDir, ".git");
+    for (const name of clearLocks(gitDir, this.branch, 0)) this.log(`removed a lock a stopped git left in the factory's clone: .git/${name}`);
     const pending = [["rebase-apply", "am"], ["MERGE_HEAD", "merge"], ["REVERT_HEAD", "revert"], ["CHERRY_PICK_HEAD", "cherry-pick"]];
     for (const [marker, command] of pending) {
       if (!existsSync(join(gitDir, marker))) continue;
@@ -244,7 +244,7 @@ export class Repo {
   // A file's bytes at `commit` in the clone, or null when it is not there.
   fileAt(commit, path) {
     try {
-      return execFileSync("git", ["show", `${commit}:${path}`], { cwd: this.config.cloneDir, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 32 * 1024 * 1024 });
+      return runGit(["show", `${commit}:${path}`], { cwd: this.config.cloneDir, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 32 * 1024 * 1024 });
     } catch {
       return null;
     }
@@ -257,11 +257,11 @@ export class Repo {
     const dir = mkdtempSync(join(tmpdir(), "factory-index-"));
     const options = { cwd: this.config.cloneDir, env: { ...process.env, GIT_INDEX_FILE: join(dir, "index") }, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 };
     try {
-      execFileSync("git", ["read-tree", commit], options);
-      execFileSync("git", ["apply", "--cached", "--whitespace=nowarn"], { ...options, input: patch });
-      const entry = execFileSync("git", ["ls-files", "-s", "--", path], { ...options, encoding: "utf8" }).trim();
+      runGit(["read-tree", commit], options);
+      runGit(["apply", "--cached", "--whitespace=nowarn"], { ...options, input: patch });
+      const entry = runGit(["ls-files", "-s", "--", path], { ...options, encoding: "utf8" }).trim();
       if (!entry) return null;
-      return execFileSync("git", ["cat-file", "blob", entry.split(/\s+/)[1]], options);
+      return runGit(["cat-file", "blob", entry.split(/\s+/)[1]], options);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -275,8 +275,8 @@ export class Repo {
     const dir = mkdtempSync(join(tmpdir(), "factory-replay-"));
     const options = { cwd: this.config.cloneDir, env: { ...process.env, GIT_INDEX_FILE: join(dir, "index") }, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 };
     try {
-      execFileSync("git", ["read-tree", "HEAD"], options);
-      execFileSync("git", ["apply", "--cached", "--3way", "--whitespace=nowarn"], { ...options, input: patch });
+      runGit(["read-tree", "HEAD"], options);
+      runGit(["apply", "--cached", "--3way", "--whitespace=nowarn"], { ...options, input: patch });
       return true;
     } catch {
       return false;
@@ -298,7 +298,7 @@ export class Repo {
   mailInfo(mail) {
     const dir = mkdtempSync(join(tmpdir(), "factory-mail-"));
     try {
-      const out = execFileSync("git", ["mailinfo", join(dir, "msg"), join(dir, "patch")], { cwd: this.config.cloneDir, input: mail, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+      const out = runGit(["mailinfo", join(dir, "msg"), join(dir, "patch")], { cwd: this.config.cloneDir, input: mail, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
       const field = (name) => new RegExp(`^${name}: (.*)$`, "m").exec(out)?.[1].trim() ?? "";
       return { author: field("Author"), email: field("Email"), date: field("Date"), subject: field("Subject"), message: readFileSync(join(dir, "msg"), "utf8").trim() };
     } finally {
@@ -316,7 +316,7 @@ export class Repo {
     const factory = { GIT_COMMITTER_NAME: "Jaiph Factory", GIT_COMMITTER_EMAIL: "no-reply@jaiph.org" };
     const who = author && email ? { GIT_AUTHOR_NAME: author, GIT_AUTHOR_EMAIL: email } : { GIT_AUTHOR_NAME: factory.GIT_COMMITTER_NAME, GIT_AUTHOR_EMAIL: factory.GIT_COMMITTER_EMAIL };
     const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index"), ...factory, ...who, ...(date ? { GIT_AUTHOR_DATE: date } : {}) };
-    const run = (args, input) => execFileSync("git", args, { cwd: this.config.cloneDir, env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 }).trim();
+    const run = (args, input) => runGit(args, { cwd: this.config.cloneDir, env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 }).trim();
     try {
       run(["read-tree", base]);
       diffs.forEach((diff, index) => {
@@ -332,7 +332,7 @@ export class Repo {
         const [insertions, deletions, ...path] = line.split("\t");
         return [path.join("\t"), Number(insertions) || 0, Number(deletions) || 0];
       });
-      const text = execFileSync("git", ["-c", "format.signature=", "-c", "format.signatureFile=", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "format-patch", "--no-signature", "--no-notes", "--no-cover-letter", "--no-attach", "--no-add-header", "--no-base", "--src-prefix=a/", "--dst-prefix=b/", "--stdout", "-1", commit], { cwd: this.config.cloneDir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 });
+      const text = runGit(["-c", "format.signature=", "-c", "format.signatureFile=", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "format-patch", "--no-signature", "--no-notes", "--no-cover-letter", "--no-attach", "--no-add-header", "--no-base", "--src-prefix=a/", "--dst-prefix=b/", "--stdout", "-1", commit], { cwd: this.config.cloneDir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 128 * 1024 * 1024 });
       return { text, stat };
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -361,7 +361,7 @@ export function commitFactoryFile(cloneDir, relativePath, content, message) {
   }
   let status = "";
   try {
-    status = execFileSync("git", ["status", "--porcelain", "--", rel], { cwd: root, encoding: "utf8" }).trim();
+    status = runGit(["status", "--porcelain", "--", rel], { cwd: root, encoding: "utf8" }).trim();
   } catch (error) {
     throw new Error(`the clone is not a git repository, so factory.json was not rewritten: ${gitFailure(error)}`);
   }
@@ -372,13 +372,13 @@ export function commitFactoryFile(cloneDir, relativePath, content, message) {
   const wrote = before !== content;
   if (wrote) writeFileSync(file, content);
   try {
-    status = execFileSync("git", ["status", "--porcelain", "--", rel], { cwd: root, encoding: "utf8" }).trim();
+    status = runGit(["status", "--porcelain", "--", rel], { cwd: root, encoding: "utf8" }).trim();
   } catch (error) {
     throw new Error(`factory.json could not be committed: ${gitFailure(error)}`);
   }
   if (!status) return { committed: false, wrote };
   try {
-    execFileSync("git", [
+    runGit([
       "-c", "user.name=Jaiph Factory", "-c", "user.email=no-reply@jaiph.org", "-c", "commit.gpgsign=false",
       "commit", "--quiet", "--no-verify", "--only", "-m", message, "--", rel,
     ], {

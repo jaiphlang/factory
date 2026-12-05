@@ -34,6 +34,7 @@ export { SIGNERS_FILE, isNewerPatch, signedTagAccepted, tagStillAt, verifyProven
 export { ReleaseWatch, installKind } from "./release-check.mjs";
 export { checkNpmRelease, detectInstall, npmUpdate, updateCheckEnabled } from "./npm-update.mjs";
 export { Repo, commitFactoryFile, sha256 } from "./repo.mjs";
+export { CRASH_EXIT, installCrashHandler, restartPlan, takeCrashNote, writeCrashNote } from "./crash.mjs";
 export { RemoteRuns } from "./remote-runs.mjs";
 export { RunsReader, SERVED_ENTRY } from "./runs.mjs";
 export { STEPS, Skills } from "./skills.mjs";
