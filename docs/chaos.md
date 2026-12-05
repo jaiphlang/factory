@@ -64,7 +64,7 @@ Checked after every round, and with the two end-only ones after the drain (`chao
 | every issue ends done, closed or waiting for a human (end) | an issue is in a state the factory still owns after the drain |
 | a closed issue stays closed | an issue the harness saw `done`, `reverted`, `rejected` or `split` is later in an open state |
 | no factory logged a floating write, a write outside the store or an uncaught error (end) | a factory's log has a ledger write nobody awaited or one made outside the store, an uncaught or unhandled error, or a `TypeError`, `ReferenceError`, `SyntaxError` or `RangeError` |
-| budget and concurrency limits hold | a status read shows more builds at once than `max_parallel_builds`, more agent runs at once than the agent slots (`max_agents`), two runs writing to the clone at once, or more agent runs than the daily budget |
+| budget and concurrency limits hold | a status read shows more builds at once than `max_parallel_builds`, more agent runs at once than the agent slots (`max_agents`), two runs writing to the clone at once (Ship may run beside an Integrate, whose result waits for it before it lands, but no two other lane runs overlap), or more agent runs than the daily budget |
 
 The drain stops faults and lets the factories finish, with the stand-in human still at work, until for three reads in a row nothing is in flight, no issue waits on the factory, and every clone without a sync problem is in the origin; or until `--drain-seconds` is up.
 

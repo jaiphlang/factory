@@ -235,6 +235,10 @@ export async function settleUsage(factory, run, status, text) {
   } catch (error) {
     // Fail closed: when capacity cannot be read, do not start agent work.
     record.why = `Could not read agent capacity: ${error.message}`;
+    // A check that never finished (a restart mid-run, a cancel) read
+    // nothing: the gate stays shut but checks again at once, not in
+    // PROBE_EVERY_MS, or a restart at the wrong moment idles every agent.
+    if (status === "interrupted" || status === "cancelled") record.stale = true;
   }
   const before = factory.store.state.usage;
   factory.store.state.usage = record;

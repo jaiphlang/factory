@@ -41,6 +41,8 @@ export async function needsAttention(factory, issue, from, message, note) {
 // waits for a human: it may have committed before it was cut off.
 export async function requeueInterrupted(factory, issue, stage, message) {
   const key = stageKey(stage);
+  // An Integrate that landed before its result was recorded is finished.
+  if (await factory.finishLanded?.(issue)) return;
   const count = issue.interruptions ?? 0;
   if (key === "land" || count >= MAX_INTERRUPTIONS) {
     await factory.failIssue(issue, key, message);

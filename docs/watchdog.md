@@ -4,7 +4,7 @@
 
 At the end of every tick, also while paused or after a failed tick, `server/factory/watchdog.mjs` looks for stuck work, with no agent. It fixes what it can; each fix is one sentence in Activity and on the issue, by `watchdog`:
 
-- **An issue in flight with no run** (triaging, building, reviewing, merging or landing for a minute with no run in flight) goes back where its stage starts, with a history note. A landing goes to Needs attention instead: it may have committed. A run the worker no longer knows is already sent back in line when it settles (see [the pipeline](pipeline.md)).
+- **An issue in flight with no run** (triaging, building, reviewing, merging or landing for a minute with no run in flight) goes back where its stage starts, with a history note. An issue left merging is first looked for in the clone's last 50 commits: when its approved change is there (Integrate landed it, but the write that marks it done failed or the factory was killed first), the landing is finished and the issue is done, rather than replayed onto itself. A landing goes to Needs attention instead: it may have committed. A run the worker no longer knows is already sent back in line when it settles (see [the pipeline](pipeline.md)).
 - **A run whose worker is gone** (a replaced agent container that exited and could not restart) is cleared, and its issue goes back in line.
 - **A worker that exited and whose own restart failed** is started again, at most once a minute.
 

@@ -158,9 +158,12 @@ test("each invariant catches the fault it is about", () => {
   assert.equal(LOG_PROBLEM.test("tick failed: Connection terminated unexpectedly"), false, "a write the dropped database failed is the world, not a bug");
 
   const over = healthy();
-  over.samples.push({ factory: "f1", building: 3, agents: 5, maxAgents: 4, lane: 2, maxParallel: 2, used: 201, limit: 200 });
+  over.samples.push({ factory: "f1", building: 3, agents: 5, maxAgents: 4, lane: 2, writers: 2, maxParallel: 2, used: 201, limit: 200 });
   assert.deepEqual(failing(over), ["limits"]);
-  assert.equal(checkInvariants(over).find((result) => result.id === "limits").problems.length, 4);
+  assert.equal(checkInvariants(over).find((result) => result.id === "limits").problems.length, 5);
+  const shipBesideIntegrate = healthy();
+  shipBesideIntegrate.samples.push({ factory: "f1", building: 0, agents: 1, maxAgents: 4, lane: 1, writers: 1, maxParallel: 2, used: 10, limit: 200 });
+  assert.deepEqual(failing(shipBesideIntegrate), [], "a ship beside an Integrate is one lane run and one writer");
 });
 
 test("terminal states are the factory's closed states", () => {

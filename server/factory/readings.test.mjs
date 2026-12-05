@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { RunsReader } from "../workspace/index.mjs";
 import { journalPrompts, readSpend, sumSpend } from "./spend.mjs";
-import { capacityExhausted, probeQuota, readingsArg, settleQuotaProbe, usage, OUT_OF_QUOTA_MS } from "./usage.mjs";
+import { capacityExhausted, probeQuota, readingsArg, settleQuotaProbe, settleUsage, usage, usageAllows, OUT_OF_QUOTA_MS } from "./usage.mjs";
 
 const NOW = Date.parse("2026-11-27T15:00:00Z");
 const MINUTE = 60000;
@@ -141,4 +141,23 @@ test("a stage that refused for want of capacity ran no prompt, so nothing is mar
   await capacityExhausted(factory, "build of I-0008 stopped on a usage limit; reading capacity again", NOW);
   assert.equal(factory.store.state.out_of_quota, undefined);
   assert.equal(factory.store.state.usage.ok, false, "but the gate holds and reads capacity again");
+});
+
+test("a capacity check a restart interrupted holds the gate but checks again at once; one that failed waits", async () => {
+  for (const [status, again] of [["interrupted", true], ["cancelled", true], ["failed", false]]) {
+    const factory = fakeFactory();
+    const probes = [];
+    Object.assign(factory, {
+      usage: (now) => usage(factory, now),
+      refreshUsage: async () => {},
+      needsDef: () => true,
+      log: () => {},
+      workers: { agentCredentials: () => [] },
+      dispatch: async (def) => probes.push(def),
+    });
+    await settleUsage(factory, null, status, status === "failed" ? "the capacity script exited 1" : "The worker no longer knows this run.");
+    assert.equal(factory.store.state.usage.ok, false, `${status}: the gate fails closed`);
+    assert.equal(await usageAllows(factory, Date.now() + 1000), false);
+    assert.deepEqual(probes, again ? ["capacity"] : [], `${status}: ${again ? "checked again at once" : "checked again on the usual clock"}`);
+  }
 });

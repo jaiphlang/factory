@@ -123,6 +123,10 @@ export async function intervene(factory, issue, stage, why, more = "") {
 // committed before it stopped, so it waits for a human instead.
 async function requeue(factory, issue, stage, why, did = "put it back in line") {
   const key = stageKey(stage);
+  if (await factory.finishLanded?.(issue)) {
+    await tell(factory, issue, `${why}; its commit was already in the clone, so the watchdog finished the landing.`);
+    return;
+  }
   if (key === "land") {
     await factory.needsAttention(issue, STAGES.land.from, `${why}, and the landing may have committed, so check the clone, then retry or reject.`, "the watchdog found the landing without its run");
     return;

@@ -26,6 +26,7 @@ The release workflow publishes the section of a version as its release notes ([d
 - A banner tells you about a newer release, with its changelog, on every page. The factory checks GitHub Releases once a day and sends no user data; `update_check: false` turns the check off. On a supervised, clean release install whose `upgrade.json` verifies by its release attestation, **Update** waits until no run is in flight, pulls the release's worker image pin under Docker isolation, and restarts onto the release. **Cancel update** ends the wait ([docs](docs/updating.md#the-release-check)).
 
 - A host-worker schedule may list `env` names from the factory's environment; only that schedule's runs receive them ([schedules](docs/schedules.md#per-schedule-environment)).
+- The ledger can be kept in SQLite (`FACTORY_LEDGER=sqlite`, one `ledger.db`) or Postgres (`FACTORY_LEDGER=postgres` with `FACTORY_LEDGER_URL`; `pg` is an optional dependency), as well as in files, the default. `kept-in.json` records which; `jaiph-factory ledger move --to files|sqlite|postgres` moves a stopped factory's ledger in any direction, checks the copy, and sets the old one aside; `jaiph-factory ledger set-aside` lists those copies and `--remove <name>` deletes one ([moving a ledger](docs/ledger.md#moving-a-ledger-between-backends), [Decision: ledger store](docs/ledger-store.md)).
 
 ### Changed
 
@@ -42,8 +43,13 @@ The release workflow publishes the section of a version as its release notes ([d
 - The line on the Floor is New, Triage, Plan, Build, Check, Review, Land and Ship; the merge step is now called Check (Merging is Checking), and runs are tagged Rebasing or Checking. Stored state ids and API fields are unchanged.
 - Landed work is now Ready to ship: one row per commit your checkout lacks (factory commits such as Settings saves included), the Ship button, and one status line. Issues show a Shipped mark once a ship carries their commit; the running commits moved to Settings.
 - Scores on an issue sit in the reviewer's write-up (summary, then Scores, then the rest), not a separate panel.
+- Issues change only through the store, and its writes are asynchronous. A step that read an issue open can no longer move it out of done, reverted, rejected or split; the write fails as a conflict and Activity shows "refused a late step: …". A person's Reopen is the way back ([Decision: ledger store](docs/ledger-store.md)).
+- The improvement audit gets its digest from the store on every worker, the host included ([isolation](docs/isolation.md)).
 
 ### Fixed
+
+- A factory restarted while it was reading agent capacity no longer holds every agent run for ten minutes: a check that never finished is made again at once ([capacity](docs/capacity.md)).
+- An Integrate that landed its commit in the clone, but whose "done" write was lost (a dropped database connection, a kill), no longer sends a landed issue to Needs attention: the commit is found in the clone and the landing finished ([watchdog](docs/watchdog.md)).
 
 - A failed refresh no longer flashes above the page for an instant and vanishes. It was placed above the page before the page drew it among the notices, and the redraw from cached answers that followed cleared it as if the server had answered. It now appears with the other notices and stays until a refresh the server answers, or Dismiss.
 - Approved patches held because taking your branch failed (a sync that failed or stopped on a conflict) are no longer shown as "waiting for another issue" on the Floor line and legend. That hold is the lane's, and is reported as a lane wait with the same text.

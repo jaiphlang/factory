@@ -91,6 +91,51 @@ export function landCommits(factory, entry, run, result, live) {
   return { landed: commits.slice(0, keep).map((item, index) => ({ issue: live[index], commit: item.commit })), held };
 }
 
+// How far back finishLanded looks for an issue's landed commit.
+const LANDED_WINDOW = 50;
+// The state Integrate holds its batch in (STAGES.check.during in stages.mjs).
+const MERGING = "merging";
+
+// An issue left merging with no run: its Integrate may have fast-forwarded
+// the clone before the write that marks it done failed (a lost database
+// connection, a kill). Integrating it again would replay a patch already in
+// the clone and send a landed issue to Needs attention. So the clone's last
+// commits are read for its approved change first, skipping any another done
+// issue landed as; when found, the landing is finished, not redone. A patch
+// that changes the workflows is left alone: its landing is validated on the
+// host first. Returns whether it finished the landing.
+export async function finishLanded(factory, issue) {
+  if (issue.state !== MERGING || factory.changesWorkflows(issue)) return false;
+  const approved = { id: issue.approved_patch_id || issue.patch?.id || "", change: issue.approved_change_id || issue.patch?.change_id || "" };
+  if (!approved.id) return false;
+  const taken = new Set(factory.store.listIssues().filter((other) => other.id !== issue.id && other.commit).map((other) => other.commit));
+  let found = "";
+  try {
+    for (const commit of git(factory, "rev-list", "-n", String(LANDED_WINDOW), "--no-merges", "HEAD").split("\n").filter(Boolean)) {
+      if (taken.has(commit)) continue;
+      if (compareReplay(approved, inspectPatch(factory.repo.gitText(factory.config.cloneDir, ...FORM, "-1", commit))) !== "changed") {
+        found = commit;
+        break;
+      }
+    }
+  } catch (error) {
+    factory.log(`could not look for ${issue.id} in the clone: ${error.message}`);
+    return false;
+  }
+  if (!found) return false;
+  dropHandoff(factory, issue);
+  await factory.store.update(issue, (draft, op) => {
+    draft.commit = found;
+    draft.landed_at = new Date().toISOString();
+    draft.limit_retries = 0;
+    draft.interruptions = 0;
+    op.transition("done", "factory", `landed as ${found.slice(0, 10)} on ${factory.baseBranch} in the factory's clone; its Integrate's result was not recorded, and the commit was found in the clone`);
+  }, { expect: { state: MERGING } });
+  factory.refreshLanded?.();
+  await factory.afterLanding?.(factory.store.getIssue(issue.id));
+  return true;
+}
+
 export const DESIGN_NOTE = "design pixel test skipped (no Chrome); docs/design/design.png not verified";
 const DESIGN_FILES = /^(web\/styles\.css|web\/design-preview\.[^/]+|docs\/design\/.+)$/;
 

@@ -139,7 +139,8 @@ function limits(snapshot) {
   for (const sample of snapshot.samples) {
     if (sample.building > sample.maxParallel) problems.push(`${sample.factory} built ${sample.building} at once (limit ${sample.maxParallel})`);
     if (sample.agents > sample.maxAgents) problems.push(`${sample.factory} ran ${sample.agents} agent runs at once (limit ${sample.maxAgents})`);
-    if (sample.lane > 1) problems.push(`${sample.factory} had ${sample.lane} runs writing to its clone at once`);
+    if (sample.lane > 1) problems.push(`${sample.factory} had ${sample.lane} runs in its lane at once`);
+    if (sample.writers > 1) problems.push(`${sample.factory} had ${sample.writers} runs writing to its clone at once`);
     if (sample.used > sample.limit) problems.push(`${sample.factory} used ${sample.used} agent runs (budget ${sample.limit})`);
   }
   return [...new Set(problems)];

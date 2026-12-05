@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { checkInvariants, CONFLICT_LINE, failed, formatResults, LOG_PROBLEM, TERMINAL_STATES } from "./invariants.mjs";
 import { Operator } from "./operator.mjs";
 import { FactoryProcess, Origin, git, isAncestor, markers } from "./world.mjs";
+import { CLONE_WRITERS } from "../server/factory/clone.mjs";
 import { ACTIVE_STATES, HUMAN_STATES } from "../server/ledger/index.mjs";
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -106,7 +107,11 @@ export class Scenario {
       building: status.counts.building ?? 0,
       agents: status.in_flight.filter((entry) => entry.role === "agent").length,
       maxAgents: status.agents?.max ?? Infinity,
-      lane: status.in_flight.filter((entry) => entry.lane).length,
+      // Ship may run beside an Integrate, whose result waits for it to end
+      // before it lands (settle-wait.mjs): the lane holds one run besides a
+      // ship, and the clone one writer.
+      lane: status.in_flight.filter((entry) => entry.lane && entry.def !== "ship").length,
+      writers: status.in_flight.filter((entry) => CLONE_WRITERS.includes(entry.def)).length,
       maxParallel: status.policy.max_parallel_builds,
       used: status.budget.used,
       limit: status.budget.limit,
@@ -115,7 +120,19 @@ export class Scenario {
 
   async file(issue) {
     const factory = this.byName(issue.factory);
-    const created = await factory.api("/api/issues", { title: `chaos ${issue.key} @${issue.file}`, body: `Append the line "chaos-patch ${issue.key}" to ${issue.file}.` });
+    const request = { title: `chaos ${issue.key} @${issue.file}`, body: `Append the line "chaos-patch ${issue.key}" to ${issue.file}.` };
+    // A factory that cannot write its ledger (a database that is down)
+    // answers 5xx and files nothing; a person files again a little later.
+    let created;
+    for (let tries = 1; !created; tries += 1) {
+      try {
+        created = await factory.api("/api/issues", request);
+      } catch (error) {
+        if (tries >= 40 || !/: 5\d\d /.test(error.message)) throw error;
+        this.log(`${factory.name}: filing ${issue.key} failed (${error.message.slice(0, 120)}); again in 3 s`);
+        await new Promise((done) => setTimeout(done, 3000));
+      }
+    }
     this.filed.push({ ...issue, id: created.id });
     this.log(`${factory.name}: filed ${created.id} (${issue.key} → ${issue.file})`);
   }
