@@ -222,16 +222,80 @@ test("jaiph-factory ledger says where the ledger is and moves it, and not while 
   assert.equal(run("move").status, 2, "move needs --to");
   writeFileSync(recordPath(join(root, "state")), JSON.stringify({ pid: process.pid }));
   const refused = run("move", "--to", "sqlite");
-  assert.equal(refused.status, 2);
+  assert.equal(refused.status, 1);
   assert.match(refused.stderr, /running: stop it first/);
   rmSync(recordPath(join(root, "state")));
+  // This test's process opened the store, as a factory started without the
+  // launcher would: in-use.json names it.
+  const open = run("move", "--to", "sqlite");
+  assert.equal(open.status, 1);
+  assert.match(open.stderr, new RegExp(`not moved: the ledger is open in process ${process.pid} .*stop the factory first`));
+  rmSync(join(root, "state", "ledger", "in-use.json"));
 
   const moved = run("move", "--to", "sqlite");
   assert.equal(moved.status, 0, moved.stderr);
   assert.match(moved.stdout, /moved the ledger from files to sqlite: 2 issues, 9 log rows, checked/);
-  assert.match(run().stdout, /is kept in sqlite\n$/);
+  assert.match(run().stdout, /is kept in sqlite\n1 old copy is set aside: jaiph-factory ledger set-aside lists them\n$/);
+  assert.match(run("set-aside").stdout, /^\d{14}-files-moved  \d+ KB  .*set-aside.*\ndelete one with: jaiph-factory ledger set-aside --remove <name>\n$/);
   await same(join(root, "state", "ledger"), ids, {});
   const again = run("move", "--to", "sqlite");
   assert.equal(again.status, 1);
   assert.match(again.stderr, /not moved: the ledger is already kept in sqlite/);
+});
+
+test("a move is refused while another process has the ledger open, and not once it is gone", async () => {
+  const { spawn } = await import("node:child_process");
+  const { hostname } = await import("node:os");
+  const { dir } = stateDir();
+  await filled(new Store(dir, { guard: "throw" }));
+  const record = (pid, host = hostname()) => writeFileSync(join(dir, "in-use.json"), JSON.stringify({ pid, host, since: "2026-12-05T08:00:00.000Z" }));
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"]);
+  try {
+    record(child.pid);
+    await assert.rejects(moveLedger(dir, { to: "sqlite", now }), new RegExp(`open in process ${child.pid} since 2026-12-05T08:00:00.000Z: stop the factory first; if no factory is running, delete .*in-use.json`));
+    record(child.pid, "another-machine");
+    await assert.rejects(moveLedger(dir, { to: "sqlite", now }), /open in process \d+ on another-machine/);
+  } finally {
+    child.kill();
+  }
+  await new Promise((done) => child.once("exit", done));
+  record(child.pid);
+  assert.equal(keptIn(dir).backend, "files");
+  if (sqlite) assert.equal((await moveLedger(dir, { to: "sqlite", now })).to, "sqlite", "a process that is gone does not hold it");
+});
+
+test("the copies set aside are listed and deleted one by name", { skip: !sqlite && "needs node:sqlite" }, async () => {
+  const { listSetAside, removeSetAside } = await import("./set-aside.mjs");
+  const { root, dir } = stateDir();
+  await filled(new Store(dir, { guard: "throw" }));
+  assert.deepEqual(await listSetAside(dir, {}), []);
+  await moveLedger(dir, { to: "sqlite", now });
+  await moveLedger(dir, { to: "files", now });
+  const listed = await listSetAside(dir, {});
+  assert.deepEqual(listed.map((entry) => entry.name.replace(/^\d{14}/, "<t>")), ["<t>-files-moved", "<t>-sqlite-moved"]);
+  assert.ok(listed.every((entry) => entry.kind === "files" && entry.bytes > 0 && entry.where.startsWith(join(root, "set-aside"))));
+  await assert.rejects(removeSetAside(dir, "../ledger", {}), /nothing set aside is called \.\.\/ledger/);
+  assert.equal(await removeSetAside(dir, listed[0].name, {}), listed[0].where);
+  assert.ok(!existsSync(listed[0].where));
+  assert.deepEqual((await listSetAside(dir, {})).map((entry) => entry.name), [listed[1].name]);
+  assert.equal(new Store(dir, { guard: "throw" }).listIssues().length, 2, "the ledger itself is untouched");
+});
+
+test("a Postgres schema set aside is listed and dropped by name, and a move waits for no factory still connected", { skip: (!url || !sqlite) && "set FACTORY_TEST_POSTGRES_URL to run against Postgres" }, async () => {
+  const { listSetAside, removeSetAside } = await import("./set-aside.mjs");
+  const { dir } = stateDir();
+  const schema = `aside_${process.pid}`;
+  schemas.push(schema);
+  const env = { FACTORY_LEDGER_URL: url, FACTORY_LEDGER_SCHEMA: schema };
+  await filled(new Store(dir, { guard: "throw" }));
+  await moveLedger(dir, { to: "postgres", env, now });
+  const factory = await Store.open(dir, { env, guard: "throw" });
+  await assert.rejects(moveLedger(dir, { to: "sqlite", env, now }), new RegExp(`a factory is still connected to the Postgres schema ${schema} \\(\\d+ connections?\\): stop it first`));
+  await factory.backend.close();
+  await moveLedger(dir, { to: "sqlite", env, now });
+  const listed = await listSetAside(dir, env);
+  const schemaEntry = listed.find((entry) => entry.kind === "postgres");
+  assert.match(schemaEntry.name, new RegExp(`^${schema}_moved_\\d{14}$`));
+  await removeSetAside(dir, schemaEntry.name, env);
+  assert.deepEqual((await listSetAside(dir, env)).filter((entry) => entry.kind === "postgres"), []);
 });

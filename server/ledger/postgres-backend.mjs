@@ -10,8 +10,13 @@
 // then sets the files aside (kept-in.mjs).
 // Attachments are kept in the database and copied to cache/ on this machine,
 // where the factory serves and hands them on as files.
+//
+// Every write is a transaction that also leaves a token in writes. When the
+// connection drops as COMMIT is sent, the reply is lost but the commit may
+// have happened; the token, looked up on a new connection, settles which
+// (settle). Tokens older than a day are removed at open.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -40,6 +45,20 @@ async function loadPg() {
 // connecting waits 10 s, a statement 30 s on the server, a reply 60 s here.
 const POOL = { max: 4, connectionTimeoutMillis: 10_000, statement_timeout: 30_000, query_timeout: 60_000, keepAlive: true };
 
+// How a factory's connections are named on the server, so a move can see
+// one still connected to the schema (move.mjs), wherever it runs.
+export const applicationName = (schema) => `jaiph-factory:${schema}`.slice(0, 63);
+
+// How long a write whose COMMIT reply was lost waits for the server to say
+// whether it was kept: about five minutes, so a restarted server answers.
+const SETTLE_WAITS = [0, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000, 60_000, 60_000, 60_000, 60_000];
+
+// An error the server sent about the statement means the transaction was
+// rolled back. Anything else on COMMIT (a dropped connection, a terminated
+// backend: SQLSTATE classes 08 and 57) leaves it unknown.
+const rolledBack = (error) => /^[0-9A-Z]{5}$/.test(String(error.code ?? "")) && !/^(08|57)/.test(error.code);
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
 const quoted = (columns) => columns.map((column) => `"${column}"`).join(", ");
 // The server and database a connection string names, without its password.
 function where(url) {
@@ -59,7 +78,7 @@ export class PostgresBackend {
     if (!env.FACTORY_LEDGER_URL) throw new Error("FACTORY_LEDGER=postgres needs FACTORY_LEDGER_URL, a postgres:// connection string");
     const found = assertLedgerOpen(dir, options);
     const pg = await loadPg();
-    const backend = new PostgresBackend(dir, new pg.Pool({ connectionString: env.FACTORY_LEDGER_URL, ...POOL }), schemaName(dir, env));
+    const backend = new PostgresBackend(dir, new pg.Pool({ connectionString: env.FACTORY_LEDGER_URL, ...POOL, application_name: applicationName(schemaName(dir, env)) }), schemaName(dir, env));
     try {
       await backend.prepare(options);
     } catch (error) {
@@ -75,6 +94,10 @@ export class PostgresBackend {
     this.dir = dir;
     this.pool = pool;
     this.schema = schema;
+    this.settleWaits = SETTLE_WAITS;
+    // A write whose outcome could not be learned, and whether it was kept.
+    this.unsettled = null;
+    this.stale = null;
     // An idle connection that drops (a restarted server, a killed backend) is
     // reported here and replaced on the next query; unheard, it would end the
     // process.
@@ -101,7 +124,9 @@ export class PostgresBackend {
       CREATE TABLE IF NOT EXISTS ${this.table("state")} (id int PRIMARY KEY CHECK (id = 1), doc text NOT NULL);
       CREATE TABLE IF NOT EXISTS ${this.table("patches")} (id text PRIMARY KEY, text text NOT NULL);
       CREATE TABLE IF NOT EXISTS ${this.table("attachments")} (name text PRIMARY KEY, bytes bytea NOT NULL);
+      CREATE TABLE IF NOT EXISTS ${this.table("writes")} (token text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now());
     `);
+    await this.query(`DELETE FROM ${this.table("writes")} WHERE at < now() - interval '1 day'`);
     const used = await this.query(`SELECT (SELECT count(*) FROM ${this.table("issues")}) + (SELECT count(*) FROM ${this.table("dispatch")}) AS n`);
     if (Number(used.rows[0].n) === 0 && !options.noImport && existsSync(join(this.dir, "issues"))) await this.importFiles(options);
     await this.fillCache();
@@ -134,22 +159,62 @@ export class PostgresBackend {
   // heard here so it cannot end the process. A failed transaction hands its
   // connection back as broken, so the pool opens a new one.
   async transaction(work) {
+    await this.settleEarlier();
+    const token = randomUUID();
     const client = await this.pool.connect();
     const dropped = () => {};
     client.on("error", dropped);
     let failed;
+    let committing = false;
     try {
       await client.query("BEGIN");
       await work(client);
+      await client.query(`INSERT INTO ${this.table("writes")} (token) VALUES ($1)`, [token]);
+      committing = true;
       await client.query("COMMIT");
     } catch (error) {
       failed = error;
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
+      if (!committing) await client.query("ROLLBACK").catch(() => {});
     } finally {
       client.off("error", dropped);
       client.release(failed);
     }
+    if (!failed) return;
+    if (committing && !rolledBack(failed) && (await this.settle(token, failed))) return;
+    throw failed;
+  }
+
+  // Whether the write that left `token` was kept, asked on a new connection
+  // until the server answers. A write never settled is remembered: the next
+  // write asks again first (settleEarlier).
+  async settle(token, error) {
+    for (const wait of this.settleWaits) {
+      await pause(wait);
+      let found;
+      try {
+        found = await this.pool.query(`SELECT 1 FROM ${this.table("writes")} WHERE token = $1`, [token]);
+      } catch {
+        continue;
+      }
+      if (found.rows.length) console.warn("ledger: the Postgres connection dropped as a write was committed; the write was kept");
+      return found.rows.length > 0;
+    }
+    this.unsettled = token;
+    throw new Error("the Postgres connection dropped as a write was committed, and the server has not answered since, so whether the write was kept is not known yet", { cause: error });
+  }
+
+  // A write reported as failed that the server did keep leaves the factory's
+  // memory behind the ledger: every later write is refused until a restart
+  // reads the ledger again.
+  async settleEarlier() {
+    if (this.stale) throw this.stale;
+    if (!this.unsettled) return;
+    const found = await this.pool.query(`SELECT 1 FROM ${this.table("writes")} WHERE token = $1`, [this.unsettled]);
+    this.unsettled = null;
+    if (!found.rows.length) return;
+    this.stale = new Error("a write the factory reported as failed was kept by Postgres, so the factory's copy of the ledger is behind: restart the factory to read it again; no write is made until then");
+    console.error(`ledger: ${this.stale.message}`);
+    throw this.stale;
   }
 
   insert(client, name, row) {
@@ -193,8 +258,8 @@ export class PostgresBackend {
     });
   }
 
-  async appendDispatch(row) {
-    await this.insert(this.pool, "dispatch", row);
+  appendDispatch(row) {
+    return this.transaction((client) => this.insert(client, "dispatch", row));
   }
 
   // Rows in their order, 500 to a statement, in one transaction.
@@ -218,12 +283,12 @@ export class PostgresBackend {
     return result.rows.map((row) => asRow(row, columns));
   }
 
-  async writeState(state) {
-    await this.putState(this.pool, state);
+  writeState(state) {
+    return this.transaction((client) => this.putState(client, state));
   }
 
-  async putPatch(id, text) {
-    await this.query(`INSERT INTO ${this.table("patches")} (id, text) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET text = excluded.text`, [id, String(text)]);
+  putPatch(id, text) {
+    return this.transaction((client) => client.query(`INSERT INTO ${this.table("patches")} (id, text) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET text = excluded.text`, [id, String(text)]));
   }
 
   async readPatch(id) {
@@ -237,7 +302,7 @@ export class PostgresBackend {
   }
 
   async putAttachment(name, bytes) {
-    await this.query(`INSERT INTO ${this.table("attachments")} (name, bytes) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING`, [name, bytes]);
+    await this.transaction((client) => client.query(`INSERT INTO ${this.table("attachments")} (name, bytes) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING`, [name, bytes]));
     this.cacheFile(name, bytes);
   }
 
@@ -272,23 +337,56 @@ export class PostgresBackend {
     return row ? row.bytes : null;
   }
 
-  // Renames this ledger's schema out of the way, for a ledger moved in
-  // (move.mjs). Returns the new name, or "" when there was no schema.
-  static async setAside(dir, env, suffix) {
-    const schema = schemaName(dir, env);
+  // One connection for a command run while the factory is stopped (move.mjs,
+  // set-aside.mjs), closed after `work`.
+  static async withClient(env, work) {
     const pg = await loadPg();
     const client = new pg.Client({ connectionString: env.FACTORY_LEDGER_URL, connectionTimeoutMillis: POOL.connectionTimeoutMillis });
     client.on("error", () => {});
     await client.connect();
     try {
+      return await work(client);
+    } finally {
+      await client.end();
+    }
+  }
+
+  // Renames this ledger's schema out of the way, for a ledger moved in
+  // (move.mjs). Returns the new name, or "" when there was no schema.
+  static setAside(dir, env, suffix) {
+    const schema = schemaName(dir, env);
+    return PostgresBackend.withClient(env, async (client) => {
       const found = await client.query("SELECT 1 FROM information_schema.schemata WHERE schema_name = $1", [schema]);
       if (!found.rows.length) return "";
       const aside = `${schema.slice(0, 63 - suffix.length - 1)}_${suffix}`;
       await client.query(`ALTER SCHEMA "${schema}" RENAME TO "${aside}"`);
       return aside;
-    } finally {
-      await client.end();
-    }
+    });
+  }
+
+  // How many other connections a factory on this ledger's schema holds,
+  // from any machine (applicationName).
+  static otherSessions(dir, env) {
+    return PostgresBackend.withClient(env, async (client) => {
+      const found = await client.query("SELECT count(*) AS n FROM pg_stat_activity WHERE application_name = $1 AND pid <> pg_backend_pid()", [applicationName(schemaName(dir, env))]);
+      return Number(found.rows[0].n);
+    });
+  }
+
+  // The schemas setAside renamed this ledger's out to, oldest first.
+  static setAsideSchemas(dir, env) {
+    const schema = schemaName(dir, env);
+    return PostgresBackend.withClient(env, async (client) => {
+      const found = await client.query("SELECT schema_name AS name FROM information_schema.schemata ORDER BY schema_name");
+      return found.rows.map((row) => row.name).filter((name) => {
+        const match = /^(.+)_(before|moved)_(\d{14})$/.exec(name);
+        return match && schema.startsWith(match[1]) && match[1].length >= Math.min(schema.length, 63 - match[2].length - 16);
+      }).sort((one, two) => one.slice(-14).localeCompare(two.slice(-14)));
+    });
+  }
+
+  static dropSchema(env, name) {
+    return PostgresBackend.withClient(env, (client) => client.query(`DROP SCHEMA "${name.replace(/"/g, "")}" CASCADE`));
   }
 
   close() {

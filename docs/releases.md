@@ -1,6 +1,6 @@
 # CI and releases
 
-**Summary.** Every pull request runs the tests, the workflow tests, a secret scan of the full history and a build of the worker image. Pushing a `v*` tag runs the same checks, then builds and publishes the worker image, attests it, creates the GitHub release with notes from [CHANGELOG.md](../CHANGELOG.md), and publishes the npm package when the tag, CI and that attestation agree. CI publishes releases; nobody builds one by hand, and the release workflow never commits to the repository.
+**Summary.** Every pull request runs the tests, the workflow tests, a chaos run on each ledger backend, a secret scan of the full history and a build of the worker image. Pushing a `v*` tag runs the same checks, then builds and publishes the worker image, attests it, creates the GitHub release with notes from [CHANGELOG.md](../CHANGELOG.md), and publishes the npm package when the tag, CI and that attestation agree. CI publishes releases; nobody builds one by hand, and the release workflow never commits to the repository.
 
 ## The version
 
@@ -12,7 +12,8 @@ The version lives in `package.json` and nowhere else. The server reads it once a
 
 | Job | What it checks |
 |---|---|
-| `npm test and jaiph test flows` | `npm test`, then `jaiph test flows`, with Node 22 and the Jaiph version the worker image is built on. |
+| `npm test and jaiph test flows` | `npm ci`, then `npm test` with the Postgres ledger tests run against the runner's own PostgreSQL (over its socket, no password), then `jaiph test flows`, with Node 22 and the Jaiph version the worker image is built on. |
+| `Chaos on the … ledger` | `npm run chaos -- --seed 777` on files, SQLite and Postgres ([chaos run](chaos.md)). |
 | `Secret scan` | [secret-scan.yml](../.github/workflows/secret-scan.yml): gitleaks over every commit, with [.gitleaks.toml](../.gitleaks.toml). |
 | `Build the worker image` | `docker/Dockerfile` builds; nothing is pushed. |
 

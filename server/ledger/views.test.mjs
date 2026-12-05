@@ -275,6 +275,11 @@ test("a step that read an issue open cannot move it out of a closed state; a per
   await store.transition(issue, "rejected", "human");
   await assert.rejects(store.update(issue, late), (error) => error instanceof LedgerConflict && /I-0001 is rejected; a step that read it open would move it to attention/.test(error.message));
   assert.equal(issue.state, "rejected", "nothing was written");
+  const shown = store.dispatches().at(-1);
+  assert.equal(shown.kind, "control");
+  assert.equal(shown.issue, "I-0001");
+  assert.match(shown.note, /^refused a late step: I-0001 is rejected; a step that read it open would move it to attention$/);
+  assert.equal((await store.logRows("dispatch")).at(-1).note, shown.note, "Activity shows it after a restart too");
   await store.transition(issue, "reverted", "human");
   assert.equal(issue.state, "reverted", "from one closed state to another is not a reopening");
   await store.update(issue, (draft, op) => op.reopen("queued", "human", "reopened"));

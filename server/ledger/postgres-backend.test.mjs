@@ -170,3 +170,76 @@ test("a server that cannot be reached fails the open with its reason, and leaves
   await assert.rejects(Store.open(dir, { env }), /^Error: the Postgres ledger at 127\.0\.0\.1:1\/postgres could not be opened: .*ECONNREFUSED/);
   assert.equal(existsSync(join(dir, "version.json")), false, "a fresh ledger is not stamped until its tables exist");
 });
+
+// Makes the next COMMIT lose its reply: "after" the server kept it, or
+// "before" it was sent. The connection is then handed back as broken, as a
+// dropped one is.
+function loseCommitReply(backend, when) {
+  const connect = backend.pool.connect.bind(backend.pool);
+  // pool.query calls connect with a callback: those pass through.
+  backend.pool.connect = async (callback) => {
+    if (callback) return connect(callback);
+    const client = await connect();
+    const query = client.query.bind(client);
+    client.query = (...args) => {
+      if (args[0] !== "COMMIT" || !when) return query(...args);
+      const kept = when === "after";
+      when = null;
+      return (kept ? query("COMMIT") : Promise.resolve()).then(() => {
+        throw new Error("Connection terminated unexpectedly");
+      });
+    };
+    return client;
+  };
+}
+
+test("a COMMIT whose reply is lost is settled: a kept write succeeds, a lost one fails", { skip }, async () => {
+  const dir = ledger();
+  const schema = fresh();
+  const store = await open(dir, schema);
+  const issue = await store.createIssue({ title: "Kept" });
+  loseCommitReply(store.backend, "after");
+  await store.transition(issue, "triaging", "factory");
+  assert.equal(store.getIssue(issue.id).state, "triaging");
+  loseCommitReply(store.backend, "before");
+  await assert.rejects(store.transition(issue, "plan_review", "factory"), /Connection terminated/);
+  assert.equal(store.getIssue(issue.id).state, "triaging");
+  const read = await store.backend.load();
+  assert.equal(read.issues[0].state, "triaging");
+  assert.deepEqual(read.history.map((row) => row.to), ["queued", "triaging"]);
+  await store.transition(issue, "plan_review", "factory");
+  assert.deepEqual((await store.backend.readLog("history")).map((row) => row.to), ["queued", "triaging", "plan_review"]);
+});
+
+test("a COMMIT never settled is asked about again; one that was kept stops the writes until a restart", { skip }, async () => {
+  const dir = ledger();
+  const schema = fresh();
+  const store = await open(dir, schema);
+  const issue = await store.createIssue({ title: "Unknown" });
+  const backend = store.backend;
+  backend.settleWaits = [0, 0];
+  const query = backend.pool.query.bind(backend.pool);
+  backend.pool.query = async () => {
+    throw new Error("connect ECONNREFUSED");
+  };
+  loseCommitReply(backend, "after");
+  await assert.rejects(store.transition(issue, "triaging", "factory"), /not known yet/);
+  backend.pool.query = query;
+  await assert.rejects(store.say(issue, "human", "comment", "hello"), /restart the factory/);
+  await assert.rejects(store.logDispatch({ at: new Date().toISOString(), kind: "control", note: "x" }), /restart the factory/);
+  const reopened = await open(dir, schema);
+  assert.equal(reopened.getIssue(issue.id).state, "triaging");
+
+  const other = await open(ledger(), fresh());
+  const second = await other.createIssue({ title: "Not kept" });
+  other.backend.settleWaits = [0];
+  const otherQuery = other.backend.pool.query.bind(other.backend.pool);
+  other.backend.pool.query = async () => {
+    throw new Error("connect ECONNREFUSED");
+  };
+  loseCommitReply(other.backend, "before");
+  await assert.rejects(other.transition(second, "triaging", "factory"), /not known yet/);
+  other.backend.pool.query = otherQuery;
+  await other.transition(second, "triaging", "factory");
+  assert.equal((await other.backend.load()).issues[0].state, "triaging");
+});

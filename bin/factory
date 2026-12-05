@@ -4,7 +4,7 @@
 //   jaiph-factory init  [--workspace <repo>] [--check "<command>"] [--force]
 //   jaiph-factory start [--workspace <repo>] [--isolation docker|host] [--port <n>]
 //   jaiph-factory demo  [--isolation docker|host] [--port <n>]
-//   jaiph-factory ledger [move --to files|sqlite|postgres] [--workspace <repo>]
+//   jaiph-factory ledger [move --to files|sqlite|postgres | set-aside [--remove <name>]] [--workspace <repo>]
 //
 // Everything else is configured through the environment; see README.md.
 
@@ -60,7 +60,8 @@ if (args.includes("-h") || args.includes("--help") || !COMMANDS.includes(command
   jaiph-factory demo    [--isolation docker|host] [--port <n>]
   jaiph-factory restart [--workspace <repo>]
   jaiph-factory stop    [--workspace <repo>]
-  jaiph-factory ledger  [move --to files|sqlite|postgres] [--workspace <repo>]
+  jaiph-factory ledger  [move --to files|sqlite|postgres | set-aside [--remove <name>]]
+                        [--workspace <repo>]
 
 init    Adopt the factory in a git repository (default: the one containing
         the current directory). Copies the default workflows into
@@ -85,8 +86,10 @@ ledger   Print where the ledger is kept: files, sqlite or postgres.
          \`ledger move --to <backend>\` copies it there, checks the copy, and
          makes it the one the factory opens. Nothing is deleted: the old copy,
          and anything the target held before, is set aside. Stop the factory
-         first. Postgres
-         needs FACTORY_LEDGER_URL (and FACTORY_LEDGER_SCHEMA if one was set).
+         first. Postgres needs FACTORY_LEDGER_URL (and FACTORY_LEDGER_SCHEMA
+         if one was set).
+         \`ledger set-aside\` lists the copies set aside; \`--remove <name>\`
+         deletes one.
 
 --isolation docker  agents run in a container that sees the repository
                     read-only and can only produce patches (default when
@@ -158,17 +161,10 @@ if (command === "restart" || command === "stop") {
 if (command === "ledger") {
   const workspace = repositoryRoot(flag("--workspace") ?? process.env.FACTORY_WORKSPACE ?? ".");
   const to = flag("--to");
+  const remove = flag("--remove");
   const action = args.shift();
   if (args.length) fail(`unexpected argument: ${args[0]}`);
   const stateDir = stateDirOf(process.env, workspace);
-  const ledgerDir = join(stateDir, "ledger");
-  const { keptIn, moveLedger } = await import(join(home, "server", "ledger", "move.mjs"));
-  if (action === undefined) {
-    const kept = keptIn(ledgerDir);
-    console.log(`${ledgerDir} is kept in ${kept.backend}${kept.schema ? ` (Postgres schema ${kept.schema})` : ""}`);
-    process.exit(0);
-  }
-  if (action !== "move" || !to) fail("use: jaiph-factory ledger move --to files|sqlite|postgres");
   let running = false;
   try {
     process.kill(JSON.parse(readFileSync(recordPath(stateDir), "utf8")).pid, 0);
@@ -176,18 +172,12 @@ if (command === "ledger") {
   } catch (error) {
     running = error.code === "EPERM";
   }
-  if (running) fail("the factory for this repository is running: stop it first (jaiph-factory stop)");
+  const { ledgerCommand } = await import(join(home, "server", "ledger", "command.mjs"));
   try {
-    const moved = await moveLedger(ledgerDir, { to });
-    console.log(`moved the ledger from ${moved.from} to ${moved.to}: ${moved.issues} issues, ${moved.rows} log rows, checked`);
-    if (moved.aside) console.log(`what ${moved.to} held before is set aside: ${moved.aside}`);
-    if (moved.left) console.log(`the ${moved.from} copy it was moved from is set aside: ${moved.left}`);
-    console.log(`the factory opens it from ${moved.to} on its next start; FACTORY_LEDGER may be left unset`);
+    process.exit(await ledgerCommand(join(stateDir, "ledger"), { action, to, remove, running }));
   } catch (error) {
-    console.error(`jaiph-factory: the ledger was not moved: ${error.message}`);
-    process.exit(1);
+    fail(error.message);
   }
-  process.exit(0);
 }
 
 const port = flag("--port");

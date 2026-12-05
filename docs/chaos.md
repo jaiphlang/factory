@@ -1,6 +1,6 @@
 # Chaos run
 
-**Summary.** `npm run chaos` starts several factories on one repository with a stand-in agent, injects faults from a seeded plan (agent runs that fail or time out, commits pushed straight to the shared origin, factories killed mid-run and started again, runs a person cancels, a Postgres ledger's connections cut), and checks invariants between rounds and at the end. It prints the seed, and the same seed replays the same faults. It is separate from `npm test`, needs no Docker and no model, and skips itself inside a container.
+**Summary.** `npm run chaos` starts several factories on one repository with a stand-in agent, injects faults from a seeded plan (agent runs that fail or time out, commits pushed straight to the shared origin, factories killed mid-run and started again, runs a person cancels, a Postgres ledger's connections cut), and checks invariants between rounds and at the end. It prints the seed, and the same seed replays the same faults. It is separate from `npm test`, needs no Docker and no model, and skips itself inside a container. CI runs seed 777 on each ledger backend ([CI](releases.md#ci-on-pull-requests)).
 
 ## Running it
 

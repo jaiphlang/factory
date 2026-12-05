@@ -159,9 +159,10 @@ export async function runSchedule(factory, schedule, by) {
   // A schedule that lists env runs on its own worker, which alone holds those values.
   const on = !host ? null : schedule.env?.length ? await factory.workers.forSchedule(schedule) : factory.workers.host;
   const args = withEveryParam(factory, schedule);
-  // The audit's digest is built here and handed off: no runs, archive or
-  // ledger is mounted into a local agent container.
-  if (schedule.def === AUDIT_DEF && !host) await handOffAuditDigest(factory.config, factory.store, args.window ?? "");
+  // The audit's digest is built here, from the store, and handed off: no
+  // runs, archive or ledger is mounted into a local agent container, and a
+  // ledger kept in a database has no files for the host's script to read.
+  if (schedule.def === AUDIT_DEF) await handOffAuditDigest(factory.config, factory.store, args.window ?? "");
   return factory.dispatch(schedule.def, args, { schedule: schedule.id, by }, on, host ? "host" : null);
 }
 

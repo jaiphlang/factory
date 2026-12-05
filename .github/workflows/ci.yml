@@ -1,5 +1,6 @@
-# Checks every pull request and push to main: the tests, the workflow tests,
-# the secret scan and a build of the worker image. The release workflow calls
+# Checks every pull request and push to main: the tests (the Postgres ledger
+# against the runner's own PostgreSQL), the workflow tests, a short chaos run
+# on each ledger backend, the secret scan and a build of the worker image. The release workflow calls
 # it too, so nothing is published from a tree that fails it. See
 # docs/releases.md. Actions are pinned by commit SHA; the token is read-only.
 name: CI
@@ -53,11 +54,74 @@ jobs:
           docker pull busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
           docker tag busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec busybox
 
+      # pg is the one optional dependency: the Postgres ledger needs it.
+      - name: Install dependencies
+        run: npm ci
+
+      # The runner's preinstalled PostgreSQL, reached over its socket as the
+      # runner's own user: no password to keep. The Postgres ledger tests run
+      # when FACTORY_TEST_POSTGRES_URL is set and are skipped otherwise.
+      - name: Start PostgreSQL
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres createuser "$USER"
+          sudo -u postgres createdb -O "$USER" factory
+
       - name: npm test
         run: npm test
+        env:
+          FACTORY_TEST_POSTGRES_URL: postgresql:///factory?host=/var/run/postgresql
 
       - name: jaiph test flows
         run: jaiph test flows
+
+  # Several factories on mocked agents, with kills, cancels, origin commits
+  # and (on Postgres) cut connections, checked against the invariants in
+  # docs/chaos.md. One fixed seed, so a failure replays locally.
+  chaos:
+    name: Chaos on the ${{ matrix.ledger }} ledger
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ledger: [files, sqlite, postgres]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install Jaiph
+        uses: jaiphlang/jaiph/actions/setup-jaiph@94ca405083b15a31995f1f1cf74f79c70ed90225 # v0.16.4
+        with:
+          version: 0.16.4
+
+      - name: Git identity
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start PostgreSQL
+        if: matrix.ledger == 'postgres'
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres createuser "$USER"
+          sudo -u postgres createdb -O "$USER" factory
+
+      - name: npm run chaos
+        run: npm run chaos -- --seed 777
+        env:
+          FACTORY_LEDGER: ${{ matrix.ledger }}
+          FACTORY_LEDGER_URL: ${{ matrix.ledger == 'postgres' && 'postgresql:///factory?host=/var/run/postgresql' || '' }}
 
   secret-scan:
     name: Secret scan

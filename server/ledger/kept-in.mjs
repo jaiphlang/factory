@@ -35,12 +35,13 @@ export const stampOf = (now = new Date()) => now.toISOString().replace(/\D/g, ""
 // Moves those of `names` that are in the folder to set-aside/<label>/ beside
 // the ledger (not inside it, so the snapshot at start does not copy them
 // again and again). Returns where they went, or "" when none was there.
+export const setAsideDir = (dir) => join(basename(dir) === "ledger" ? dirname(dir) : dir, "set-aside");
+
 export function setAsideFiles(dir, names, label) {
   const present = names.filter((name) => existsSync(join(dir, name)));
   if (!present.length) return "";
-  const root = basename(dir) === "ledger" ? dirname(dir) : dir;
-  let path = join(root, "set-aside", label);
-  for (let extra = 2; existsSync(path); extra += 1) path = join(root, "set-aside", `${label}-${extra}`);
+  let path = join(setAsideDir(dir), label);
+  for (let extra = 2; existsSync(path); extra += 1) path = join(setAsideDir(dir), `${label}-${extra}`);
   mkdirSync(path, { recursive: true });
   for (const name of present) renameSync(join(dir, name), join(path, name));
   return path;

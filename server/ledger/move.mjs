@@ -1,7 +1,8 @@
 // Moves a ledger from the backend that holds it to another: files, SQLite or
 // Postgres, either way (docs/ledger.md#moving-a-ledger-between-backends).
 // `jaiph-factory ledger move --to <backend>` runs it while the factory is
-// stopped.
+// stopped: a ledger a process has open (in-use.mjs), or a Postgres schema a
+// factory is still connected to, is refused.
 //
 // Nothing is deleted. Whatever the target already held (an old ledger.db, a
 // Postgres schema) is set aside first. The copy is read back and compared
@@ -10,7 +11,10 @@
 // stale one. A move that fails part way leaves the record on the source, so
 // the factory starts as before.
 
+import { join } from "node:path";
+
 import { CURRENT_SCHEMA, FileBackend, inspectLedger } from "./file-backend.mjs";
+import { IN_USE, ledgerUser } from "./in-use.mjs";
 import { FILES, keptIn, recordKeptIn, setAsideFiles, SQLITE_FILES, stampOf } from "./kept-in.mjs";
 import { PostgresBackend, schemaName } from "./postgres-backend.mjs";
 import { SqliteBackend } from "./sqlite-backend.mjs";
@@ -96,12 +100,26 @@ async function verify(target, copied) {
 
 const close = async (backend) => backend?.close?.();
 
+async function refuseInUse(dir, postgres, env) {
+  const user = ledgerUser(dir);
+  if (user) throw new Error(`the ledger is open in process ${user.pid}${user.elsewhere ? ` on ${user.host}` : ""} since ${user.since}: stop the factory first; if no factory is running, delete ${join(dir, IN_USE)}`);
+  if (!postgres || !env.FACTORY_LEDGER_URL) return;
+  // A factory just stopped may take a moment to leave the server.
+  let sessions = await PostgresBackend.otherSessions(dir, env);
+  for (let tries = 0; sessions && tries < 10; tries += 1) {
+    await new Promise((done) => setTimeout(done, 300));
+    sessions = await PostgresBackend.otherSessions(dir, env);
+  }
+  if (sessions) throw new Error(`a factory is still connected to the Postgres schema ${schemaName(dir, env)} (${sessions} connection${sessions === 1 ? "" : "s"}): stop it first`);
+}
+
 // Returns { from, to, aside, left, issues, rows } for the launcher to report:
 // `aside` is where the target's old contents went, `left` the source's.
 export async function moveLedger(dir, { to, env = process.env, now = () => new Date(), opener = open } = {}) {
   if (!BACKENDS.includes(to)) throw new Error(`--to must be one of ${BACKENDS.join(", ")}`);
   const kept = keptIn(dir);
   if (kept.backend === to) throw new Error(`the ledger is already kept in ${to}`);
+  await refuseInUse(dir, [kept.backend, to].includes("postgres"), env);
   const found = inspectLedger(dir);
   if (found.error) throw new Error(found.error);
   if (found.schema !== CURRENT_SCHEMA && !found.fresh) throw new Error(`the ledger is at schema ${found.schema}, not ${CURRENT_SCHEMA}: start the factory once to migrate it, then move it`);

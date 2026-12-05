@@ -5,6 +5,7 @@
 // so a store on it is opened with Store.open (openBackendLater).
 
 import { COLUMNS, CURRENT_SCHEMA, FileBackend, inspectLedger, refuseNewer, versionPath, writeVersion } from "./file-backend.mjs";
+import { holdLedger } from "./in-use.mjs";
 import { chooseBackend, keptIn, recordKeptIn } from "./kept-in.mjs";
 import { PostgresBackend, schemaName } from "./postgres-backend.mjs";
 import { SqliteBackend } from "./sqlite-backend.mjs";
@@ -38,8 +39,10 @@ function where(dir, kind, env) {
   return { backend: kind, schema };
 }
 
+// The process that opens a ledger records that it uses it (in-use.mjs).
 function opened(dir, kind, record, backend) {
   if (kind !== "files") recordKeptIn(dir, record);
+  holdLedger(backend.dir ?? dir);
   return backend;
 }
 

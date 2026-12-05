@@ -228,7 +228,13 @@ export class Store {
     // what saveIssue did with any object it was given.
     const given = typeof ref === "object" && this.views.target(ref) !== issue ? ref : issue;
     const draft = this.views.plain(given);
-    applyRecipe(draft, recipe, STATES);
+    try {
+      applyRecipe(draft, recipe, STATES);
+    } catch (error) {
+      // A late step refused by the closed-state rule is shown in Activity.
+      if (error.late) await this.appendRecord(this.dispatchRecord({ at: new Date().toISOString(), kind: "control", issue: id, by: "factory", note: `refused a late step: ${error.message}` })).catch(() => {});
+      throw error;
+    }
     const written = this.views.plain(draft);
     await this.write(written);
     assignDeep(issue, written);
@@ -347,14 +353,21 @@ export class Store {
   // ---- dispatch log (activity feed and the daily run budget) -------------
 
   logDispatch(entry) {
+    const record = this.dispatchRecord(entry);
+    return this.enqueue(() => this.appendRecord(record));
+  }
+
+  dispatchRecord(entry) {
     if (entry.note) entry.note = this.scrub(entry.note);
-    const record = Object.fromEntries(COLUMNS.dispatch.map((column) => [column, entry[column] === undefined || entry[column] === null ? "" : String(entry[column])]));
-    return this.enqueue(async () => {
-      await this.backend.appendDispatch(record);
-      this.dispatched.push(record);
-      if (record.schedule && record.run_id) this.lastRuns.set(record.schedule, record.run_id);
-      if (this.dispatched.length > 2 * KEEP_ROWS) this.dispatched = recentRows(this.dispatched);
-    });
+    return Object.fromEntries(COLUMNS.dispatch.map((column) => [column, entry[column] === undefined || entry[column] === null ? "" : String(entry[column])]));
+  }
+
+  // Inside a write's turn.
+  async appendRecord(record) {
+    await this.backend.appendDispatch(record);
+    this.dispatched.push(record);
+    if (record.schedule && record.run_id) this.lastRuns.set(record.schedule, record.run_id);
+    if (this.dispatched.length > 2 * KEEP_ROWS) this.dispatched = recentRows(this.dispatched);
   }
 
   // The rows of one log: "history", "runs" or "dispatch", as stored.
@@ -379,5 +392,4 @@ export class Store {
   dispatchesSince(sinceMs) {
     return rowsSince(this.dispatched, sinceMs);
   }
-
 }

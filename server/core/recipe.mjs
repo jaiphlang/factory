@@ -28,7 +28,7 @@ export function draftOps(draft, states = null) {
   return {
     transition(to, by, note = "") {
       if (CLOSED.includes(draft.state) && !CLOSED.includes(to)) {
-        throw new LedgerConflict(`${draft.id} is ${draft.state}; a step that read it open would move it to ${to}`);
+        throw Object.assign(new LedgerConflict(`${draft.id} is ${draft.state}; a step that read it open would move it to ${to}`), { late: true });
       }
       move(to, by, note);
     },

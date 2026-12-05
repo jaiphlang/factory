@@ -169,3 +169,24 @@ test("the audit's digest is built on the host and handed off with the handoff fi
   assert.deepEqual(written, digest);
   assert.equal(digest.days ?? digest.window_days ?? 7, 7, "an empty window is 7 days");
 });
+
+test("an audit on the host gets its digest from the store too, beside the clone, as a ledger in a database has no files", async () => {
+  const { runSchedule } = await import("../server/factory/schedules.mjs");
+  const { readFileSync } = await import("node:fs");
+  const root = mkdtempSync(join(tmpdir(), "audit-host-"));
+  const config = { runsDir: join(root, "runs"), archiveDir: join(root, "archive"), handoffDir: join(root, "handoff") };
+  const at = new Date().toISOString();
+  const store = {
+    state: { active: [] },
+    logRows: async (name) => (name === "history" ? [{ at, issue: "I-1", from: "building", to: "done", by: "factory", note: "" }] : []),
+    listIssues: () => [{ id: "I-1", title: "Fix the retry test", state: "done", thread: [] }],
+  };
+  const dispatched = [];
+  const factory = { config, store, defParams: { improvement_audit: ["budget", "window"] }, workers: { host: {} }, dispatch: async (...args) => dispatched.push(args) };
+  await runSchedule(factory, { id: "audit", def: "improvement_audit", worker: "host", args: { budget: "3" } }, "human");
+  const digest = JSON.parse(readFileSync(join(root, "handoff", "audit", "digest.json"), "utf8"));
+  assert.match(JSON.stringify(digest), /I-1/);
+  assert.equal(dispatched[0][4], "host");
+  const flow = readFileSync(new URL("../flows/schedules/improvement_audit.jh", import.meta.url), "utf8");
+  assert.match(flow, /"\$\{JAIPH_WORKSPACE:-\/nonexistent\}\/\.\.\/handoff\/audit\/digest\.json"/, "the host's script reads it beside the clone");
+});
