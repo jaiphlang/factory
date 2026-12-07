@@ -96,13 +96,13 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Operating the factory](docs/operations.md) | How to run it under a supervisor, add a child, change the worker image, restart. |
 | [Appearance](docs/appearance.md) | Theme and background, kept in this browser. |
 | [Visual guide](docs/visual-guide.md) | The colour policy: uchu only, a hue per phase, the red scale, grey tags. |
-| [UX review](docs/ux-review.md) | Prioritised findings on density, clarity and navigation of the factory UI. |
 | [The ledger](docs/ledger.md) | The database: Markdown issues and CSV logs. |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in agent text: the vendored library and its security settings. |
 | [Decision: several repositories](docs/multi-repository.md) | Experimental, not built: how one factory could serve several repositories. |
 | [Architecture](docs/architecture.md) | The code: packages, layers, contracts, tests. |
 | [SECURITY.md](SECURITY.md) | What the sandbox protects, the token default, how to report a vulnerability. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Running the tests and the check, the architecture caps, the AGENT.md rules. |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | How to behave here, and how to report behaviour that breaks it. |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release. |
 | [AGENT.md](AGENT.md) | How coding agents should work in this repository. |
 

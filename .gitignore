@@ -5,3 +5,4 @@ __pycache__/
 .jaiph/runs/
 .jaiph/factory/state/
 docs/design/design.new.png
+*.tmp

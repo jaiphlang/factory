@@ -1,0 +1,34 @@
+name: Bug
+description: Something the factory does wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest steps that show it. An issue id and run id from the UI help.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The factory version (Settings, or `package.json`), and the Jaiph version (`jaiph --version`).
+    validations:
+      required: true
+  - type: dropdown
+    id: isolation
+    attributes:
+      label: Agent isolation
+      options: [Docker (local), Remote worker, None, Not sure]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines of the factory log or the run's output. Remove any tokens or keys first.
+      render: text
