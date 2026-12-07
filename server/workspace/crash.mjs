@@ -60,8 +60,10 @@ export function installCrashHandler({ stateDir, stop, log = (line) => console.er
     if (crashing) return;
     crashing = true;
     writeCrashNote(stateDir, `a crash (${kind}): ${firstLine(error)}`);
+    // Referenced on purpose. This timer is what exits when stop never
+    // finishes. An unref'd one would let the process end first, with the
+    // ordinary status, and the launcher would not start it again.
     const timer = setTimeout(() => exit(CRASH_EXIT), graceMs);
-    timer.unref?.();
     Promise.resolve().then(stop).catch((stopError) => log(`jaiph-factory: stopping after the crash failed: ${firstLine(stopError)}`))
       .finally(() => {
         clearTimeout(timer);

@@ -30,7 +30,7 @@ paths = ['''\.jaiph/factory/shipped\.json''']
 regexes = ['''^[0-9a-f]{64}$''']
 
 [[rules.allowlists]]
-description = "Fake env values in the ship and schedule tests: <name>-secret-9f3a2c1b, the placeholder the redaction is checked against"
+description = "Fake env values the ship, schedule, and secret-scan tests quote: <name>-secret-9f3a2c1b, the placeholder the redaction is checked against"
 condition = "AND"
 paths = [
   '''server/core/ship-env\.test\.mjs''',
@@ -40,5 +40,6 @@ paths = [
   '''server/workers/schedule-env\.test\.mjs''',
   '''server/workers/ship-grant\.test\.mjs''',
   '''server/workspace/config\.test\.mjs''',
+  '''test/secret-scan\.test\.mjs''',
 ]
 regexes = ['''^[a-z]+-secret-9f3a2c1b$''']
