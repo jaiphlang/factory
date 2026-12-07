@@ -36,10 +36,26 @@ test("the secret scan covers full history and pins its actions by SHA", () => {
   for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, u);
 });
 
-test("the gitleaks allowlist is narrow: two test files, exact placeholders", () => {
+test("the gitleaks allowlists are narrow: global ones name no files, rule ones name exact files and values", () => {
   const cfg = read(".gitleaks.toml");
-  assert.match(cfg, /condition = "AND"/);
-  const paths = cfg.match(/paths = \[([^\]]*)\]/)[1].match(/'''/g).length / 2;
-  assert.equal(paths, 2);
   assert.doesNotMatch(cfg, /\.\*/);
+  // Each allowlist block: from its header to the next header.
+  const blocks = cfg.split(/^(?=\[\[)/m).filter((block) => /^\[\[(rules\.)?allowlists\]\]/.test(block));
+  assert.ok(blocks.length >= 3);
+  for (const block of blocks) {
+    const scoped = /^paths = /m.test(block);
+    if (block.startsWith("[[allowlists]]")) {
+      // A global entry with paths skips the whole file under `gitleaks dir`.
+      assert.ok(!scoped, `a global allowlist names files:\n${block}`);
+      continue;
+    }
+    if (!scoped) continue;
+    assert.match(block, /condition = "AND"/);
+    // Values hold `]`, so read the '''...''' strings after each key.
+    const after = (key, end) => block.slice(block.indexOf(`${key} = [`), end ? block.indexOf(`${end} = [`) : undefined).match(/'''[^']*'''/g);
+    const paths = block.indexOf("paths = [") < block.indexOf("regexes = [") ? after("paths", "regexes") : after("paths");
+    for (const path of paths) assert.match(path, /^'''[\w./\\-]+'''$/, `not an exact file: ${path}`);
+    const values = block.indexOf("regexes = [") > block.indexOf("paths = [") ? after("regexes") : after("regexes", "paths");
+    for (const value of values) assert.match(value, /^'''\^.*\$'''$/, `not an anchored value: ${value}`);
+  }
 });
