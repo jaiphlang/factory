@@ -21,7 +21,7 @@ const manifest = (fields = {}) => readUpgradeManifest(JSON.stringify({
 test("an npm install inside an unrelated repository stays npm", async () => {
   const root = mkdtempSync(join(tmpdir(), "jaiph-install-"));
   try {
-    const pkg = join(root, "node_modules", "jaiph-factory");
+    const pkg = join(root, "node_modules", "@jaiph", "factory");
     mkdirSync(pkg, { recursive: true });
     assert.equal(detectInstall(pkg), "npm");
     execFileSync("git", ["init"], { cwd: root, stdio: "ignore" });
@@ -30,18 +30,18 @@ test("an npm install inside an unrelated repository stays npm", async () => {
     assert.equal(inside, "true", "the package is inside the other repository");
     assert.equal(detectInstall(pkg), "npm");
 
-    const nvm = join(root, "versions", "node", "v20.0.0", "lib", "node_modules", "jaiph-factory");
+    const nvm = join(root, "versions", "node", "v20.0.0", "lib", "node_modules", "@jaiph", "factory");
     mkdirSync(nvm, { recursive: true });
     const ignored = execFileSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: nvm, encoding: "utf8" }).trim();
     assert.equal(ignored, "true", "a gitignored path is still inside the other repository");
-    execFileSync("git", ["check-ignore", "--quiet", "versions/node/v20.0.0/lib/node_modules/jaiph-factory"], { cwd: root, stdio: "ignore" });
+    execFileSync("git", ["check-ignore", "--quiet", "versions/node/v20.0.0/lib/node_modules/@jaiph/factory"], { cwd: root, stdio: "ignore" });
     assert.equal(detectInstall(nvm), "npm");
     const told = await checkNpmRelease({
       home: nvm,
       current: "0.1.0",
       fetch: async () => ({ ok: true, status: 200, json: async () => ({ "dist-tags": { latest: "0.2.0" } }) }),
     });
-    assert.equal(told.instruction, "npm install -g jaiph-factory@0.2.0");
+    assert.equal(told.instruction, "npm install -g @jaiph/factory@0.2.0");
     assert.equal(told.moved, false);
 
     execFileSync("git", ["init"], { cwd: pkg, stdio: "ignore" });
@@ -57,8 +57,8 @@ test("an npm install inside an unrelated repository stays npm", async () => {
     const linkedCheckout = join(root, "checkout");
     mkdirSync(linkedCheckout);
     execFileSync("git", ["init"], { cwd: linkedCheckout, stdio: "ignore" });
-    const linked = join(root, "lib", "node_modules", "jaiph-factory");
-    mkdirSync(join(root, "lib", "node_modules"), { recursive: true });
+    const linked = join(root, "lib", "node_modules", "@jaiph", "factory");
+    mkdirSync(join(root, "lib", "node_modules", "@jaiph"), { recursive: true });
     symlinkSync(linkedCheckout, linked);
     assert.equal(detectInstall(linked), "git", "a checkout linked under node_modules stays a checkout");
 
@@ -74,7 +74,7 @@ test("an npm install inside an unrelated repository stays npm", async () => {
 
 test("an npm install is told the npm command and a git checkout is told nothing", () => {
   const npm = npmUpdate({ install: "npm", current: "0.1.0", available: "0.2.0" });
-  assert.equal(npm.instruction, "npm install -g jaiph-factory@0.2.0");
+  assert.equal(npm.instruction, "npm install -g @jaiph/factory@0.2.0");
   assert.equal(npm.moved, false);
   for (const install of ["git", "other"]) {
     const decision = npmUpdate({ install, current: "0.1.0", available: "0.2.0", manifest: manifest() });
@@ -84,7 +84,7 @@ test("an npm install is told the npm command and a git checkout is told nothing"
   assert.equal(npmUpdate({ install: "npm", current: "0.2.0", available: "0.2.0" }).instruction, null);
   assert.equal(npmUpdate({ install: "npm", current: "0.2.0", available: "0.2.0;touch x" }).instruction, null);
   assert.equal(npmUpdate({ install: "npm", current: "0.1.0", available: "0.2.0-rc.1" }).instruction, null, "a stable install is not sent a prerelease");
-  assert.equal(npmUpdate({ install: "npm", current: "0.2.0-rc.1", available: "0.2.0-rc.2" }).instruction, "npm install -g jaiph-factory@0.2.0-rc.2");
+  assert.equal(npmUpdate({ install: "npm", current: "0.2.0-rc.1", available: "0.2.0-rc.2" }).instruction, "npm install -g @jaiph/factory@0.2.0-rc.2");
 });
 
 test("the manifest refuses a factory that is too old and never moves one", () => {
@@ -93,7 +93,7 @@ test("the manifest refuses a factory that is too old and never moves one", () =>
   assert.equal(tooOld.moved, false);
   assert.match(tooOld.reason, /older than 0\.2\.0/);
   const breaking = npmUpdate({ install: "npm", current: "0.2.0", available: "0.3.0", manifest: manifest({ version: "0.3.0", breaking: true }) });
-  assert.equal(breaking.instruction, "npm install -g jaiph-factory@0.3.0");
+  assert.equal(breaking.instruction, "npm install -g @jaiph/factory@0.3.0");
   assert.equal(breaking.moved, false);
   assert.equal(breaking.automatic, false);
   assert.equal(npmUpdate({ install: "npm", current: "0.2.0", available: "0.3.0", manifest: { breaking: false } }).instruction, null);
@@ -151,7 +151,7 @@ test("update_check false makes no request, and a request sends no user data", as
     current: "0.1.0",
     fetch: async () => ({ ok: true, status: 200, json: async () => ({ "dist-tags": { latest: "0.2.0", next: "9.9.9-rc.1" } }) }),
   });
-  assert.equal(told.instruction, "npm install -g jaiph-factory@0.2.0");
+  assert.equal(told.instruction, "npm install -g @jaiph/factory@0.2.0");
   assert.equal(told.moved, false);
 
   const failed = await checkNpmRelease({ install: "npm", current: "0.1.0", fetch: async () => { throw new Error("offline"); } });

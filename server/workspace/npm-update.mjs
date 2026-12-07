@@ -9,7 +9,9 @@ import { sep } from "node:path";
 
 import { allowsAutoUpdate, refuseUpgradeFrom } from "../core/upgrade.mjs";
 
-export const REGISTRY_URL = "https://registry.npmjs.org/jaiph-factory";
+// The npm package. Its command is still `jaiph-factory` (package.json "bin").
+export const PACKAGE = "@jaiph/factory";
+export const REGISTRY_URL = "https://registry.npmjs.org/@jaiph%2ffactory";
 
 const VERSION = /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-([0-9A-Za-z.-]+))?$/;
 
@@ -75,7 +77,7 @@ function workTreeTop(root, git, realpath) {
 
 // git: this directory is the work tree top, including a checkout linked under
 // node_modules, or it lies elsewhere in a work tree and is not this package.
-// npm: a directory named jaiph-factory whose parent is node_modules, when
+// npm: node_modules/@jaiph/factory, the package's directory, when
 // that directory is not the work tree top. An unrelated repository does not
 // count, including a gitignored path. Anything else is other. Nothing is
 // inferred from a name alone.
@@ -90,7 +92,7 @@ export function detectInstall(home, { git = defaultGit, realpath = realpathSync 
   const top = workTreeTop(root, git, realpath);
   if (top === root) return "git";
   const parts = root.split(sep);
-  if (parts.at(-1) === "jaiph-factory" && parts.at(-2) === "node_modules") return "npm";
+  if (parts.at(-1) === "factory" && parts.at(-2) === "@jaiph" && parts.at(-3) === "node_modules") return "npm";
   if (top !== null) return "git";
   return "other";
 }
@@ -147,12 +149,12 @@ export function npmUpdate({ install, current, available, manifest = null } = {})
         const refused = refuseUpgradeFrom(manifest, current);
         if (refused) return none({ reason: refused, automatic: false });
       }
-      return { instruction: `npm install -g jaiph-factory@${version}`, moved: false, automatic };
+      return { instruction: `npm install -g ${PACKAGE}@${version}`, moved: false, automatic };
     } catch {
       return none({ reason: "This release's upgrade.json cannot be used, so the update is refused.", automatic: false });
     }
   }
-  return { instruction: `npm install -g jaiph-factory@${version}`, moved: false, automatic: false };
+  return { instruction: `npm install -g ${PACKAGE}@${version}`, moved: false, automatic: false };
 }
 
 function disabled(options) {

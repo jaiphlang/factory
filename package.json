@@ -1,5 +1,5 @@
 {
-  "name": "jaiph-factory",
+  "name": "@jaiph/factory",
   "version": "0.1.0",
   "description": "A software factory run by Jaiph: intake, tracker imports, scheduled audits, human gates, a patch pipeline, and a web UI over jaiph serve.",
   "license": "Apache-2.0",

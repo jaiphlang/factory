@@ -8,6 +8,10 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ## [Unreleased]
 
+### Changed
+
+- The npm package is `@jaiph/factory` (`npm install -g @jaiph/factory`). The command is still `jaiph-factory`.
+
 ### Added
 
 - Under Docker isolation the agent container keeps its own runs and the factory reads them through the worker's API, as it reads a remote worker's; the copies land in the runs directory, so nothing else changes. The container sees the runs directory read-only. `FACTORY_WORKER_RUNS=mount` restores the shared directory for now. Once a run has settled, the container deletes its copy (jaiph 0.16.4 and later), so its tmpfs holds only runs in flight ([isolation](docs/isolation.md#how-the-factory-reads-an-agents-runs)).

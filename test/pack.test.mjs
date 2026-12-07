@@ -1,4 +1,4 @@
-// What `npm install -g jaiph-factory` receives. The allowlist is the files
+// What `npm install -g @jaiph/factory` receives. The allowlist is the files
 // the package is allowed to ship, including factory.config.json, which init
 // and a repository with no factory.json both read. It is not copied from
 // package.json: a files entry that drops factory.config.json fails here.
