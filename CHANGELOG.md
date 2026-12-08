@@ -22,18 +22,7 @@ The first public release of Jaiph Factory.
 - **Gates you can set:** A risky plan waits for you, and so does any patch that is not safe to land without you. A watchdog repairs a stuck run when it can, without an agent. A workflow change that would not load is refused, and the last good workflows keep the factory running.
 - **Agents in a read-only container:** With Docker, the clone is seeded into a container that can only produce a patch. The container has no bind mounts left, and it keeps its own runs. Without Docker, agents run as you. `jaiph-factory demo` runs every stage with no model key.
 - **Accounts, a ledger, and a checked update:** With accounts on, people sign in with GitHub and each write records who did it. The ledger stays in Markdown files, or moves to SQLite or Postgres. On a release install, Update moves to a newer release only after that release's attestation checks, and returns to the previous version if the new one does not become healthy.
-- **Yours to change:** `jaiph-factory init` copies the workflows into the repository. They are Jaiph programs. Install with `npm install -g @jaiph/factory`. The command is `jaiph-factory`.
-
-### Breaking changes
-
-These hit a factory already running from an earlier checkout. A new install has nothing to migrate.
-
-- The host needs Jaiph 0.16.4 (`jaiph use 0.16.4`). The worker image is that runtime, and CI installs the same version.
-- `build_check` and `policy.max_parallel_checks` are gone. Build does not run the full check. Integrate runs it once, on the tree that lands. An old `factory.json` that sets them loads with one note.
-- An update rewrites `pull_env` to `ship_env` and removes `policy.build_floor_percent` and `policy.max_drift_minutes` before that file is read.
-- `GITHUB_TOKEN` and `FACTORY_GITHUB_API` reach a host run only when its schedule lists them in `env`.
-- `ship_env` and a schedule's `env` refuse `PATH`, `HOME`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `JAIPH_*`, and every key the factory grants itself.
-- The agent container is seeded, not bind-mounted. `FACTORY_WORKER_RUNS=mount` is the temporary way to share the runs directory again.
+- **Install:** `npm install -g @jaiph/factory`. The command is `jaiph-factory`. The host needs Jaiph 0.16.4. `init` copies the default workflows into the repository, and the factory runs those.
 
 ### Experimental
 
