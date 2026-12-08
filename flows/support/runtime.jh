@@ -30,7 +30,10 @@ script environment_report use FACTORY_SCRATCH = python3'''
       "git": run("git", "--version"),
       "branch": run("git", "symbolic-ref", "--short", "HEAD"),
       "head": run("git", "rev-parse", "--short", "HEAD"),
-      "dirty": bool(run("git", "status", "--porcelain", "--untracked-files=no")),
+      # --no-optional-locks: a plain status takes the index lock to refresh it,
+      # and a save committing beside this startup check then fails on that lock
+      # and leaves the clone dirty.
+      "dirty": bool(run("git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no")),
       "origin": bool(run("git", "remote", "get-url", "origin")),
       "scratch_dir": scratch,
       "scratch_writable": writable,

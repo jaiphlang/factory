@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -117,6 +117,13 @@ test("the factory's git takes no optional lock: a status beside a write does not
   const seen = runGit(["-c", "alias.env=!env", "env"], { cwd: dir, encoding: "utf8" });
   assert.match(seen, /^GIT_OPTIONAL_LOCKS=0$/m);
   assert.match(seen, /^GIT_TERMINAL_PROMPT=0$/m);
+});
+
+test("the startup selfcheck's status takes no index lock, so it cannot fail a save beside it", () => {
+  const shipped = readFileSync(new URL("../flows/support/runtime.jh", import.meta.url), "utf8");
+  const stub = readFileSync(new URL("./fixtures/stub-flows/stub.py", import.meta.url), "utf8");
+  assert.match(shipped, /"git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"/);
+  assert.match(stub, /"git", "-C", WS, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"/);
 });
 
 // ---- stale locks in the clone ---------------------------------------------------

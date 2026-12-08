@@ -502,7 +502,7 @@ def capacity(credentials):
 def selfcheck():
     run = lambda *argv: subprocess.run(argv, capture_output=True, text=True).stdout.strip()
     say(workspace=WS, git=run("git", "--version"), branch=run("git", "-C", WS, "symbolic-ref", "--short", "HEAD"), head=run("git", "-C", WS, "rev-parse", "--short", "HEAD"),
-        dirty=bool(run("git", "-C", WS, "status", "--porcelain", "--untracked-files=no")), origin=bool(run("git", "-C", WS, "remote", "get-url", "origin")),
+        dirty=bool(run("git", "-C", WS, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no")), origin=bool(run("git", "-C", WS, "remote", "get-url", "origin")),
         scratch_dir=SCRATCH, scratch_writable=bool(SCRATCH) and os.access(SCRATCH, os.W_OK), workspace_writable=os.access(WS, os.W_OK),
         tools={name: False for name in ("node", "npm", "python3", "claude", "cursor-agent", "gh")}, container=False, uid=os.getuid())
 
