@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { dirname, join } from "node:path";
 
 import { FileError } from "../core/errors.mjs";
+import { SHIPPED } from "./repo.mjs";
 
 const MAX_BYTES = 512 * 1024;
 // Runtime directories: browsed elsewhere in the UI, never edited as files.
@@ -79,7 +80,7 @@ export class Files {
 
   readShipped(shippedPath) {
     const parts = String(shippedPath).split("/");
-    if (!["flows", "skills"].includes(parts[0]) || parts.some((part) => !part || part === "..")) throw new FileError("not a shipped file");
+    if (!SHIPPED.includes(parts[0]) || parts.some((part) => !part || part === "..")) throw new FileError("not a shipped file");
     const file = join(this.config.home, ...parts);
     if (!existsSync(file)) throw new FileError("not a shipped file");
     return readFileSync(file, "utf8");

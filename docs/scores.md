@@ -13,13 +13,26 @@
 | `confidence_note` | one to three sentences saying why; the first line is what a human reads in a list |
 | `assumptions` | what the builder had to guess about the requirements, an array of `{text}` |
 
-The rubric in the prompt (`prompts.confidence_rubric` in `flows/lib/prompts.jh`): 9-10 the request is unambiguous and the change complete and proven by tests that cover it; 7-8 understood, works, with a small gap the builder can name; 5-6 works as far as it can tell, but part is unproven or guessed; 3-4 it had to guess what is wanted, or the change is only partly done; 1-2 it could not build what the plan asks. **Any open assumption about the requirements caps confidence at 5**, in the workflow and again in the control plane. When the check fails and the builder repairs it, the repair answers with its scores and `key_changes` again, and they replace the build's.
+The rubric in the prompt comes from [the confidence scorer](#the-scorer-files): 9-10 the request is unambiguous and the change complete and proven by tests that cover it; 7-8 understood, works, with a small gap the builder can name; 5-6 works as far as it can tell, but part is unproven or guessed; 3-4 it had to guess what is wanted, or the change is only partly done; 1-2 it could not build what the plan asks. **Any open assumption about the requirements caps confidence at 5**, in the workflow and again in the control plane. When the check fails and the builder repairs it, the repair answers with its scores and `key_changes` again, and they replace the build's.
 
 The reviewing agent sees the builder's score after the plan (a `builder_confidence` block) and says whether it agrees.
 
 ## Quality, set by the reviewer
 
-`review` answers with `quality_score` (a number, 1-10), `quality_note`, and `confidence_agreement` (`agree` or `disagree` with the builder's confidence, `""` with none), next to its `status`. The rubric covers correctness, tests, fit with the codebase, docs and scope: 9-10 correct, tested where it matters, fits, docs updated, nothing unrelated; 7-8 small gaps a maintainer would accept; 5-6 a maintainer would ask for changes; 3-4 real problems (part of the goal missing, weak tests, unrelated changes); 1-2 wrong or harmful. When the reviewer's quality and the builder's confidence are 3 or more apart, its note says why. **A single blocking defect still means `reject`, whatever the score.**
+`review` answers with `quality_score` (a number, 1-10), `quality_note`, and `confidence_agreement` (`agree` or `disagree` with the builder's confidence, `""` with none), next to its `status`. The rubric, from [the quality scorer](#the-scorer-files), covers correctness, tests, fit with the codebase, docs and scope: 9-10 correct, tested where it matters, fits, docs updated, nothing unrelated; 7-8 small gaps a maintainer would accept; 5-6 a maintainer would ask for changes; 3-4 real problems (part of the goal missing, weak tests, unrelated changes); 1-2 wrong or harmful. When the reviewer's quality and the builder's confidence are 3 or more apart, its note says why. **A single blocking defect still means `reject`, whatever the score.**
+
+## The scorer files
+
+Each rubric is a file in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) scorer format, so you can edit it on the Flows page, and other tools can read it:
+
+| File | Read by | Answer field | Gate |
+|---|---|---|---|
+| `.jaiph/factory/scorers/confidence/scorer.md` | build, rewire | `confidence_score` | `policy.min_confidence` |
+| `.jaiph/factory/scorers/quality/scorer.md` | review | `quality_score` | `policy.min_quality` |
+
+The YAML frontmatter is valid against the spec's scorer schema (0.1): a `name`, the `stages` it scores, five `labels`, one per band of the 1-10 score, with each band scored at its lower bound divided by 10 (`9-10` is `0.9`), and a `passingScore` of `0.7`. The factory reads only the body after the frontmatter: `common.scorer_rubric` in `flows/lib/common.jh` puts it into the prompt as it is. Change the bands there, and the next build or review uses them. The gate stays the Settings value in the last column. `passingScore` records the shipped default of 7, and the factory does not read it. Keep both in step if other tools read the file. Factory-specific keys sit under `x-jaiph`, as the spec allows.
+
+A scorer that is missing, has no frontmatter fences, or has an empty body fails the step, naming the file. Without a rubric the agent would still answer with a score, and that score would mean nothing. `init` copies both scorers. A factory adopted before they shipped gets them in the workflow-upgrade issue, together with the flows that read them.
 
 ## Scored, not scored, and workflows that do not score
 

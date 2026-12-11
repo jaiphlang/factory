@@ -23,7 +23,7 @@ export async function schedulesView() {
   paint([schedules, choices, status.paused, form?.id, form?.preset?.id], () => [
     banners(),
     h("div", { class: "head" }, h("div", {},
-      h("p", {}, "Flows of your workflows on a cron clock (server local time). Findings they return, and issues they file, go to triage.")),
+      h("p", {}, "Flows of your workflows on a cron clock, in each schedule's time zone (the server's, unless one is set). Findings they return, and issues they file, go to triage.")),
       form ? null : h("button", { onclick: () => open("") }, "New schedule")),
     form && (!form.id || editing) ? scheduleForm(editing, choices) : null,
     h("section", { class: "panel" },
@@ -33,7 +33,7 @@ export async function schedulesView() {
           const last = schedule.last;
           return h("tr", {},
             h("td", {}, h("strong", {}, schedule.title), h("div", { class: "mono muted" }, action(schedule))),
-            h("td", {}, h("div", { class: "mono" }, schedule.cron), h("div", { class: "muted" }, describe(schedule.cron))),
+            h("td", {}, h("div", { class: "mono" }, schedule.cron), h("div", { class: "muted" }, describe(schedule.cron), schedule.timezone ? ` (${schedule.timezone})` : "")),
             h("td", {}, toggle(schedule.title, schedule.enabled, (on) => attempt(() => saved(`/schedules/${schedule.id}`, { enabled: on }), on ? "Enabled" : "Disabled"))),
             h("td", {}, schedule.running ? chip("running", "run", true) : schedule.enabled ? (schedule.next_run_at ? h("span", { title: clock(schedule.next_run_at) }, until(schedule.next_run_at)) : "paused") : h("span", { class: "muted" }, "off")),
             h("td", {}, last

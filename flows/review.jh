@@ -68,6 +68,7 @@ export def review_within(id, title, plan, dir, patch_file, facts, model, effort,
   const skills = common.skills_index("merge")
   const related = common.context_index()
   const style = common.writing_style()
+  const quality = common.quality_rubric()
   const ui_rules = common.ui_text_rules()
   const ui_check = ui_text_review(patch_file, ui_rules)
   const required = contract.contract_script("list")
@@ -123,15 +124,8 @@ export def review_within(id, title, plan, dir, patch_file, facts, model, effort,
       note one line on why that range is the core. Give [] to keep the
       builder's list.
     - quality_score: a whole number from 1 to 10 for the change as a whole,
-      judged on correctness, tests, fit with the codebase, docs and scope.
-      9-10: correct, tested where it matters, fits the codebase, docs
-      updated, nothing unrelated.
-      7-8: good, with small gaps a maintainer would accept as they are.
-      5-6: works, but a maintainer would ask for changes: a missing test,
-      a doc not updated, an awkward fit.
-      3-4: real problems: part of the goal missing, weak tests, or
-      unrelated changes.
-      1-2: wrong or harmful.
+      by this rubric:
+      ${quality}
       The score does not replace the status: one blocking defect means
       "reject", whatever the score.
     - quality_note: one to three sentences saying why; the first line is

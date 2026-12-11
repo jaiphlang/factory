@@ -195,6 +195,14 @@ test("a schedule runs a def, on the agent worker unless it names the host", () =
   assert.throws(() => load([{ id: "x", cron: "0 1 * * *", def: "code_health", args: [] }]), /args must be an object/);
 });
 
+test("a schedule may name an IANA time zone; an unknown one is refused", () => {
+  const base = { id: "tz", cron: "0 1 * * *", def: "code_health" };
+  assert.equal(load([{ ...base, timezone: "Europe/Warsaw" }])[0].timezone, "Europe/Warsaw");
+  assert.equal("timezone" in load([base])[0], false, "no zone is the server's local time");
+  assert.throws(() => load([{ ...base, timezone: "Mars/Olympus" }]), /schedule "tz" timezone: unknown time zone "Mars\/Olympus"/);
+  assert.throws(() => load([{ ...base, timezone: "" }]), /schedule "tz" timezone: time zone must be a name/);
+});
+
 test("a host schedule may list env names; any other schedule, a bad or a reserved name is refused", () => {
   const host = { id: "gh", cron: "0 1 * * *", def: "import_github_issues", worker: "host" };
   assert.deepEqual(load([{ ...host, env: ["GITHUB_TOKEN", "FACTORY_GITHUB_API"] }])[0].env, ["GITHUB_TOKEN", "FACTORY_GITHUB_API"]);

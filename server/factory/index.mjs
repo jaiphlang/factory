@@ -148,7 +148,7 @@ export class Factory {
       const saved = this.store.state.schedules[schedule.id] ?? {};
       const cron = saved.cron ?? schedule.cron;
       const enabled = saved.enabled ?? schedule.enabled;
-      const next = enabled && !this.paused ? nextRun(cron) : null;
+      const next = enabled && !this.paused ? nextRun(cron, undefined, schedule.timezone) : null;
       return {
         ...schedule,
         cron,
@@ -300,7 +300,7 @@ export class Factory {
       // A schedule runs on the worker it names, the agent worker by default.
       const roleOf = (schedule) => this.scheduleRole(schedule);
       const due = newMinute
-        ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && this.workers.up(roleOf(schedule)) && cronMatches(parseCron(schedule.cron), now)
+        ? this.schedules().filter((schedule) => schedule.enabled && !schedule.running && this.workers.up(roleOf(schedule)) && cronMatches(parseCron(schedule.cron), now, schedule.timezone)
           && this.needsDef(schedule.def))
         : [];
       // A def that takes no readings calls no agent, so it waits for neither capacity nor budget.

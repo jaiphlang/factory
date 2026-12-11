@@ -17,7 +17,7 @@ import { SHIP_DEF } from "./ship.mjs";
 
 const AUDIT_DEF = "improvement_audit";
 
-const FIELDS = ["id", "title", "cron", "def", "args", "worker", "env", "enabled"];
+const FIELDS = ["id", "title", "cron", "timezone", "def", "args", "worker", "env", "enabled"];
 
 function fieldsOf(body) {
   const unknown = Object.keys(body).filter((key) => !FIELDS.includes(key));
@@ -83,6 +83,12 @@ export function scheduleChoices(factory) {
   return { flows, suggestions: suggestions(factory) };
 }
 
+// Sets the time zone a request names; "" or null clears it (server local time).
+function setZone(entry, timezone) {
+  if (timezone === null || timezone === "") delete entry.timezone;
+  else if (timezone !== undefined) entry.timezone = String(timezone);
+}
+
 // Sets the action fields a request names; "" or null clears worker, null or [] clears env.
 function setAction(entry, { def, args, worker, env }) {
   if (def !== undefined) entry.def = def;
@@ -96,8 +102,9 @@ function setAction(entry, { def, args, worker, env }) {
 const checkSaved = (factory, id) => (config) => checkAction(factory, config.schedules.find((schedule) => schedule.id === id));
 
 export async function createSchedule(factory, body, by = "human") {
-  const { id, title, cron, enabled, ...action } = fieldsOf(body);
+  const { id, title, cron, timezone, enabled, ...action } = fieldsOf(body);
   const entry = { id, ...(title === undefined ? {} : { title }), cron };
+  setZone(entry, timezone);
   setAction(entry, action);
   if (enabled !== undefined) entry.enabled = Boolean(enabled);
   return factory.writeSettings((raw) => {
@@ -110,7 +117,7 @@ export async function createSchedule(factory, body, by = "human") {
 
 export async function updateSchedule(factory, id, body, by = "human") {
   existing(factory, id);
-  const { id: newId = id, title, cron, enabled, ...action } = fieldsOf(body);
+  const { id: newId = id, title, cron, timezone, enabled, ...action } = fieldsOf(body);
   const rename = newId !== id;
   if (rename) notRunning(factory, id, "rename");
   const run = await factory.writeSettings((raw) => {
@@ -120,6 +127,7 @@ export async function updateSchedule(factory, id, body, by = "human") {
     entry.id = newId;
     if (title !== undefined) entry.title = title;
     if (cron !== undefined) entry.cron = String(cron);
+    setZone(entry, timezone);
     if (enabled !== undefined) entry.enabled = Boolean(enabled);
     setAction(entry, action);
   }, rename ? `Rename the ${id} schedule to ${newId}` : `Change the ${id} schedule`, checkSaved(factory, newId), by);

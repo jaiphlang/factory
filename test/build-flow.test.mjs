@@ -46,6 +46,7 @@ before(() => {
   writeFileSync(join(selectorDir, "affected-tests.mjs"), SELECTOR);
   for (const name of ["prompt", "verify"]) cpSync(join(home, "test", "fixtures", "build-flow", `${name}.test.jh`), join(work, "flows", `${name}.test.jh`));
   const skill = join(work, ".jaiph", "factory");
+  cpSync(join(home, "scorers"), join(skill, "scorers"), { recursive: true });
   mkdirSync(join(skill, "skills", "demo-skill"), { recursive: true });
   writeFileSync(join(skill, "skills.json"), JSON.stringify({ stages: { "demo-skill": ["build"] } }));
   writeFileSync(join(skill, "skills", "demo-skill", "SKILL.md"), "---\nname: demo-skill\ndescription: Shows how a demo is made\n---\nSteps.\n");

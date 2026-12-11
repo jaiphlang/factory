@@ -23,6 +23,7 @@
     "docker/",
     "demo/",
     "skills/",
+    "scorers/",
     "contract.json",
     "LICENSE",
     "NOTICE",

@@ -4,13 +4,15 @@
 import { api, awaitSave, Unauthorized } from "../lib/api.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
 import { hooks, ui } from "../lib/state.js";
+import { knownZone, zoneNames } from "../lib/cron.js";
 import { cronWidget } from "./cron-widget.js";
 import { commandButton } from "./parts.js";
 
 const slug = (text) => text.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 
 // The field a server message is about.
-const target = (message) => (/cron|minute|hour|day of|month/i.test(message) ? "cron-raw"
+const target = (message) => (/time ?zone/i.test(message) ? "sched-zone"
+  : /cron|minute|hour|day of|month/i.test(message) ? "cron-raw"
   : /worker/i.test(message) ? "sched-worker"
   : /flow|def|argument|takes|schedule a/i.test(message) ? "sched-flow"
   : /\bid\b|already exists|running|rename/i.test(message) ? "sched-id" : "sched-title");
@@ -32,7 +34,12 @@ export function scheduleForm(schedule, choices) {
   const draft = ui.scheduleForm;
   const start = schedule ?? draft.preset ?? {};
   const flowName = start.def ?? choices.flows[0]?.name ?? "";
-  const cron = cronWidget(draft.cron ?? start.cron ?? "0 2 * * *", (value) => { draft.cron = value; });
+  const zoneText = draft.timezone ?? start.timezone ?? "";
+  const cron = cronWidget(draft.cron ?? start.cron ?? "0 2 * * *", (value) => { draft.cron = value; }, knownZone(zoneText) ? zoneText : "");
+  // Empty is the server's local time; the server checks the name when it saves.
+  const zone = h("input", { type: "text", id: "sched-zone", "data-keep": "sched-zone", list: "sched-zones", value: zoneText, autocomplete: "off", placeholder: "Server local time",
+    oninput: () => { draft.timezone = zone.value; cron.setZone(knownZone(zone.value.trim()) ? zone.value.trim() : ""); } });
+  const zones = h("datalist", { id: "sched-zones" }, zoneNames().map((name) => h("option", { value: name })));
   const flow = h("select", { id: "sched-flow", "aria-label": "Flow", "data-keep": "sched-flow", onchange: () => paintAction() },
     choices.flows.map((entry) => h("option", { value: entry.name, selected: entry.name === flowName }, entry.name)));
   flow.value = flowName;
@@ -64,9 +71,12 @@ export function scheduleForm(schedule, choices) {
   async function submit(event) {
     event.preventDefault();
     failure.hidden = true;
-    for (const node of [title, id, flow, worker, cron.raw]) clearFieldError(node);
+    for (const node of [title, id, flow, worker, cron.raw, zone]) clearFieldError(node);
     const args = Object.fromEntries(params.querySelectorAll("input").filter((node) => node.value.trim()).map((node) => [node.attrs["data-arg"], node.value.trim()]));
     const body = { title: title.value.trim(), cron: cron.value(), def: flow.value, args, enabled: enabled.checked };
+    // An empty field sends nothing when adding, and clears a saved zone when editing.
+    if (zone.value.trim()) body.timezone = zone.value.trim();
+    else if (schedule?.timezone) body.timezone = null;
     // The agent worker is the default: only host is sent, and an edit back to agent clears it.
     if (flow.value !== "ship" && (worker.value === "host" || schedule?.worker === "host")) body.worker = worker.value;
     const wanted = id.value.trim() || slug(title.value);
@@ -78,7 +88,7 @@ export function scheduleForm(schedule, choices) {
       if (error instanceof Unauthorized) return hooks.login();
       // A refusal of an argument starts with the argument's name.
       const arg = params.querySelectorAll("input").find((node) => error.message.startsWith(`${node.attrs["data-arg"]} `));
-      const field = arg ?? [title, id, flow, worker, cron.raw].find((node) => node.attrs.id === target(error.message));
+      const field = arg ?? [title, id, flow, worker, cron.raw, zone].find((node) => node.attrs.id === target(error.message));
       if (field && !field.hidden) fieldError(field, error.message);
       else {
         failure.textContent = error.message;
@@ -93,7 +103,7 @@ export function scheduleForm(schedule, choices) {
 
   const cancel = () => { ui.scheduleForm = null; hooks.redraw(); };
   // Esc is for a form that holds nothing new: any edit (even to the cron) leaves Cancel to the mouse.
-  const texts = () => [...[title, id, worker, cron.raw, ...params.querySelectorAll("input")].map((node) => node.value), enabled.checked];
+  const texts = () => [...[title, id, worker, cron.raw, zone, ...params.querySelectorAll("input")].map((node) => node.value), enabled.checked];
   const untouched = JSON.stringify(texts());
   const form = h("form", { class: "panel", onsubmit: submit },
     h("h2", {}, schedule ? `Edit ${schedule.title}` : "New schedule"),
@@ -101,6 +111,8 @@ export function scheduleForm(schedule, choices) {
     h("div", { class: "field" }, h("label", { for: "sched-id" }, "Id"), id),
     h("div", { class: "field" }, h("label", { for: "sched-flow" }, "Flow"), h("div", { class: "row" }, flow, worker), note, params),
     h("div", { class: "field" }, h("label", { for: "cron-preset" }, "When"), cron.node),
+    h("div", { class: "field" }, h("label", { for: "sched-zone" }, "Time zone"), zone, zones,
+      h("div", { class: "hint" }, "The clock the schedule follows, like UTC or Europe/Warsaw. Empty follows the server's clock.")),
     h("div", { class: "field" }, h("label", { class: "check" }, enabled, " Enabled")),
     failure,
     h("div", { class: "row gap-top actions" },

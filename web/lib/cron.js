@@ -78,25 +78,60 @@ export function describe(text) {
   return `On the ${ordinal(model.dom)} of every month at ${at}`;
 }
 
-// The next `count` minutes after `from` the cron matches, in local time.
-// Day-of-month and day-of-week both restricted: either may match, as in cron.
-export function nextRuns(text, count = 3, from = new Date()) {
+const WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+// A formatter for `timeZone`, or null when there is none or it is unknown.
+function zoneFormatter(timeZone) {
+  if (!timeZone) return null;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short" });
+  } catch {
+    return null;
+  }
+}
+
+// Whether `timeZone` is a time zone name this browser knows.
+export const knownZone = (timeZone) => Boolean(zoneFormatter(timeZone));
+
+// The time zone names this browser knows, for suggestions.
+export function zoneNames() {
+  try {
+    return Intl.supportedValuesOf("timeZone");
+  } catch {
+    return ["UTC"];
+  }
+}
+
+// The next `count` minutes after `from` the cron matches, in `timeZone`
+// (an IANA name) or local time. As on the server (server/core/cron.mjs), it
+// walks real minutes and reads the wall clock, so a daylight-saving change
+// never skips a match. Both day fields restricted: either may match.
+export function nextRuns(text, count = 3, from = new Date(), timeZone = "") {
   const parsed = fields(text);
   if (!parsed) return [];
   const [minute, hour, dom, month, dow] = parsed.sets;
   const both = parsed.parts[2] !== "*" && parsed.parts[4] !== "*";
+  const zone = zoneFormatter(timeZone);
+  const clock = (at) => {
+    if (!zone) return { minute: at.getMinutes(), hour: at.getHours(), day: at.getDate(), month: at.getMonth() + 1, weekday: at.getDay() };
+    const parts = Object.fromEntries(zone.formatToParts(at).map((part) => [part.type, part.value]));
+    return { minute: Number(parts.minute), hour: Number(parts.hour), day: Number(parts.day), month: Number(parts.month), weekday: WEEKDAYS[parts.weekday] };
+  };
   const out = [];
-  const at = new Date(from.getTime());
-  at.setSeconds(0, 0);
-  at.setMinutes(at.getMinutes() + 1);
-  for (let guard = 0; out.length < count && guard < 4 * 366 * 24 * 60; guard += 1) {
-    const day = both ? dom.has(at.getDate()) || dow.has(at.getDay()) : dom.has(at.getDate()) && dow.has(at.getDay());
-    if (!month.has(at.getMonth() + 1) || !day) at.setHours(24, 0, 0, 0);
-    else if (!hour.has(at.getHours())) at.setHours(at.getHours() + 1, 0, 0, 0);
-    else if (!minute.has(at.getMinutes())) at.setMinutes(at.getMinutes() + 1);
+  const start = new Date(from.getTime());
+  start.setSeconds(0, 0);
+  let at = start.getTime() + 60_000;
+  const limit = from.getTime() + 4 * 366 * 24 * 3600 * 1000;
+  while (out.length < count && at < limit) {
+    const now = clock(new Date(at));
+    const day = both ? dom.has(now.day) || dow.has(now.weekday) : dom.has(now.day) && dow.has(now.weekday);
+    const toHour = 60 - now.minute;
+    if (!month.has(now.month) || !day) at += Math.max(24 * 60 - (now.hour * 60 + now.minute) - 120, toHour) * 60_000;
+    else if (!hour.has(now.hour)) at += toHour * 60_000;
+    else if (!minute.has(now.minute)) at += 60_000;
     else {
-      out.push(new Date(at.getTime()));
-      at.setMinutes(at.getMinutes() + 1);
+      out.push(new Date(at));
+      at += 60_000;
     }
   }
   return out;

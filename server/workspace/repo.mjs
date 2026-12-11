@@ -16,7 +16,7 @@ import { applyFlowsSetting } from "./config.mjs";
 import { AheadCache, aheadOf, cloneHead } from "./refs.mjs";
 
 // What `jaiph-factory init` copies into a repository.
-export const SHIPPED = ["flows", "skills"];
+export const SHIPPED = ["flows", "skills", "scorers"];
 
 export function sha256(data) {
   return createHash("sha256").update(data).digest("hex");
@@ -202,7 +202,7 @@ export class Repo {
 
   // Shipped workflow files whose shipped version changed since they were
   // copied into this repository.
-  // Where a shipped file ("flows/x.jh", "skills/…") lives in this
+  // Where a shipped file ("flows/x.jh", "skills/…", "scorers/…") lives in this
   // repository: shipped flows go to the workflows directory.
   localShippedPath(key) {
     return key.startsWith("flows/") ? `${this.config.flowsRel}/${key.slice(6)}` : `.jaiph/factory/${key}`;
@@ -211,7 +211,7 @@ export class Repo {
   // The shipped name of a repository path, or null.
   shippedKeyFor(path) {
     if (path.startsWith(`${this.config.flowsRel}/`)) return `flows/${path.slice(this.config.flowsRel.length + 1)}`;
-    return path.startsWith(".jaiph/factory/skills/") ? path.slice(".jaiph/factory/".length) : null;
+    return SHIPPED.some((part) => part !== "flows" && path.startsWith(`.jaiph/factory/${part}/`)) ? path.slice(".jaiph/factory/".length) : null;
   }
 
   shippedDrift() {

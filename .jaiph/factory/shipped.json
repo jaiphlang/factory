@@ -43,6 +43,8 @@
     "skills/ui-density/navigation.md": "65e0c6b4eac351bfcdf539d3d0ef9f2fc4c46b667cf92dacd34e805c0af627ec",
     "skills/ui-density/tables.md": "d78178326fee4e7acc25ac5d3ba2c82f0006fe8c8e45d43b162eac7b93f87117",
     "flows/agents.jh": "21549be9005b520240cb66be90a63642befef8cdb2da4a9cff55755a350f5baa",
-    "flows/agents.test.jh": "5323ac4435cb176b7b1506042a1c0b8b093a668557f172c19af1c59ffc83e9d6"
+    "flows/agents.test.jh": "5323ac4435cb176b7b1506042a1c0b8b093a668557f172c19af1c59ffc83e9d6",
+    "scorers/confidence/scorer.md": "9c6493e1f79daa7d5069ccc318359bedb90acd682167922ff627a638248211a3",
+    "scorers/quality/scorer.md": "b05f81a86200ff82fa971db50908a2c58837232337e15fb4501970fab30e9e9d"
   }
 }

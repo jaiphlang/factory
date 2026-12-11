@@ -16,7 +16,8 @@
 
 - `id`: lowercase letters, digits, `-` or `_`, unique among the schedules.
 - `title`: optional; defaults to the id.
-- `cron`: five fields (minute, hour, day of month, month, day of week) in the server's local time zone, with `*`, lists, ranges and steps. Each field is checked against its range.
+- `cron`: five fields (minute, hour, day of month, month, day of week), with `*`, lists, ranges and steps. Each field is checked against its range.
+- `timezone`: optional. An IANA time zone name such as `"UTC"` or `"Europe/Warsaw"`, checked when the file is saved or loaded. The cron reads the wall clock in that zone. Without it, the cron follows the server's local time. Across a daylight-saving change, a time that does not exist that day (02:30 when clocks jump from 02:00 to 03:00) is skipped, and one that happens twice runs twice. `"UTC"` avoids both, and matches schedules in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec).
 - `def`: a def `factory.jh` exports, with `args`, the values of its parameters. A parameter left out is passed as `""`; `readings` is filled in by the factory.
 - `worker`: optional, `"agent"` (the default) or `"host"`. See [the two workers](#the-two-workers).
 - `env`: optional, only with `"worker": "host"`: names of the factory's own environment variables that only this schedule's runs receive. See [per-schedule environment](#per-schedule-environment).

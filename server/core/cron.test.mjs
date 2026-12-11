@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cronMatches, nextRun, parseCron } from "./cron.mjs";
+import { checkTimeZone, cronMatches, nextRun, parseCron } from "./cron.mjs";
 
 const at = (text) => new Date(text);
 
@@ -40,4 +40,30 @@ test("rejects malformed expressions", () => {
   assert.throws(() => parseCron("61 * * * *"), /out of range/);
   assert.throws(() => parseCron("a * * * *"), /invalid minute/);
   assert.throws(() => parseCron("*/0 * * * *"), /invalid step/);
+});
+
+test("a time zone moves the wall clock the cron reads", () => {
+  const cron = parseCron("0 9 * * 1");
+  const instant = new Date("2026-12-14T08:00:00Z"); // a Monday, 09:00 in Warsaw (CET)
+  assert.equal(cronMatches(cron, instant, "Europe/Warsaw"), true);
+  assert.equal(cronMatches(cron, instant, "UTC"), false);
+  assert.equal(nextRun("0 2 * * *", new Date("2026-11-14T13:05:10Z"), "UTC").toISOString(), "2026-11-15T02:00:00.000Z");
+  assert.equal(nextRun("0 2 * * *", new Date("2026-11-14T13:05:10Z"), "Asia/Kolkata").toISOString(), "2026-11-14T20:30:00.000Z");
+  assert.equal(nextRun("0 0 31 2 *", new Date("2026-11-14T13:00:00Z"), "UTC"), null);
+});
+
+test("across daylight saving, a missing wall-clock minute is skipped and midnight is not", () => {
+  // Europe/Warsaw jumps from 02:00 to 03:00 on 2027-03-28.
+  assert.equal(nextRun("30 2 * * *", new Date("2027-03-27T12:00:00Z"), "Europe/Warsaw").toISOString(), "2027-03-29T00:30:00.000Z");
+  assert.equal(nextRun("0 0 * * *", new Date("2027-03-27T23:30:00Z"), "Europe/Warsaw").toISOString(), "2027-03-28T22:00:00.000Z");
+  // On 2027-10-31 it falls back from 03:00 to 02:00: 02:30 happens twice.
+  const first = nextRun("30 2 * * *", new Date("2027-10-30T12:00:00Z"), "Europe/Warsaw");
+  assert.equal(first.toISOString(), "2027-10-31T00:30:00.000Z");
+  assert.equal(nextRun("30 2 * * *", first, "Europe/Warsaw").toISOString(), "2027-10-31T01:30:00.000Z");
+});
+
+test("an unknown time zone is refused", () => {
+  assert.doesNotThrow(() => checkTimeZone("UTC"));
+  assert.throws(() => checkTimeZone("Mars/Olympus"), /unknown time zone "Mars\/Olympus"/);
+  assert.throws(() => checkTimeZone(""), /time zone must be a name/);
 });

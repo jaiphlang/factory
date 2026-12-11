@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseCron } from "../core/cron.mjs";
+import { parseCron, zoneField } from "../core/cron.mjs";
 import { validateContext } from "./context.mjs";
 import { RETENTION_DEFAULTS, adoptPolicyKeys, heldEnvNames, installShipEnv, migratePolicy, policyKeyNote, validateEnvNames, validateRetention, writeShipEnvNames } from "./retention.mjs";
 import { announceToken, createToken, readToken, resolveToken, tokenFile } from "./token.mjs";
@@ -101,11 +101,11 @@ export function validatePolicy(policy) {
   return policy;
 }
 
-// A schedule runs one exported def of the served workflows on its cron,
-// with `args`, on the worker it names: "agent" (the default, where agents
-// run) or "host" (no agent credential; the factory's API address, and the
-// `env` names only its runs receive). The factory names no schedule def
-// (docs/schedules.md). The def is checked against the workflows when they
+// A schedule runs one exported def of the served workflows on its cron (in
+// its timezone, else local time), with `args`, on its worker: "agent" (the
+// default, where agents run) or "host" (no agent credential; the API address,
+// and the `env` names only its runs receive). The factory names no schedule
+// def (docs/schedules.md). The def is checked against the workflows when they
 // load (main.mjs) and when the API changes a schedule.
 const SCHEDULE_WORKERS = ["agent", "host"];
 function validateSchedule(schedule) {
@@ -133,7 +133,7 @@ function validateSchedule(schedule) {
     args: args ?? {},
     ...(worker === "host" ? { worker } : {}),
     ...(names.length ? { env: names } : {}),
-    cron: schedule.cron,
+    cron: schedule.cron, ...zoneField(schedule.timezone, `schedule "${id}" timezone: `),
     enabled: schedule.enabled !== false,
   };
 }
@@ -315,7 +315,7 @@ export function applyFlowsSetting(config, value = DEFAULT_FLOWS) {
   const rel = String(value ?? "").replace(/\/+$/, "");
   const parts = rel.split("/");
   if (!rel || rel.startsWith("/") || parts.some((part) => !part || part === "." || part === "..")
-    || rel.startsWith(".jaiph/runs") || rel.startsWith(".jaiph/factory/state") || rel.startsWith(".jaiph/factory/skills")) {
+    || rel.startsWith(".jaiph/runs") || rel.startsWith(".jaiph/factory/state") || rel.startsWith(".jaiph/factory/skills") || rel.startsWith(".jaiph/factory/scorers")) {
     throw new Error(`"flows" must be a directory inside the repository, like flows or .jaiph/factory/flows; got "${value}"`);
   }
   config.flowsRel = rel;

@@ -56,6 +56,7 @@ function shippedFiles(home) {
   const out = {};
   walk(join(home, "flows"), "flows", out);
   walk(join(home, "skills"), "skills", out);
+  walk(join(home, "scorers"), "scorers", out);
   return out;
 }
 
@@ -88,7 +89,7 @@ function flowsDirectory(factoryJson) {
 
 function localOf(key, flows) {
   if (key.startsWith("flows/")) return `${flows}/${key.slice("flows/".length)}`;
-  if (key.startsWith("skills/")) return `.jaiph/factory/${key}`;
+  if (key.startsWith("skills/") || key.startsWith("scorers/")) return `.jaiph/factory/${key}`;
   return "";
 }
 

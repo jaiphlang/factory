@@ -27,3 +27,32 @@ test "a repair's answer replaces the build's scores and excerpts and keeps its s
   expect_contain out "\"key_changes\": []"
   expect_not_contain out "Retry path untested."
 }
+
+# The rubrics live in the Open Factory Spec scorer files under
+# .jaiph/factory/scorers; the prompt gets the body, not the frontmatter.
+def rubric_of(name) {
+  common.scorer_rubric(name) catch (err) {
+    return "failed: ${err}"
+  }
+  return common.scorer_rubric(name)
+}
+
+test "a scorer's rubric is the body after its frontmatter" {
+  const out = rubric_of("quality")
+  expect_contain out "a maintainer would accept"
+  expect_not_contain out "passingScore"
+  expect_not_contain out "failed:"
+}
+
+test "the confidence fields carry the confidence scorer's bands" {
+  const out = common.confidence_rubric()
+  expect_contain out "confidence_score: a whole number from 1 to 10."
+  expect_contain out "    Any open assumption about the requirements caps it at 5."
+  expect_contain out "confidence_reason:"
+}
+
+test "a missing scorer fails the step and names the file" {
+  const out = rubric_of("no-such-scorer")
+  expect_contain out "failed:"
+  expect_contain out ".jaiph/factory/scorers/no-such-scorer/scorer.md"
+}

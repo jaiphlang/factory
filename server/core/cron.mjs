@@ -1,7 +1,10 @@
 // Five-field cron expressions (minute hour day-of-month month day-of-week),
-// evaluated in the process's local time zone. Supports "*", lists, ranges,
-// and steps. Day-of-week 0 and 7 are both Sunday. When both day fields are
-// restricted, a date matches when either does, as in classic cron.
+// evaluated in an IANA time zone ("UTC", "Europe/Warsaw"), or in the
+// process's local time zone when none is given. Supports "*", lists,
+// ranges, and steps. Day-of-week 0 and 7 are both Sunday. When both day
+// fields are restricted, a date matches when either does, as in classic
+// cron. Across a daylight-saving change, a wall-clock minute that does not
+// exist never matches and one that happens twice matches twice.
 
 const FIELDS = [
   { name: "minute", min: 0, max: 59 },
@@ -53,46 +56,81 @@ export function parseCron(expression) {
   };
 }
 
-export function cronMatches(cron, date) {
-  if (!cron.minute.has(date.getMinutes())) return false;
-  if (!cron.hour.has(date.getHours())) return false;
-  if (!cron.month.has(date.getMonth() + 1)) return false;
-  const dom = cron.dayOfMonth.has(date.getDate());
-  const dow = cron.dayOfWeek.has(date.getDay());
+const formatters = new Map();
+
+function formatterFor(timeZone) {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short",
+    });
+    formatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+// Throws unless `timeZone` is a time zone name this runtime knows; the
+// message starts with `label`.
+export function checkTimeZone(timeZone, label = "") {
+  if (typeof timeZone !== "string" || !timeZone.trim()) throw new Error(`${label}time zone must be a name like UTC or Europe/Warsaw`);
+  try {
+    formatterFor(timeZone);
+  } catch {
+    throw new Error(`${label}unknown time zone "${timeZone}": use an IANA name like UTC or Europe/Warsaw`);
+  }
+}
+
+// `{ timezone }` for a schedule that names one (checked), `{}` for none.
+export function zoneField(timeZone, label = "") {
+  if (timeZone === undefined) return {};
+  checkTimeZone(timeZone, label);
+  return { timezone: timeZone };
+}
+
+const WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+// The wall clock at `date` in `timeZone` (local time when none).
+function wallClock(date, timeZone) {
+  if (!timeZone) {
+    return { minute: date.getMinutes(), hour: date.getHours(), day: date.getDate(), month: date.getMonth() + 1, weekday: date.getDay() };
+  }
+  const parts = Object.fromEntries(formatterFor(timeZone).formatToParts(date).map((part) => [part.type, part.value]));
+  return { minute: Number(parts.minute), hour: Number(parts.hour), day: Number(parts.day), month: Number(parts.month), weekday: WEEKDAYS[parts.weekday] };
+}
+
+function dayMatches(cron, clock) {
+  if (!cron.month.has(clock.month)) return false;
+  const dom = cron.dayOfMonth.has(clock.day);
+  const dow = cron.dayOfWeek.has(clock.weekday);
   if (cron.domRestricted && cron.dowRestricted) return dom || dow;
   return dom && dow;
 }
 
-// First matching minute strictly after `after`, or null when none exists in
-// the next four years (for example "0 0 31 2 *").
-export function nextRun(expression, after = new Date()) {
-  const cron = typeof expression === "string" ? parseCron(expression) : expression;
-  const candidate = new Date(after.getTime());
-  candidate.setSeconds(0, 0);
-  candidate.setMinutes(candidate.getMinutes() + 1);
-  const limit = after.getTime() + 4 * 366 * 24 * 3600 * 1000;
-  while (candidate.getTime() < limit) {
-    if (!cron.month.has(candidate.getMonth() + 1)) {
-      candidate.setMonth(candidate.getMonth() + 1, 1);
-      candidate.setHours(0, 0, 0, 0);
-    } else if (!cronMatches(cron, dayProbe(cron, candidate))) {
-      candidate.setDate(candidate.getDate() + 1);
-      candidate.setHours(0, 0, 0, 0);
-    } else if (!cron.hour.has(candidate.getHours())) {
-      candidate.setHours(candidate.getHours() + 1, 0, 0, 0);
-    } else if (!cron.minute.has(candidate.getMinutes())) {
-      candidate.setMinutes(candidate.getMinutes() + 1);
-    } else {
-      return candidate;
-    }
-  }
-  return null;
+export function cronMatches(cron, date, timeZone) {
+  const clock = wallClock(date, timeZone);
+  return cron.minute.has(clock.minute) && cron.hour.has(clock.hour) && dayMatches(cron, clock);
 }
 
-// A copy of `date` moved to a minute and hour the cron accepts, so that
-// cronMatches() answers only the "is this day acceptable" question.
-function dayProbe(cron, date) {
-  const probe = new Date(date.getTime());
-  probe.setHours([...cron.hour][0], [...cron.minute][0], 0, 0);
-  return probe;
+const MINUTE = 60 * 1000;
+
+// First matching minute strictly after `after`, or null when none exists in
+// the next four years (for example "0 0 31 2 *"). It walks real minutes and
+// reads the wall clock at each, so a daylight-saving change cannot make it
+// skip a match: a day that does not match jumps to two hours before its
+// midnight (no zone shifts by more), then an hour at a time.
+export function nextRun(expression, after = new Date(), timeZone = undefined) {
+  const cron = typeof expression === "string" ? parseCron(expression) : expression;
+  const start = new Date(after.getTime());
+  start.setSeconds(0, 0);
+  let at = start.getTime() + MINUTE;
+  const limit = after.getTime() + 4 * 366 * 24 * 3600 * 1000;
+  while (at < limit) {
+    const clock = wallClock(new Date(at), timeZone);
+    const toHour = 60 - clock.minute;
+    if (!dayMatches(cron, clock)) at += Math.max(24 * 60 - (clock.hour * 60 + clock.minute) - 120, toHour) * MINUTE;
+    else if (!cron.hour.has(clock.hour)) at += toHour * MINUTE;
+    else if (!cron.minute.has(clock.minute)) at += MINUTE;
+    else return new Date(at);
+  }
+  return null;
 }

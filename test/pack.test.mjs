@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const ROOTS = ["bin", "server", "web", "flows", "docker", "demo", "skills", "docs"];
+const ROOTS = ["bin", "server", "web", "flows", "docker", "demo", "skills", "scorers", "docs"];
 const FILES = [
   "contract.json",
   "LICENSE",
@@ -55,7 +55,7 @@ function allowlist() {
 test("npm pack ships the allowlist, including factory.config.json and flow tests, and not unit tests or fixtures", () => {
   const declared = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).files;
   assert.ok(declared.includes("factory.config.json"), "package.json files ships factory.config.json");
-  for (const entry of ["bin/", "server/", "web/", "flows/", "docker/", "demo/", "skills/", "contract.json", "LICENSE", "NOTICE", "THIRD-PARTY.md", "README.md", "docs/"]) {
+  for (const entry of ["bin/", "server/", "web/", "flows/", "docker/", "demo/", "skills/", "scorers/", "contract.json", "LICENSE", "NOTICE", "THIRD-PARTY.md", "README.md", "docs/"]) {
     assert.ok(declared.includes(entry), `package.json files is missing ${entry}`);
   }
   assert.ok(!declared.some((entry) => entry === "test/" || entry.startsWith(".github") || entry.startsWith(".jaiph")));

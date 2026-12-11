@@ -10,8 +10,10 @@ const LABELS = { hourly: "Hourly", daily: "Daily", weekdays: "Weekdays", weekly:
 const CUSTOM = "custom";
 const pad = (value) => String(value).padStart(2, "0");
 
-// Returns { node, value(), raw } where raw is the Advanced input.
-export function cronWidget(initial, onChange = () => {}) {
+// Returns { node, value(), raw, setZone() } where raw is the Advanced input
+// and setZone(name) sets the time zone the next runs are counted in.
+export function cronWidget(initial, onChange = () => {}, timeZone = "") {
+  let zone = timeZone;
   let model = parseModel(initial) ?? { preset: "daily", minute: 0, hour: 2, days: [1], dom: 1 };
   let custom = parseModel(initial) === null && initial !== "";
   const raw = h("input", { type: "text", class: "mono", id: "cron-raw", "data-keep": "cron-raw", "aria-label": "Cron expression", value: initial || buildCron(model), autocomplete: "off" });
@@ -43,7 +45,7 @@ export function cronWidget(initial, onChange = () => {}) {
     dom.hidden = kind !== "monthly";
     days.hidden = kind !== "weekly";
     const text = raw.value.trim();
-    const next = nextRuns(text, 3);
+    const next = nextRuns(text, 3, new Date(), zone);
     summary.replaceChildren(document.createTextNode(`${describe(text)}${next.length ? `. Next: ${next.map((at) => clock(at.toISOString())).join(" · ")}` : ""}`));
   }
 
@@ -93,5 +95,6 @@ export function cronWidget(initial, onChange = () => {}) {
     days,
     summary,
     h("details", {}, h("summary", {}, "Advanced"), h("label", { for: "cron-raw" }, "Cron (minute hour day month weekday)"), raw));
-  return { node, raw, preset, nodes, value: () => raw.value.trim() };
+  const setZone = (name) => { zone = name; show(); };
+  return { node, raw, preset, nodes, setZone, value: () => raw.value.trim() };
 }

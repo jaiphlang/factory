@@ -19,8 +19,41 @@ export def ui_text_rules() {
 }
 
 export def confidence_rubric() {
-  return prompts.confidence_rubric()
+  const bands = scorer_rubric("confidence")
+  return prompts.confidence_rubric(bands)
 }
+
+# The reviewer's quality rubric, from .jaiph/factory/scorers/quality.
+export def quality_rubric() {
+  return scorer_rubric("quality")
+}
+
+# Prints the rubric of scorer $1: the body of
+# .jaiph/factory/scorers/$1/scorer.md after its YAML frontmatter, in the
+# Open Factory Spec scorer format (docs/scores.md#the-scorer-files). A
+# missing scorer, or one without a rubric, fails the step: a prompt that
+# asks for a score with no rubric would still get an answer.
+export script scorer_rubric = python3'''
+  import os
+  import sys
+
+  name = sys.argv[1]
+  rel = f".jaiph/factory/scorers/{name}/scorer.md"
+  path = os.path.join(os.environ["JAIPH_WORKSPACE"], rel)
+  try:
+      with open(path, encoding="utf-8", newline="") as handle:
+          text = handle.read().replace("\r\n", "\n").replace("\r", "\n")
+  except OSError:
+      sys.exit(f"the {name} scorer is missing: add {rel} (the factory ships one; the Flows page offers it as a new shipped file)")
+  lines = text.split("\n")
+  if lines[0].strip() != "---" or "---" not in [line.strip() for line in lines[1:]]:
+      sys.exit(f"{rel} must open with a --- line and close its frontmatter with another")
+  close = 1 + [line.strip() for line in lines[1:]].index("---")
+  body = "\n".join(lines[close + 1:]).strip()
+  if not body:
+      sys.exit(f"{rel} has no rubric after its frontmatter")
+  print(body)
+'''
 
 # Prints directory $1 relative to the repository the script runs in. The
 # workflows pass their own ${module.dir}, so they know where they live

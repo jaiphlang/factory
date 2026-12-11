@@ -1,7 +1,8 @@
 #
 # Shared roles and rules the steps interpolate into prompts.
 # One wording each: AGENT.md repeats ui_text_rules, and the score rubric
-# explains the fields of the build's typed answer (build.jh).
+# explains the fields of the build's typed answer (build.jh). The score
+# bands themselves live in the scorer files (.jaiph/factory/scorers).
 #
 export script effort_note = '''
   case "$1" in
@@ -37,19 +38,15 @@ export script ui_text_rules = '''
   TEXT
 '''
 
+# $1 is the rubric of the confidence scorer
+# (.jaiph/factory/scorers/confidence/scorer.md; common.scorer_rubric).
 export script confidence_rubric = '''
   cat <<'TEXT'
   Score your confidence in this patch in your JSON answer:
   - confidence_score: a whole number from 1 to 10.
-    9-10: the request is unambiguous, and the change is complete and proven
-    by tests that cover it.
-    7-8: you understood the request and the change works, with a small gap
-    you can name.
-    5-6: it works as far as you can tell, but part of it is unproven, or you
-    made a guess.
-    3-4: you had to guess what is wanted, or the change is only partly done.
-    1-2: you could not build what the plan asks.
-    Any open assumption about the requirements caps it at 5.
+  TEXT
+  printf '%s\n' "$1" | sed 's/^/    /'
+  cat <<'TEXT'
   - confidence_reason: what your doubt is mostly about: "requirements"
     (what is wanted), "implementation" (whether the change works), or
     "none".

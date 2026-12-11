@@ -70,7 +70,7 @@ Not stages.
 - [`lib/usage.jh`](lib/usage.jh) — reads Claude's usage and whether Cursor can log in.
 - [`lib/git.jh`](lib/git.jh) — scratch clones, patches, rollback, saved files.
 - [`lib/history.jh`](lib/history.jh) — rewriting the factory's history for sync and undo: replay, `recover`, the bundle, the inverse patch.
-- [`lib/common.jh`](lib/common.jh) — JSON, skills index.
+- [`lib/common.jh`](lib/common.jh) — JSON, skills index, the scorers' rubrics.
 - [`lib/excerpts.jh`](lib/excerpts.jh) — how the builder names its `key_changes`.
-- [`lib/prompts.jh`](lib/prompts.jh) — shared wording: effort, writing style, UI text rules, confidence rubric.
+- [`lib/prompts.jh`](lib/prompts.jh) — shared wording: effort, writing style, UI text rules, the confidence answer's fields.
 - [`lib/contract.jh`](lib/contract.jh) — the running factory's def contract, checked before a workflow change lands.

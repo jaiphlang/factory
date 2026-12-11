@@ -10,7 +10,13 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Summary
 
+- **Score rubrics in their own files:** The builder's confidence rubric and the reviewer's quality rubric moved out of the prompts into `.jaiph/factory/scorers/confidence/scorer.md` and `.jaiph/factory/scorers/quality/scorer.md`. These are files in the Open Factory Spec scorer format, and you edit them on the Flows page. The gates still use the Settings values.
+- **Schedule time zones:** A schedule can name a `timezone` such as `UTC`. Without one, it follows the server's local time, as before.
+
 ### All changes
+
+- Scorers: `init` copies `scorers/`. The build, rewire and review prompts read their rubrics from the scorer files, and a missing or empty scorer fails the step, naming the file. The Flows page and the workflow-upgrade issue list the scorers as shipped files ([scores](docs/scores.md#the-scorer-files)).
+- Schedules: an optional `timezone` in `factory.json` and the schedules API, a Time zone field on the schedule form, and the zone shown beside the cron. The form's next-run preview counts in that zone ([schedules](docs/schedules.md#in-factoryjson)).
 
 ## [0.1.0] - 2026-12-08
 
