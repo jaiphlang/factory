@@ -51,7 +51,8 @@ test("a settings save writes the new policy names and drops the old ones", async
   assert.equal(policy.auto_land_max_lines, 50);
   assert.equal(policy.check_batch, 3);
   assert.equal(policy.max_agents, 6);
-  assert.equal(policy.risk_threshold, 4);
+  assert.equal(policy.min_safety, 7, "risk_threshold 4 is written as min_safety 11 - 4");
+  assert.equal("risk_threshold" in policy, false);
   assert.equal("auto_merge" in policy, false);
   assert.equal("auto_merge_max_lines" in policy, false);
   assert.equal("merge_batch" in policy, false);

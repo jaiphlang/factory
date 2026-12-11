@@ -20,9 +20,9 @@ Colours come from the [uchu](https://uchu.style/) palette, defined once as `--uc
 
 Every tag starts with a capital letter (`chip()` in `web/lib/format.js` does it). Each kind of tag reads only its own tokens, defined separately in the light `:root` block and the `[data-theme="dark"]` block, so no outer rule can tint it.
 
-### Risk and priority, 1 to 10
+### Safety and priority, 1 to 10
 
-The pre-uchu scale on uchu colours. Priority uses the same scale: lowest 1, low 3, medium 5, high 8, very high 10.
+The pre-uchu scale on uchu colours, as an attention step. Safety takes step 11 − safety, so safety 10 is the plain tag and safety 1 is red. Priority uses the same scale: lowest 1, low 3, medium 5, high 8, very high 10.
 
 | Step | Light (fill / text / border) | Dark |
 | --- | --- | --- |
@@ -38,11 +38,11 @@ Up to step 5 only the text and border strengthen on the plain fill. The red blen
 
 ### Scores, 1 to 10
 
-Confidence and quality are a scale from poor (red) through average (yellow) to good (green). Every step is derived from four anchors built like risk 10 (the hue as text, a 12% tint as fill, a 35% blend as border): red (the same as risk 10), orange, yellow and green.
+Confidence and quality are a scale from poor (red) through average (yellow) to good (green). Every step is derived from four anchors built like step 10 (the hue as text, a 12% tint as fill, a 35% blend as border): red (the same as step 10), orange, yellow and green.
 
 | Step | Fill and border | Text (light) |
 | --- | --- | --- |
-| 1 | red (risk 10) | red-6 |
+| 1 | red (step 10) | red-6 |
 | 2 | half red, half orange | red-6 |
 | 3 | orange | orange-7 |
 | 4 | 40% orange, 60% yellow | orange-7 |

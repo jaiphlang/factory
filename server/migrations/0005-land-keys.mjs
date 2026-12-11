@@ -6,12 +6,16 @@
 
 import { existsSync, readFileSync } from "node:fs";
 
-import { POLICY_RENAMES } from "../core/policy-keys.mjs";
-
 export const id = "0005-land-keys";
 export const touches = ["factory.json", "ledger"];
 
-const RENAMED = new Map(POLICY_RENAMES);
+// This migration's own renames, fixed when it shipped. Later renames in
+// core/policy-keys.mjs get their own migration (0009 for risk_threshold).
+const LAND_RENAMES = [
+  ["auto_merge", "auto_land"],
+  ["auto_merge_max_lines", "auto_land_max_lines"],
+  ["merge_batch", "check_batch"],
+];
 
 function taken(oldKey, newKey, value) {
   if (newKey === "auto_land") {
@@ -25,6 +29,13 @@ function taken(oldKey, newKey, value) {
 // A new object. `raw` is left as it was. `changed` is false when none of
 // the names this migration knows are present.
 export function rewriteLandKeys(raw) {
+  return rewritePolicyKeys(raw, LAND_RENAMES, taken);
+}
+
+// Renames each [old, new] policy key of `renames` in `raw`; `take(old, new,
+// value)` checks the value and gives the one the new key stores.
+export function rewritePolicyKeys(raw, renames, take) {
+  const RENAMED = new Map(renames);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("factory.json must be a JSON object");
   const policy = raw.policy;
   if (!policy || typeof policy !== "object" || Array.isArray(policy)) return { next: raw, summary: "", changed: false };
@@ -37,7 +48,7 @@ export function rewriteLandKeys(raw) {
       continue;
     }
     if (!Object.hasOwn(policy, newKey)) {
-      nextPolicy[newKey] = taken(name, newKey, item);
+      nextPolicy[newKey] = take(name, newKey, item);
       parts.push(`policy.${name} is now policy.${newKey}`);
     } else parts.push(`removed policy.${name} because policy.${newKey} is already set`);
   }
@@ -47,7 +58,13 @@ export function rewriteLandKeys(raw) {
   return { next, summary: parts.join("; "), changed: true };
 }
 
-export async function up(ctx) {
+export function up(ctx) {
+  return commitFactoryRewrite(ctx, rewriteLandKeys);
+}
+
+// Reads the clone's factory.json, applies `rewrite` and commits the file
+// alone with one Activity note; nothing when there is nothing to rename.
+export async function commitFactoryRewrite(ctx, rewrite) {
   if (!ctx.factoryJson || !existsSync(ctx.factoryJson)) return;
   let text;
   try {
@@ -61,7 +78,7 @@ export async function up(ctx) {
   } catch {
     throw new Error("factory.json is not valid JSON");
   }
-  const rewritten = rewriteLandKeys(raw);
+  const rewritten = rewrite(raw);
   if (!rewritten.changed) return;
   const content = `${JSON.stringify(rewritten.next, null, 2)}\n`;
   if (content === text) return;

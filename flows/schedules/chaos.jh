@@ -5,7 +5,7 @@
 # "skipped" and files nothing. Nothing here fixes anything. A failing run
 # gets one agent step that reads the seed and the log and writes the issue
 # text; the control plane files that as a normal issue for triage, review
-# and the risk gates.
+# and the safety gates.
 #
 import "../lib/common.jh" as common
 import "../lib/git.jh" as git

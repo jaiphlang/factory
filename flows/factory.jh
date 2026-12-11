@@ -75,8 +75,8 @@ export def triage(id, title, body, context, readings) {
 # assumptions, key_changes}. The change is published as the artifact
 # changes.patch. `feedback`
 # is requested changes or ""; `prior_patch` is the path of the previous
-# attempt's patch or "". `tier` is "deep" from agents.jh's deep_from_risk
-# up and "quick" below it, by the issue's risk; `effort` is triage's choice.
+# attempt's patch or "". `tier` is "deep" up to agents.jh's deep_up_to_safety
+# and "quick" above it, by the issue's safety; `effort` is triage's choice.
 export def build(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings) {
   return build_stage.main(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings)
 }

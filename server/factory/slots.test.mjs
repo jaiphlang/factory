@@ -74,8 +74,8 @@ test("free slots go round the stages; nothing is kept for triage", async () => {
 
 test("a full deep tier holds high-risk builds while quick work starts", async () => {
   const issues = [
-    { id: "I-1", state: "ready", risk: 8 }, { id: "I-2", state: "ready", risk: 2 },
-    { id: "I-3", state: "queued" }, { id: "I-4", state: "built", risk: 8 },
+    { id: "I-1", state: "ready", safety: 3 }, { id: "I-2", state: "ready", safety: 9 },
+    { id: "I-3", state: "queued" }, { id: "I-4", state: "built", safety: 3 },
   ];
   const { factory, started } = slotFactory(issues, { slots: 4 });
   const last = { ok: true, why: "Claude's week is at 88% (limit 85% for deep work)", tiers: { deep: "", quick: "claude:sonnet" } };

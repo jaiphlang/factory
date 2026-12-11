@@ -6,13 +6,13 @@
 import { ActionError } from "../core/errors.mjs";
 import { checkForm } from "../core/form.mjs";
 import { isPriority, normalizePriority, recordFieldChange } from "./fields.mjs";
-import { normalizeRisk } from "../core/risk.mjs";
+import { readSafety } from "../core/safety.mjs";
 import { statusOf } from "../core/status.mjs";
 import { clip } from "../core/text.mjs";
 import { auditOrigin } from "./audits.mjs";
 
 // For stages.mjs, which is at its import cap: the tier build and review get.
-export { riskTier } from "./agent-policy.mjs";
+export { safetyTier } from "./agent-policy.mjs";
 
 // States after which nothing more happens to an issue.
 export const CLOSED_STATES = ["done", "reverted", "rejected", "split"];
@@ -47,7 +47,7 @@ export async function createFlowEdit(factory, instruction, by = "human") {
   const title = `Edit flows: ${text.split("\n")[0]}`.slice(0, 120);
   // A workflow edit skips triage: the instruction is the plan, and the
   // result always goes to a human.
-  return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, risk: 10, by });
+  return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, safety: 1, by });
 }
 
 // On the first start in a repository, file a workflow edit that adapts the
@@ -56,7 +56,7 @@ export async function createFlowEdit(factory, instruction, by = "human") {
 export async function proposeAdaptation(factory) {
   if (factory.store.state.adapt_proposed || factory.store.listIssues().length) return;
   factory.store.state.adapt_proposed = true;
-  await factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "ready", type: "flows", plan: ADAPT_INSTRUCTION, risk: 10, by: "factory" });
+  await factory.store.createIssue({ title: ADAPT_TITLE, body: ADAPT_INSTRUCTION, source: "init", state: "ready", type: "flows", plan: ADAPT_INSTRUCTION, safety: 1, by: "factory" });
 }
 
 // ---- triage --------------------------------------------------------------
@@ -99,7 +99,8 @@ export function triageTasks(factory, result) {
     return {
       title: String(task.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || `Part ${index + 1}`,
       kind: String(task.kind ?? ""),
-      risk: normalizeRisk(task.risk),
+      // Workflows from before safety still answer risk (readSafety).
+      safety: readSafety(task),
       // "" keeps the agent defaults.
       tier: TIERS.includes(task.tier) ? task.tier : "",
       effort: EFFORTS.includes(task.effort) ? task.effort : "",
@@ -118,14 +119,14 @@ export function triageTasks(factory, result) {
 }
 
 // The state a planned issue goes to: plan review, or straight to building.
-export function planGate(factory, risk) {
-  return risk > factory.policy.risk_threshold ? "plan_review" : "ready";
+export function planGate(factory, safety) {
+  return safety < factory.policy.min_safety ? "plan_review" : "ready";
 }
 
 async function applyPlan(factory, issue, task, by, note) {
   issue.title = task.title;
   issue.kind = task.kind;
-  recordFieldChange(issue, "risk", task.risk, "triage");
+  recordFieldChange(issue, "safety", task.safety, "triage");
   recordFieldChange(issue, "tier", task.tier ?? "", "triage");
   recordFieldChange(issue, "effort", task.effort ?? "", "triage");
   issue.summary = task.summary || issue.summary;
@@ -139,10 +140,10 @@ async function applyPlan(factory, issue, task, by, note) {
   // A new plan starts a fresh list of change requests (requests.mjs).
   issue.requests_from = (issue.thread ?? []).length;
   // A submitted patch is the work already: past the plan gate it skips the build.
-  const gate = factory.planGate(task.risk);
+  const gate = factory.planGate(task.safety);
   const to = gate === "ready" && issue.type === "patch" ? "built" : gate;
   const passed = to === "built" ? "plan auto-approved, the submitted patch skips the build and goes to agent review" : "plan auto-approved";
-  await factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (risk ${task.risk})`);
+  await factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (safety ${task.safety})`);
 }
 
 // Triage answers planned (one task), split (several, or one folded into
@@ -204,10 +205,10 @@ export async function settleTriage(factory, issue, result) {
     return;
   }
   factory.checkSplitOrder?.(tasks);
-  // The split issue keeps how triage cut it, and the highest risk of its parts.
+  // The split issue keeps how triage cut it, and the lowest safety of its parts.
   if (reason) issue.summary = reason;
   issue.kind = tasks[0].kind;
-  recordFieldChange(issue, "risk", Math.max(...tasks.map((task) => task.risk)), "triage");
+  recordFieldChange(issue, "safety", Math.min(...tasks.map((task) => task.safety)), "triage");
   await factory.splitIssue(issue, tasks);
 }
 
@@ -270,7 +271,7 @@ export async function splitIssue(factory, issue, tasks) {
       by: "agent",
       note: `split from ${issue.id} by triage`,
       kind: task.kind,
-      risk: task.risk,
+      safety: task.safety,
       tier: task.tier,
       effort: task.effort,
       priority: issue.priority,

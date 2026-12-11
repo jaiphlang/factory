@@ -36,7 +36,7 @@ export function calibrationPanel(calibration) {
           flagged.flatMap((item, i) => [i ? ", " : null, h("a", {
             class: "id",
             href: `#/issue/${item.id}`,
-            title: `confidence ${item.confidence}, quality ${item.quality}, risk ${item.risk}`,
+            title: `confidence ${item.confidence}, quality ${item.quality}, safety ${item.safety}`,
           }, item.id)]))
       : null);
 }

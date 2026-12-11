@@ -76,7 +76,7 @@ function makeFactory() {
         { id: "web", url: childUrl, token: SECRET, token_env: "" },
       ],
     },
-    policy: { risk_threshold: 10 },
+    policy: { min_safety: 1 },
     store: new Store(dir),
     log() {},
   };
@@ -84,7 +84,7 @@ function makeFactory() {
   factory.triageTasks = (result) => triageTasks(factory, result);
   factory.splitIssue = (issue, tasks) => splitIssue(factory, issue, tasks);
   factory.dependency = (id, self) => dependency(factory, id, self);
-  factory.planGate = (risk) => planGate(factory, risk);
+  factory.planGate = (safety) => planGate(factory, safety);
   factory.delegate = (id, childId) => delegate(factory, id, childId);
   factory.backlog = (issue) => backlog(factory, issue);
   factory.children = () => factory.config.children;
@@ -107,8 +107,8 @@ async function span(factory, tasks) {
 test("a request spanning two children is split, and the second part is delegated only after the first has landed", async () => {
   const factory = makeFactory();
   const { issue, parts: [api, web] } = await span(factory, [
-    { title: "Change the API", plan, summary: "api", child: "api", risk: "2" },
-    { title: "Change the client", plan, summary: "client", child: "web", after: "1", risk: "2" },
+    { title: "Change the API", plan, summary: "api", child: "api", safety: "9" },
+    { title: "Change the client", plan, summary: "client", child: "web", after: "1", safety: "9" },
   ]);
   assert.equal(issue.state, "split");
   assert.equal(api.child, "api");
@@ -152,8 +152,8 @@ test("a request spanning two children is split, and the second part is delegated
 test("a failed first part holds the second, with the reason on it and on the parent", async () => {
   const factory = makeFactory();
   const { issue, parts: [api, web] } = await span(factory, [
-    { title: "Change the API again", plan, summary: "api", child: "api", risk: "2" },
-    { title: "Update the client", plan, summary: "client", child: "web", after: "1", risk: "2" },
+    { title: "Change the API again", plan, summary: "api", child: "api", safety: "9" },
+    { title: "Update the client", plan, summary: "client", child: "web", after: "1", safety: "9" },
   ]);
   await advanceChains(factory);
   child.issues.get(api.delegated.issue).state = "rejected";
@@ -175,12 +175,12 @@ test("a failed first part holds the second, with the reason on it and on the par
   assert.equal(filed("Update the client").length, 0);
 });
 
-test("a high-risk part waits for plan approval before it is delegated", async () => {
+test("a low-safety part waits for plan approval before it is delegated", async () => {
   const factory = makeFactory();
-  factory.policy.risk_threshold = 3;
+  factory.policy.min_safety = 8;
   const { parts: [api, web] } = await span(factory, [
-    { title: "Change the API later", plan, summary: "api", child: "api", risk: "8" },
-    { title: "Change the client later", plan, summary: "client", child: "web", after: "1", risk: "8" },
+    { title: "Change the API later", plan, summary: "api", child: "api", safety: "3" },
+    { title: "Change the client later", plan, summary: "client", child: "web", after: "1", safety: "3" },
   ]);
   assert.equal(api.state, "plan_review");
   assert.equal(web.state, "plan_review");
@@ -197,7 +197,7 @@ test("untrusted input is not delegated to a child", async () => {
     external: { type: "github", id: "1", author: "x", trusted: false, reported: "" },
   });
   await factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
-  await settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "From outside", plan, child: "api", risk: 2 }] });
+  await settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "From outside", plan, child: "api", safety: 9 }] });
   assert.equal(issue.child, "");
   assert.match(issue.history.at(-1).note, /untrusted input stays in this factory/);
   await advanceChains(factory);
@@ -208,8 +208,8 @@ test("untrusted input is not delegated to a child", async () => {
 test("rejecting a part after its child is done holds the next part", async () => {
   const factory = makeFactory();
   const { issue, parts: [api, web] } = await span(factory, [
-    { title: "Change the API once", plan, summary: "api", child: "api", risk: "2" },
-    { title: "Change the client once", plan, summary: "client", child: "web", after: "1", risk: "2" },
+    { title: "Change the API once", plan, summary: "api", child: "api", safety: "9" },
+    { title: "Change the client once", plan, summary: "client", child: "web", after: "1", safety: "9" },
   ]);
   await advanceChains(factory);
   Object.assign(child.issues.get(api.delegated.issue), { state: "done", commit: "abc123def456" });
@@ -248,8 +248,8 @@ test("rejecting a part after its child is done holds the next part", async () =>
 test("a lost claim returns a chain part to ready", async () => {
   const factory = makeFactory();
   const { parts: [api, web] } = await span(factory, [
-    { title: "Change the API first", plan, summary: "api", child: "api", risk: "2" },
-    { title: "Claim dropped", plan, summary: "client", child: "web", after: "1", risk: "2" },
+    { title: "Change the API first", plan, summary: "api", child: "api", safety: "9" },
+    { title: "Claim dropped", plan, summary: "client", child: "web", after: "1", safety: "9" },
   ]);
   await advanceChains(factory);
   Object.assign(child.issues.get(api.delegated.issue), { state: "done", commit: "abc123def456" });
@@ -276,7 +276,7 @@ test("a child this factory does not have stays here", async () => {
   const factory = makeFactory();
   const issue = await factory.store.createIssue({ title: "Local", body: "here" });
   await factory.store.update(issue, (draft) => Object.assign(draft, { state: "triaging" }));
-  await settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "Local", plan, child: "nope", risk: 2 }] });
+  await settleTriage(factory, factory.store.draft(issue), { status: "planned", reason: "", question: "", form: "", tasks: [{ title: "Local", plan, child: "nope", safety: 9 }] });
   assert.equal(issue.child, "");
   assert.match(issue.history.at(-1).note, /nope is not a child of this factory, so this part stays here/);
   await advanceChains(factory);

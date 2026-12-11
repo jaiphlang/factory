@@ -101,10 +101,10 @@ function readSubmission(factory, text, name, trusted) {
 // Files a submitted patch as an issue of type "patch" waiting for triage,
 // with the patch stored as its patch, and gates it at once. Throws an
 // ActionError when the submission cannot be read as a patch.
-export async function submitPatch(factory, { text, name = "", source = "human", by = "human", priority = "", suggested_risk = "", note = "", external = null }) {
+export async function submitPatch(factory, { text, name = "", source = "human", by = "human", priority = "", suggested_safety = "", note = "", external = null }) {
   const submitted = readSubmission(factory, String(text ?? ""), String(name), !external || Boolean(external.trusted));
   const issue = await factory.store.createIssue({
-    title: submitted.title, body: submitted.body, source, by, priority, suggested_risk, external, type: "patch", note: `patch submitted from ${source}${name ? ` (${name})` : ""}`,
+    title: submitted.title, body: submitted.body, source, by, priority, suggested_safety, external, type: "patch", note: `patch submitted from ${source}${name ? ` (${name})` : ""}`,
   });
   await factory.store.savePatch(issue.id, submitted.text);
   const facts = inspectPatch(submitted.text);

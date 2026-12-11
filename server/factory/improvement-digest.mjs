@@ -230,7 +230,7 @@ export function buildDigest({ runsDirs = [], archiveDirs = [], ledgerDirs = [], 
 
   const predictions = issues.filter((issue) => touched.has(issue.id)).map((issue) => ({
     issue: issue.id,
-    risk: issue.risk ?? "",
+    safety: issue.safety ?? "",
     tier: issue.tier ?? "",
     effort: issue.effort ?? "",
     outcome: issue.state ?? "",

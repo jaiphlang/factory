@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseIssue, serializeIssue } from "./issue-file.mjs";
+import { remapRisk } from "./issue-shape.mjs";
 
 const issue = {
-  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", risk: 2, suggested_risk: 4, tier: "deep", effort: "high",
+  id: "I-0007", type: "change", title: "Fix the flaky\nretry test", state: "review", source: "github", kind: "bug", priority: "high", safety: 9, suggested_safety: 7, tier: "deep", effort: "high",
   fingerprint: "", summary: "One line: with a colon", attempts: 2, fresh: false, review_fixes: 1, requests_from: 1, failed_from: "", after_closed: "", limit_retries: 0, interruptions: 1, interventions: 1,
   approved_patch_id: "", approved_change_id: "", commit: "", landed_at: null, reverted_by: "",
   patch: { files: 1, insertions: 2, deletions: 0, paths: ["a.js"], check: "passed", id: "abc" },
   submitted: { file: "fix.patch", base_sha: "0123456789abcdef", author: "Sam Submitter", email: "sam@example.invalid" },
   confidence: { score: 5, reason: "requirements", note: "Guessed the module.", assumptions: ["the parser"] }, quality: { score: null, note: "", agreement: "" },
-  review: { status: "approve", summary: "Two\nlines", notes: "" }, key_changes: null, merge: { auto: false, reasons: ["risk 10 is above your threshold of 3"] },
+  review: { status: "approve", summary: "Two\nlines", notes: "" }, key_changes: null, merge: { auto: false, reasons: ["safety 1 is below your minimum of 8"] },
   external: null, parent: "I-0003", children: [], after: "I-0006", child: "api", hold: "", delegated: { child: "web", issue: "I-0042", state: "building", error: "" }, untrusted: "", audited: "I-0002", upstream: "", undoes: "",
   form: [{ id: "module", label: "Which module?", type: "radio", options: ["parser", "cli"], required: true, default: "" }], created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-02T00:00:00.000Z",
   body: "Steps:\n\n---\n\n# A heading in the request\n<!-- factory:section plan -->\nnot a real section",
@@ -66,10 +67,25 @@ test("a file that named a model loads it as a tier", async () => {
   }
 });
 
-test("an old issue file with a risk label loads as a number", async () => {
-  assert.equal(parseIssue(serializeIssue({ ...issue, risk: "high" })).risk, 10);
-  assert.equal(parseIssue(serializeIssue({ ...issue, risk: "low" })).risk, 2);
-  assert.equal(parseIssue(serializeIssue({ ...issue, risk: 4 })).risk, 4);
+// A file written before safety: its header has risk and suggested_risk.
+const before = (risk, suggested) => serializeIssue(issue)
+  .replace(/^safety: .*$/m, `risk: ${JSON.stringify(risk)}`)
+  .replace(/^suggested_safety: .*$/m, `suggested_risk: ${JSON.stringify(suggested)}`);
+const loaded = (text) => {
+  const read = parseIssue(text);
+  remapRisk(read);
+  return read;
+};
+
+test("an issue stored before safety reads its risk as safety 11 minus it, labels too", async () => {
+  assert.equal(loaded(before("high", "")).safety, 1);
+  assert.equal(loaded(before("low", "")).safety, 9);
+  assert.equal(loaded(before(4, 3)).safety, 7);
+  assert.equal(loaded(before(4, 3)).suggested_safety, 8);
+  assert.equal(loaded(before("", "")).safety, undefined, "no rating stays none");
+  const read = loaded(before(4, 3));
+  assert.equal("risk" in read || "suggested_risk" in read, false);
+  assert.match(serializeIssue(read), /\nsafety: 7\nsuggested_safety: 8\n/, "written back, it says safety");
 });
 
 test("serializeIssue does not write severity; an old header still parses the key", async () => {
@@ -79,9 +95,9 @@ test("serializeIssue does not write severity; an old header still parses the key
   assert.equal(/\nseverity: /.test(serializeIssue({ ...issue, severity: "high" })), false);
 });
 
-test("a file written before suggested_risk existed still loads; a set one round-trips", async () => {
-  const old = serializeIssue(issue).replace(/^suggested_risk: .*\n/m, "");
-  assert.equal(parseIssue(old).suggested_risk, undefined);
-  assert.equal(parseIssue(serializeIssue({ ...issue, suggested_risk: 7 })).suggested_risk, 7);
-  assert.match(serializeIssue(issue), /\nsuggested_risk: 4\n/);
+test("a file written before suggested_safety existed still loads; a set one round-trips", async () => {
+  const old = serializeIssue(issue).replace(/^suggested_safety: .*\n/m, "");
+  assert.equal(parseIssue(old).suggested_safety, undefined);
+  assert.equal(parseIssue(serializeIssue({ ...issue, suggested_safety: 4 })).suggested_safety, 4);
+  assert.match(serializeIssue(issue), /\nsuggested_safety: 7\n/);
 });

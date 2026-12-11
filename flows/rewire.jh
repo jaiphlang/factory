@@ -52,8 +52,8 @@ export def flows_dir() {
 
 # The rewire stage: edit the factory's workflows. `instruction` is what a
 # human asked for. `feedback` and `prior_patch` continue a previous attempt,
-# as in a build. A workflow edit is always risk 10 (it changes the
-# factory's own gates), at or above deep_from_risk, so it runs on the deep
+# as in a build. A workflow edit is always safety 1 (it changes the
+# factory's own gates), at or below deep_up_to_safety, so it runs on the deep
 # tier; the agent is chosen in lib/agents.jh from `readings`.
 export def main(id, instruction, feedback, prior_patch, readings) {
   const agent = agents.pick("deep", readings)

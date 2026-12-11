@@ -3,7 +3,7 @@
 import { Unauthorized, api, attempt, awaitSave } from "../lib/api.js";
 import { clearImage, encodeImage, MODES, savedImage, savedMode, saveImage, saveMode } from "../lib/background-image.js";
 import { clearFieldError, fieldError, h, toast } from "../lib/dom.js";
-import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, riskChip, scoreGapChip, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
+import { chip, confidenceChip, PRIORITIES, priorityChip, priorityRank, prose, qualityChip, safetyChip, scoreGapChip, shippedChip, STAGE_NAMES, STATE, stateChip, statesAt } from "../lib/format.js";
 import { ariaKeys, hintFor, isMac, STATION_KEYS, underlineKey } from "../lib/shortcuts.js";
 import { hooks, ui } from "../lib/state.js";
 
@@ -137,7 +137,7 @@ export function issueItem(issue, options) {
       issue.type === "flows" ? chip("workflow edit", "agent") : null,
       issue.external ? chip(`${issue.external.type} #${issue.external.id}`) : null,
       priorityChip(issue.priority),
-      riskChip(issue.risk),
+      safetyChip(issue.safety),
       confidenceChip(issue.confidence, ui.status?.policy),
       qualityChip(issue.quality, ui.status?.policy),
       scoreGapChip(issue.confidence, issue.quality),
@@ -214,7 +214,7 @@ export function select(value, options, onchange) {
 // onchange to save: it runs once, SAVE_DELAY_MS after the last move, or at
 // once when the slider loses focus. Omit it for a named form field (`name`, `keep`).
 const SAVE_DELAY_MS = 600;
-export function slider(value, onchange, { min = 0, max = 10, label = "Risk threshold", name, keep } = {}) {
+export function slider(value, onchange, { min = 0, max = 10, label = "Lowest safety accepted without you", name, keep } = {}) {
   const shown = h("output", { class: "mono" }, String(value));
   let timer = null;
   let pending = null;

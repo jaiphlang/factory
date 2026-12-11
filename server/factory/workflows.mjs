@@ -166,7 +166,7 @@ async function reportLoadProblem(factory, problem, record) {
     await factory.store.say(issue, "factory", "comment", `The workflows still do not load at ${short(factory.repo.head())}:\n\n${problem.error}`);
   } else {
     // A workflow edit: it skips triage and always waits for a human.
-    issue = await factory.store.createIssue({ title: TITLE, body, plan: body, source: "factory", by: "factory", state: "ready", type: "flows", risk: 10, priority: "high", fingerprint: FINGERPRINT, note: "the workflows do not load" });
+    issue = await factory.store.createIssue({ title: TITLE, body, plan: body, source: "factory", by: "factory", state: "ready", type: "flows", safety: 1, priority: "high", fingerprint: FINGERPRINT, note: "the workflows do not load" });
   }
   factory.store.state.workflows_load = { tree: problem.tree, kind: problem.kind, issue: issue.id, at: new Date().toISOString() };
   await factory.store.saveState();

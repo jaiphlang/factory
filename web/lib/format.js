@@ -179,24 +179,26 @@ export function prose(text) {
   return root;
 }
 
-// Risk 1-10 on one scale shared with priority: the plain chip at 1, stronger
-// text and border through 5, the status red at 10. The class scale-N picks
-// the step; styles.css defines the colours.
-function riskScaleChip(risk, text) {
-  const level = Math.min(Math.max(Math.round(Number(risk)) || 10, 1), 10);
-  return h("span", { class: `chip risk scale-${level}` }, text);
+// One 1-10 attention scale shared by safety and priority: the plain chip at
+// 1, stronger text and border through 5, the status red at 10. The class
+// scale-N picks the step; styles.css defines the colours.
+function scaleChip(level, text) {
+  const step = Math.min(Math.max(Math.round(Number(level)) || 10, 1), 10);
+  return h("span", { class: `chip scaled scale-${step}` }, text);
 }
 
-export function riskChip(risk) {
-  if (!risk) return null;
-  return riskScaleChip(risk, `Risk: ${risk}`);
+// Safety 10 is the plain chip and safety 1 the red one: the attention step
+// is 11 - safety. An unreadable safety counts as 1, as on the server.
+export function safetyChip(safety) {
+  if (!safety) return null;
+  return scaleChip(11 - (Math.round(Number(safety)) || 1), `Safety: ${safety}`);
 }
 
-// The requester's hint, same scale as Risk: N, labelled so it is not the
+// The requester's hint, same scale as Safety: N, labelled so it is not the
 // factory's rating.
-export function suggestedRiskChip(risk) {
-  if (!risk) return null;
-  return riskScaleChip(risk, `Suggested risk ${risk}`);
+export function suggestedSafetyChip(safety) {
+  if (!safety) return null;
+  return scaleChip(11 - (Math.round(Number(safety)) || 1), `Suggested safety ${safety}`);
 }
 
 // Confidence and quality as a traffic light tied to the policy, so the colour
@@ -238,13 +240,13 @@ export function priorityRank(issue) {
   return rank === -1 ? PRIORITIES.indexOf("medium") : rank;
 }
 
-// A badge on the risk scale: lowest is step 1 (plain chip), medium 5
+// A badge on the attention scale: lowest is step 1 (plain chip), medium 5
 // (stronger text and border), very high 10 (red); low and high sit between.
 // A missing or unknown priority is medium.
 const PRIORITY_STEP = { "very high": 10, high: 8, medium: 5, low: 3, lowest: 1 };
 export function priorityChip(priority) {
   const key = priority in PRIORITY_STEP ? priority : "medium";
-  return riskScaleChip(PRIORITY_STEP[key], `${key[0].toUpperCase()}${key.slice(1)} priority`);
+  return scaleChip(PRIORITY_STEP[key], `${key[0].toUpperCase()}${key.slice(1)} priority`);
 }
 
 // The id of the first issue waiting for the human other than `currentId`, or null.

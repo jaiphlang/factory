@@ -259,14 +259,14 @@ def triage(id, title, body, context):
         elif "DEMO_BAD_FORM" in item:
             form = json.dumps([{"id": "module", "label": "<b>Which</b>", "type": "slider", "options": []}])
         return say(status="needs_info", reason="The request does not say where the change belongs.", question="Which module should this change live in?", form=form, tasks=[])
-    risk = 10 if "DEMO_HIGH_RISK" in item else 2
+    safety = 1 if "DEMO_LOW_SAFETY" in item else 9
 
     def task(name, **extra):
         plan = ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
                 "### Tests\n- The project's check command still passes.\n\n### Acceptance criteria\n- FACTORY_DEMO.md names this task.\n\n### Out of scope\n- Everything else.")
         if answered:
             plan += "\n\nThe requester answered the builder's questions."
-        return {"title": name[:70], "kind": "chore", "risk": risk, "tier": "quick", "effort": "low", "priority": "", "summary": f"Stub plan for: {name}",
+        return {"title": name[:70], "kind": "chore", "safety": safety, "tier": "quick", "effort": "low", "priority": "", "summary": f"Stub plan for: {name}",
                 "existing": "", "after": "", "child": "", "plan": plan, **extra}
 
     status, reason, tasks = "planned", "", [task(title)]

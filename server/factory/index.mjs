@@ -4,11 +4,11 @@
 // factory. Steps that belong to a human wait until the human acts.
 //
 //   new issue ───────▶ queued ─triage─▶ plan_review ─approve─▶ ready
-//                        ▲         │        │ (risk within the threshold skips plan review)
+//                        ▲         │        │ (safety at or above the minimum skips plan review)
 //      needs_info ◀──────┘         │        ▼
 //                                  └─▶ split: the request became other issues
 //   ready ─build─▶ built ─agent review─▶ review ─approve─▶ approved ─integrate─▶ done
-//                                    └─ risk within threshold, agent says merge, guardrails pass ─┘
+//                                    └─ safety meets the minimum, agent says merge, guardrails pass ─┘
 //                     integrate fails ─▶ ready; its conflict resolution changed the patch ─▶ built
 //   A submitted patch skips the build: triage (or plan approval) moves it to built.
 //

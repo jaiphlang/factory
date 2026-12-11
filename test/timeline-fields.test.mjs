@@ -59,9 +59,9 @@ globalThis.location = { hash: "#/" };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const field = (at, f, from, to, by) => ({ at, by, field: f, from, to, note: `${f} ${from} → ${to}` });
-const ready = { at: "2026-01-01T00:00:03Z", by: "triage", to: "ready", note: "planned; plan auto-approved (risk 2)" };
+const ready = { at: "2026-01-01T00:00:03Z", by: "triage", to: "ready", note: "planned; plan auto-approved (safety 9)" };
 const triaged = [
-  field("2026-01-01T00:00:01Z", "risk", "", "2", "triage"),
+  field("2026-01-01T00:00:01Z", "safety", "", "9", "triage"),
   field("2026-01-01T00:00:01Z", "priority", "medium", "high", "triage"),
   field("2026-01-01T00:00:02Z", "tier", "", "quick", "triage"),
   field("2026-01-01T00:00:02Z", "effort", "", "low", "triage"),
@@ -77,14 +77,14 @@ test("triage field changes fold into the Ready to build entry as tags", async ()
   assert.equal(view.all().filter((node) => node.tag === "li").length, 1);
   const text = view.textContent;
   assert.match(text, /Ready to build · planned; plan auto-approved/);
-  assert.doesNotMatch(text, /\(risk/);
-  for (const tag of ["Risk: 2", "High priority", "quick · low", "After I-0042"]) assert.ok(text.includes(tag), tag);
+  assert.doesNotMatch(text, /\(safety/);
+  for (const tag of ["Safety: 9", "High priority", "quick · low", "After I-0042"]) assert.ok(text.includes(tag), tag);
   const chips = chipsOf(view);
-  const risk = chips.find((el) => el.textContent === "Risk: 2");
+  const safety = chips.find((el) => el.textContent === "Safety: 9");
   const priority = chips.find((el) => el.textContent === "High priority");
   const agent = chips.find((el) => el.textContent === "quick · low");
-  assert.equal(risk.className, "chip risk scale-2");
-  assert.equal(priority.className, "chip risk scale-8");
+  assert.equal(safety.className, "chip scaled scale-2");
+  assert.equal(priority.className, "chip scaled scale-8");
   assert.equal(agent.className, "chip");
   const link = view.all().find((node) => node.tag === "a");
   assert.equal(link.attrs.href, "#/issue/I-0042");
@@ -92,15 +92,15 @@ test("triage field changes fold into the Ready to build entry as tags", async ()
 });
 
 test("a later manual change is its own entry", async () => {
-  const view = await render([...triaged, field("2026-01-01T00:00:09Z", "risk", "2", "5", "human")]);
+  const view = await render([...triaged, field("2026-01-01T00:00:09Z", "safety", "9", "6", "human")]);
   const rows = view.all().filter((node) => node.tag === "li");
   assert.equal(rows.length, 2);
-  assert.match(rows[1].textContent, /Risk: 2 -> Risk: 5 · human/);
+  assert.match(rows[1].textContent, /Safety: 9 -> Safety: 6 · human/);
   const chips = chipsOf(rows[1]);
-  assert.equal(chips[0].textContent, "Risk: 2");
-  assert.equal(chips[0].className, "chip risk scale-2");
-  assert.equal(chips[1].textContent, "Risk: 5");
-  assert.equal(chips[1].className, "chip risk scale-5");
+  assert.equal(chips[0].textContent, "Safety: 9");
+  assert.equal(chips[0].className, "chip scaled scale-2");
+  assert.equal(chips[1].textContent, "Safety: 6");
+  assert.equal(chips[1].className, "chip scaled scale-5");
 });
 
 test("a later priority change uses the standard chip", async () => {
@@ -109,19 +109,19 @@ test("a later priority change uses the standard chip", async () => {
   assert.equal(rows.length, 2);
   const chips = chipsOf(rows[1]);
   assert.equal(chips[0].textContent, "Medium priority");
-  assert.equal(chips[0].className, "chip risk scale-5");
+  assert.equal(chips[0].className, "chip scaled scale-5");
   assert.equal(chips[1].textContent, "High priority");
-  assert.equal(chips[1].className, "chip risk scale-8");
+  assert.equal(chips[1].className, "chip scaled scale-8");
 });
 
 test("a triage change with no state change after it stays separate", async () => {
   const view = await render(triaged.slice(0, 1));
-  assert.match(view.textContent, /no risk -> Risk: 2 · triage/);
+  assert.match(view.textContent, /no safety -> Safety: 9 · triage/);
   const chips = chipsOf(view);
-  assert.equal(chips[0].textContent, "no risk");
+  assert.equal(chips[0].textContent, "no safety");
   assert.equal(chips[0].className, "chip");
-  assert.equal(chips[1].textContent, "Risk: 2");
-  assert.equal(chips[1].className, "chip risk scale-2");
+  assert.equal(chips[1].textContent, "Safety: 9");
+  assert.equal(chips[1].className, "chip scaled scale-2");
 });
 
 test("an empty from-value is no priority, not medium", async () => {
@@ -132,30 +132,30 @@ test("an empty from-value is no priority, not medium", async () => {
   assert.equal(chips[0].textContent, "no priority");
   assert.equal(chips[0].className, "chip");
   assert.equal(chips[1].textContent, "High priority");
-  assert.equal(chips[1].className, "chip risk scale-8");
+  assert.equal(chips[1].className, "chip scaled scale-8");
 });
 
 test("a history without field entries renders as before", async () => {
   const view = await render([ready]);
   assert.equal(view.all().filter((node) => node.tag === "li").length, 1);
-  assert.match(view.textContent, /Ready to build · planned; plan auto-approved \(risk 2\)/);
+  assert.match(view.textContent, /Ready to build · planned; plan auto-approved \(safety 9\)/);
 });
 
 const settleFields = (at) => [
-  field(at, "risk", "", "7", "triage"),
+  field(at, "safety", "", "4", "triage"),
   field(at, "tier", "", "quick", "triage"),
   field(at, "effort", "", "medium", "triage"),
 ];
 
 const settleCases = [
-  ["plan review", "plan_review", "planned; plan needs approval (risk 7)", "Needs your approval", null],
+  ["plan review", "plan_review", "planned; plan needs approval (safety 4)", "Needs your approval", null],
   ["needs an answer", "needs_info", "triage needs an answer", "Needs your answer", { kind: "question", text: "Which database?" }],
   ["split", "split", "split into I-0002, I-0003", "Split", { kind: "split", text: "Split into two issues." }],
   ["a decline", "rejected", "declined at triage", "Rejected", { kind: "declined", text: "Out of scope." }],
 ];
 
 for (const [name, to, note, label, message] of settleCases) {
-  test(`${name} renders as one state entry with tags and no trailing (risk N)`, async () => {
+  test(`${name} renders as one state entry with tags and no trailing (safety N)`, async () => {
     const history = [
       ...settleFields("2026-01-01T00:00:01Z"),
       { at: "2026-01-01T00:00:03Z", by: "agent", to, note },
@@ -163,25 +163,25 @@ for (const [name, to, note, label, message] of settleCases) {
     const thread = message ? [{ at: "2026-01-01T00:00:02Z", by: "agent", kind: message.kind, text: message.text }] : [];
     const view = await render(history, thread);
     const rows = view.all().filter((node) => node.tag === "li");
-    const shown = note.replace(/ \(risk 7\)$/, "");
+    const shown = note.replace(/ \(safety 4\)$/, "");
     const state = rows.find((row) => row.textContent.includes(`${label} · ${shown}`));
     assert.equal(rows.length, message ? 2 : 1);
     assert.ok(state, `${label} · ${shown}`);
-    assert.doesNotMatch(state.textContent, /\(risk/);
-    for (const tag of ["Risk: 7", "quick · medium"]) assert.ok(state.textContent.includes(tag), tag);
+    assert.doesNotMatch(state.textContent, /\(safety/);
+    for (const tag of ["Safety: 4", "quick · medium"]) assert.ok(state.textContent.includes(tag), tag);
     if (message) assert.ok(view.textContent.includes(message.text));
   });
 }
 
 test("two writes of one field in a settle show the value it ended on", async () => {
   const view = await render([
-    field("2026-01-01T00:00:01Z", "risk", "", "2", "triage"),
-    field("2026-01-01T00:00:01Z", "risk", "2", "7", "triage"),
-    { at: "2026-01-01T00:00:03Z", by: "agent", to: "plan_review", note: "planned; plan needs approval (risk 7)" },
+    field("2026-01-01T00:00:01Z", "safety", "", "9", "triage"),
+    field("2026-01-01T00:00:01Z", "safety", "9", "4", "triage"),
+    { at: "2026-01-01T00:00:03Z", by: "agent", to: "plan_review", note: "planned; plan needs approval (safety 4)" },
   ]);
   assert.equal(view.all().filter((node) => node.tag === "li").length, 1);
-  assert.match(view.textContent, /Risk: 7/);
-  assert.doesNotMatch(view.textContent, /Risk: 2/);
+  assert.match(view.textContent, /Safety: 4/);
+  assert.doesNotMatch(view.textContent, /Safety: 9/);
 });
 
 test("a run card leads with its phase tag, then a soft run status", async () => {
@@ -197,4 +197,14 @@ test("a run card leads with its phase tag, then a soft run status", async () => 
   const sync = summaries.find((summary) => summary.textContent.includes("Sync"));
   assert.deepEqual(tags(sync)[0], ["chip", "Sync"]);
   assert.ok(!nodes.some((node) => node.tag === "strong" && node.className === "mono"));
+});
+
+test("history written before safety keeps its risk rows as they were, as plain chips", async () => {
+  const view = await render([
+    field("2026-01-01T00:00:01Z", "risk", "2", "5", "human"),
+    { at: "2026-01-01T00:00:03Z", by: "triage", to: "ready", note: "planned; plan auto-approved (risk 5)" },
+  ]);
+  assert.match(view.textContent, /risk 2 -> risk 5 · human/);
+  assert.doesNotMatch(view.textContent, /Safety:/);
+  for (const chip of chipsOf(view).filter((node) => /^risk /.test(node.textContent))) assert.equal(chip.className, "chip");
 });

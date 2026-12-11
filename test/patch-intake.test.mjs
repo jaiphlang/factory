@@ -51,7 +51,7 @@ test("a format-patch file in the inbox is triaged, skips the build, and lands wi
 
   const done = await waitForState(found.id, ["done"], 90000);
   assert.equal(done.title, "Add a submitted note", "triage set the title");
-  assert.equal(done.risk, 2, "triage set the risk");
+  assert.equal(done.safety, 9, "triage set the safety");
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to),
     ["queued", "triaging", "built", "reviewing", "approved", "merging", "done"]);
   assert.equal(done.runs.some((run) => run.def === "build"), false, "no agent wrote it again");
@@ -60,15 +60,15 @@ test("a format-patch file in the inbox is triaged, skips the build, and lands wi
   assert.equal(cloneGit("log", "-1", "--format=%an <%ae>|%cn", done.commit), "Sam Submitter <sam@example.invalid>|Jaiph Factory");
 });
 
-test("a high-risk patch waits for plan approval, which sends it past the build", async () => {
+test("a low-safety patch waits for plan approval, which sends it past the build", async () => {
   drop("risky.patch", formatPatch((dir, git) => {
     writeFileSync(join(dir, "RISKY.md"), "Needs a look first.\n");
     git("add", "-A");
-    git("commit", "--quiet", "-m", "Add a risky note", "-m", "DEMO_HIGH_RISK");
+    git("commit", "--quiet", "-m", "Add a risky note", "-m", "DEMO_LOW_SAFETY");
   }));
   const found = await issueTitled("Add a risky note");
   const waiting = await waitForState(found.id, ["plan_review"]);
-  assert.equal(waiting.risk, 10);
+  assert.equal(waiting.safety, 1);
   assert.equal((await act(found.id, "approve_plan")).status, 200);
   const done = await waitForState(found.id, ["review", "done"], 90000);
   assert.deepEqual(done.history.filter((entry) => !entry.field).map((entry) => entry.to).slice(0, 5), ["queued", "triaging", "plan_review", "built", "reviewing"]);

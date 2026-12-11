@@ -30,7 +30,7 @@ export function outcomeMessage(factory, issue) {
   if (issue.state === "done" && !issue.commit && issue.delegated) {
     message = `Jaiph Factory delegated this issue to the child factory "${issue.delegated.child}", where it was done as ${issue.delegated.issue}, and a maintainer approved the result.`;
   } else if (issue.state === "done") {
-    message = `Jaiph Factory landed a change for this issue as commit \`${String(issue.commit ?? "").slice(0, 12)}\` on \`${factory.baseBranch}\` (${issue.merge?.auto ? "merged automatically: risk within the threshold, the reviewing agent recommended it, and the guardrails passed" : "approved by a maintainer"}). It is in the factory's clone and reaches the repository when a maintainer ships it.${extra(issue.review?.summary)}`;
+    message = `Jaiph Factory landed a change for this issue as commit \`${String(issue.commit ?? "").slice(0, 12)}\` on \`${factory.baseBranch}\` (${issue.merge?.auto ? "merged automatically: safety at or above the minimum, the reviewing agent recommended it, and the guardrails passed" : "approved by a maintainer"}). It is in the factory's clone and reaches the repository when a maintainer ships it.${extra(issue.review?.summary)}`;
   } else if (issue.state === "reverted") {
     message = "The change Jaiph Factory landed for this issue was undone.";
   } else {

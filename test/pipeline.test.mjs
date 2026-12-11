@@ -16,10 +16,10 @@ import {
 
 useFactory();
 
-test("a low-risk patch the agent recommends is merged without a human", async () => {
+test("a safe patch the agent recommends is merged without a human", async () => {
   const { id } = await newIssue("Record the first issue", "Add a line.");
   const done = await waitForState(id, ["done"]);
-  assert.equal(done.risk, 2);
+  assert.equal(done.safety, 9);
   assert.deepEqual([done.tier, done.effort], ["quick", "low"], "triage's choice is kept on the issue");
   assert.equal(done.patch.check, "passed");
   assert.equal(done.patch.files, 1);
@@ -149,16 +149,16 @@ test("a patch too large to show is kept, flagged, and waits for a human", async 
   await act(id, "reject");
 });
 
-test("a high-risk plan waits for approval, and its patch always comes to a human", async () => {
-  const created = await newIssue("Risky change", "DEMO_HIGH_RISK");
+test("a low-safety plan waits for approval, and its patch always comes to a human", async () => {
+  const created = await newIssue("Risky change", "DEMO_LOW_SAFETY");
   const planned = await waitForState(created.id, ["plan_review"]);
-  assert.equal(planned.risk, 10);
+  assert.equal(planned.safety, 1);
   assert.equal((await act(created.id, "approve")).status, 409, "patch approval is not available yet");
   await act(created.id, "approve_plan", { plan: `${planned.plan}\n\n(edited by a human)` });
   const first = await waitForState(created.id, ["review"]);
   assert.match(first.plan, /edited by a human/);
   assert.equal(first.merge.auto, false);
-  assert.match(first.merge.reasons.join(";"), /risk 10 is above/);
+  assert.match(first.merge.reasons.join(";"), /safety 1 is below/);
   assert.equal(first.review.status, "approve");
   const head = cloneGit("rev-parse", "HEAD");
 
@@ -177,7 +177,7 @@ test("a high-risk plan waits for approval, and its patch always comes to a human
 test("the reviewing agent rejects a rebuild that drops an earlier change request", async () => {
   await setPolicy({ max_review_fixes: 0 });
   try {
-    const { id } = await newIssue("DEMO_FORGET_EARLIER keep every request", "DEMO_HIGH_RISK");
+    const { id } = await newIssue("DEMO_FORGET_EARLIER keep every request", "DEMO_LOW_SAFETY");
     await waitForState(id, ["plan_review"]);
     await act(id, "approve_plan");
     await waitForState(id, ["review"]);

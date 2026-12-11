@@ -3,6 +3,7 @@
 // The store (index.mjs) gives a new issue its id and writes it.
 
 import { DEFAULT_PRIORITY, priorityFromSeverity } from "../core/priority.mjs";
+import { isSuggestedSafety, safetyFromRisk } from "../core/safety.mjs";
 import { openingFields } from "./issue-file.mjs";
 
 export const STATES = [
@@ -33,8 +34,9 @@ export const ACTIVE_STATES = ["triaging", "building", "reviewing", "merging", "l
 
 // Field-change rows keep the same columns; the field name is recovered from
 // a note like `priority medium → low`. A first-word match is not enough:
-// auto-merge's Approved note is `risk N is within your threshold…`.
-const FIELD_NOTE = /^(priority|after|tier|effort|risk) .* → /;
+// auto-merge's Approved note is `safety N meets your minimum…`. Notes
+// written before safety say risk.
+const FIELD_NOTE = /^(priority|after|tier|effort|risk|safety) .* → /;
 
 export function historyEntry(row) {
   const entry = { at: row.at, from: row.from, to: row.to, by: row.by, note: row.note };
@@ -42,6 +44,20 @@ export function historyEntry(row) {
   const field = FIELD_NOTE.exec(row.note ?? "")?.[1];
   if (field) entry.field = field;
   return entry;
+}
+
+// Issues stored before safety rated risk, on the reverse scale (safety =
+// 11 - risk). Every backend's issues are converted as the store loads
+// them, in memory: a stored issue says safety once it is next written.
+export function remapRisk(issue) {
+  if ("risk" in issue) {
+    if (issue.risk !== "" && issue.risk !== null && (issue.safety === undefined || issue.safety === "")) issue.safety = safetyFromRisk(issue.risk);
+    delete issue.risk;
+  }
+  if ("suggested_risk" in issue) {
+    if (isSuggestedSafety(issue.suggested_risk) && !issue.suggested_safety) issue.suggested_safety = 11 - issue.suggested_risk;
+    delete issue.suggested_risk;
+  }
 }
 
 const CLOSED = new Set(["done", "reverted", "rejected", "split"]);
@@ -61,7 +77,7 @@ export function remapSeverity(issue) {
   return true;
 }
 
-export function newIssue(id, now, { title, body = "", source = "human", state = "queued", fingerprint = "", by = "human", type = "change", plan = "", priority = "", risk = "", suggested_risk = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", undoes = "", note = "" }) {
+export function newIssue(id, now, { title, body = "", source = "human", state = "queued", fingerprint = "", by = "human", type = "change", plan = "", priority = "", safety = "", suggested_safety = "", tier = "", effort = "", external = null, kind = "", summary = "", parent = "", after = "", child = "", untrusted = "", audited = "", upstream = "", undoes = "", note = "" }) {
   return {
     id,
     // "change" changes the project; "flows" changes the factory's workflows.
@@ -73,8 +89,8 @@ export function newIssue(id, now, { title, body = "", source = "human", state = 
     state,
     kind,
     // priority: "very high", "high", "medium", "low" or "lowest", which waiting issue is taken first.
-    // suggested_risk: the requester's optional 1-10 hint; triage rates risk itself.
-    ...openingFields({ priority, risk, suggested_risk }),
+    // suggested_safety: the requester's optional 1-10 hint; triage rates safety itself.
+    ...openingFields({ priority, safety, suggested_safety }),
     tier, // chosen by triage: "quick", "deep" or "" (deep); agents.jh maps it to agents
     effort, // chosen by triage: "low", "medium", "high" or ""
     summary,

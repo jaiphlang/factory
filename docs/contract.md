@@ -18,7 +18,7 @@ The Floor shows these circles. Approving a plan happens in Plan and approving a 
 
 | Stage | File | The factory passes | `status` | Then |
 |---|---|---|---|---|
-| triage | `flows/triage.jh` | `id, title, body, context, readings` | `planned`, `split`, `needs_info`, `declined` | `tasks` (each: title, kind, risk, tier, effort, priority, summary, plan, after, existing, child), `question`, `form`, `reason` |
+| triage | `flows/triage.jh` | `id, title, body, context, readings` | `planned`, `split`, `needs_info`, `declined` | `tasks` (each: title, kind, safety, tier, effort, priority, summary, plan, after, existing, child), `question`, `form`, `reason` |
 | build | `flows/build.jh` | `id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings` | `built`, `needs_info`, `failed` | the patch (artifact `changes.patch`), `base_sha`, stats (`files`, `insertions`, `deletions`), `check` (the affected tests' outcome, passed to review as `tests`), `confidence_score`, `confidence_reason`, `confidence_note`, `assumptions` (each `{text}`), `key_changes` (each `{path, start, end, note}`), `question`, `reason` |
 | rewire | `flows/rewire.jh` | `id, instruction, feedback, prior_patch, readings` | as build | as build; the patch changes only the workflows and always waits for a person |
 | review | `flows/review.jh` | `id, title, plan, patch, base_sha, tests, tier, effort, readings` | `approve`, `reject`, `unsure` | `reason`, `summary`, `notes`, `quality_score`, `quality_note`, `confidence_agreement`, `key_changes` (`[]` keeps the builder's) |
@@ -80,11 +80,11 @@ Built-by: claude:opus
 const claude_session_max_percent = "90"
 const claude_week_max_percent    = "95"
 const deep_claude_week_max_percent = "85"   # deep work stops earlier
-const deep_from_risk             = "7"      # build on the deep tier from this risk
+const deep_up_to_safety          = "4"      # build on the deep tier up to this safety
 const budget_build_minutes       = "90"     # told to the agent, enforced on the run
 ```
 
-The factory reads `deep_from_risk` and the `budget_<stage>_minutes` constants from that file in its clone: it passes build and review `tier` by the issue's risk, and the review runs on the other tier. A step takes the first provider in its tier that is logged in, not out of quota and within every limit; otherwise it fails with `waiting for capacity: <the rule that failed>`, and the issue waits for capacity. A run that passes its time budget is stopped, not retried, and waits for you with its partial work kept as a run artifact ([capacity](capacity.md#capacity-gate)).
+The factory reads `deep_up_to_safety` and the `budget_<stage>_minutes` constants from that file in its clone: it passes build and review `tier` by the issue's safety (an older `deep_from_risk` R is read as 11 − R this release), and the review runs on the other tier. A step takes the first provider in its tier that is logged in, not out of quota and within every limit; otherwise it fails with `waiting for capacity: <the rule that failed>`, and the issue waits for capacity. A run that passes its time budget is stopped, not retried, and waits for you with its partial work kept as a run artifact ([capacity](capacity.md#capacity-gate)).
 
 **Changing the contract.** A workflow change that removes a stage def or changes its parameters is refused before it lands, with the stage and parameter named. Results may carry extra fields; the factory reads only those listed here.
 

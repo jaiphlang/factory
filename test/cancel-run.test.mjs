@@ -53,7 +53,7 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const issue = {
   id: "I-1", title: "Add a thing", state: "merging", cancellable: true,
-  risk: 5, type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",
+  safety: 6, type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
 const posts = [];

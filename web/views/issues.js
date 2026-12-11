@@ -99,8 +99,8 @@ export async function issuesView(arg = "") {
       attempt(async () => {
         const file = form.querySelector("#patch")?.files?.[0];
         const fields = { body: form.querySelector("#body").value, priority: form.querySelector("#priority").value };
-        const suggested = form.querySelector("#suggested-risk").value;
-        if (suggested) fields.suggested_risk = Number(suggested);
+        const suggested = form.querySelector("#suggested-safety").value;
+        if (suggested) fields.suggested_safety = Number(suggested);
         const issue = await api("/issues", file ? { ...fields, patch: await file.text(), name: file.name } : fields);
         form.reset();
         if (file) {
@@ -127,8 +127,8 @@ export async function issuesView(arg = "") {
             hint: "Drop or paste images (PNG, JPEG, GIF, WebP) to attach them. Agents open them as files. Refer to other issues by id, like I-0042." })),
         h("div", { class: "field field-pair" },
           h("div", { class: "pair-item" }, h("label", { for: "priority" }, "Priority"), prioritySelect("medium", { id: "priority", name: "priority" })),
-          h("div", { class: "pair-item" }, h("label", { for: "suggested-risk" }, "Suggested risk"),
-            h("select", { id: "suggested-risk", name: "suggested_risk" },
+          h("div", { class: "pair-item" }, h("label", { for: "suggested-safety" }, "Suggested safety"),
+            h("select", { id: "suggested-safety", name: "suggested_safety" },
               h("option", { value: "", selected: true }, "Not set"),
               ...Array.from({ length: 10 }, (_, i) => h("option", { value: String(i + 1) }, String(i + 1)))))),
         h("div", { class: "row actions" },

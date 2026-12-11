@@ -228,7 +228,7 @@ async function fileUndoIssue(factory, issue, entry, run, result) {
   const body = `Takes ${issue.id} ("${issue.title}") out: ${why}. This patch is the inverse of its commit ${issue.commit.slice(0, 12)}. When it lands, ${issue.id} is undone.`;
   const created = await factory.store.createIssue({
     title: `Undo ${issue.id}`, body, plan: body, source: "human", by: entry.by ?? "human", type: "patch", state: "built", kind: "chore",
-    priority: "high", risk: issue.risk || 5, tier: issue.tier ?? "", effort: issue.effort ?? "", undoes: issue.id,
+    priority: "high", safety: issue.safety || 6, tier: issue.tier ?? "", effort: issue.effort ?? "", undoes: issue.id,
     note: `undo of ${issue.id} filed as a patch`,
   });
   await factory.store.savePatch(created.id, text);

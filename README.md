@@ -34,7 +34,7 @@ jaiph-factory demo
 # open the login link it prints: http://127.0.0.1:7433/#token=…
 ```
 
-`demo` creates a scratch repository and swaps the model for a small deterministic program ([demo/fake-agent](demo/fake-agent)), so every stage runs for free. Add an issue, run an audit from **Schedules**, edit a workflow on **Flows**. Put `DEMO_HIGH_RISK`, `DEMO_ASK`, or `DEMO_DECLINE` in an issue's details, or `DEMO_SENSITIVE` or `DEMO_REVIEW_REJECT` in its title, to see the other paths. Stop the demo with Ctrl-C before you start the factory on a repository; both bind `127.0.0.1:7433` by default.
+`demo` creates a scratch repository and swaps the model for a small deterministic program ([demo/fake-agent](demo/fake-agent)), so every stage runs for free. Add an issue, run an audit from **Schedules**, edit a workflow on **Flows**. Put `DEMO_LOW_SAFETY`, `DEMO_ASK`, or `DEMO_DECLINE` in an issue's details, or `DEMO_SENSITIVE` or `DEMO_REVIEW_REJECT` in its title, to see the other paths. Stop the demo with Ctrl-C before you start the factory on a repository; both bind `127.0.0.1:7433` by default.
 
 ## Use it on a repository
 

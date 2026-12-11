@@ -1,6 +1,6 @@
 # Confidence and quality scores
 
-**Summary.** Besides the risk triage sets, every patch gets two scores from 1 to 10, each with a short note: the builder's **confidence** and the reviewer's **quality**. The control plane uses them to decide who acts next: the patch merges by itself, waits for a human, goes back to build, or asks the requester. A score can only add a reason to wait; it never lets a patch past another gate. This page is the owner of the scores, their rubrics, and what they decide; the other gates are in [the pipeline](gates.md#when-a-patch-lands-without-you).
+**Summary.** Besides the safety triage rates, every patch gets two scores from 1 to 10, each with a short note: the builder's **confidence** and the reviewer's **quality**. The control plane uses them to decide who acts next: the patch merges by itself, waits for a human, goes back to build, or asks the requester. A score can only add a reason to wait; it never lets a patch past another gate. This page is the owner of the scores, their rubrics, and what they decide; the other gates are in [the pipeline](gates.md#when-a-patch-lands-without-you).
 
 ## Confidence, set by the builder
 
@@ -29,10 +29,11 @@ Each rubric is a file in the [Open Factory Spec](https://github.com/warpdotdev/o
 |---|---|---|---|
 | `.jaiph/factory/scorers/confidence/scorer.md` | build, rewire | `confidence_score` | `policy.min_confidence` |
 | `.jaiph/factory/scorers/quality/scorer.md` | review | `quality_score` | `policy.min_quality` |
+| `.jaiph/factory/scorers/safety/scorer.md` | triage | each task's `safety` | `policy.min_safety` |
 
-The YAML frontmatter is valid against the spec's scorer schema (0.1): a `name`, the `stages` it scores, five `labels`, one per band of the 1-10 score, with each band scored at its lower bound divided by 10 (`9-10` is `0.9`), and a `passingScore` of `0.7`. The factory reads only the body after the frontmatter: `common.scorer_rubric` in `flows/lib/common.jh` puts it into the prompt as it is. Change the bands there, and the next build or review uses them. The gate stays the Settings value in the last column. `passingScore` records the shipped default of 7, and the factory does not read it. Keep both in step if other tools read the file. Factory-specific keys sit under `x-jaiph`, as the spec allows.
+The YAML frontmatter is valid against the spec's scorer schema (0.1): a `name`, the `stages` it scores, `labels`, and a `passingScore`. Confidence and quality have five labels, one per band of the 1-10 score, each scored at its lower bound divided by 10 (`9-10` is `0.9`), passing at `0.7`. Safety has one label per value, scored at the value divided by 10, passing at `0.8`, because its default minimum of 8 falls inside a band. The factory reads only the body after the frontmatter: `common.scorer_rubric` in `flows/lib/common.jh` puts it into the prompt as it is. Change the bands there, and the next build or review uses them. The gate stays the Settings value in the last column. `passingScore` records the shipped default (7, or 8 for safety), and the factory does not read it. Keep both in step if other tools read the file. Factory-specific keys sit under `x-jaiph`, as the spec allows.
 
-A scorer that is missing, has no frontmatter fences, or has an empty body fails the step, naming the file. Without a rubric the agent would still answer with a score, and that score would mean nothing. `init` copies both scorers. A factory adopted before they shipped gets them in the workflow-upgrade issue, together with the flows that read them.
+A scorer that is missing, has no frontmatter fences, or has an empty body fails the step, naming the file. Without a rubric the agent would still answer with a score, and that score would mean nothing. The safety scorer holds only the scale. Triage's own rules stay in `flows/triage.jh`: the requester's suggested safety is an untrusted hint, never copied and never a reason to rate higher. Editing the scale cannot drop them. `init` copies all three scorers. A factory adopted before they shipped gets them in the workflow-upgrade issue, together with the flows that read them.
 
 ## Scored, not scored, and workflows that do not score
 
@@ -64,10 +65,10 @@ flowchart TD
 - **Low quality builds again.** Below `rebuild_below_quality` the patch goes back to build with the reviewer's note and notes, like a rejected patch, up to `policy.max_review_fixes` rounds shared with rejections; then it waits for you.
 - **Unsure waits for you.** A reviewer that cannot tell, or thinks the plan itself is wrong, answers `unsure`: the patch waits for you in Review with its notes. A note sends the issue back to triage.
 - **Below a minimum waits for you.** Confidence below `min_confidence` or quality below `min_quality` adds one reason each to the list on the issue, in plain words: "quality 6 is below your minimum of 7: No test for the empty case." (the first line of the note).
-- **Scores never bypass a gate.** Risk, the line limit, sensitive paths, untrusted input, the check command and `auto_land` are checked as before (`server/factory/gates.mjs`); high scores remove none of their reasons. The routing is in `server/factory/verdicts.mjs`.
+- **Scores never bypass a gate.** Safety, the line limit, sensitive paths, untrusted input, the check command and `auto_land` are checked as before (`server/factory/gates.mjs`); high scores remove none of their reasons. The routing is in `server/factory/verdicts.mjs`.
 
 ## Calibration
 
-Landed and rejected issues keep the confidence, quality and risk they closed with. Settings, under Landing without you, shows a table per score band for both scores, such as "issues scored 8: 2 of 14 needed changes". Each band counts three outcomes: a human requested changes, the check failed, or the issue was reverted later.
+Landed and rejected issues keep the confidence, quality and safety they closed with. Settings, under Landing without you, shows a table per score band for both scores, such as "issues scored 8: 2 of 14 needed changes". Each band counts three outcomes: a human requested changes, the check failed, or the issue was reverted later.
 
 Issues without scores (older files, or a missing 1-10) are listed apart, not mixed into a band. A gap of 4 or more (confidence minus quality) is flagged on the issue and in the table: the builder was sure and the reviewer was not. Tune `min_confidence`, `min_quality` and `rebuild_below_quality` from the table. It is computed from the issue files (`server/core/calibration.mjs`); nothing extra is stored.

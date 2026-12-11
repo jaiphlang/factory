@@ -113,7 +113,7 @@ const { view, forgetSignature } = await import("../web/lib/state.js");
 const tick = () => new Promise((done) => setTimeout(done, 5));
 const draw = async (state, type = "change", extra = {}) => {
   issue = {
-    id: "I-1", title: "Add a thing", state, risk: 5, plan: "### Approach\n\n- one", type, kind: "feature", tier: "deep", effort: "high",
+    id: "I-1", title: "Add a thing", state, safety: 6, plan: "### Approach\n\n- one", type, kind: "feature", tier: "deep", effort: "high",
     source: "human", created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [], children: [] },
     ...extra,
   };
@@ -142,17 +142,17 @@ for (const state of [...STATES, "flows"]) {
   });
 }
 
-test("the issue page shows Suggested risk N only when the field is set", async () => {
+test("the issue page shows Suggested safety N only when the field is set", async () => {
   await draw("queued");
-  assert.equal(view.all().some((node) => /^Suggested risk /.test(node.textContent)), false);
-  issue = { ...issue, suggested_risk: 4 };
+  assert.equal(view.all().some((node) => /^Suggested safety /.test(node.textContent)), false);
+  issue = { ...issue, suggested_safety: 7 };
   forgetSignature();
   view.replaceChildren();
   await issueView("I-1");
   await tick();
-  const chip = view.all().find((node) => node.textContent === "Suggested risk 4");
+  const chip = view.all().find((node) => node.textContent === "Suggested safety 7");
   assert.ok(chip);
-  assert.equal(chip.className, "chip risk scale-4");
+  assert.equal(chip.className, "chip scaled scale-4", "safety 7 is attention step 4");
 });
 
 test("a shipped issue shows its Shipped mark on its page; a landed one not shipped yet does not", async () => {

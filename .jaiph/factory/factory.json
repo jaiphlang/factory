@@ -13,7 +13,7 @@
     "usage_threshold": 90,
     "max_parallel_builds": 4,
     "max_runs_per_day": 1440,
-    "risk_threshold": 4,
+    "min_safety": 7,
     "max_review_fixes": 2,
     "stall_minutes": 60,
     "max_agents": 6

@@ -10,7 +10,7 @@ import { updateInPlace } from "../core/recipe.mjs";
 const plan = "### Goal\nDo it.";
 
 // One task of triage's answer (flows/triage.jh's returns schema).
-const task = (extra = {}) => ({ title: "t", kind: "feature", risk: 5, tier: "deep", effort: "high", priority: "", summary: "s", plan, existing: "", after: "", child: "", ...extra });
+const task = (extra = {}) => ({ title: "t", kind: "feature", safety: 6, tier: "deep", effort: "high", priority: "", summary: "s", plan, existing: "", after: "", child: "", ...extra });
 
 test("triage tasks keep a valid tier and effort and drop unknown ones", () => {
   const tasks = triageTasks(null, { status: "split", tasks: [
@@ -35,11 +35,11 @@ const factory = {
   withRequests: (issue, text) => withRequests(factory, issue, text),
 };
 
-test("build gets the tier by risk and triage's effort; the review gets the build's tier", async () => {
-  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low", risk: 8, patch: { base_sha: "abc" } };
-  // deep_from_risk is 7 when the workflows' agents.jh does not say.
+test("build gets the tier by safety and triage's effort; the review gets the build's tier", async () => {
+  const issue = { id: "I-1", title: "t", plan, body: "", feedback: "", type: "change", tier: "quick", effort: "low", safety: 3, patch: { base_sha: "abc" } };
+  // deep_up_to_safety is 4 when the workflows' agents.jh does not say.
   assert.deepEqual([(await stageCall(factory, "build", issue))[1].tier, (await stageCall(factory, "build", issue))[1].effort], ["deep", "low"]);
-  assert.equal((await stageCall(factory, "build", { ...issue, risk: 2 }))[1].tier, "quick");
+  assert.equal((await stageCall(factory, "build", { ...issue, safety: 9 }))[1].tier, "quick");
   const [def, args] = await stageCall(factory, "review", issue);
   assert.equal(def, "review");
   assert.deepEqual([args.tier, args.effort], ["deep", "low"]);
@@ -56,7 +56,7 @@ function triageFactory() {
   const said = [];
   const logged = [];
   const fake = {
-    policy: { risk_threshold: 3 },
+    policy: { min_safety: 8 },
     log: (message) => logged.push(message),
     planGate: () => "plan_review",
     dependency: () => "",
@@ -118,14 +118,14 @@ test("triage sets the priority it gives, and the plan shows the change", async (
 test("triage records each field it changes, and skips an unchanged one", async () => {
   const { fake } = triageFactory();
   fake.dependency = (id) => id;
-  const issue = { id: "I-1", state: "triaging", history: [], priority: "medium", risk: "", tier: "", effort: "", after: "" };
-  await settleTriage(fake, issue, planned({ priority: "low", risk: 8, tier: "deep", effort: "high", after: "I-9" }));
+  const issue = { id: "I-1", state: "triaging", history: [], priority: "medium", safety: "", tier: "", effort: "", after: "" };
+  await settleTriage(fake, issue, planned({ priority: "low", safety: 3, tier: "deep", effort: "high", after: "I-9" }));
   const changes = Object.fromEntries(issue.history.filter((entry) => entry.field).map((entry) => [entry.field, entry]));
-  assert.deepEqual(["priority", "tier", "effort", "risk", "after"].map((field) => [field, changes[field].from, changes[field].to, changes[field].by]), [
+  assert.deepEqual(["priority", "tier", "effort", "safety", "after"].map((field) => [field, changes[field].from, changes[field].to, changes[field].by]), [
     ["priority", "medium", "low", "triage"],
     ["tier", "", "deep", "triage"],
     ["effort", "", "high", "triage"],
-    ["risk", "", "8", "triage"],
+    ["safety", "", "3", "triage"],
     ["after", "", "I-9", "triage"],
   ]);
   assert.equal(issue.history.filter((entry) => entry.field).length, 5);
@@ -134,17 +134,25 @@ test("triage records each field it changes, and skips an unchanged one", async (
 test("triage adds no history entry for a field it leaves as it is", async () => {
   const { fake } = triageFactory();
   fake.dependency = () => "I-9";
-  const issue = { id: "I-1", state: "triaging", history: [], priority: "low", risk: 5, tier: "quick", effort: "low", after: "I-9" };
-  await settleTriage(fake, issue, planned({ priority: "low", risk: 5, tier: "quick", effort: "low", after: "I-9" }));
+  const issue = { id: "I-1", state: "triaging", history: [], priority: "low", safety: 6, tier: "quick", effort: "low", after: "I-9" };
+  await settleTriage(fake, issue, planned({ priority: "low", safety: 6, tier: "quick", effort: "low", after: "I-9" }));
   assert.deepEqual(issue.history.filter((entry) => entry.field), []);
 });
 
-test("triage does not copy the suggested risk into the issue's risk", async () => {
+test("triage does not copy the suggested safety into the issue's safety", async () => {
   const { fake } = triageFactory();
-  const issue = { id: "I-1", state: "triaging", priority: "medium", suggested_risk: 1, body: "", title: "t" };
-  await settleTriage(fake, issue, planned({ risk: 8 }));
-  assert.equal(issue.risk, 8);
-  assert.equal(issue.suggested_risk, 1);
+  const issue = { id: "I-1", state: "triaging", priority: "medium", suggested_safety: 10, body: "", title: "t" };
+  await settleTriage(fake, issue, planned({ safety: 3 }));
+  assert.equal(issue.safety, 3);
+  assert.equal(issue.suggested_safety, 10);
+});
+
+test("a workflow from before safety still answers risk; it is read as 11 minus it", async () => {
+  const { fake } = triageFactory();
+  const issue = { id: "I-1", state: "triaging", priority: "medium", body: "", title: "t" };
+  await settleTriage(fake, issue, planned({ safety: undefined, risk: 2 }));
+  assert.equal(issue.safety, 9);
+  assert.equal("risk" in issue, false);
 });
 
 test("a priority chosen with the new issue is kept when triage gives none or an unknown one", async () => {

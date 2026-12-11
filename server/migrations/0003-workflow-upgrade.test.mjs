@@ -64,7 +64,7 @@ test("a workflow change opens one upgrade issue and the flow files stay byte-ide
   assert.equal(issue.title, "Upgrade the workflows");
   assert.equal(issue.type, "flows");
   assert.equal(issue.state, "ready");
-  assert.equal(issue.risk, 10);
+  assert.equal(issue.safety, 1);
   assert.equal(issue.fingerprint, "workflow-upgrade:0.1.0");
   assert.match(issue.body, /were not changed/);
   assert.match(issue.body, /\.jaiph\/factory\/flows\/example\.jh/);

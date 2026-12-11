@@ -153,7 +153,7 @@ for (const another of [true, false]) {
   });
 }
 
-test("the form has a labelled Suggested risk picker next to Priority, unset by default, and sends the chosen value", async () => {
+test("the form has a labelled Suggested safety picker next to Priority, unset by default, and sends the chosen value", async () => {
   let sent = null;
   const real = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
@@ -165,9 +165,9 @@ test("the form has a labelled Suggested risk picker next to Priority, unset by d
   forgetSignature();
   await issuesView();
   const form = view.querySelector("form");
-  const picker = form.querySelector("#suggested-risk");
+  const picker = form.querySelector("#suggested-safety");
   assert.equal(picker.tag, "select");
-  assert.ok(form.querySelectorAll("label").some((node) => node.attrs.for === "suggested-risk" && node.textContent === "Suggested risk"));
+  assert.ok(form.querySelectorAll("label").some((node) => node.attrs.for === "suggested-safety" && node.textContent === "Suggested safety"));
   const row = form.all().find((node) => node.className.split(/\s+/).includes("field-pair"));
   assert.ok(row.querySelector("#priority"));
   assert.equal(form.all().filter((node) => node.className.split(/\s+/).includes("fields")).length, 0);
@@ -179,7 +179,7 @@ test("the form has a labelled Suggested risk picker next to Priority, unset by d
   assert.match(css, /\.field-pair \{[^}]*gap: var\(--space-8\)/);
   assert.match(css, /\.field-pair > \.pair-item \{[^}]*width: 12rem/);
   assert.doesNotMatch(css, /form-actions/);
-  assert.ok(row.querySelector("#suggested-risk"));
+  assert.ok(row.querySelector("#suggested-safety"));
   const options = picker.children.map((node) => [node.value, node.textContent, "selected" in node.attrs]);
   assert.equal(options[0][0], "");
   assert.equal(options[0][1], "Not set");
@@ -189,12 +189,12 @@ test("the form has a labelled Suggested risk picker next to Priority, unset by d
   form.reset = () => {};
   form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal("suggested_risk" in sent, false);
+  assert.equal("suggested_safety" in sent, false);
   picker.value = "7";
   form.dispatchEvent({ type: "submit", target: form, preventDefault() {} });
   await new Promise((resolve) => setTimeout(resolve, 20));
   globalThis.fetch = real;
-  assert.equal(sent.suggested_risk, 7);
+  assert.equal(sent.suggested_safety, 7);
   picker.value = "";
 });
 

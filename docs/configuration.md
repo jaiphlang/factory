@@ -9,7 +9,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
   "base_branch": "main",
   "check": "npm ci && npm test",
   "policy": {
-    "risk_threshold": 3,
+    "min_safety": 8,
     "auto_land": "low",
     "auto_land_max_lines": 200,
     "sensitive_paths": ["deploy/", "migrations/"],
@@ -57,8 +57,8 @@ Pause is a Settings control. Appearance (theme and background) is kept in this b
 |---|---|
 | `flows` | Directory, inside the repository, whose `factory.jh` the factory serves (default `.jaiph/factory/flows`). Point it at workflows you keep elsewhere, so there is one copy. A patch that changes them always needs a human and is validated when it lands; see [workflows](workflows.md#editing-workflows). |
 | `check` | Has no default. While it is empty the factory starts but builds nothing. |
-| `policy.risk_threshold` | Highest risk accepted without a human, for plan approval and for landing without you (0-10, default 3). Risk is an integer from 1 (docs, tests, an isolated fix) to 10 (authentication, secrets, CI, dependencies, migrations, contract changes, deletions); a plan or patch above the threshold waits for you. 0 reviews everything, 10 reviews nothing. An older `plan_approval` value is read as a threshold: `always` is 0, `risky` is 3, `never` is 10. |
-| `policy.auto_land` | `low` or `off` (default `low`): lets a patch at or below the risk threshold land without a human; `off` always waits for you. See [the pipeline](gates.md#when-a-patch-lands-without-you). An older `policy.auto_merge` is still read when `auto_land` is absent, and the start log says so once; when both are set, `auto_land` is used. Settings writes `auto_land` only. A later release stops reading the old name. On update it is renamed in one commit ([migrations](updating.md#migrations)). |
+| `policy.min_safety` | Lowest safety accepted without a human, for plan approval and for landing without you (1-11, default 8). Safety is an integer from 1 (authentication, secrets, CI, dependencies, migrations, contract changes, deletions) to 10 (docs, tests, an isolated fix), rated by triage on [the safety scorer](scores.md#the-scorer-files); a plan or patch below the minimum waits for you. 11 reviews everything, 1 reviews nothing. An older `policy.risk_threshold` T is read as `min_safety` 11 − T (3 is 8), and the start log says so once; Settings writes `min_safety` only. An older `plan_approval` value is read as a minimum: `always` is 11, `risky` is 8, `never` is 1. |
+| `policy.auto_land` | `low` or `off` (default `low`): lets a patch at or above the minimum safety land without a human; `off` always waits for you. See [the pipeline](gates.md#when-a-patch-lands-without-you). An older `policy.auto_merge` is still read when `auto_land` is absent, and the start log says so once; when both are set, `auto_land` is used. Settings writes `auto_land` only. A later release stops reading the old name. On update it is renamed in one commit ([migrations](updating.md#migrations)). |
 | `policy.auto_land_max_lines` | Largest patch, in changed lines, that may land without you (positive integer, default 200). An older `policy.auto_merge_max_lines` is read the same way, and Settings writes `auto_land_max_lines` only. |
 | `policy.sensitive_paths` | Path prefixes whose changes never merge automatically, such as `deploy/` (list, default none). |
 | `policy.max_agents` | How many agent runs go at once, shared by every stage: by priority, then stage in turn, then age (positive integer, default 4; [What runs at once](capacity.md#what-runs-at-once)). The worker takes it at start, so a change applies after a restart; `FACTORY_MAX_CONCURRENT` (below) overrides it, and Settings says so. |
@@ -147,7 +147,7 @@ Policy keys in the overlay replace those keys one by one. Lists and every other 
 
 Settings shows, on each value it edits, whether it comes from this machine or the repository. Save to this machine writes the overlay, applies at once, and does not commit. Save to the repository commits `factory.json` and leaves an overlay in place until Reset. Reset drops that key from the overlay so the repository value applies. Repository saves and the move of old ledger settings read and write `factory.json` only, then the overlay is applied again, so a local value never becomes the committed default. When `FACTORY_CONFIG` makes `factory.json` not writable, a repository save is refused and a machine save still works.
 
-Agent slots, builds at once, minutes before a stall, runs per day, the usage gate, and the worker image preselect this machine. Other fields preselect the repository. A worker image change still waits for a restart. Schedules and related repositories have no picker; a value set in the overlay still shows on Status and Help. An overlay that loosens landing (a higher risk, landing without you switched on, a larger line cap, a sensitive path the repository names that this machine drops, or a lower confidence or quality floor) is listed on the Floor. Status and Help show the effective values and every overridden key.
+Agent slots, builds at once, minutes before a stall, runs per day, the usage gate, and the worker image preselect this machine. Other fields preselect the repository. A worker image change still waits for a restart. Schedules and related repositories have no picker; a value set in the overlay still shows on Status and Help. An overlay that loosens landing (a lower minimum safety, landing without you switched on, a larger line cap, a sensitive path the repository names that this machine drops, or a lower confidence or quality floor) is listed on the Floor. Status and Help show the effective values and every overridden key.
 
 ## The UI token
 

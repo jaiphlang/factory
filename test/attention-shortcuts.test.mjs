@@ -53,7 +53,7 @@ globalThis.location = { hash: "#/issue/I-1" };
 globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const issue = {
-  id: "I-1", title: "Add a thing", state: "attention", risk: 5, error: "the build failed", failed_from: "ready",
+  id: "I-1", title: "Add a thing", state: "attention", safety: 6, error: "the build failed", failed_from: "ready",
   plan: "Do the thing.", question: "Which API?", patch: { check: "passed" },
   review: { status: "approve", summary: "Looks fine." },
   type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",

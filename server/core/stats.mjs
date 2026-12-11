@@ -2,7 +2,7 @@
 // statistics.quantiles with n=4 and method inclusive (R type 7). The page
 // formats the minutes this returns.
 
-const FIELD_NOTE = /^(priority|after|tier|effort|risk) .* → /;
+const FIELD_NOTE = /^(priority|after|tier|effort|risk|safety) .* → /;
 const WAIT = ["queued", "ready", "plan_review", "review", "approved"];
 const STAGE_ORDER = ["triage", "plan", "build", "review", "check"];
 const DEF_STAGE = {

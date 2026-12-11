@@ -11,7 +11,7 @@ A question is one agent run of the `ask` def, so it costs what a short prompt to
 The control plane builds the snapshot for each question (`server/factory/assistant.mjs`):
 
 - **Settings:** project, version, base branch, isolation, paused, the check command, the merge policy, sensitive paths, the limits, the usage gate and the agent of each tier, and schedules by id, cron and def. A schedule's shell command and child factories are left out: they can hold credentials.
-- **Issues:** up to 200, newest first, with id, state, priority, risk and title, and the summary triage wrote. The 30 newest open issues also show the start of their plan or request.
+- **Issues:** up to 200, newest first, with id, state, priority, safety and title, and the summary triage wrote. The 30 newest open issues also show the start of their plan or request.
 - **Untrusted issues** (from a tracker author who is not trusted, or one that took in such input) show only id, state, priority and a clipped title, with an `[untrusted: author not trusted]` marker. Their request, plan and summary are left out, so text an outside author wrote cannot steer the answer: the same rule triage's backlog follows ([the pipeline](pipeline.md)).
 - **Secrets** are masked in the whole snapshot (`server/core/redact.mjs`): `NAME=value` pairs whose name says token, secret, password or key, bearer credentials, passwords in URLs, and tokens with a known prefix. The factory's tokens, the worker log and the environment are never in it.
 - **The chat so far:** the browser sends its last six questions and answers with each question. The factory does not save the chat; it keeps the last 20 answers in memory until the page has read them. The run itself has a journal under Runs, like every run.

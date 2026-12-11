@@ -1,4 +1,4 @@
-// Risk and priority chips: scale-1 is the plain chip, scale-5 keeps that fill,
+// Safety and priority chips: scale-1 is the plain chip, scale-5 keeps that fill,
 // scale-10 is .chip.bad, and steps 2-9 meet 4.5:1 text contrast in both themes.
 
 import assert from "node:assert/strict";
@@ -149,11 +149,11 @@ function paint(selectors, kind) {
   return { color: resolve(props.color, vars), border: resolve(border, vars), background: resolve(props.background, vars) };
 }
 
-const scale = (n) => [".chip", `.chip.risk.scale-${n}`];
+const scale = (n) => [".chip", `.chip.scaled.scale-${n}`];
 
 test("scale-1 has no colour override, so it resolves to the plain chip", () => {
-  assert.equal(rulesFor(".chip.risk.scale-1").length, 0);
-  assert.doesNotMatch(chips, /\.chip\.risk\s*\{/);
+  assert.equal(rulesFor(".chip.scaled.scale-1").length, 0);
+  assert.doesNotMatch(chips, /\.chip\.scaled\s*\{/);
   for (const kind of ["light", "dark"]) {
     const plain = paint([".chip"], kind);
     const step = paint(scale(1), kind);
@@ -180,7 +180,7 @@ test("to step 5 only text and border strengthen on the plain fill; 6-10 drift to
 
 test("scale-10 shares .chip.bad and resolves to the same three colours", () => {
   const badRule = rulesFor(".chip.bad");
-  const topRule = rulesFor(".chip.risk.scale-10");
+  const topRule = rulesFor(".chip.scaled.scale-10");
   assert.ok(badRule.length && topRule.some((body) => badRule.includes(body)));
   for (const kind of ["light", "dark"]) {
     const bad = paint([".chip", ".chip.bad", ".bad"], kind);

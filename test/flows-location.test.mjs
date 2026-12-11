@@ -30,11 +30,11 @@ test("a workflow edit may change the workflows directory, an ordinary issue may 
 function factoryWith(flowsRel) {
   return {
     config: { flowsRel },
-    policy: { auto_land: "low", risk_threshold: 3, auto_land_max_lines: 200, sensitive_paths: [] },
+    policy: { auto_land: "low", min_safety: 8, auto_land_max_lines: 200, sensitive_paths: [] },
   };
 }
 
-const lowRisk = { type: "change", risk: 1, review: { status: "approve" }, patch: { check: "passed", paths: ["flows/lib/agents.jh"] } };
+const lowRisk = { type: "change", safety: 10, review: { status: "approve" }, patch: { check: "passed", paths: ["flows/lib/agents.jh"] } };
 
 test("a change to the served workflows never merges without a human", () => {
   const decision = mergeDecision(factoryWith("flows"), lowRisk, { paths: ["flows/lib/agents.jh"], lines: 2 });

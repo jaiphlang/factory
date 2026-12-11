@@ -3,8 +3,8 @@
 
 import { api } from "../lib/api.js";
 import { h } from "../lib/dom.js";
-import { byName, clock, live, phaseChip, phaseOf, priorityChip, prose, riskChip, runChip, runTag, span, STATE, took } from "../lib/format.js";
-import { foldSettle, stripRiskNote } from "../lib/settle-fold.js";
+import { byName, clock, live, phaseChip, phaseOf, priorityChip, prose, runChip, safetyChip, runTag, span, STATE, took } from "../lib/format.js";
+import { foldSettle, stripRatingNote } from "../lib/settle-fold.js";
 import { hooks, ui } from "../lib/state.js";
 
 // issue.js is at the import cap; the reject dialog is reached through this file.
@@ -70,7 +70,8 @@ function fieldTag(field, value) {
   const text = String(value ?? "");
   if (field === "after") return text ? tag("After ", text) : tag("No dependency");
   // Empty from-values stay a plain chip. priorityChip treats missing as medium.
-  if (field === "risk") return text ? riskChip(text) : tag("no risk");
+  if (field === "safety") return text ? safetyChip(text) : tag("no safety");
+  // History from before safety keeps its risk rating as it was written.
   if (field === "priority") return text ? priorityChip(text) : tag("no priority");
   return tag(text ? `${field} ${text}` : `no ${field}`);
 }
@@ -79,6 +80,7 @@ function fieldTag(field, value) {
 function groupedTags(fields) {
   const last = Object.fromEntries(fields.map((entry) => [entry.field, entry.to]));
   const tags = [];
+  if ("safety" in last) tags.push(fieldTag("safety", last.safety));
   if ("risk" in last) tags.push(fieldTag("risk", last.risk));
   if ("priority" in last) tags.push(fieldTag("priority", last.priority));
   if ("tier" in last || "effort" in last) tags.push(tag([last.tier, last.effort].filter(Boolean).join(" · ") || "no tier"));
@@ -101,7 +103,7 @@ function entryRow({ kind, entry, fields }) {
   }
   const [label, tone] = STATE[entry.to] ?? [entry.to, ""];
   const tags = fields ? groupedTags(fields) : [];
-  const note = fields ? stripRiskNote(entry.note) : entry.note;
+  const note = fields ? stripRatingNote(entry.note) : entry.note;
   return h("li", {}, h("span", { class: `pin ${tone}` }),
     h("div", { class: "what" }, h("strong", {}, label), note ? ` · ${note}` : "", h("span", { class: "muted" }, ` · ${byName(entry.by)} · `), h("time", {}, clock(entry.at)),
       tags.length ? h("div", { class: "tags" }, tags) : null));

@@ -11,11 +11,13 @@ The release workflow publishes the section of a version as its release notes ([d
 ### Summary
 
 - **Score rubrics in their own files:** The builder's confidence rubric and the reviewer's quality rubric moved out of the prompts into `.jaiph/factory/scorers/confidence/scorer.md` and `.jaiph/factory/scorers/quality/scorer.md`. These are files in the Open Factory Spec scorer format, and you edit them on the Flows page. The gates still use the Settings values.
+- **Risk is now safety:** Triage rates how safe a change is to land unread, from 1 (needs you) to 10 (safe), where it used to rate risk from 10 to 1. The setting is `policy.min_safety` (default 8): a plan or patch below it waits for you. An existing `policy.risk_threshold` T is read as `min_safety` 11 − T, and stored issues are read as safety 11 − risk. Nothing is lost, and the stricter setting is kept.
 - **Schedule time zones:** A schedule can name a `timezone` such as `UTC`. Without one, it follows the server's local time, as before.
 
 ### All changes
 
 - Scorers: `init` copies `scorers/`. The build, rewire and review prompts read their rubrics from the scorer files, and a missing or empty scorer fails the step, naming the file. The Flows page and the workflow-upgrade issue list the scorers as shipped files ([scores](docs/scores.md#the-scorer-files)).
+- Safety: triage answers `safety` per task, on the scale in `.jaiph/factory/scorers/safety/scorer.md`. For one release the factory still accepts `risk` from older workflows, `deep_from_risk` in `agents.jh` (read as `deep_up_to_safety` 11 − R), and `suggested_risk` on `POST /api/issues`, each converted to safety. Issues show `safety` and `suggested_safety` in the API. History rows written before stay as they were. The demo's `DEMO_HIGH_RISK` is now `DEMO_LOW_SAFETY`. Migration 0009 opens the workflow-upgrade issue for this release's workflow changes ([configuration](docs/configuration.md), [gates](docs/gates.md)).
 - Schedules: an optional `timezone` in `factory.json` and the schedules API, a Time zone field on the schedule form, and the zone shown beside the cron. The form's next-run preview counts in that zone ([schedules](docs/schedules.md#in-factoryjson)).
 
 ## [0.1.0] - 2026-12-08

@@ -85,7 +85,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 const status = {
   counts: {}, needs_you: [], paused: false, setup: [], last_error: null,
   in_flight: [{ def: "build", issue: "I-0001", title: "Add a banner", key: KEY, run_id: "r1", started_at: START }],
-  policy: { max_parallel_builds: 1, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
+  policy: { max_parallel_builds: 1, min_safety: 6, auto_land: "low", auto_land_max_lines: 200, usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80 },
   budget: { used: 0, limit: 80, exhausted: false },
   usage: { enabled: false, state: "ok" },
   clone: { workspace: "/repo", path: "/clone", ahead: 0 },
@@ -93,7 +93,7 @@ const status = {
 };
 const issue = {
   id: "I-0001", title: "Add a banner", state: "building", cancellable: true,
-  risk: 5, type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",
+  safety: 6, type: "change", kind: "feature", tier: "deep", effort: "high", source: "human",
   created_at: START, history: [], thread: [], body: "Please.", related: { blocks: [] },
   runs: [{ run_id: "r1", def: "build", status: "running", started_at: START, key: KEY,
     summary: { started_at: START, ended_at: null, status: "running", steps: 2, prompts: 1, failed_steps: 0 } }],

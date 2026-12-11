@@ -1,4 +1,5 @@
-// The risk chip: its label, and a scale class from the plain chip (1) to red (10).
+// The safety chip: its label, and a scale class from the plain chip (safety 10,
+// step 1) to red (safety 1, step 10).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -15,33 +16,31 @@ class Element extends Node_ {
 globalThis.Node = Node_;
 globalThis.document = { createElement: () => new Element(), createTextNode: (text) => new Text(text) };
 
-const { riskChip, suggestedRiskChip } = await import("../web/lib/format.js");
+const { safetyChip, suggestedSafetyChip } = await import("../web/lib/format.js");
 
-test("the chip reads Risk: X", () => {
-  const low = riskChip(1);
-  const high = riskChip(10);
-  assert.equal(low.textContent, "Risk: 1");
-  assert.equal(high.textContent, "Risk: 10");
-  assert.equal(riskChip(""), null);
+test("the chip reads Safety: X", () => {
+  assert.equal(safetyChip(1).textContent, "Safety: 1");
+  assert.equal(safetyChip(10).textContent, "Safety: 10");
+  assert.equal(safetyChip(""), null);
 });
 
-test("risk chips carry their scale step as a class, 1 to 10", () => {
-  for (let n = 1; n <= 10; n++) assert.equal(riskChip(n).className, `chip risk scale-${n}`);
+test("safety chips carry step 11 - safety as a class: safety 10 is plain, safety 1 is red", () => {
+  for (let n = 1; n <= 10; n++) assert.equal(safetyChip(n).className, `chip scaled scale-${11 - n}`);
 });
 
-test("suggested risk uses the same scale, labelled as the suggestion", () => {
-  const chip = suggestedRiskChip(7);
-  assert.equal(chip.textContent, "Suggested risk 7");
-  assert.equal(chip.className, "chip risk scale-7");
-  assert.equal(suggestedRiskChip(""), null);
+test("suggested safety uses the same scale, labelled as the suggestion", () => {
+  const chip = suggestedSafetyChip(4);
+  assert.equal(chip.textContent, "Suggested safety 4");
+  assert.equal(chip.className, "chip scaled scale-7");
+  assert.equal(suggestedSafetyChip(""), null);
 });
 
-test("priority chips sit on the risk scale: lowest 1, low 3, medium 5, high 8, very high 10", async () => {
+test("priority chips sit on the same scale: lowest 1, low 3, medium 5, high 8, very high 10", async () => {
   const { priorityChip } = await import("../web/lib/format.js");
   const cases = [["lowest", 1, "Lowest"], ["low", 3, "Low"], ["medium", 5, "Medium"], ["high", 8, "High"], ["very high", 10, "Very high"], ["unknown", 5, "Unknown"]];
   for (const [priority, step, text] of cases) {
     const chip = priorityChip(priority);
-    assert.equal(chip.className, `chip risk scale-${step}`);
+    assert.equal(chip.className, `chip scaled scale-${step}`);
     if (priority !== "unknown") assert.equal(chip.textContent, `${text} priority`);
   }
 });

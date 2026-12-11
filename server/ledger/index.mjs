@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { attachmentName, imageKind, MAX_ATTACHMENT_BYTES } from "../core/attachments.mjs";
 import { applyRecipe, checkExpected, LedgerConflict } from "../core/recipe.mjs";
 import { COLUMNS, CURRENT_SCHEMA, FileBackend, inspectLedger, openBackend, openBackendLater, PostgresBackend, refuseNewer, SqliteBackend, versionPath, writeVersion } from "./backends.mjs";
-import { ACTIVE_STATES, HUMAN_STATES, historyEntry, newIssue, remapSeverity, STATES } from "./issue-shape.mjs";
+import { ACTIVE_STATES, HUMAN_STATES, historyEntry, newIssue, remapRisk, remapSeverity, STATES } from "./issue-shape.mjs";
 import { assignDeep, tracked, Views } from "./views.mjs";
 import { KEEP_HISTORY, KEEP_ROWS, recentRows, rowsSince } from "./windows.mjs";
 import { SearchIndex } from "./search.mjs";
@@ -86,8 +86,9 @@ export class Store {
 
     this.issues = new Map();
     for (const issue of loaded.issues) {
+      remapRisk(issue);
       // Files written before a field existed do not have it.
-      for (const field of ["parent", "after", "child", "hold", "untrusted", "audited", "tier", "effort", "upstream", "undoes", "suggested_risk"]) issue[field] ??= "";
+      for (const field of ["parent", "after", "child", "hold", "untrusted", "audited", "tier", "effort", "upstream", "undoes", "suggested_safety"]) issue[field] ??= "";
       issue.children ??= [];
       issue.delegated ??= null;
       this.issues.set(issue.id, issue);

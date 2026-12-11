@@ -68,7 +68,7 @@ export async function fileFinding(factory, finding, source, runId) {
     fingerprint,
     by: "factory",
     ...(untrusted ? { untrusted } : {}),
-    ...(workflow ? { type: "flows", state: "ready", plan: body, risk: 10 } : {}),
+    ...(workflow ? { type: "flows", state: "ready", plan: body, safety: 1 } : {}),
   });
   return true;
 }

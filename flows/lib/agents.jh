@@ -4,7 +4,7 @@
 # backends and thresholds: the control plane reads capacity through
 # `has_capacity`, passes the readings to every agent stage, and each stage
 # file picks its agent here and sets it in its own config block. The control
-# plane also reads deep_from_risk and the budget_*_minutes constants from
+# plane also reads deep_up_to_safety and the budget_*_minutes constants from
 # this file (server/factory/agent-policy.mjs reads `const name = "value"`
 # lines), so keep them as plain quoted numbers.
 #
@@ -36,9 +36,9 @@ const cursor_week_max_percent = "95"
 
 const deep_cursor_week_max_percent = "85"
 
-# Build and rewire run on the deep tier from this risk (triage's 1-10), on
-# quick below it. The control plane applies it when it passes `tier`.
-const deep_from_risk = "7"
+# Build and rewire run on the deep tier up to this safety (triage's 1-10),
+# on quick above it. The control plane applies it when it passes `tier`.
+const deep_up_to_safety = "4"
 
 # Time budgets per stage, in minutes, for the whole run. The agent is told
 # its budget in the prompt; the control plane stops a run that passes it

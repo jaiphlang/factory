@@ -33,7 +33,7 @@ test("old policy keys in state.json are rewritten, and a second start leaves the
   await openLedger({ stateDir: state, factoryVersion: "0.1.0" });
   const store = new Store(ledger);
   assert.deepEqual(store.state.policy, migratePolicy(old));
-  assert.equal(store.state.policy.risk_threshold, 10);
+  assert.equal(store.state.policy.min_safety, 1, "plan_approval never is the lowest minimum safety");
   assert.equal("plan_approval" in store.state.policy, false);
   assert.equal("fallback" in store.state.policy, true, "a key this migration does not know stays");
   assert.equal(store.state.check, "npm test");
@@ -48,7 +48,7 @@ test("old policy keys in state.json are rewritten, and a second start leaves the
   assert.equal(JSON.parse(readFileSync(join(state, "version.json"), "utf8")).schema_version, CURRENT_SCHEMA);
 });
 
-test("an existing risk threshold is kept, and running the rewrite again writes nothing", async () => {
+test("an existing risk threshold is kept, as minimum safety 11 minus it, and running the rewrite again writes nothing", async () => {
   const state = mkdtempSync(join(tmpdir(), "m0002-keep-"));
   dirs.push(state);
   const ledger = join(state, "ledger");
@@ -58,7 +58,7 @@ test("an existing risk threshold is kept, and running the rewrite again writes n
   await store.saveState();
   await up({ store, migratePolicy });
   assert.deepEqual(store.state.policy, migratePolicy(old));
-  assert.equal(store.state.policy.risk_threshold, 4);
+  assert.equal(store.state.policy.min_safety, 7);
   const saved = readFileSync(join(ledger, "state.json"));
   await up({ store, migratePolicy });
   assert.equal(readFileSync(join(ledger, "state.json")).equals(saved), true);

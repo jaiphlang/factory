@@ -79,10 +79,10 @@ test("a newer schema and an unreadable version are refused and not changed", asy
   const state = stageOld();
   const ledger = join(state, "ledger");
   const version = join(state, "version.json");
-  writeFileSync(version, `${JSON.stringify({ schema_version: 9, factory_version: "9.0.0" }, null, 2)}\n`);
+  writeFileSync(version, `${JSON.stringify({ schema_version: CURRENT_SCHEMA + 1, factory_version: "9.0.0" }, null, 2)}\n`);
   const before = files(state);
   assert.throws(() => new Store(ledger), (error) => {
-    assert.equal(error.message, newerSchemaMessage(9));
+    assert.equal(error.message, newerSchemaMessage(CURRENT_SCHEMA + 1));
     return true;
   });
   assert.deepEqual(files(state), before);

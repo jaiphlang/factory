@@ -12,6 +12,7 @@ import { mergeDecision } from "../factory/gates.mjs";
 import { Store } from "../ledger/index.mjs";
 import { legacyNotes, loadBehaviour, loadConfig } from "../workspace/index.mjs";
 import { id, rewriteLandKeys, touches, up } from "./0005-land-keys.mjs";
+import { rewriteSafetyKeys } from "./0009-safety.mjs";
 
 const dirs = [];
 const fixtureFile = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "0005-land-keys", "factory.json");
@@ -91,7 +92,7 @@ test("an old factory.json loads the same before it is migrated, then one commit 
   assert.equal(before.policy.check_batch, 2);
   assert.equal("auto_merge" in before.policy, false);
   assert.deepEqual(legacyNotes(before), [
-    "factory.json sets policy.auto_merge, read as policy.auto_land; policy.auto_merge_max_lines, read as policy.auto_land_max_lines; policy.merge_batch, read as policy.check_batch; still read this release",
+    "factory.json sets policy.auto_merge, read as policy.auto_land; policy.auto_merge_max_lines, read as policy.auto_land_max_lines; policy.merge_batch, read as policy.check_batch; policy.risk_threshold, read as policy.min_safety 7; still read this release",
   ]);
   const waiting = decision(before.policy);
 
@@ -105,8 +106,11 @@ test("an old factory.json loads the same before it is migrated, then one commit 
   assert.equal("auto_merge_max_lines" in saved.policy, false);
   assert.equal("merge_batch" in saved.policy, false);
   assert.equal(saved.project, "kept");
-  assert.equal(git(clone, "rev-list", "--count", "HEAD"), "2");
-  assert.equal(git(clone, "log", "-1", "--format=%s"), `Rewrite factory.json: ${summary}`);
+  assert.equal(git(clone, "rev-list", "--count", "HEAD"), "3", "the base, these names, then risk_threshold (0009)");
+  assert.equal(git(clone, "log", "-1", "--skip=1", "--format=%s"), `Rewrite factory.json: ${summary}`);
+  assert.equal(git(clone, "log", "-1", "--format=%s"), "Rewrite factory.json: policy.risk_threshold is now policy.min_safety");
+  assert.equal(saved.policy.min_safety, 7, "risk_threshold 4 is minimum safety 7");
+  assert.equal("risk_threshold" in saved.policy, false);
   assert.equal(git(clone, "show", "--name-only", "--format=", "HEAD"), ".jaiph/factory/factory.json");
   const store = new Store(join(state, "ledger"));
   assert.equal(store.dispatches().some((row) => row.kind === "control" && row.by === "factory" && row.note === `Rewrote factory.json: ${summary}.`), true);
@@ -131,7 +135,7 @@ test("an old factory.json loads the same before it is migrated, then one commit 
 
 test("a factory.json that already has the new names is not committed", async () => {
   const state = fresh();
-  const { next } = rewriteLandKeys(JSON.parse(original));
+  const { next } = rewriteSafetyKeys(rewriteLandKeys(JSON.parse(original)).next);
   const { clone } = initClone(state, `${JSON.stringify(next, null, 2)}\n`);
   const head = git(clone, "rev-parse", "HEAD");
   await migrate(state, clone);

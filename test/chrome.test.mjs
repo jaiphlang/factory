@@ -84,7 +84,7 @@ const status = {
   needs_you: [],
   in_flight: [],
   policy: {
-    max_parallel_builds: 1, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200,
+    max_parallel_builds: 1, min_safety: 6, auto_land: "low", auto_land_max_lines: 200,
     usage_gate: true, max_review_fixes: 2, max_runs_per_day: 80, sensitive_paths: [],
     min_confidence: 7, min_quality: 7, rebuild_below_quality: 5,
   },
@@ -399,8 +399,10 @@ test("Settings merges Gates and Scores into one panel of sliders", async () => {
   const panel = mergePanel();
   assert.ok(panel, "Landing without you is a panel");
   const ranges = rangesIn(panel);
-  assert.equal(ranges.length, 4, "risk plus three scores");
-  assert.equal(ranges[0].getAttribute("aria-label"), "Risk threshold");
+  assert.equal(ranges.length, 4, "safety plus three scores");
+  assert.equal(ranges[0].getAttribute("aria-label"), "Lowest safety accepted without you");
+  assert.equal(ranges[0].attrs.min, "1");
+  assert.equal(ranges[0].attrs.max, "11");
   assert.equal(view.querySelector('[name="min_confidence"]').attrs.type, "range");
   assert.equal(view.querySelector('[name="min_quality"]').attrs.type, "range");
   assert.equal(view.querySelector('[name="rebuild_below_quality"]').attrs.type, "range");
@@ -417,7 +419,7 @@ test("Settings shows a calibration table per score band and flags a gap of 4", a
     confidence: [{ score: 8, issues: 14, requested_changes: 2, merge_check_failed: 1, reverted: 0 }],
     quality: [{ score: 7, issues: 10, requested_changes: 1, merge_check_failed: 0, reverted: 1 }],
     unscored: { score: null, issues: 3, requested_changes: 0, merge_check_failed: 0, reverted: 0 },
-    flagged: [{ id: "I-0001", confidence: 9, quality: 5, risk: 2, gap: 4 }],
+    flagged: [{ id: "I-0001", confidence: 9, quality: 5, safety: 9, gap: 4 }],
   };
   forgetSignature();
   await settingsView();
@@ -489,21 +491,21 @@ test("moving a score slider and Save sends all three scores; an invalid pair is 
 });
 
 test("a child Settings names where each merge value comes from and notes a looser one", async () => {
-  status.policy_sources = { risk_threshold: "parent", auto_land: "own", auto_land_max_lines: "parent", sensitive_paths: "own" };
-  status.policy_notes = { risk_threshold: "8 is above the parent's 3, so 3 applies" };
+  status.policy_sources = { min_safety: "parent", auto_land: "own", auto_land_max_lines: "parent", sensitive_paths: "own" };
+  status.policy_notes = { min_safety: "3 is below the parent's 8, so 8 applies" };
   status.policy_held = false;
   status.policy_stale = true;
-  status.policy = { ...status.policy, risk_threshold: 3, sensitive_paths: ["secrets/", "deploy/"] };
+  status.policy = { ...status.policy, min_safety: 8, sensitive_paths: ["secrets/", "deploy/"] };
   forgetSignature();
   try {
     await settingsView();
     const panel = mergePanel();
     assert.match(panel.textContent, /Landing without you · own/);
-    assert.match(panel.textContent, /Highest risk accepted without you \(1-10\) · parent/);
+    assert.match(panel.textContent, /Lowest safety accepted without you \(1-11\) · parent/);
     assert.match(panel.textContent, /Largest patch landed without you \(changed lines\) · parent/);
     assert.match(panel.textContent, /Sensitive paths · own/);
     assert.match(panel.textContent, /secrets\/, deploy\//);
-    assert.match(panel.textContent, /8 is above the parent's 3, so 3 applies/);
+    assert.match(panel.textContent, /3 is below the parent's 8, so 8 applies/);
     assert.match(panel.textContent, /Parent did not answer; its last policy still applies/);
     const warns = panel.all().filter((node) => node.className === "field-warn");
     assert.equal(warns.length, 2);
@@ -513,13 +515,13 @@ test("a child Settings names where each merge value comes from and notes a loose
     delete status.policy_notes;
     delete status.policy_held;
     delete status.policy_stale;
-    status.policy = { ...status.policy, risk_threshold: 5, sensitive_paths: [] };
+    status.policy = { ...status.policy, min_safety: 6, sensitive_paths: [] };
     forgetSignature();
   }
 });
 
 test("Settings says nothing merges when the parent policy has not been read", async () => {
-  status.policy_sources = { risk_threshold: "own", auto_land: "parent", auto_land_max_lines: "own", sensitive_paths: "own" };
+  status.policy_sources = { min_safety: "own", auto_land: "parent", auto_land_max_lines: "own", sensitive_paths: "own" };
   status.policy_notes = { auto_land: "the parent's policy has not been read; nothing merges until it has" };
   status.policy_held = true;
   status.policy = { ...status.policy, auto_land: "off" };
@@ -529,7 +531,7 @@ test("Settings says nothing merges when the parent policy has not been read", as
     const panel = mergePanel();
     assert.match(panel.textContent, /Landing without you · parent/);
     assert.match(panel.textContent, /the parent's policy has not been read; nothing merges until it has/);
-    assert.doesNotMatch(panel.textContent, /Highest risk accepted without you \(1-10\) · /);
+    assert.doesNotMatch(panel.textContent, /Lowest safety accepted without you \(1-11\) · /);
     assert.doesNotMatch(panel.textContent, /Sensitive paths/);
   } finally {
     delete status.policy_sources;
@@ -572,17 +574,17 @@ test("a per-machine field shows its source, Save to and Reset, and a machine sav
   }
 });
 
-test("the risk slider still saves on change", async () => {
+test("the safety slider still saves on change", async () => {
   forgetSignature();
   writes.length = 0;
   await settingsView();
-  const risk = rangesIn(mergePanel())[0];
-  risk.value = "8";
-  risk.dispatchEvent({ type: "change", target: risk });
-  risk.dispatchEvent({ type: "blur", target: risk });
+  const safety = rangesIn(mergePanel())[0];
+  safety.value = "3";
+  safety.dispatchEvent({ type: "change", target: safety });
+  safety.dispatchEvent({ type: "blur", target: safety });
   await flush();
   await flush();
-  assert.deepEqual(writes, [{ url: "/api/settings", body: { policy: { risk_threshold: 8 } } }]);
+  assert.deepEqual(writes, [{ url: "/api/settings", body: { policy: { min_safety: 3 } } }]);
 });
 
 const imageInput = () => view.querySelector('[name="worker_image"]');

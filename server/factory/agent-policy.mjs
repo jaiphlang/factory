@@ -1,18 +1,20 @@
 // The few policy constants the control plane reads from the workflows'
-// lib/agents.jh: deep_from_risk, for the tier it passes to build and
+// lib/agents.jh: deep_up_to_safety, for the tier it passes to build and
 // review, and budget_<stage>_minutes, the time budget it enforces on a
 // run. The workflows own the values; the factory parses `const name =
 // "value"` lines from the file in its clone, without running Jaiph, so a
 // budget applies the moment a workflow change lands. A stage whose
 // budget_<stage>_minutes is missing, or not a positive number, has no
-// budget; a missing deep_from_risk is 7, as shipped.
+// budget; a missing deep_up_to_safety is 4, as shipped. Workflows from
+// before safety set deep_from_risk instead; this release reads it as
+// 11 minus that risk.
 
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { normalizeRisk } from "../core/risk.mjs";
+import { normalizeSafety } from "../core/safety.mjs";
 
-export const DEFAULT_DEEP_FROM_RISK = 7;
+export const DEFAULT_DEEP_UP_TO_SAFETY = 4;
 
 // The budget (and spend) stage of a run, by its def. Defs with no stage
 // (validate_landed, ship, ask, doctor, …) have no budget. A scheduled run that
@@ -94,12 +96,17 @@ export function budgetMinutes(factory, entry) {
   return positive(agentPolicy(factory)[`budget_${stage}_minutes`], null);
 }
 
-export function deepFromRisk(factory) {
-  return positive(agentPolicy(factory).deep_from_risk, DEFAULT_DEEP_FROM_RISK);
+export function deepUpToSafety(factory) {
+  const values = agentPolicy(factory);
+  if (values.deep_up_to_safety === undefined && values.deep_from_risk !== undefined) {
+    const risk = positive(values.deep_from_risk, null);
+    if (risk !== null) return 11 - risk;
+  }
+  return positive(values.deep_up_to_safety, DEFAULT_DEEP_UP_TO_SAFETY);
 }
 
-// The tier build and review get: deep from deep_from_risk up, quick below
-// it. An issue with no readable risk counts as 10 (normalizeRisk), so deep.
-export function riskTier(factory, issue) {
-  return normalizeRisk(issue?.risk) >= deepFromRisk(factory) ? "deep" : "quick";
+// The tier build and review get: deep up to deep_up_to_safety, quick above
+// it. An issue with no readable safety counts as 1 (normalizeSafety), so deep.
+export function safetyTier(factory, issue) {
+  return normalizeSafety(issue?.safety) <= deepUpToSafety(factory) ? "deep" : "quick";
 }

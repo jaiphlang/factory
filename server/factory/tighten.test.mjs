@@ -3,23 +3,23 @@ import { test } from "node:test";
 
 import { PARENT_UNREAD, readParentPolicy, tightenPolicy } from "./tighten.mjs";
 
-const PARENT = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: ["secrets/"] };
-const OWN = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: ["secrets/"], max_agents: 4 };
+const PARENT = { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: ["secrets/"] };
+const OWN = { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: ["secrets/"], max_agents: 4 };
 
-test("a looser risk threshold is ignored and a stricter one applies", () => {
-  const looser = tightenPolicy(PARENT, { ...OWN, risk_threshold: 8 }, ["risk_threshold"]);
-  assert.equal(looser.values.risk_threshold, 3);
-  assert.equal(looser.sources.risk_threshold, "parent");
-  assert.match(looser.notes.risk_threshold, /8 is above the parent's 3, so 3 applies/);
+test("a looser minimum safety is ignored and a stricter (higher) one applies", () => {
+  const looser = tightenPolicy(PARENT, { ...OWN, min_safety: 3 }, ["min_safety"]);
+  assert.equal(looser.values.min_safety, 8);
+  assert.equal(looser.sources.min_safety, "parent");
+  assert.match(looser.notes.min_safety, /3 is below the parent's 8, so 8 applies/);
 
-  const stricter = tightenPolicy(PARENT, { ...OWN, risk_threshold: 1 }, ["risk_threshold"]);
-  assert.equal(stricter.values.risk_threshold, 1);
-  assert.equal(stricter.sources.risk_threshold, "own");
-  assert.equal(stricter.notes.risk_threshold, undefined);
+  const stricter = tightenPolicy(PARENT, { ...OWN, min_safety: 10 }, ["min_safety"]);
+  assert.equal(stricter.values.min_safety, 10);
+  assert.equal(stricter.sources.min_safety, "own");
+  assert.equal(stricter.notes.min_safety, undefined);
 
-  const same = tightenPolicy(PARENT, OWN, ["risk_threshold"]);
-  assert.equal(same.values.risk_threshold, 3);
-  assert.equal(same.sources.risk_threshold, "parent", "an equal value is not stricter");
+  const same = tightenPolicy(PARENT, OWN, ["min_safety"]);
+  assert.equal(same.values.min_safety, 8);
+  assert.equal(same.sources.min_safety, "parent", "an equal value is not stricter");
 });
 
 test("a looser line limit is ignored and a stricter one applies", () => {
@@ -73,13 +73,13 @@ test("auto-land off is stricter than low, and low does not turn a parent's off b
 test("the source of each value is reported", () => {
   const gate = tightenPolicy(PARENT, {
     ...OWN,
-    risk_threshold: 1,
+    min_safety: 10,
     auto_land_max_lines: 800,
     sensitive_paths: ["secrets/", "deploy/"],
     auto_land: "off",
-  }, ["risk_threshold", "auto_land_max_lines", "sensitive_paths", "auto_land"]);
+  }, ["min_safety", "auto_land_max_lines", "sensitive_paths", "auto_land"]);
   assert.deepEqual(gate.sources, {
-    risk_threshold: "own",
+    min_safety: "own",
     auto_land_max_lines: "parent",
     sensitive_paths: "own",
     auto_land: "own",
@@ -89,16 +89,16 @@ test("the source of each value is reported", () => {
 
 test("a child that set none of the four values gets the parent's", () => {
   const gate = tightenPolicy(
-    { risk_threshold: 5, auto_land: "off", auto_land_max_lines: 50, sensitive_paths: ["deploy/"] },
+    { min_safety: 6, auto_land: "off", auto_land_max_lines: 50, sensitive_paths: ["deploy/"] },
     OWN,
     [],
   );
-  assert.equal(gate.values.risk_threshold, 5);
+  assert.equal(gate.values.min_safety, 6);
   assert.equal(gate.values.auto_land, "off");
   assert.equal(gate.values.auto_land_max_lines, 50);
   assert.deepEqual(gate.values.sensitive_paths, ["deploy/"]);
   assert.deepEqual(gate.sources, {
-    risk_threshold: "parent",
+    min_safety: "parent",
     auto_land_max_lines: "parent",
     sensitive_paths: "parent",
     auto_land: "parent",
@@ -107,27 +107,29 @@ test("a child that set none of the four values gets the parent's", () => {
 });
 
 test("with no parent policy yet, nothing merges, and the other own values stay", () => {
-  const gate = tightenPolicy(null, { ...OWN, auto_land: "low", risk_threshold: 8 }, ["risk_threshold", "auto_land"]);
+  const gate = tightenPolicy(null, { ...OWN, auto_land: "low", min_safety: 3 }, ["min_safety", "auto_land"]);
   assert.equal(gate.held, true);
   assert.equal(gate.values.auto_land, "off");
   assert.equal(gate.sources.auto_land, "parent");
   assert.equal(gate.notes.auto_land, PARENT_UNREAD);
-  assert.equal(gate.values.risk_threshold, 8);
-  assert.equal(gate.sources.risk_threshold, "own");
+  assert.equal(gate.values.min_safety, 3);
+  assert.equal(gate.sources.min_safety, "own");
 });
 
 test("a parent answer that is not a policy is refused", () => {
   assert.equal(readParentPolicy(null), null);
-  assert.equal(readParentPolicy({ risk_threshold: 3, auto_land: "always", auto_land_max_lines: 200, sensitive_paths: [] }), null);
-  assert.equal(readParentPolicy({ risk_threshold: 11, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] }), null);
-  assert.equal(readParentPolicy({ risk_threshold: 3, auto_land: "low", auto_land_max_lines: 0, sensitive_paths: [] }), null);
-  assert.equal(readParentPolicy({ risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [""] }), null);
+  assert.equal(readParentPolicy({ min_safety: 8, auto_land: "always", auto_land_max_lines: 200, sensitive_paths: [] }), null);
+  assert.equal(readParentPolicy({ min_safety: 0, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] }), null);
+  assert.equal(readParentPolicy({ min_safety: 8, auto_land: "low", auto_land_max_lines: 0, sensitive_paths: [] }), null);
+  assert.equal(readParentPolicy({ min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [""] }), null);
   const ok = readParentPolicy(PARENT);
-  assert.equal(ok.risk_threshold, 3);
+  assert.equal(ok.min_safety, 8);
   assert.notEqual(ok.sensitive_paths, PARENT.sensitive_paths);
-  const old = readParentPolicy({ risk_threshold: 3, auto_merge: "off", auto_merge_max_lines: 40, sensitive_paths: ["secrets/"] });
-  assert.deepEqual(old, { risk_threshold: 3, auto_land: "off", auto_land_max_lines: 40, sensitive_paths: ["secrets/"] });
-  const both = readParentPolicy({ risk_threshold: 3, auto_merge: "off", auto_land: "low", auto_merge_max_lines: 40, auto_land_max_lines: 80, sensitive_paths: [] });
+  const old = readParentPolicy({ min_safety: 8, auto_merge: "off", auto_merge_max_lines: 40, sensitive_paths: ["secrets/"] });
+  assert.deepEqual(old, { min_safety: 8, auto_land: "off", auto_land_max_lines: 40, sensitive_paths: ["secrets/"] });
+  const both = readParentPolicy({ min_safety: 8, auto_merge: "off", auto_land: "low", auto_merge_max_lines: 40, auto_land_max_lines: 80, sensitive_paths: [] });
   assert.equal(both.auto_land, "low");
   assert.equal(both.auto_land_max_lines, 80);
+  // A parent from before safety still answers risk_threshold: 3 is minimum safety 8.
+  assert.equal(readParentPolicy({ risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] }).min_safety, 8);
 });

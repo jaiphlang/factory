@@ -5,8 +5,9 @@
 const SETTLE_STATES = ["ready", "plan_review", "needs_info", "split", "rejected"];
 const SETTLE_MESSAGES = ["question", "declined", "split"];
 
-export function stripRiskNote(note) {
-  return note?.replace(/\s*\(risk [^)]*\)\s*$/, "") ?? note;
+// The settle note ends with the rating, "(safety N)", or "(risk N)" before safety.
+export function stripRatingNote(note) {
+  return note?.replace(/\s*\((?:safety|risk) [^)]*\)\s*$/, "") ?? note;
 }
 
 // Last value of each field the settle wrote, in the Floor's order. Empty
@@ -14,12 +15,13 @@ export function stripRiskNote(note) {
 export function settleLine(note, fields) {
   const last = Object.fromEntries(fields.map((entry) => [entry.field, entry.to]));
   const parts = [];
+  if (last.safety) parts.push(`safety ${last.safety}`);
   if (last.risk) parts.push(`risk ${last.risk}`);
   if (last.priority) parts.push(`${last.priority} priority`);
   if (last.tier) parts.push(`${last.tier} tier`);
   if (last.effort) parts.push(`${last.effort} effort`);
   if (last.after) parts.push(`after ${last.after}`);
-  return [stripRiskNote(note), ...parts].filter(Boolean).join(" · ");
+  return [stripRatingNote(note), ...parts].filter(Boolean).join(" · ");
 }
 
 // `items` are {kind, entry} in time order. Field changes by triage that sit

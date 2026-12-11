@@ -26,7 +26,7 @@ The request needs a "factory root", which does not exist yet. The cheapest root 
 
 ## Settings split
 
-Factory-wide, as they are now: `policy.risk_threshold`, `auto_land`, `usage_gate`, `max_parallel_builds`, `max_runs_per_day`, `max_review_fixes`, `children`, `parent`, `worker_image`, `project`, the UI settings, and the agents and tiers in `lib/agents.jh`.
+Factory-wide, as they are now: `policy.min_safety`, `auto_land`, `usage_gate`, `max_parallel_builds`, `max_runs_per_day`, `max_review_fixes`, `children`, `parent`, `worker_image`, `project`, the UI settings, and the agents and tiers in `lib/agents.jh`.
 
 Per repository, falling back to the factory value:
 

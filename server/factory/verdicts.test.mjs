@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { Factory } from "./index.mjs";
 import { updateInPlace } from "../core/recipe.mjs";
 
-const POLICY = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
+const POLICY = { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [], max_review_fixes: 2, min_confidence: 7, min_quality: 7, rebuild_below_quality: 5 };
 
 function factoryWith(facts = {}) {
   const store = {
@@ -31,7 +31,7 @@ function factoryWith(facts = {}) {
   return factory;
 }
 
-const newIssue = () => ({ id: "I-0001", type: "change", state: "building", risk: 2, thread: [], history: [], approved_patch_id: "", review_fixes: 0 });
+const newIssue = () => ({ id: "I-0001", type: "change", state: "building", safety: 9, thread: [], history: [], approved_patch_id: "", review_fixes: 0 });
 const run = { run_id: "r1" };
 // Results from workflows that do not score, then the shipped ones that do.
 const PLAIN_BUILD = { status: "built", base_sha: "b", check: "passed" };

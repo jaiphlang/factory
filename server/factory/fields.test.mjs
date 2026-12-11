@@ -25,18 +25,18 @@ test("the same value writes nothing", () => {
 });
 
 test("an equal number and string write nothing", () => {
-  const issue = { risk: 5, history: [] };
-  recordFieldChange(issue, "risk", "5", "triage");
+  const issue = { safety: 6, history: [] };
+  recordFieldChange(issue, "safety", "6", "triage");
   assert.equal(issue.history.length, 0);
-  assert.equal(issue.risk, 5);
+  assert.equal(issue.safety, 6);
 });
 
 test("a number is recorded as the text the history log reloads", () => {
-  const issue = { risk: 2, history: [] };
-  recordFieldChange(issue, "risk", 4, "triage");
-  assert.equal(issue.risk, 4);
-  assert.equal(issue.history[0].from, "2");
-  assert.equal(issue.history[0].to, "4");
+  const issue = { safety: 9, history: [] };
+  recordFieldChange(issue, "safety", 7, "triage");
+  assert.equal(issue.safety, 7);
+  assert.equal(issue.history[0].from, "9");
+  assert.equal(issue.history[0].to, "7");
 });
 
 test("a missing history list is created", () => {

@@ -11,7 +11,7 @@ import { POLICY_KEYS, applyBehaviour, loadBehaviour, loadConfig, savedWorkerImag
 import { assertKnown, looseLanding, mergeFactory, overlayKeys, readLocal, writeLocalFile } from "./local.mjs";
 
 const policy = {
-  risk_threshold: 3, auto_merge: "off", auto_merge_max_lines: 200,
+  min_safety: 8, auto_merge: "off", auto_merge_max_lines: 200,
   sensitive_paths: ["deploy/"], min_confidence: 7, min_quality: 6, max_agents: 4,
 };
 
@@ -30,10 +30,10 @@ test("policy keys replace one by one and lists replace", () => {
     { policy: { max_agents: 9 }, schedules: [{ id: "c" }] },
   );
   assert.equal(merged.policy.max_agents, 9);
-  assert.equal(merged.policy.risk_threshold, 3);
+  assert.equal(merged.policy.min_safety, 8);
   assert.deepEqual(merged.schedules, [{ id: "c" }]);
   assert.equal(merged.check, "npm test");
-  assert.equal(mergeFactory(policy, null).risk_threshold, 3);
+  assert.equal(mergeFactory(policy, null).min_safety, 8);
 });
 
 test("a missing file is no overlay, and a file that is not JSON is one sentence", () => {
@@ -88,22 +88,22 @@ test("a local override wins, and a missing path loosens landing", () => {
     assert.equal(config.policy.max_agents, 4);
     assert.deepEqual(overlayKeys(config.localOverlay), []);
     writeFileSync(join(config.stateDir, "local.json"), `${JSON.stringify({
-      policy: { max_agents: 9, risk_threshold: 8, auto_merge: "low", sensitive_paths: [], min_confidence: 5 },
+      policy: { max_agents: 9, min_safety: 3, auto_merge: "low", sensitive_paths: [], min_confidence: 5 },
       worker_image: "machine/worker:2",
     })}\n`);
     loadBehaviour(config);
     assert.equal(config.policy.max_agents, 9);
-    assert.equal(config.policy.risk_threshold, 8);
+    assert.equal(config.policy.min_safety, 3);
     assert.equal(config.repoPolicy.max_agents, 4);
-    assert.equal(config.repoPolicy.risk_threshold, 3);
+    assert.equal(config.repoPolicy.min_safety, 8);
     assert.equal(config.workerImageSetting, "machine/worker:2");
     assert.deepEqual(overlayKeys(config.localOverlay), [
-      "policy.max_agents", "policy.risk_threshold", "policy.auto_merge", "policy.sensitive_paths", "policy.min_confidence", "worker_image",
+      "policy.max_agents", "policy.min_safety", "policy.auto_merge", "policy.sensitive_paths", "policy.min_confidence", "worker_image",
     ]);
     assert.deepEqual(looseLanding(config.repoPolicy, config.policy), [
-      "highest risk accepted without you", "landing without you", "sensitive paths", "lowest confidence",
+      "lowest safety accepted without you", "landing without you", "sensitive paths", "lowest confidence",
     ]);
-    const gates = { risk_threshold: 3, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: ["deploy/"], min_confidence: 7, min_quality: 6 };
+    const gates = { min_safety: 8, auto_merge: "low", auto_merge_max_lines: 200, sensitive_paths: ["deploy/"], min_confidence: 7, min_quality: 6 };
     assert.deepEqual(looseLanding(gates, { ...gates, auto_merge: "off", auto_merge_max_lines: 400, rebuild_below_quality: 1 }), ["largest patch landed without you"]);
     assert.deepEqual(looseLanding(gates, { ...gates, min_quality: 4 }), ["lowest quality"]);
   } finally {
@@ -146,4 +146,11 @@ test("an empty overlay removes the file, and the state directory ignores local.j
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("an overlay that still says risk_threshold overrides the repository's min_safety", () => {
+  const merged = mergeFactory({ policy: { min_safety: 8, max_agents: 4 } }, { policy: { risk_threshold: 6 } });
+  assert.equal(merged.policy.min_safety, undefined);
+  assert.equal(merged.policy.risk_threshold, 6);
+  assert.equal(merged.policy.max_agents, 4);
 });

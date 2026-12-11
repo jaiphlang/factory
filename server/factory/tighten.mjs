@@ -5,7 +5,7 @@
 import { adoptPolicyKeys } from "../core/policy-keys.mjs";
 import { foldPath } from "../core/patch.mjs";
 
-export const GATE_KEYS = ["risk_threshold", "auto_land_max_lines", "sensitive_paths", "auto_land"];
+export const GATE_KEYS = ["min_safety", "auto_land_max_lines", "sensitive_paths", "auto_land"];
 
 // Shown when a child has a parent but has never read a policy from it.
 // The same sentence is the merge gate's reason and the Settings note.
@@ -18,16 +18,16 @@ const setOf = (keys) => (keys instanceof Set ? keys : new Set(keys ?? []));
 export function readParentPolicy(policy) {
   if (!policy || typeof policy !== "object" || Array.isArray(policy)) return null;
   const adopted = adoptPolicyKeys(policy).policy;
-  const { risk_threshold, auto_land, auto_land_max_lines, sensitive_paths } = adopted;
-  if (!Number.isInteger(risk_threshold) || risk_threshold < 0 || risk_threshold > 10) return null;
+  const { min_safety, auto_land, auto_land_max_lines, sensitive_paths } = adopted;
+  if (!Number.isInteger(min_safety) || min_safety < 1 || min_safety > 11) return null;
   if (auto_land !== "low" && auto_land !== "off") return null;
   if (!Number.isInteger(auto_land_max_lines) || auto_land_max_lines < 1) return null;
   if (!Array.isArray(sensitive_paths) || sensitive_paths.some((entry) => typeof entry !== "string" || !entry)) return null;
-  return { risk_threshold, auto_land, auto_land_max_lines, sensitive_paths: [...sensitive_paths] };
+  return { min_safety, auto_land, auto_land_max_lines, sensitive_paths: [...sensitive_paths] };
 }
 
-function numberNote(child, parent) {
-  return `${child} is above the parent's ${parent}, so ${parent} applies`;
+function numberNote(child, parent, side = "above") {
+  return `${child} is ${side} the parent's ${parent}, so ${parent} applies`;
 }
 
 // Lower wins. An absent own key, or one that is not lower, stays the parent's.
@@ -35,6 +35,13 @@ function lower(key, parent, own, keys) {
   if (!keys.has(key) || own[key] === parent[key]) return { value: parent[key], source: "parent", note: "" };
   if (own[key] < parent[key]) return { value: own[key], source: "own", note: "" };
   return { value: parent[key], source: "parent", note: numberNote(own[key], parent[key]) };
+}
+
+// Higher wins: a minimum (min_safety) is stricter when it is higher.
+function higher(key, parent, own, keys) {
+  if (!keys.has(key) || own[key] === parent[key]) return { value: parent[key], source: "parent", note: "" };
+  if (own[key] > parent[key]) return { value: own[key], source: "own", note: "" };
+  return { value: parent[key], source: "parent", note: numberNote(own[key], parent[key], "below") };
 }
 
 // "off" is stricter than "low". Anything else is not a value this gate stores.
@@ -99,14 +106,14 @@ export function tightenPolicy(parent, own, ownKeys) {
   const keys = setOf(ownKeys);
   if (!parent) {
     return pack({
-      risk_threshold: { value: own.risk_threshold, source: keys.has("risk_threshold") ? "own" : "parent", note: "" },
+      min_safety: { value: own.min_safety, source: keys.has("min_safety") ? "own" : "parent", note: "" },
       auto_land_max_lines: { value: own.auto_land_max_lines, source: keys.has("auto_land_max_lines") ? "own" : "parent", note: "" },
       sensitive_paths: { value: [...(own.sensitive_paths ?? [])], source: keys.has("sensitive_paths") ? "own" : "parent", note: "" },
       auto_land: { value: "off", source: "parent", note: PARENT_UNREAD },
     }, true);
   }
   return pack({
-    risk_threshold: lower("risk_threshold", parent, own, keys),
+    min_safety: higher("min_safety", parent, own, keys),
     auto_land_max_lines: lower("auto_land_max_lines", parent, own, keys),
     sensitive_paths: paths(parent, own, keys),
     auto_land: merging(parent, own, keys),

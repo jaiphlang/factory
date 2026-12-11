@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname } from "node:path";
 
 import { foldPath } from "../core/patch.mjs";
+import { POLICY_RENAMES } from "../core/policy-keys.mjs";
 export { normalizeAccounts } from "./accounts.mjs";
 
 const TOP = new Set([
@@ -21,7 +22,7 @@ const LEGACY_POLICY = new Set([
 ]);
 
 // Still read this release, then kept under the new name (policy-keys.mjs). Listed when set.
-const READ_POLICY = new Set(["auto_merge", "auto_merge_max_lines", "merge_batch"]);
+const READ_POLICY = new Set(POLICY_RENAMES.map(([oldKey]) => oldKey));
 
 const DANGER = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -70,6 +71,11 @@ export function mergeFactory(base, overlay) {
       const policy = {};
       for (const name of Object.keys(plain(base?.policy) ? base.policy : {})) if (!DANGER.has(name)) policy[name] = base.policy[name];
       for (const name of Object.keys(overlay.policy)) if (!DANGER.has(name)) policy[name] = overlay.policy[name];
+      // An old name in the overlay still overrides the repository's new one:
+      // drop the base value it would otherwise lose to (policy-keys.mjs).
+      for (const [oldKey, newKey] of POLICY_RENAMES) {
+        if (Object.hasOwn(overlay.policy, oldKey) && !Object.hasOwn(overlay.policy, newKey)) delete policy[newKey];
+      }
       out.policy = policy;
     } else {
       out[key] = overlay[key];
@@ -98,7 +104,7 @@ const landLines = (policy) => policy.auto_land_max_lines ?? policy.auto_merge_ma
 export function looseLanding(repo, effective) {
   if (!repo || !effective) return [];
   const notes = [];
-  if (effective.risk_threshold > repo.risk_threshold) notes.push("highest risk accepted without you");
+  if (effective.min_safety < repo.min_safety) notes.push("lowest safety accepted without you");
   if (landMode(repo) !== "low" && landMode(effective) === "low") notes.push("landing without you");
   if (landLines(effective) > landLines(repo)) notes.push("largest patch landed without you");
   const have = new Set((effective.sensitive_paths ?? []).map((path) => foldPath(path)));

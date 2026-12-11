@@ -55,7 +55,7 @@ test("the digest names a repeated failure and a conflict hot spot, and redacts a
 id: "I-0007"
 state: "attention"
 untrusted: "octocat"
-risk: 8
+safety: 3
 tier: "deep"
 effort: "high"
 attempts: 3
@@ -134,7 +134,7 @@ type: "sync"
     draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     logRows: (name) => parseCsv(readFileSync(join(ledger, `${name}.csv`), "utf8")),
     listIssues: () => [
-      { id: "I-0007", state: "attention", type: "sync", tier: "deep", risk: 7, attempts: 2, external: { trusted: false }, body: "both changed these files\n\n- src/sync.js", thread: [
+      { id: "I-0007", state: "attention", type: "sync", tier: "deep", safety: 4, attempts: 2, external: { trusted: false }, body: "both changed these files\n\n- src/sync.js", thread: [
         { at: "2026-11-24T11:00:00Z", by: "human", kind: "requested changes", text: "Name the file in the prompt." },
         { at: "2026-11-24T12:00:00Z", by: "agent", kind: "review rejected", text: "Name the file in the prompt." },
       ] },

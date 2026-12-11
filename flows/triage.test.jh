@@ -6,28 +6,28 @@
 import "./triage.jh" as triage_flow
 
 test "triage returns its typed answer with status first" {
-  mock prompt "{\"reason\":\"\",\"status\":\"planned\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"Fix typo in README\",\"kind\":\"bug\",\"risk\":2,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"One word is misspelled.\",\"plan\":\"### Goal Fix it.\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"}]}"
+  mock prompt "{\"reason\":\"\",\"status\":\"planned\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"Fix typo in README\",\"kind\":\"bug\",\"safety\":9,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"One word is misspelled.\",\"plan\":\"### Goal Fix it.\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"}]}"
   const out = triage_flow.main("T-1", "typo", "readme has a typo", "", "")
   expect_contain out "{\"status\": \"planned\", \"reason\""
-  expect_contain out "\"risk\": 2"
+  expect_contain out "\"safety\": 9"
   expect_contain out "\"tier\": \"quick\""
   expect_contain out "Fix typo in README"
 }
 
 test "triage calls several tasks a split, whatever the agent said" {
-  mock prompt "{\"status\":\"planned\",\"reason\":\"Two parts.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"risk\":3,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"},{\"title\":\"b\",\"kind\":\"feature\",\"risk\":3,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"1\",\"child\":\"\"}]}"
+  mock prompt "{\"status\":\"planned\",\"reason\":\"Two parts.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"},{\"title\":\"b\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"1\",\"child\":\"\"}]}"
   const out = triage_flow.main("T-2", "two", "two things", "", "")
   expect_contain out "\"status\": \"split\""
 }
 
 test "triage calls one task folded into an existing issue a split" {
-  mock prompt "{\"status\":\"planned\",\"reason\":\"Belongs with I-0007.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"risk\":3,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"I-0007\",\"after\":\"\",\"child\":\"\"}]}"
+  mock prompt "{\"status\":\"planned\",\"reason\":\"Belongs with I-0007.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"I-0007\",\"after\":\"\",\"child\":\"\"}]}"
   const out = triage_flow.main("T-3", "fold", "fold it", "", "")
   expect_contain out "\"status\": \"split\""
 }
 
 test "triage calls one new task a plan" {
-  mock prompt "{\"status\":\"split\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"risk\":1,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"high\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"}]}"
+  mock prompt "{\"status\":\"split\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"safety\":10,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"high\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"}]}"
   const out = triage_flow.main("T-4", "one", "one thing", "", "")
   expect_contain out "\"status\": \"planned\""
   expect_contain out "\"priority\": \"high\""
@@ -62,14 +62,14 @@ test "an answer outside the schema twice fails the run with the field named" {
 }
 
 test "a task without a field, twice, fails the run" {
-  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"risk\":1,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
-  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"risk\":1,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
+  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"safety\":10,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
+  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"safety\":10,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
   const out = triage_flow.main("T-9", "t", "b", "", "") allow_failure
   expect_contain out "prompt response field \"tasks[0].existing\" is missing"
 }
 
 test "an answer outside the schema is asked for once more" {
-  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"risk\":1,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
+  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"safety\":10,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\"}]}"
   mock prompt "{\"status\":\"declined\",\"reason\":\"restated\",\"question\":\"\",\"form\":\"\",\"tasks\":[]}"
   const out = triage_flow.main("T-11", "t", "b", "", "")
   expect_contain out "restated"

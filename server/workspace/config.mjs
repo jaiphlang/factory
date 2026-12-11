@@ -34,7 +34,7 @@ const DEFAULTS = {
   check: "",
   docs_paths: "README.md docs/",
   policy: {
-    risk_threshold: 3,
+    min_safety: 8,
     auto_land: "low",
     auto_land_max_lines: 200,
     sensitive_paths: [],
@@ -72,8 +72,8 @@ function oneOf(value, allowed, label) {
 export const POLICY_KEYS = () => Object.keys(DEFAULTS.policy);
 
 export function validatePolicy(policy) {
-  if (!Number.isInteger(policy.risk_threshold) || policy.risk_threshold < 0 || policy.risk_threshold > 10) {
-    throw new Error("policy.risk_threshold must be a whole number from 0 to 10");
+  if (!Number.isInteger(policy.min_safety) || policy.min_safety < 1 || policy.min_safety > 11) {
+    throw new Error("policy.min_safety must be a whole number from 1 to 11 (11: every plan and patch waits for you)");
   }
   oneOf(policy.auto_land, AUTO_LAND, "policy.auto_land");
   for (const key of ["max_agents", "max_parallel_builds", "check_batch", "max_runs_per_day", "auto_land_max_lines", "stall_minutes"]) {
@@ -375,7 +375,7 @@ export function applyBehaviour(config, raw) {
   config.legacyPolicyNote = policyKeyNote(raw.policy);
   const migrated = migratePolicy(raw.policy);
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migrated });
-  config.policySet = config.ownFile === false ? [] : ["risk_threshold", "auto_land", "auto_land_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
+  config.policySet = config.ownFile === false ? [] : ["min_safety", "auto_land", "auto_land_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
   config.retention = validateRetention(raw);
   config.updateCheck = raw.update_check !== false;
   config.accounts = normalizeAccounts(raw.accounts);

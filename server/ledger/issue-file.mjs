@@ -28,19 +28,19 @@ const SECTIONS = [
   ["error", "error"],
 ];
 import { normalizePriority } from "../core/priority.mjs";
-import { isSuggestedRisk, normalizeRisk } from "../core/risk.mjs";
+import { isSuggestedSafety, normalizeSafety } from "../core/safety.mjs";
 
 // The three ranked fields, as createIssue stores them.
-export function openingFields({ priority, risk, suggested_risk }) {
+export function openingFields({ priority, safety, suggested_safety }) {
   return {
     priority: normalizePriority(priority),
-    risk: risk === "" ? "" : normalizeRisk(risk),
-    suggested_risk: isSuggestedRisk(suggested_risk) ? suggested_risk : "",
+    safety: safety === "" ? "" : normalizeSafety(safety),
+    suggested_safety: isSuggestedSafety(suggested_safety) ? suggested_safety : "",
   };
 }
 
 const HEADER_FIELDS = [
-  "id", "type", "title", "state", "source", "kind", "priority", "risk", "suggested_risk", "tier", "effort", "fingerprint", "summary",
+  "id", "type", "title", "state", "source", "kind", "priority", "safety", "suggested_safety", "tier", "effort", "fingerprint", "summary",
   "attempts", "fresh", "review_fixes", "requests_from", "failed_from", "after_closed", "limit_retries", "interruptions", "interventions", "approved_patch_id", "approved_change_id", "commit", "landed_at", "reverted_by",
   "patch", "submitted", "confidence", "quality", "review", "key_changes", "merge", "external", "parent", "children", "after", "child", "hold", "delegated", "untrusted", "audited", "upstream", "undoes", "form", "created_at", "updated_at",
 ];
@@ -76,7 +76,7 @@ export function parseIssue(text) {
     if (at === -1) continue;
     issue[line.slice(0, at)] = JSON.parse(line.slice(at + 2));
   }
-  if (issue.risk) issue.risk = normalizeRisk(issue.risk);
+  if (issue.safety) issue.safety = normalizeSafety(issue.safety);
   // Files written before priorities existed are medium.
   issue.priority = normalizePriority(issue.priority);
   // Older files named the model triage chose; it is now a tier of work that

@@ -24,7 +24,7 @@ id: "I-0007"
 type: "change"
 title: "Fix the flaky retry test"
 state: "review"
-risk: 2
+safety: 9
 patch: {"files":1,"insertions":2,"deletions":0,"check":"passed","id":"…"}
 ---
 
@@ -44,7 +44,7 @@ The parser.
 - **Header.** Every short field is `key: <JSON value>`, so the file is readable and exact. The fields are listed in [issue-file.mjs](../server/ledger/issue-file.mjs).
 - **Sections.** The long texts (request, plan, question, requested changes, error) follow, each introduced by an HTML comment that does not show when the file is rendered.
 - **Messages.** The conversation, in order, each with who said it and when.
-- **Priority.** `priority` is `"very high"`, `"high"`, `"medium"`, `"low"` or `"lowest"`. A file written before priorities existed has none and reads as medium. What it decides is in [the pipeline](pipeline.md#priority). Optional `suggested_risk` is an integer 1-10 the requester set; older files omit it. Older files may still carry an ignored `severity` key.
+- **Priority.** `priority` is `"very high"`, `"high"`, `"medium"`, `"low"` or `"lowest"`. A file written before priorities existed has none and reads as medium. What it decides is in [the pipeline](pipeline.md#priority). `safety` is triage's rating, 1-10, and optional `suggested_safety` an integer 1-10 the requester set; older files omit it. A file written before safety has `risk` and `suggested_risk` instead: the store reads them as 11 minus the value, whatever the backend, and the issue is stored with safety the next time it is written. Older files may still carry an ignored `severity` key.
 - **Links.** `parent` is the request triage split this issue from, `children` where a split request went, `after` the issue this one waits for, `child` the child factory a part is for (set at triage, before it is delegated), `hold` the plain reason a split request's chain is held, or empty, `untrusted` the untrusted request that was folded in or referenced, `audited` the audit-filed issue it was split from, absorbed or references, and `delegated` the child factory and child issue id an issue was delegated to, with that issue's last known state and `at`, when this delegation was claimed (older records have none), which tells it from a later delegation to the same child. `form` holds the checked fields of a question triage asked with a form ([the pipeline](pipeline.md#questions-with-a-form)), or null.
 - **Images.** Text refers to an image with an ordinary Markdown image whose target is `attachments/<hash>.png`. Only PNG, JPEG, GIF and WebP are kept, judged by their content, up to 10 MB each.
 - **Forgery.** A line of free text that looks like one of these markers is written with a leading backslash, so no request or agent answer can add a section.
@@ -55,11 +55,11 @@ All three are CSV with a header row and RFC 4180 quoting, so a multi-line note i
 
 | File | Columns | A row is written when |
 |---|---|---|
-| `history.csv` | `at, issue, from, to, by, note` | an issue changes state, or a tracked field (priority, after, tier, effort, risk) |
+| `history.csv` | `at, issue, from, to, by, note` | an issue changes state, or a tracked field (priority, after, tier, effort, safety) |
 | `runs.csv` | `at, issue, run_id, def, status` | a run starts, and again when its status changes; the last row for a `run_id` wins |
 | `dispatch.csv` | `at, kind, def, run_id, issue, stage, schedule, connector, by, note` | the factory starts any run (`kind` is `run` for agent work, `system` for scripts) is paused or resumed (`control`), lands a patch (`integrate`), starts or stops a child factory (`child`), or moves runs to the archive or deletes archived ones (`archive`); `connector` is filled only in rows older factories wrote; a run's `note` is its label, such as `merge (check only)`, shown on the issue's run |
 
-A field-change row uses the same columns: `from` and `to` are the old and new values as text (a risk of 2 is `"2"`, in memory as after a reload), `note` is `priority medium → low`. Reload recognises it by that arrow in the note, not by the first word alone, so a state note such as auto-merge's `risk 2 is within your threshold…` stays a state change. Older ledgers have no field-change rows.
+A field-change row uses the same columns: `from` and `to` are the old and new values as text (a safety of 9 is `"9"`, in memory as after a reload), `note` is `priority medium → low`. Reload recognises it by that arrow in the note, not by the first word alone, so a state note such as auto-merge's `safety 9 and confidence 8 meet your minimum…` stays a state change. Rows written before safety keep their `risk` notes: the log is append-only. Older ledgers have no field-change rows.
 
 The daily budget counts the `run` rows of the last 24 hours in `dispatch.csv`. The Floor's Run stats and End to end stats (`GET /api/stats`) read these three logs through the store, never git, and cache for a minute.
 

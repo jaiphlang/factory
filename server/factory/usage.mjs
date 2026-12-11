@@ -16,7 +16,7 @@
 import { clip } from "../core/text.mjs";
 import { runKey } from "./run-dir.mjs";
 import { lastSucceeded, spend } from "./spend.mjs";
-import { riskTier } from "./agent-policy.mjs";
+import { safetyTier } from "./agent-policy.mjs";
 
 const PROBE_EVERY_MS = 10 * 60 * 1000;
 const PROBE_FRESH_MS = 15 * 60 * 1000;
@@ -90,17 +90,17 @@ function quotaHold(factory, last, now) {
 }
 
 // The tier a piece of work runs on, as agents.jh chooses it: triage and
-// audits on quick, a build by its risk, a workflow edit on deep. null for
+// audits on quick, a build by its safety, a workflow edit on deep. null for
 // work the gate does not hold by tier (a review crosses to whichever tier
 // has room; Integrate calls an agent only for a conflict).
 export function workTier(factory, stage, issue) {
   if (stage === "triage" || stage === "schedule") return "quick";
-  if (stage === "build") return issue?.type === "flows" ? "deep" : riskTier(factory, issue);
+  if (stage === "build") return issue?.type === "flows" ? "deep" : safetyTier(factory, issue);
   return null;
 }
 
 // Why work on `tier` waits while the gate is open: the capacity check
-// found no agent with room in that tier (a full deep tier holds high-risk
+// found no agent with room in that tier (a full deep tier holds low-safety
 // builds while quick work goes on). "" when the tier has room or the gate
 // does not say.
 export function tierFull(factory, tier, now = Date.now()) {

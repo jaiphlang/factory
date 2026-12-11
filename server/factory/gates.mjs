@@ -2,7 +2,7 @@
 // with no human, and every reason it waits for one, in plain words.
 
 import { sensitivePaths, workflowPaths } from "../core/patch.mjs";
-import { normalizeRisk } from "../core/risk.mjs";
+import { normalizeSafety } from "../core/safety.mjs";
 import { scoreReasons } from "../core/scores.mjs";
 import { megabytes } from "../core/text.mjs";
 import { auditOrigin } from "./audits.mjs";
@@ -19,8 +19,8 @@ export function mergeDecision(factory, issue, facts) {
   if (facts.malformed) return { auto: false, reasons: [`the patch is malformed: ${facts.malformed}`] };
   if (factory.policyHeld) reasons.push(PARENT_UNREAD);
   else if (policy.auto_land === "off") reasons.push("automatic merging is turned off");
-  const risk = normalizeRisk(issue.risk);
-  if (risk > policy.risk_threshold) reasons.push(`risk ${risk} is above your threshold of ${policy.risk_threshold}`);
+  const safety = normalizeSafety(issue.safety);
+  if (safety < policy.min_safety) reasons.push(`safety ${safety} is below your minimum of ${policy.min_safety}`);
   if (issue.external && !issue.external.trusted) reasons.push(`it came from a ${issue.external.type} issue by ${issue.external.author || "an unknown author"}, whom the import did not mark trusted`);
   if (issue.untrusted) reasons.push(`it includes input from ${issue.untrusted}, which came from an author who is not trusted`);
   const audited = auditOrigin(issue);
@@ -49,9 +49,9 @@ export async function landOrReview(factory, issue, facts) {
   if (issue.merge.auto) {
     issue.approved_patch_id = facts.id;
     issue.approved_change_id = facts.change ?? "";
-    const scores = [issue.confidence && `confidence ${issue.confidence.score}`, issue.quality && `quality ${issue.quality.score}`].filter(Boolean);
-    const met = scores.length ? `, ${scores.join(" and ")} meet${scores.length === 1 ? "s" : ""} your minimum` : "";
-    await factory.store.transition(issue, "approved", "agent", `risk ${issue.risk} is within your threshold${met}, agent recommends landing, guardrails pass: approved without review; waiting for Integrate`);
+    const scores = [`safety ${issue.safety}`, issue.confidence && `confidence ${issue.confidence.score}`, issue.quality && `quality ${issue.quality.score}`].filter(Boolean);
+    const met = `${scores.length > 1 ? `${scores.slice(0, -1).join(", ")} and ${scores.at(-1)} meet` : `${scores[0]} meets`} your minimum`;
+    await factory.store.transition(issue, "approved", "agent", `${met}, agent recommends landing, guardrails pass: approved without review; waiting for Integrate`);
   } else {
     await factory.store.transition(issue, "review", "agent", `needs your review: ${issue.merge.reasons.join("; ")}`);
   }

@@ -167,10 +167,10 @@ export function agentsField(agents, gate, save) {
     "policy.max_agents");
 }
 
-// Landing without you, risk, size and the three score thresholds in one panel.
+// Landing without you, safety, size and the three score thresholds in one panel.
 // The scores save together with one button: rebuilding below a quality is
 // only valid up to the minimum quality, so a pair of changes that is valid
-// together saves whichever order you set it in. Risk still saves on change.
+// together saves whichever order you set it in. Safety still saves on change.
 // A child labels each merge value parent or own (server/factory/tighten.mjs).
 function mergePanel(policy, gate, save, status) {
   const origin = status.policy_sources ? status : null;
@@ -207,12 +207,12 @@ function mergePanel(policy, gate, save, status) {
   return h("section", { class: "panel" }, h("h2", {}, "Landing without you"),
     origin?.policy_stale ? h("p", { class: "field-warn", role: "status" }, "Parent did not answer; its last policy still applies") : null,
     marked("auto_land", "Landing without you",
-      select(policy.auto_land, [["low", "Patches the agent recommends, up to the risk threshold"], ["off", "Never: I review every patch"]],
+      select(policy.auto_land, [["low", "Patches the agent recommends, from the lowest safety up"], ["off", "Never: I review every patch"]],
         (value, field) => save(withWhere({ policy: { auto_land: value } }, field, "repository"), field)),
       ["A patch lands without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
-    marked("risk_threshold", "Highest risk accepted without you (1-10)",
-      slider(policy.risk_threshold, (value, field) => save(withWhere({ policy: { risk_threshold: value } }, field, "repository"), field)),
-      "Plans and patches above it wait for you. 0 reviews everything; 10 reviews nothing."),
+    marked("min_safety", "Lowest safety accepted without you (1-11)",
+      slider(policy.min_safety, (value, field) => save(withWhere({ policy: { min_safety: value } }, field, "repository"), field), { min: 1, max: 11, label: "Lowest safety accepted without you" }),
+      "Plans and patches below it wait for you. 11 reviews everything; 1 reviews nothing."),
     marked("auto_land_max_lines", "Largest patch landed without you (changed lines)",
       select(policy.auto_land_max_lines, lines.map((n) => [String(n), String(n)]),
         (value, field) => save(withWhere({ policy: { auto_land_max_lines: Number(value) } }, field, "repository"), field))),

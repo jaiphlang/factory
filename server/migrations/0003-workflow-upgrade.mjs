@@ -194,7 +194,7 @@ export async function openWorkflowUpgrade(ctx) {
     source: "upgrade",
     state: "ready",
     type: "flows",
-    risk: 10,
+    safety: 1,
     priority: "high",
     by: "factory",
     fingerprint,

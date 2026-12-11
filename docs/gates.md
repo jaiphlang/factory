@@ -6,7 +6,7 @@
 
 | Gate | Default | Can it be turned off? |
 |---|---|---|
-| Approve a plan | risk above `policy.risk_threshold` (default 3, scale 1-10) | Yes: set the threshold to 10 to never review, 0 to always. You can edit the plan first, or select a phrase, which opens a comment box beside the text to type in (click away or press Escape to keep it); those comments and your free text go back to triage as one change request. |
+| Approve a plan | safety below `policy.min_safety` (default 8, scale 1-10) | Yes: set the minimum to 1 to never review, 11 to always. You can edit the plan first, or select a phrase, which opens a comment box beside the text to type in (click away or press Escape to keep it); those comments and your free text go back to triage as one change request. |
 | Answer a question | when triage asks, or the builder had to guess what you want | No. |
 | Approve a patch | every patch that fails a guardrail | You can require it for every patch. You cannot remove the guardrails. |
 | Approve a workflow edit | always | No. |
@@ -18,9 +18,9 @@
 A patch is approved without you, and goes on to Integrate, only when **all** of these hold. The control plane computes them from the patch text; none is an agent's claim except the review's status, which can only say no.
 
 - landing without you is on (`policy.auto_land: "low"`),
-- triage rated the issue at or below `policy.risk_threshold` (risk is 1-10; workflow edits are always 10; a suggested risk is a hint only),
+- triage rated the issue at or above `policy.min_safety` (safety is 1-10; workflow edits are always 1; a suggested safety is a hint only),
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
-- it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a low risk score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,
+- it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a high safety score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,
 - the reviewing agent answers `approve` (`reject` sends the patch back to build, `unsure` waits for you),
 - the builder's confidence is at least `policy.min_confidence` and the reviewer's quality at least `policy.min_quality` (default 7 each), when the workflows score them; a missing score waits for you. Settings has a table per score band so you can set the thresholds from data ([Scores](scores.md#calibration)),
 - the builder's tests that cover the change did not fail (Integrate runs the full check before anything lands),

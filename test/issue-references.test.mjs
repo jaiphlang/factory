@@ -77,8 +77,8 @@ test("referencing untrusted input marks this issue, so it never merges without a
   const text = referencedIssues(fakeFactory([external, folded]), target);
   assert.match(text, /Untrusted: it includes input from I-0001/);
   assert.equal(target.untrusted, "I-0001");
-  const decision = mergeDecision({ policy: { risk_threshold: 10, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } },
-    { ...target, risk: 1, review: { status: "approve" }, patch: { check: "passed" } }, { lines: 1, paths: ["a.js"] });
+  const decision = mergeDecision({ policy: { min_safety: 1, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } },
+    { ...target, safety: 10, review: { status: "approve" }, patch: { check: "passed" } }, { lines: 1, paths: ["a.js"] });
   assert.equal(decision.auto, false);
   assert.match(decision.reasons.join(), /includes input from I-0001/);
 

@@ -45,6 +45,7 @@
     "flows/agents.jh": "21549be9005b520240cb66be90a63642befef8cdb2da4a9cff55755a350f5baa",
     "flows/agents.test.jh": "5323ac4435cb176b7b1506042a1c0b8b093a668557f172c19af1c59ffc83e9d6",
     "scorers/confidence/scorer.md": "9c6493e1f79daa7d5069ccc318359bedb90acd682167922ff627a638248211a3",
-    "scorers/quality/scorer.md": "b05f81a86200ff82fa971db50908a2c58837232337e15fb4501970fab30e9e9d"
+    "scorers/quality/scorer.md": "b05f81a86200ff82fa971db50908a2c58837232337e15fb4501970fab30e9e9d",
+    "scorers/safety/scorer.md": "39ef975d6cd6a3122142c37e7f7248fd420e579deb95f86e1aae07e33cecacbc"
   }
 }

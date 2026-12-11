@@ -52,7 +52,7 @@ globalThis.location = { hash: "#/issue/I-1" };
 globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const issue = {
-  id: "I-1", title: "Add a thing", state: "review", risk: 5, patch: { check: "passed", insertions: 5, deletions: 2, files: 1 },
+  id: "I-1", title: "Add a thing", state: "review", safety: 6, patch: { check: "passed", insertions: 5, deletions: 2, files: 1 },
   review: { status: "approve", summary: "Looks fine.", notes: "Small notes." },
   merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "change", kind: "feature",
   tier: "deep", effort: "high", source: "human",
@@ -125,10 +125,10 @@ test("the review's reason sits above the summary for approve, reject and unsure"
   assert.ok(view.textContent.includes("Looks fine."));
 });
 
-test("approval meta chips drop the state and label risk, type, agent, and author", async () => {
+test("approval meta chips drop the state and label safety, type, agent, and author", async () => {
   await load();
   const meta = view.all().find((node) => node.className.includes("meta"));
-  assert.deepEqual(chips(meta), ["Risk: 5", "Type: feature", "Agent: deep · high", "Created by: human"]);
+  assert.deepEqual(chips(meta), ["Safety: 6", "Type: feature", "Agent: deep · high", "Created by: human"]);
   assert.ok(!meta.textContent.includes("Changes to review"));
   assert.ok(meta.textContent.includes("opened"));
 });

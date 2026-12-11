@@ -11,6 +11,7 @@ import { CURRENT_SCHEMA } from "../core/schema.mjs";
 import { Store } from "../ledger/index.mjs";
 import { loadBehaviour, loadConfig } from "../workspace/index.mjs";
 import { id, rewriteFactoryKeys, touches, up } from "./0004-factory-keys.mjs";
+import { rewriteSafetyKeys } from "./0009-safety.mjs";
 
 const dirs = [];
 const fixtureFile = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "0004-factory-keys", "factory.json");
@@ -92,7 +93,7 @@ test("key renames become a commit and an Activity note, and a second start chang
   assert.equal("auto_merge" in saved.policy, false);
   assert.equal(saved.project, "kept");
   assert.equal(saved.note, "local", "an uncommitted edit of factory.json is kept");
-  assert.equal(git(clone, "rev-list", "--count", "HEAD"), "3");
+  assert.equal(git(clone, "rev-list", "--count", "HEAD"), "4", "the base, these keys, the land keys (0005) and risk_threshold (0009)");
   assert.equal(git(clone, "log", "-1", "--format=%an %ae"), "Jaiph Factory no-reply@jaiph.org");
   assert.match(git(clone, "log", "--format=%s"), new RegExp(`Rewrite factory.json: ${summary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   assert.equal(git(clone, "show", "--name-only", "--format=", "HEAD"), ".jaiph/factory/factory.json");
@@ -133,7 +134,8 @@ test("a factory.json that already has the new keys is not committed", async () =
   const { next } = rewriteFactoryKeys(JSON.parse(original));
   next.policy.auto_land = next.policy.auto_merge;
   delete next.policy.auto_merge;
-  const { clone } = initClone(state, `${JSON.stringify(next, null, 2)}\n`);
+  const { next: safe } = rewriteSafetyKeys(next);
+  const { clone } = initClone(state, `${JSON.stringify(safe, null, 2)}\n`);
   const head = git(clone, "rev-parse", "HEAD");
   await migrate(state, clone);
   assert.equal(git(clone, "rev-parse", "HEAD"), head);

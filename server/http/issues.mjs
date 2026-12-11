@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import { contentTypeOf } from "../core/attachments.mjs";
 import { ActionError, HttpError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
-import { isSuggestedRisk } from "../core/risk.mjs";
+import { isSuggestedSafety } from "../core/safety.mjs";
 import { ACTIVE_STATES } from "../ledger/index.mjs";
 
 // The short form of an issue used in lists. `reason` is { kind, text } from
@@ -25,7 +25,7 @@ export function issueCard(issue, reason) {
     source: issue.source,
     kind: issue.kind,
     priority: issue.priority,
-    risk: issue.risk,
+    safety: issue.safety,
     summary: issue.summary,
     attempts: issue.attempts,
     parent: issue.parent,
@@ -143,11 +143,17 @@ function provisionalTitle(text) {
   return line.slice(0, 80).trim();
 }
 
-// Optional 1-10 from the form; omitted or null means unset. Anything else is refused.
-function readSuggestedRisk(body) {
+// Optional 1-10 from the form; omitted or null means unset. Anything else is
+// refused. Clients from before safety send suggested_risk, read this release
+// as 11 minus it; suggested_safety wins when both are sent.
+function readSuggestedSafety(body) {
+  if (Object.hasOwn(body, "suggested_safety") && body.suggested_safety !== null) {
+    if (!isSuggestedSafety(body.suggested_safety)) throw new HttpError(400, "suggested_safety must be an integer from 1 to 10");
+    return body.suggested_safety;
+  }
   if (!Object.hasOwn(body, "suggested_risk") || body.suggested_risk === null) return "";
-  if (!isSuggestedRisk(body.suggested_risk)) throw new HttpError(400, "suggested_risk must be an integer from 1 to 10");
-  return body.suggested_risk;
+  if (!isSuggestedSafety(body.suggested_risk)) throw new HttpError(400, "suggested_risk must be an integer from 1 to 10");
+  return 11 - body.suggested_risk;
 }
 
 // The source an API client may set. "api" stays api. An audit source is kept,
@@ -250,7 +256,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       const text = String(body.body ?? "");
       const priority = body.priority ?? "";
       if (priority !== "" && !isPriority(priority)) throw new HttpError(400, `priority must be one of ${PRIORITIES.join(", ")}`);
-      const suggested_risk = readSuggestedRisk(body);
+      const suggested_safety = readSuggestedSafety(body);
       const external = readExternal(body);
       const source = intakeSource(body.source, external);
       // An external issue is filed once: the same one again answers 200
@@ -259,10 +265,10 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       if (seen) return send(200, seen);
       // A ready-made patch: its own subject is the title, and the message,
       // when there is one, goes along as a note for triage.
-      if (body.patch !== undefined && body.patch !== "") return send(201, await submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_risk, note: text.trim(), external, by: external ? "factory" : actor }));
+      if (body.patch !== undefined && body.patch !== "") return send(201, await submitted(factory, { text: String(body.patch), name: String(body.name ?? ""), source, priority, suggested_safety, note: text.trim(), external, by: external ? "factory" : actor }));
       const title = String(body.title ?? "").trim() || provisionalTitle(text);
       if (!title) throw new HttpError(400, "a message is required");
-      const issue = await store.createIssue({ title, body: text, source, priority, suggested_risk, external, by: external ? "factory" : actor });
+      const issue = await store.createIssue({ title, body: text, source, priority, suggested_safety, external, by: external ? "factory" : actor });
       return send(201, issue);
     }
     const issue = store.getIssue(id);

@@ -102,7 +102,7 @@ globalThis.location = { hash: "#/issue/I-1" };
 const FORM = [{ id: "module", label: "Module", type: "radio", options: ["server", "web"], required: true, default: "" }];
 const issue = {
   id: "I-1", title: "Pick a module", state: "needs_info", question: "My guesses:\n\n- it lives in the server\n- it needs a test", form: null,
-  risk: 5, type: "change", kind: "feature", source: "human",
+  safety: 6, type: "change", kind: "feature", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
 const posts = [];

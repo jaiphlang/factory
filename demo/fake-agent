@@ -9,8 +9,8 @@ used by FACTORY_DEMO=1 and by the end-to-end test.
 
 Steer it from the task text: a body containing DEMO_ASK makes triage ask a
 question (DEMO_FORM asks it with a form of every field type, DEMO_BAD_FORM
-with a form the factory drops), DEMO_DECLINE makes it decline, DEMO_HIGH_RISK makes the plan high
-risk, DEMO_SPLIT makes it split the item into two ordered issues, and
+with a form the factory drops), DEMO_DECLINE makes it decline, DEMO_LOW_SAFETY makes the plan low
+safety, DEMO_SPLIT makes it split the item into two ordered issues, and
 DEMO_COMBINE folds it into the oldest open issue that is not built yet
 (DEMO_COMBINE:I-0007 names the issue).
 In the task title, DEMO_REVIEW_REJECT makes the reviewing agent
@@ -238,10 +238,10 @@ elif '- status: "planned"' in prompt:  # triage
                   "question": "Which module should this change live in?",
                   "reason": "The request does not say where the change belongs."}
     else:
-        risk = 10 if "DEMO_HIGH_RISK" in item else 2
+        safety = 1 if "DEMO_LOW_SAFETY" in item else 9
 
         def task(name, **extra):
-            return {"title": name[:70], "kind": "chore", "risk": risk, "tier": "quick", "effort": "low", "priority": "",
+            return {"title": name[:70], "kind": "chore", "safety": safety, "tier": "quick", "effort": "low", "priority": "",
                     "summary": f"Demo plan for: {name}", "existing": "", "after": "", "child": "",
                     "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
                              "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"

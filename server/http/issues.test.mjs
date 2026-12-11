@@ -63,24 +63,38 @@ test("a new issue takes the priority chosen in the form, medium when none, and r
   assert.equal(issueCard({ id: "I-1", priority: "low" }).priority, "low");
 });
 
-test("a new issue takes suggested_risk 1-10 or null, stores it, and refuses anything else", async () => {
+test("a new issue takes suggested_safety 1-10 or null, stores it, and refuses anything else", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-suggested-safety-"));
+  try {
+    const store = new Store(dir);
+    const call = (body) => issueRoutes({ store }, { method: "POST", head: "issues", body, send: (code, value) => ({ code, value }) });
+    const made = await call({ body: "Fix it", suggested_safety: 4 });
+    assert.equal(made.code, 201);
+    assert.equal(made.value.suggested_safety, 4);
+    assert.equal(store.getIssue(made.value.id).suggested_safety, 4);
+    const again = new Store(dir);
+    assert.equal(again.getIssue(made.value.id).suggested_safety, 4);
+    assert.equal((await call({ body: "Fix it", suggested_safety: 10 })).value.suggested_safety, 10);
+    assert.equal((await call({ body: "Fix it", suggested_safety: 1 })).value.suggested_safety, 1);
+    assert.equal((await call({ body: "Fix it", suggested_safety: null })).value.suggested_safety, "");
+    assert.equal((await call({ body: "Fix it" })).value.suggested_safety, "");
+    for (const bad of [0, 11, 4.5, "7", "high", true, []]) {
+      await assert.rejects(() => call({ body: "Fix it", suggested_safety: bad }), /suggested_safety must be an integer from 1 to 10/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a client from before safety sends suggested_risk; it is read as 11 minus it, and suggested_safety wins", async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-suggested-risk-"));
   try {
     const store = new Store(dir);
     const call = (body) => issueRoutes({ store }, { method: "POST", head: "issues", body, send: (code, value) => ({ code, value }) });
-    const made = await call({ body: "Fix it", suggested_risk: 7 });
-    assert.equal(made.code, 201);
-    assert.equal(made.value.suggested_risk, 7);
-    assert.equal(store.getIssue(made.value.id).suggested_risk, 7);
-    const again = new Store(dir);
-    assert.equal(again.getIssue(made.value.id).suggested_risk, 7);
-    assert.equal((await call({ body: "Fix it", suggested_risk: 1 })).value.suggested_risk, 1);
-    assert.equal((await call({ body: "Fix it", suggested_risk: 10 })).value.suggested_risk, 10);
-    assert.equal((await call({ body: "Fix it", suggested_risk: null })).value.suggested_risk, "");
-    assert.equal((await call({ body: "Fix it" })).value.suggested_risk, "");
-    for (const bad of [0, 11, 4.5, "7", "high", true, []]) {
-      await assert.rejects(() => call({ body: "Fix it", suggested_risk: bad }), /suggested_risk must be an integer from 1 to 10/);
-    }
+    assert.equal((await call({ body: "Fix it", suggested_risk: 3 })).value.suggested_safety, 8);
+    assert.equal((await call({ body: "Fix it", suggested_risk: 3, suggested_safety: 2 })).value.suggested_safety, 2);
+    assert.equal((await call({ body: "Fix it", suggested_risk: null })).value.suggested_safety, "");
+    await assert.rejects(() => call({ body: "Fix it", suggested_risk: 11 }), /suggested_risk must be an integer from 1 to 10/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -95,8 +109,8 @@ test("an API issue can carry an audit source, and no other source adds or remove
     assert.equal(audit.code, 201);
     assert.equal(audit.value.source, "audit:security_audit");
     const decision = mergeDecision(
-      { policy: { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } },
-      { ...audit.value, type: "change", risk: 1, external: null, untrusted: "", audited: "", review: { status: "approve" }, patch: { check: "passed" } },
+      { policy: { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } },
+      { ...audit.value, type: "change", safety: 10, external: null, untrusted: "", audited: "", review: { status: "approve" }, patch: { check: "passed" } },
       { lines: 4, paths: ["src/a.js"] },
     );
     assert.equal(decision.auto, false);

@@ -83,7 +83,7 @@ const tick = () => new Promise((done) => setTimeout(done, 5));
 const load = async (form) => {
   issue = {
     id: "I-1", title: "Pick a module", state: "needs_info", question: "Where should this live?", form,
-    risk: 5, type: "change", kind: "feature", source: "human",
+    safety: 6, type: "change", kind: "feature", source: "human",
     created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
   };
   posted.length = 0;

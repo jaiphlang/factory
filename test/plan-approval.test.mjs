@@ -108,7 +108,7 @@ globalThis.localStorage = { getItem: () => "0", setItem() {} };
 
 const PLAN = "### Approach\n\n- change `foo.js`\n- add a test\n\n```\nnpm test\n```";
 const issue = {
-  id: "I-1", title: "Add a thing", state: "plan_review", risk: 5, plan: PLAN, type: "change",
+  id: "I-1", title: "Add a thing", state: "plan_review", safety: 6, plan: PLAN, type: "change",
   kind: "feature", tier: "deep", effort: "high", source: "human",
   created_at: "2026-01-01T00:00:00Z", history: [], thread: [], runs: [], body: "Please.", related: { blocks: [] },
 };
@@ -185,10 +185,10 @@ test("Open next sits on the same row as the buttons", async () => {
   assert.ok(row.className.includes("actions"));
 });
 
-test("plan-approval meta chips drop the state and label risk, type, agent, and author", async () => {
+test("plan-approval meta chips drop the state and label safety, type, agent, and author", async () => {
   await load();
   const meta = view.all().find((node) => node.className.includes("meta"));
-  assert.deepEqual(chips(meta), ["Risk: 5", "Type: feature", "Agent: deep · high", "Created by: human"]);
+  assert.deepEqual(chips(meta), ["Safety: 6", "Type: feature", "Agent: deep · high", "Created by: human"]);
   assert.ok(!meta.textContent.includes("Needs your approval"));
 });
 

@@ -53,7 +53,7 @@ export function calibrationOf(issues) {
     if (c === null && q === null) count(unscored, outcomes);
     const gap = gapOf(issue);
     if (gap !== null && gap >= SCORE_GAP) {
-      flagged.push({ id: issue.id, confidence: c, quality: q, risk: issue.risk ?? null, gap });
+      flagged.push({ id: issue.id, confidence: c, quality: q, safety: issue.safety ?? null, gap });
     }
   }
   flagged.sort((a, b) => (a.id < b.id ? -1 : 1));

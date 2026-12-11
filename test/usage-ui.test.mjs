@@ -79,7 +79,7 @@ const status = {
   needs_you: [],
   in_flight: [],
   policy: {
-    max_parallel_builds: 1, risk_threshold: 5, auto_land: "low", auto_land_max_lines: 200,
+    max_parallel_builds: 1, min_safety: 6, auto_land: "low", auto_land_max_lines: 200,
     usage_gate: true, max_review_fixes: 2, max_runs_per_day: 512,
   },
   budget: { used: 53, limit: 512, exhausted: false },
@@ -141,11 +141,11 @@ test("usagePanel has Agent runs, Capacity and Usage as sibling rows, and never p
 });
 
 test("the Floor lists a gate that is looser on this machine", async () => {
-  status.loose = ["highest risk accepted without you", "landing without you"];
+  status.loose = ["lowest safety accepted without you", "landing without you"];
   forgetSignature();
   try {
     await floorView();
-    assert.match(view.textContent, /Overridden on this machine: highest risk accepted without you, landing without you/);
+    assert.match(view.textContent, /Overridden on this machine: lowest safety accepted without you, landing without you/);
     assert.match(view.textContent, /Landing is looser than the repository\. Reset in Settings\./);
   } finally {
     delete status.loose;

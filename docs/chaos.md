@@ -110,6 +110,6 @@ What was tried: with `--force`, the default scenario and a smaller one (two fact
 ```
 
 - The harness is `node chaos/run.mjs` in the factory's clone, or the command in `FACTORY_CHAOS_CMD` (a repository without `chaos/` needs it). The run takes several minutes.
-- **Pass:** no issue is filed. **Failure:** one agent step reads the seed, the failing invariants and the log, and writes the issue text; the control plane files it like an audit finding, so it goes through triage, review and the risk gates and is never committed directly. The body always carries the seed, the replay command and a log excerpt. The same failing invariants are not filed again while their issue is open or rejected.
+- **Pass:** no issue is filed. **Failure:** one agent step reads the seed, the failing invariants and the log, and writes the issue text; the control plane files it like an audit finding, so it goes through triage, review and the safety gates and is never committed directly. The body always carries the seed, the replay command and a log excerpt. The same failing invariants are not filed again while their issue is open or rejected.
 - **Skipped:** in the agent container (Docker isolation), or without a harness, the run ends with no findings and the reason as its summary. Use host isolation for this schedule. A harness that cannot start (exit 2) fails the run instead.
 - The run is an agent def, so it counts against the daily run budget and waits for capacity, even when it skips.

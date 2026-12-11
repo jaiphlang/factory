@@ -55,9 +55,9 @@ test("phase tags carry the phase class; other tags are grey", () => {
   assert.equal(phaseChip("running").className.trim(), "chip");
 });
 
-test("the strongest risk level is the uchu red", () => {
+test("the strongest attention step is the uchu red", () => {
   assert.match(css, /--red: var\(--uchu-red-\d\);/);
-  assert.match(css, /\.chip\.bad,\s*\.chip\.risk\.scale-10 \{ background: var\(--chip-bg-10\); color: var\(--chip-ink-10\); border-color: var\(--chip-line-10\); \}/);
+  assert.match(css, /\.chip\.bad,\s*\.chip\.scaled\.scale-10 \{ background: var\(--chip-bg-10\); color: var\(--chip-ink-10\); border-color: var\(--chip-line-10\); \}/);
   assert.match(css.match(/:root \{([\s\S]*?)\n\}/)[1], /--chip-ink-10: var\(--uchu-red-\d\);/);
 });
 

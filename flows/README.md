@@ -15,9 +15,9 @@ Each stage file chooses its agent in `lib/agents.jh` and sets `agent.backend` an
 
 One file per stage, at the top of `flows/`, each with `export def main`. In pipeline order. Inputs are the stage's parameters; agent stages also take `readings` and pick their agent from it; the output is the JSON the stage returns, with `status` first ([the workflow contract](../docs/contract.md)). The factory branches on `status` alone. Agent steps answer through Jaiph's typed `prompt … returns "{…}"`: status-like fields are string enums and lists are arrays of records, so Jaiph checks the shape and an answer that does not match fails the run, naming the field. Scripts add the deterministic fields (patch stats, `base_sha`, `check`).
 
-**Triage** — [`triage.jh`](triage.jh) — agent on the quick tier, read-only. Inputs: issue id, title, body, earlier context. Output: status (`planned`, `split`, `needs_info`, `declined`), reason, question, form, tasks (each: title, kind, risk, tier, effort, priority, summary, plan, existing, after, child). The flow sets `planned` for one new task and `split` for several or one folded into an existing issue.
+**Triage** — [`triage.jh`](triage.jh) — agent on the quick tier, read-only. Inputs: issue id, title, body, earlier context. Output: status (`planned`, `split`, `needs_info`, `declined`), reason, question, form, tasks (each: title, kind, safety, tier, effort, priority, summary, plan, existing, after, child). The flow sets `planned` for one new task and `split` for several or one folded into an existing issue.
 
-**Build** — [`build.jh`](build.jh) — agent. Inputs: id, title, plan, feedback, the check command, a prior patch, tier (by risk), effort. Output: status (`built`, `needs_info`, `failed`), reason, question; with `built` also the patch stats, `base_sha`, the check result, the builder's confidence (`confidence_score`, `confidence_reason`, `confidence_note`, `assumptions`) and `key_changes`. A repair after a failed check answers its scores and `key_changes` again, and they replace the build's. The patch is `changes.patch`.
+**Build** — [`build.jh`](build.jh) — agent. Inputs: id, title, plan, feedback, the check command, a prior patch, tier (by safety), effort. Output: status (`built`, `needs_info`, `failed`), reason, question; with `built` also the patch stats, `base_sha`, the check result, the builder's confidence (`confidence_score`, `confidence_reason`, `confidence_note`, `assumptions`) and `key_changes`. A repair after a failed check answers its scores and `key_changes` again, and they replace the build's. The patch is `changes.patch`.
 
 **Rewire** — [`rewire.jh`](rewire.jh) — agent. Build for the factory's own workflows: changes only the workflows, from a written instruction. Output: as build.
 
@@ -66,7 +66,7 @@ Not stages.
 ## Lib
 
 - [`lib/tests.jh`](lib/tests.jh) — the check command, as the factory passes it. Do not paste a command into this file.
-- [`lib/agents.jh`](lib/agents.jh) — roster, limits, `deep_from_risk`, stage budgets; `pick`, `cross_pick`, `budget_note`.
+- [`lib/agents.jh`](lib/agents.jh) — roster, limits, `deep_up_to_safety`, stage budgets; `pick`, `cross_pick`, `budget_note`.
 - [`lib/usage.jh`](lib/usage.jh) — reads Claude's usage and whether Cursor can log in.
 - [`lib/git.jh`](lib/git.jh) — scratch clones, patches, rollback, saved files.
 - [`lib/history.jh`](lib/history.jh) — rewriting the factory's history for sync and undo: replay, `recover`, the bundle, the inverse patch.

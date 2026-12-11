@@ -37,7 +37,7 @@ globalThis.location = { hash: "#/help" };
 const status = {
   version: "1.2.3", project: "demo", base_branch: "main", isolation: "docker", flows: ".jaiph/factory/flows",
   clone: { path: "/state/clone" }, ledger: "/state/ledger",
-  policy: { auto_land: "low", risk_threshold: 3, auto_land_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: 80, max_review_fixes: 2, min_confidence: 7, min_quality: 6, rebuild_below_quality: 4, usage_gate: true, sensitive_paths: [] },
+  policy: { auto_land: "low", min_safety: 8, auto_land_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: 80, max_review_fixes: 2, min_confidence: 7, min_quality: 6, rebuild_below_quality: 4, usage_gate: true, sensitive_paths: [] },
   usage: { last: { tiers: { quick: "claude:haiku", deep: null } } },
   // Present in the payload; the page must never show them.
   token: "s3cret-token", worker: { log: ["ANTHROPIC_API_KEY=sk-leak"] },
@@ -103,7 +103,7 @@ test("the shortcuts list leaves out commands with no keys", () => {
 test("the config summary shows version, project, tiers and limits and no secrets", async () => {
   await render();
   const text = view.textContent;
-  for (const shown of ["1.2.3", "demo", "quick: claude haiku", "deep: none", "up to risk 3, at most 200 lines", "confidence 7 and quality 6 or more land without you; below quality 4, built again"]) assert.ok(text.includes(shown), shown);
+  for (const shown of ["1.2.3", "demo", "quick: claude haiku", "deep: none", "from safety 8 up, at most 200 lines", "confidence 7 and quality 6 or more land without you; below quality 4, built again"]) assert.ok(text.includes(shown), shown);
   const config = helpSections(status, [], false, () => "").find((section) => section.id === "config");
   const dump = JSON.stringify(config);
   assert.doesNotMatch(dump, /s3cret|sk-leak|token/i);
@@ -115,7 +115,7 @@ test("Help shows the effective limits and every overridden key", async () => {
   forgetSignature();
   try {
     await render();
-    assert.match(view.textContent, /up to risk 3, at most 200 lines/);
+    assert.match(view.textContent, /from safety 8 up, at most 200 lines/);
     assert.match(view.textContent, /Overridden on this machine/);
     assert.match(view.textContent, /policy\.max_agents, worker_image/);
   } finally {

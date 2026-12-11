@@ -55,7 +55,7 @@ const SCORED = {
   quality: { score: null, note: "" },
 };
 const issue = {
-  id: "I-1", title: "Add a thing", state: "review", risk: 5,
+  id: "I-1", title: "Add a thing", state: "review", safety: 6,
   patch: { files: 1, insertions: 2, deletions: 0, check: "passed", base_sha: "abc1234567" },
   review: { status: "approve", summary: "Looks fine.", reason: "Bold reason.", notes: "Small notes." },
   merge: { reasons: ["Medium risk"] }, base_branch: "main", type: "change", kind: "feature",

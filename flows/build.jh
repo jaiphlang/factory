@@ -189,7 +189,7 @@ def verify(id, dir, check_cmd, title, model, effort, answer) {
 }
 
 # The build stage. `tier` is "deep" or "quick": the control plane passes
-# deep from agents.jh's deep_from_risk up, quick below it. The agent is the
+# deep up to agents.jh's deep_up_to_safety, quick above it. The agent is the
 # first of that tier in lib/agents.jh with room under `readings` ("" for
 # the roster's first), set by build_on's config. `effort` comes from triage;
 # "" keeps the agent's default.

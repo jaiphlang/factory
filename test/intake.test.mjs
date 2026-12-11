@@ -201,7 +201,7 @@ test("an image can be attached, and triage can split a request into ordered issu
 });
 
 test("triage can fold a request into an issue that is not built yet", async () => {
-  const target = await newIssue("Add a retry flag", "DEMO_HIGH_RISK");
+  const target = await newIssue("Add a retry flag", "DEMO_LOW_SAFETY");
   await waitForState(target.id, ["plan_review"]);
   const extra = await newIssue("Also log each retry", `DEMO_COMBINE:${target.id}`);
   const folded = await waitForState(extra.id, ["split"]);

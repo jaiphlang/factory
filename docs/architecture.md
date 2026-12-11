@@ -35,7 +35,7 @@ Imports point only downward. A file outside a package imports only that package'
 | 1 | `server/ledger/` | The database: Markdown issues, CSV logs, and the search index derived from them. The store holds them in memory; a backend keeps them (`file-backend.mjs`, the files; `sqlite-backend.mjs`; `postgres-backend.mjs`), `kept-in.json` says which, and `move.mjs` moves a ledger between them ([Decision: ledger store](ledger-store.md)). | `core`, `web/lib/fuzzy.js` |
 | 1 | `server/workspace/` | The repository side: config, the clone, files under `.jaiph`, skills, the run journal and its archive, graphs, `init`, the UI token, the affected-test selection (`affected-tests.mjs`, also run by the workflows as a program so it imports only Node), release-update rollback (`update.mjs`), the launcher lock (`launcher.mjs`: pid file, short socket, restart and stop), the crash handler and the launcher's restart plan (`crash.mjs`), what a release publishes (the npm publish gate is `publishDecision` in `release.mjs`), the npm registry update check (`npm-update.mjs`), and the GitHub release check with the install kind and the reason Update is off, kept in memory (`release-check.mjs`). | `core` |
 | 1 | `server/workers/` | Clients for the `jaiph serve` processes. | nothing |
-| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, risk and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema, and git as the factory runs it (`git.mjs`: a timeout, no optional locks). | `core` only |
+| 0 | `server/core/` | Pure helpers: cron, CSV, patch inspection, safety and scores, errors, text, masking secrets, GitHub names in API paths, upgrade manifests, the ledger schema, and git as the factory runs it (`git.mjs`: a timeout, no optional locks). | `core` only |
 
 The HTTP layer never imports the factory: `main.mjs` hands it the objects it needs. The factory never imports the ledger: it receives the store.
 
@@ -65,7 +65,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `clone.mjs` | Sync, undo and saves from the UI: every write to the clone except Integrate's landing. A sync's or an undo's rewritten commits arrive as a bundle and are checked before the clone moves; landed issues' commits follow the rewrite. |
 | `usage.mjs` | The capacity gate: asks the workflows, holds, passes the readings on with `out_of_quota` and `spend` added. |
 | `spend.mjs` | Each provider's prompt minutes per stage, today and this week, from the run journals; not a topic. |
-| `agent-policy.mjs` | The constants the factory reads from the workflows' `lib/agents.jh`: `deep_from_risk` and the stage budgets; not a topic. |
+| `agent-policy.mjs` | The constants the factory reads from the workflows' `lib/agents.jh`: `deep_up_to_safety` and the stage budgets; not a topic. |
 | `budget.mjs` | Stopping a run past its time budget, keeping its partial work, and leaving its issue for a person. |
 | `release-update.mjs` | Update to a newer release from the UI: the wait for no run in flight, giving up after 30 minutes, Cancel update, the worker image pin, `pending-update.json` and the restart ([the release check](updating.md#the-release-check)). |
 | `watchdog.mjs` | The check at the end of every tick: stuck runs and issues, the fixes that need no agent, the symptoms that need a diagnosis. |
@@ -95,7 +95,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `drift.mjs` | The code each half runs: the clone's newer factory code, and whether a ship brought your checkout code this process does not run (a restart is due); Ship pulls and any restart step restarts. |
 | `workflows.mjs` | The workers and the clone's workflows: a fresh agent container after a change, tried again until it starts; workers that cannot load them, started again; the one issue that fixes them. |
 | `dropfolder.mjs` | The drop folder: files dropped into it become issues. |
-| `fields.mjs` | Recording a change to priority, after, tier, effort or risk; not a topic. |
+| `fields.mjs` | Recording a change to priority, after, tier, effort or safety; not a topic. |
 | `intake.mjs` | Workflow edits by prompt, the first-start workflow edit. |
 | `submit.mjs` | Submitted patches: reading a patch file into one mail on its base, the gates before triage, what triage and the build get. |
 

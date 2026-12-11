@@ -10,10 +10,10 @@ useFactory();
 
 const builds = (issue) => issue.history.filter((entry) => entry.to === "building").length;
 
-test("a low-risk patch with confidence 5 waits for a human, with the reason shown", async () => {
+test("a safe patch with confidence 5 waits for a human, with the reason shown", async () => {
   const { id } = await newIssue("DEMO_CONFIDENCE_5 Record a change the builder doubts");
   const held = await waitForState(id, ["review"]);
-  assert.equal(held.risk, 2);
+  assert.equal(held.safety, 9);
   assert.deepEqual([held.confidence.score, held.confidence.reason, held.quality.score], [5, "implementation", 9]);
   assert.deepEqual(held.merge.reasons, ["confidence 5 is below your minimum of 7: Demo: the builder asked for a low score."]);
   assert.equal((await act(id, "reject")).status, 200);

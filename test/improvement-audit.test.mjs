@@ -59,7 +59,7 @@ test("the improvement audit files each finding once, and its schedule saves disa
   for (const card of cards) issues.push((await api(`/api/issues/${card.id}`)).json);
   const proposal = issues.find((issue) => issue.type === "flows");
   assert.equal(proposal.state, "ready");
-  assert.equal(proposal.risk, 10);
+  assert.equal(proposal.safety, 1);
   const decision = mergeDecision(app.factory, proposal, { paths: ["src/app.js"], lines: 2 });
   assert.equal(decision.auto, false);
   assert.match(decision.reasons.join(" "), /workflow edits always need a human/);

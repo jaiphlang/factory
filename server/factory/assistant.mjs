@@ -41,7 +41,7 @@ function settingsBlock(factory) {
     `Isolation: ${config.isolation}`,
     `Paused: ${factory.paused ? "yes" : "no"}`,
     `Check command: ${factory.check || "(not set)"}`,
-    `Landing without you: ${policy.auto_land === "low" ? `on, up to risk ${policy.risk_threshold}, at most ${policy.auto_land_max_lines} lines` : "off"}`,
+    `Landing without you: ${policy.auto_land === "low" ? `on, from safety ${policy.min_safety} up, at most ${policy.auto_land_max_lines} lines` : "off"}`,
     `Sensitive paths (besides the built-in ones): ${policy.sensitive_paths.join(", ") || "none"}`,
     `Parallel builds: ${policy.max_parallel_builds}`,
     `Agent runs per day: ${policy.max_runs_per_day} (${budget.used} used in the last 24 hours)`,
@@ -54,7 +54,7 @@ function settingsBlock(factory) {
 }
 
 function issueEntry(issue, withText) {
-  const facts = [{ flows: "workflow edit", sync: "sync conflict" }[issue.type], `priority ${issue.priority ?? "medium"}`, issue.risk ? `risk ${issue.risk}` : "", issue.after ? `after ${issue.after}` : ""].filter(Boolean).join(", ");
+  const facts = [{ flows: "workflow edit", sync: "sync conflict" }[issue.type], `priority ${issue.priority ?? "medium"}`, issue.safety ? `safety ${issue.safety}` : "", issue.after ? `after ${issue.after}` : ""].filter(Boolean).join(", ");
   if (isUntrusted(issue)) return `- ${issue.id} [${issue.state}] (${facts}) ${clip(issue.title, 80)} [untrusted: author not trusted]`;
   const lines = [`- ${issue.id} [${issue.state}] (${facts}) ${issue.title}`];
   if (issue.summary) lines.push(`  Summary: ${clip(issue.summary, 300).replace(/\n/g, " ")}`);

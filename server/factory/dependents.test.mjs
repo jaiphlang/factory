@@ -158,8 +158,8 @@ test("a request triage folds into another issue sends its dependents back to tri
   const a = await issue("A", { state: "triaging" });
   const target = await issue("Target", { after: a.id });
   const b = await issue("B", { after: a.id });
-  factory.config.policy = { risk_threshold: 3 };
-  const tasks = [{ title: "Target and A", plan: "Do both.", existing: target.id, risk: 2 }, { title: "The rest", plan: "Do the rest.", risk: 2 }];
+  factory.config.policy = { min_safety: 8 };
+  const tasks = [{ title: "Target and A", plan: "Do both.", existing: target.id, safety: 9 }, { title: "The rest", plan: "Do the rest.", safety: 9 }];
   factory.workers.byRun().getRun = async (runId) => ({ run_id: runId, status: "succeeded", result_text: JSON.stringify({ status: "split", reason: "", question: "", form: "", tasks }) });
   const entry = { issue: a.id, run_id: "run-3", stage: "triage" };
   await store.addActive(entry);

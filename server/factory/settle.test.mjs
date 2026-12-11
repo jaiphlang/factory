@@ -10,13 +10,13 @@ import { splitIssue } from "./intake.mjs";
 import { referencedIssues } from "./stages.mjs";
 import { updateInPlace } from "../core/recipe.mjs";
 
-const AUTO_POLICY = { risk_threshold: 3, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] };
+const AUTO_POLICY = { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] };
 const SMALL = { lines: 4, paths: ["src/a.js"] };
 const AUDIT_REASON = /it was filed by the security_audit audit, and audit findings need a human to approve the patch/;
 
 // A low-risk, reviewed, small, non-sensitive patch: it merges by itself
 // unless the issue's origin holds it.
-const ready = (fields) => ({ id: "I-0001", type: "change", risk: 1, external: null, untrusted: "", audited: "", review: { status: "approve" }, patch: { check: "passed" }, ...fields });
+const ready = (fields) => ({ id: "I-0001", type: "change", safety: 10, external: null, untrusted: "", audited: "", review: { status: "approve" }, patch: { check: "passed" }, ...fields });
 const decide = (issue) => mergeDecision({ policy: AUTO_POLICY }, issue, SMALL);
 
 test("a patch for an audit finding always waits for a human", () => {
@@ -72,8 +72,8 @@ test("splitting or folding an audit finding carries its origin, so the patch sti
   assert.equal(created[0].audited, "I-0001");
   assert.equal(target.audited, "I-0001");
   // The folded issue was filed by a human: only the carried origin holds it.
-  assert.deepEqual(decide(ready({ ...target, risk: 1 })).reasons, ["it includes input from I-0001, which an audit filed, and audit findings need a human to approve the patch"]);
-  assert.match(decide(ready({ ...created[0], risk: 1 })).reasons.join(), AUDIT_REASON);
+  assert.deepEqual(decide(ready({ ...target, safety: 10 })).reasons, ["it includes input from I-0001, which an audit filed, and audit findings need a human to approve the patch"]);
+  assert.match(decide(ready({ ...created[0], safety: 10 })).reasons.join(), AUDIT_REASON);
 });
 
 test("referencing an audit finding marks the issue that references it", () => {

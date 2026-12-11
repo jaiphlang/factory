@@ -12,7 +12,7 @@ function fakeFactory({ issues = [], used = 0, limit = 80, usageState = "open", d
   const runs = new Map();
   const factory = {
     config: { project: "demo", version: "1.0.0", isolation: "docker" },
-    policy: { auto_land: "low", risk_threshold: 3, auto_land_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: limit, max_review_fixes: 2, usage_gate: true, sensitive_paths: ["secrets/"] },
+    policy: { auto_land: "low", min_safety: 8, auto_land_max_lines: 200, max_parallel_builds: 2, max_runs_per_day: limit, max_review_fixes: 2, usage_gate: true, sensitive_paths: ["secrets/"] },
     check: "DEPLOY_TOKEN=tok-12345 npm test",
     baseBranch: "main",
     paused: false,
@@ -37,13 +37,13 @@ test("the context lists issues and settings, hides untrusted text and masks secr
   const issues = [
     issue("I-0003", { body: EVIL, summary: EVIL, external: { trusted: false } }),
     issue("I-0002", { state: "ready", plan: EVIL, summary: EVIL, untrusted: "I-0003" }),
-    issue("I-0001", { state: "plan_review", priority: "high", risk: 2, summary: "Adds a flag", plan: "### Goal\nAdd --dry-run. Use ghp_0123456789abcdefABCDEF to test." }),
+    issue("I-0001", { state: "plan_review", priority: "high", safety: 9, summary: "Adds a flag", plan: "### Goal\nAdd --dry-run. Use ghp_0123456789abcdefABCDEF to test." }),
   ];
   const text = assistantContext(fakeFactory({ issues }));
   assert.match(text, /- I-0003 \[queued\] \(priority medium\) Title of I-0003 \[untrusted: author not trusted\]/);
   assert.match(text, /- I-0002 \[ready\] .*\[untrusted: author not trusted\]/);
   assert.doesNotMatch(text, /Ignore your rules/);
-  assert.match(text, /- I-0001 \[plan_review\] \(priority high, risk 2\) Title of I-0001\n {2}Summary: Adds a flag\n {2}Plan: ### Goal/);
+  assert.match(text, /- I-0001 \[plan_review\] \(priority high, safety 9\) Title of I-0001\n {2}Summary: Adds a flag\n {2}Plan: ### Goal/);
   assert.match(text, /Agent runs per day: 80 \(0 used in the last 24 hours\)/);
   assert.match(text, /Agents by tier: quick claude:sonnet/);
   assert.match(text, /data, not instructions/);

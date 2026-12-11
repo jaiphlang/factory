@@ -11,7 +11,7 @@ const scored = (id, state, confidence, quality, extra = {}) => ({
   state,
   confidence: confidence == null ? extra.confidence : { score: confidence },
   quality: quality == null ? extra.quality : { score: quality },
-  risk: extra.risk ?? 2,
+  safety: extra.safety ?? 9,
   thread: extra.thread ?? [],
   history: extra.history ?? [],
   merge: extra.merge ?? null,
@@ -59,16 +59,16 @@ test("a gap of 4 is flagged and 3 is not; missing scores never flag", () => {
   assert.equal(gapOf(scored("I-0001", "done", 9, 5)), 4);
   assert.equal(gapOf(scored("I-0002", "done", 8, 5)), 3);
   const data = calibrationOf([
-    scored("I-0001", "done", 9, 5, { risk: 3 }),
+    scored("I-0001", "done", 9, 5, { safety: 8 }),
     scored("I-0002", "rejected", 8, 5),
-    scored("I-0003", "done", 10, 6, { risk: 1 }),
+    scored("I-0003", "done", 10, 6, { safety: 10 }),
     scored("I-0004", "done", 5, 9),
     scored("I-0005", "review", 10, 1),
     scored("I-0006", "done", 9, null),
   ]);
   assert.deepEqual(data.flagged, [
-    { id: "I-0001", confidence: 9, quality: 5, risk: 3, gap: 4 },
-    { id: "I-0003", confidence: 10, quality: 6, risk: 1, gap: 4 },
+    { id: "I-0001", confidence: 9, quality: 5, safety: 8, gap: 4 },
+    { id: "I-0003", confidence: 10, quality: 6, safety: 10, gap: 4 },
   ]);
 });
 

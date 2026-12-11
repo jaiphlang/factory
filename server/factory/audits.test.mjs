@@ -28,7 +28,7 @@ const dir = mkdtempSync(join(tmpdir(), "audit-findings-"));
 const store = new Store(dir);
 const factory = {
   store,
-  policy: { auto_merge: "on", risk_threshold: 10, auto_merge_max_lines: 500, sensitive_paths: [] },
+  policy: { auto_merge: "on", min_safety: 1, auto_merge_max_lines: 500, sensitive_paths: [] },
   config: { flowsRel: "flows" },
 };
 
@@ -76,7 +76,7 @@ test("a workflow change is a proposal that needs a human", async () => {
   const issue = filed("improvement:flows")[0];
   assert.equal(issue.type, "flows");
   assert.equal(issue.state, "ready");
-  assert.equal(issue.risk, 10);
+  assert.equal(issue.safety, 1);
   assert.match(issue.plan, /Change flows\/build.jh/);
   assert.equal(issue.source, "audit:improvement");
   const decision = mergeDecision(factory, issue, { paths: ["src/app.js"], lines: 4 });

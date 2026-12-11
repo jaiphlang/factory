@@ -50,28 +50,28 @@ function open(raw, env = {}) {
 }
 
 const repo = {
-  policy: { max_agents: 4, risk_threshold: 3, auto_merge: "off", sensitive_paths: ["deploy/"] },
+  policy: { max_agents: 4, min_safety: 8, auto_merge: "off", sensitive_paths: ["deploy/"] },
 };
 
 test("saving for this machine leaves the clone with no new commit, and reset restores the repository", async () => {
   const { workspace, factory, head } = open(repo);
   try {
     const before = head();
-    await updateSettings(factory, { where: "machine", policy: { max_agents: 9, risk_threshold: 8 } });
+    await updateSettings(factory, { where: "machine", policy: { max_agents: 9, min_safety: 3 } });
     assert.equal(head(), before);
     assert.equal(git(factory.config.cloneDir, ["status", "--porcelain"]), "");
     assert.equal(JSON.parse(readFileSync(factory.config.configFile, "utf8")).policy.max_agents, 4);
     assert.equal(factory.config.policy.max_agents, 9);
     assert.equal(factory.config.maxConcurrent, 9);
-    assert.deepEqual(localStatus(factory).overrides, ["policy.max_agents", "policy.risk_threshold"]);
-    assert.deepEqual(localStatus(factory).loose, ["highest risk accepted without you"]);
+    assert.deepEqual(localStatus(factory).overrides, ["policy.max_agents", "policy.min_safety"]);
+    assert.deepEqual(localStatus(factory).loose, ["lowest safety accepted without you"]);
     await resetLocal(factory, "policy.max_agents");
     assert.equal(factory.config.policy.max_agents, 4);
     assert.equal(factory.config.maxConcurrent, 4);
-    assert.equal(factory.config.policy.risk_threshold, 8);
+    assert.equal(factory.config.policy.min_safety, 3);
     assert.equal(head(), before);
-    await resetLocal(factory, "policy.risk_threshold");
-    assert.equal(factory.config.policy.risk_threshold, 3);
+    await resetLocal(factory, "policy.min_safety");
+    assert.equal(factory.config.policy.min_safety, 8);
     assert.deepEqual(localStatus(factory).overrides, []);
     assert.equal(factory.config.maxConcurrent, 4);
   } finally {
@@ -103,14 +103,14 @@ test("a repository save does not copy a local value into factory.json", async ()
       return { run_id: "save-1" };
     };
     const slots = factory.config.maxConcurrent;
-    await updateSettings(factory, { policy: { risk_threshold: 2 } });
+    await updateSettings(factory, { policy: { min_safety: 9 } });
     const written = JSON.parse(committed);
     assert.equal(written.policy.max_agents, 4);
-    assert.equal(written.policy.risk_threshold, 2);
+    assert.equal(written.policy.min_safety, 9);
     assert.equal(JSON.parse(readFileSync(factory.config.localFile, "utf8")).policy.max_agents, 9);
     await settingsSaved(factory, { run_id: "save-1", files: [FILE] }, true);
     assert.equal(factory.config.policy.max_agents, 9);
-    assert.equal(factory.config.policy.risk_threshold, 2);
+    assert.equal(factory.config.policy.min_safety, 9);
     assert.equal(factory.config.maxConcurrent, slots, "a repository save still waits for a restart");
   } finally {
     rmSync(workspace, { recursive: true, force: true });

@@ -5,7 +5,7 @@
 import { Unauthorized, api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
-import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, riskChip, shippedChip, stateChip, suggestedRiskChip, reviewChip } from "../lib/format.js";
+import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, safetyChip, shippedChip, stateChip, suggestedSafetyChip, reviewChip } from "../lib/format.js";
 import { hooks, issueIdsOf, paint, ui, view } from "../lib/state.js";
 import { banners, showRefreshError } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
@@ -49,7 +49,7 @@ function issueMeta(issue) {
   const workflow = issue.type === "flows" ? chip("workflow edit", "agent") : issue.type === "sync" ? chip("merge conflict", "you") : null;
   if (approving) {
     return h("div", { class: "row meta" },
-      riskChip(issue.risk), suggestedRiskChip(issue.suggested_risk), scoreChips(issue), priorityField(issue),
+      safetyChip(issue.safety), suggestedSafetyChip(issue.suggested_safety), scoreChips(issue), priorityField(issue),
       issue.kind ? chip(`Type: ${issue.kind}`) : null,
       agent ? chip(`Agent: ${agent}`) : null,
       origin, workflow, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
@@ -58,7 +58,7 @@ function issueMeta(issue) {
     // A question to answer is a Triage state: show the plain phase tag, not a second chip.
     issue.state === "needs_info" ? phaseChip("triage") : stateChip(issue.state), shippedChip(issue.shipped), workflow,
     issue.kind ? chip(issue.kind) : null,
-    riskChip(issue.risk), suggestedRiskChip(issue.suggested_risk), scoreChips(issue), priorityField(issue),
+    safetyChip(issue.safety), suggestedSafetyChip(issue.suggested_safety), scoreChips(issue), priorityField(issue),
     agent ? chip(agent) : null,
     origin, h("span", { class: "muted" }, `opened ${ago(issue.created_at)}`));
 }
@@ -389,7 +389,7 @@ export async function issueView(id) {
               placeholder: issue.state === "delegated" ? "Add a note" : "Add a note for triage",
               hint: issue.state === "delegated"
                 ? "Stays delegated; the child keeps the work"
-                : "Moves the issue back to triage, which may send it on immediately to plan approval or past it when risk is within the threshold. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
+                : "Moves the issue back to triage, which may send it on immediately to plan approval or past it when safety meets the minimum. Drop or paste images (PNG, JPEG, GIF, WebP) to attach them.",
             }),
             h("div", { class: "after" }, h("button", { class: "small", onclick: comment }, "Add note"))))),
     ];

@@ -12,7 +12,7 @@ import "./lib/agents.jh" as agents
 
 const reviewer_role = """
   You are the merge gate of an autonomous software factory. You did not
-  write this change. An "approve" from you can land a low-risk change with
+  write this change. An "approve" from you can land a high-safety change with
   no human reading it, so approve only when you would sign your name under
   it.
 
