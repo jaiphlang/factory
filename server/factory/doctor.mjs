@@ -30,6 +30,7 @@ import { WorkerBusy } from "../workers/index.mjs";
 import { markCancelled } from "./cancel.mjs";
 import { OUTPUT_WINDOW_MS, printedSince } from "./liveness.mjs";
 import { inGrace, pausedWithin } from "./pause.mjs";
+import { inheritMarks } from "./intake.mjs";
 import { STAGES, stageKey, stageLabel } from "./stages.mjs";
 import { MAX_INTERVENTIONS, intervene } from "./watchdog.mjs";
 
@@ -153,16 +154,23 @@ function outputOf(factory, runId) {
 }
 
 // One issue for a bug the doctor found in the factory or its workflows,
-// while none for the same def is open; a later one adds a note to it.
+// while none for the same def is open; a later one adds a note to it. Either
+// carries the treated issue's untrusted and audit marks.
 async function fileIssue(factory, issue, target, finding) {
   const fingerprint = `doctor:${target.def}`;
   const known = factory.store.listIssues().find((other) => other.fingerprint === fingerprint && !["done", "rejected", "split"].includes(other.state));
   const text = `${finding.diagnosis}\n\n${finding.details}\n\n_Found by Dr. Watson in ${runName(target)} of ${issue.id}._`;
   if (known) {
-    await factory.store.say(known, "doctor", "comment", text);
+    // The text may carry what an untrusted author steered into the diagnosis.
+    await factory.store.update(known, (draft, op) => {
+      inheritMarks(draft, issue);
+      op.say("doctor", "comment", text);
+    });
     return known;
   }
-  return factory.store.createIssue({ title: `Dr. Watson: ${clip(finding.diagnosis, 100)}`, body: text, source: "doctor", fingerprint, by: "factory" });
+  const fields = { title: `Dr. Watson: ${clip(finding.diagnosis, 100)}`, body: text, source: "doctor", fingerprint, by: "factory" };
+  inheritMarks(fields, issue);
+  return factory.store.createIssue(fields);
 }
 
 // A doctor run finished. Its finding is kept on the run it treated, which

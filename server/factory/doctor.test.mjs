@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { WorkerBusy } from "../workers/index.mjs";
+import { mergeDecision } from "./gates.mjs";
 import * as doctor from "./doctor.mjs";
 import * as settle from "./settle.mjs";
 import * as watchdog from "./watchdog.mjs";
@@ -324,4 +325,43 @@ test("I-0245's fix spent by the doctor on a printing build is given back once", 
   issue = { ...make("Another ledger's I-0245"), history: [] };
   assert.equal(await doctor.restoreWrongFix(factory), false, "another ledger's I-0245 is left alone");
   assert.equal(issue.interventions, 1);
+});
+
+async function filedFor(origin, setup = () => {}) {
+  const factory = fakeFactory();
+  Object.assign(factory.issue, origin);
+  setup(factory);
+  await pass(factory, stalled);
+  await finish(factory, { action: "open_issue", diagnosis: "The build flow never times out.", details: "x" });
+  return { factory, filed: factory.issues.filter((item) => item.fingerprint === "doctor:build") };
+}
+
+test("an issue the doctor files keeps the untrusted and audit marks of the treated issue", async () => {
+  const { factory, filed } = await filedFor({ external: { trusted: false } });
+  assert.equal(filed[0].untrusted, "I-0001");
+  const decision = mergeDecision(
+    { policy: { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } },
+    { ...filed[0], type: "change", safety: 10, external: null, audited: filed[0].audited ?? "", review: { status: "approve" }, patch: { check: "passed" } },
+    { lines: 4, paths: ["src/a.js"] },
+  );
+  assert.equal(decision.auto, false);
+  assert.ok(factory.issues.length > 1);
+
+  const passed = await filedFor({ untrusted: "I-0009", audited: "I-0008" });
+  assert.equal(passed.filed[0].untrusted, "I-0009");
+  assert.equal(passed.filed[0].audited, "I-0008");
+
+  const trusted = await filedFor({ external: { trusted: true } });
+  assert.ok(!trusted.filed[0].untrusted);
+  assert.ok(!trusted.filed[0].audited);
+});
+
+test("a comment on an open doctor issue marks it too", async () => {
+  const { filed } = await filedFor({ external: { trusted: false } }, (factory) => {
+    factory.issues.push({ id: "I-0007", state: "queued", fingerprint: "doctor:build", thread: [], history: [] });
+  });
+  assert.equal(filed.length, 1);
+  assert.equal(filed[0].id, "I-0007");
+  assert.equal(filed[0].untrusted, "I-0001");
+  assert.equal(filed[0].thread.at(-1).kind, "comment");
 });

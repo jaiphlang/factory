@@ -47,7 +47,7 @@ The control plane then acts on the result, `{diagnosis, action, details}`:
 |---|---|
 | `killed`, `cleaned` | The run is cancelled, and its stage starts again, unless its capture grew between Dr. Watson's call and the moment before the kill (the size the script read, against the size when Dr. Watson was called): then it is left running, as `none`. The kill's own output never counts. |
 | `cancel_run` | The run is cancelled, and the issue goes to Needs attention with the diagnosis. A run that printed while Dr. Watson worked is left running instead, as `none`. |
-| `open_issue` | The same, and one issue (`doctor:<def>`) is filed with the diagnosis; while it is open, later findings for that def are added to it. |
+| `open_issue` | The same, and one issue (`doctor:<def>`) is filed with the diagnosis; while it is open, later findings for that def are added to it. The issue carries the treated issue's untrusted and audit marks, so text from an untrusted author never reaches an issue that merges on its own. |
 | `restart_worker` | The run is cancelled, and its stage starts again. New work goes to a fresh agent container (`Workers.refreshAgent`); the other runs on the old one, of any issue, finish there, and it stops when it has no live run left ([isolation](isolation.md)). When no fresh container can start, the old one goes on serving everything; a local worker is not replaced, so there only the run is cancelled. Only a worker that does not answer at all restarts, and its runs go back in line as interrupted. |
 | `none` | The run is left alone. |
 

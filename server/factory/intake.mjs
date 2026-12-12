@@ -250,7 +250,7 @@ export function dependency(factory, id, self) {
   return target && !["rejected", "reverted", "split"].includes(target.state) ? target.id : "";
 }
 
-const untrustedOrigin = (issue) => (issue.external && !issue.external.trusted ? issue.id : issue.untrusted);
+export const untrustedOrigin = (issue) => (issue.external && !issue.external.trusted ? issue.id : issue.untrusted);
 
 // Untrusted input and audit findings stay marked wherever they go, folded
 // in or referenced, so neither merges without a human. Returns the
