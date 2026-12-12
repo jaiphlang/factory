@@ -71,7 +71,7 @@ test("the capacity gate offers Cursor's agents while Claude is full and Cursor i
 });
 
 test("agent runs per 24 hours default to 80 and take any positive integer", async () => {
-  assert.equal(loadConfig({ FACTORY_WORKSPACE: repo }).policy.max_runs_per_day, 80);
+  assert.equal(loadConfig({ FACTORY_WORKSPACE: repo }).policy.max_runs_per_day, 256);
   const before = (await api("/api/status")).json.policy.max_runs_per_day;
   for (const bad of [0, -1, 1.5]) {
     const refused = await setPolicy({ max_runs_per_day: bad });

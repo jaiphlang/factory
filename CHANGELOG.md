@@ -19,6 +19,7 @@ The release workflow publishes the section of a version as its release notes ([d
 - Scorers: `init` copies `scorers/`. The build, rewire and review prompts read their rubrics from the scorer files, and a missing or empty scorer fails the step, naming the file. The Flows page and the workflow-upgrade issue list the scorers as shipped files ([scores](docs/scores.md#the-scorer-files)).
 - Safety: triage answers `safety` per task, on the scale in `.jaiph/factory/scorers/safety/scorer.md`. For one release the factory still accepts `risk` from older workflows, `deep_from_risk` in `agents.jh` (read as `deep_up_to_safety` 11 − R), and `suggested_risk` on `POST /api/issues`, each converted to safety. Issues show `safety` and `suggested_safety` in the API. History rows written before stay as they were. The demo's `DEMO_HIGH_RISK` is now `DEMO_LOW_SAFETY`. Migration 0009 opens the workflow-upgrade issue for this release's workflow changes ([configuration](docs/configuration.md), [gates](docs/gates.md)).
 - Schedules: an optional `timezone` in `factory.json` and the schedules API, a Time zone field on the schedule form, and the zone shown beside the cron. The form's next-run preview counts in that zone ([schedules](docs/schedules.md#in-factoryjson)).
+- Daily budget: `policy.max_runs_per_day` defaults to 256 agent runs, in the engine and in the `factory.json` that `init` writes (was 80 and 40). An existing `factory.json` keeps its value ([configuration](docs/configuration.md)).
 
 ## [0.1.0] - 2026-12-08
 

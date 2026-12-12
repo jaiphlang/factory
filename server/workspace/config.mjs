@@ -43,7 +43,7 @@ const DEFAULTS = {
     max_agents: 4,
     max_parallel_builds: 1,
     check_batch: 5, // Approved patches Integrate takes together; 1 integrates each alone (integrate.mjs).
-    max_runs_per_day: 80,
+    max_runs_per_day: 256,
     max_review_fixes: 2,
     min_confidence: 7,
     min_quality: 7,

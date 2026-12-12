@@ -17,7 +17,7 @@ Behaviour comes from `.jaiph/factory/factory.json` in the repository (or `FACTOR
     "max_agents": 4,
     "max_parallel_builds": 1,
     "check_batch": 5,
-    "max_runs_per_day": 40,
+    "max_runs_per_day": 256,
     "max_review_fixes": 2,
     "min_confidence": 7,
     "min_quality": 7,
@@ -74,7 +74,7 @@ Pause is a Settings control. Appearance (theme and background) is kept in this b
 | `auto_update` | Off unless this top-level key is exactly `"patch"`; any other value, and the old `policy.auto_update`, is not consent. Applies a newer patch of the same major.minor on a supervised release install, only when no run is in flight, and only after the release proves who built it. A minor or major release is never applied. With `update_check: false` nothing is requested, so nothing is applied. Sends nothing beyond the release check and the downloads of its files; verification fails closed. See [Automatic patch updates](updating.md#automatic-patch-updates). |
 | `policy.build_floor_percent` | An older value is accepted and ignored, with one note in the log at start: no slot is kept for builds any more. On update it is removed from this file in that same commit. |
 | `build_check`, `policy.max_parallel_checks` | An older value is accepted and ignored, with one note in the log at start. Build never runs the full check, so there is no mode to choose and no check slot to wait for: it runs the tests the change can affect, and Integrate runs `check` once on the tree that lands ([Where the check command runs](capacity.md#what-runs-at-once)). |
-| `policy.max_runs_per_day` | Caps agent runs in any 24 hours; Dr. Watson's runs count (engine default 80 in `server/workspace/config.mjs`; the `factory.json` that `init` writes, from `factory.config.json`, sets 40). Settings takes any positive integer. |
+| `policy.max_runs_per_day` | Caps agent runs in any 24 hours; Dr. Watson's runs count (default 256, both in the engine, `server/workspace/config.mjs`, and in the `factory.json` that `init` writes from `factory.config.json`). Settings takes any positive integer. |
 | `base_branch` | Defaults to the branch your checkout is on when the factory first starts. |
 | `commit_author` | The author of each commit Integrate lands, as `"Name <email>"` (default `Jaiph Factory <no-reply@jaiph.org>`). The factory is always the committer, and a submitted patch keeps its own author. The subject and trailers are in [the contract](contract.md#conventions). |
 | `schedules` | Each runs a def of the workflows (`def` with `args`) on a five-field `cron` in the server's local time zone, on the agent worker unless `"worker": "host"`. The keys, the two workers, the API that adds, changes and removes them, and the shipped examples are in [Schedules](schedules.md). |
