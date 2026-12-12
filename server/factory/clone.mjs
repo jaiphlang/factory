@@ -374,7 +374,7 @@ export const CLONE_WRITERS = ["sync", "undo", "validate_landed", "save_files", "
 export async function saveFiles(factory, files, message, remove = [], by = "human") {
   // A review only reads the clone, so a save need not wait for it (its patch
   // is replayed on the new commit); it waits for runs that write.
-  if (factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def))) {
+  if (factory.cloneWriting()) {
     throw new ActionError("the factory is writing to its clone right now; try again in a moment");
   }
   const name = `save-${Date.now()}`;

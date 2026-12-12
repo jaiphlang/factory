@@ -10,6 +10,13 @@ import { CLONE_WRITERS } from "./clone.mjs";
 // by a git that was killed: nothing else would hold it that long.
 export const STALE_LOCK_MS = 2 * 60 * 1000;
 
+// A run that writes to the clone is active, so a save is refused
+// (saveFiles in clone.mjs). Narrower than laneBusy: Integrate holds the lane,
+// but a save does not wait for it.
+export function cloneWriting(factory) {
+  return factory.store.state.active.some((entry) => CLONE_WRITERS.includes(entry.def));
+}
+
 // Removes such locks, each with one line in Activity. Every write to the
 // clone is a CLONE_WRITERS run or the factory's own git, which runs
 // synchronously and so never overlaps this check.

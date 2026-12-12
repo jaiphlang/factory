@@ -78,13 +78,32 @@ export function live(path) {
   return request(path);
 }
 
+// How long the page waits: for the answer to a GET, and for a save run (a
+// poll every savePollMs, at most saveTries times). Tests shorten them.
+export const timing = { answerMs: 20000, savePollMs: 500, saveTries: 120 };
+
 async function request(path, body) {
-  const response = await fetch(`/api${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? {} : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
+  // A GET that gets no answer gives up, so a factory that stopped answering
+  // cannot hold the page's polling or a save's wait for good. A write may
+  // rightly take longer (an upload, a fetch from GitHub), so it is not cut off.
+  const abort = body === undefined ? new AbortController() : null;
+  const timer = abort ? setTimeout(() => abort.abort(), timing.answerMs) : null;
+  let response;
+  let text;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? {} : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort?.signal,
+    });
+    text = await response.text();
+  } catch (error) {
+    if (abort?.signal.aborted) throw new Error(`The factory did not answer within ${Math.round(timing.answerMs / 1000)} seconds`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   let data = text;
   try {
     data = JSON.parse(text);
@@ -115,27 +134,33 @@ export async function attempt(work, done) {
 // record: { status: "succeeded" | "failed" | …, error }.
 export async function awaitSave(runId) {
   let record = { status: "running" };
-  for (let tries = 0; tries < 120 && record.status === "running"; tries += 1) {
-    await new Promise((next) => setTimeout(next, 500));
+  for (let tries = 0; tries < timing.saveTries && record.status === "running"; tries += 1) {
+    await new Promise((next) => setTimeout(next, timing.savePollMs));
     record = await live(`/files/saves/${runId}`);
   }
   return record;
 }
 
 // A change to .jaiph is a commit made by a run. Starts it, waits for the
-// run, and says how it ended. Returns true when it was committed.
+// run, and says how it ended. Returns true when it was committed. However it
+// ends, `busy` is cleared and the page is drawn again.
 export async function commitChange(path, body, done, busy = () => {}) {
   clearPageError();
+  let started = false;
   try {
     const { run_id: runId } = await api(path, body);
+    started = true;
     busy(true);
     hooks.refresh(true);
     const record = await awaitSave(runId);
     if (record.status === "succeeded") toast(done);
+    else if (record.status === "running") pageError("Still saving after a minute. The change may still be saved; this page shows it when it is.");
     else pageError(`Not saved: ${String(record.error ?? record.status).split("\n").slice(0, 6).join(" ")}`);
     return record.status === "succeeded";
   } catch (error) {
     if (error instanceof Unauthorized) hooks.login();
+    // The run started, so the change may land even though the wait failed.
+    else if (started) pageError("The factory stopped answering while saving. The change may still be saved; this page shows it when the factory answers again.");
     else pageError(error.message);
     return false;
   } finally {

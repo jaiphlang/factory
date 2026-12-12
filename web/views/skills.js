@@ -28,8 +28,12 @@ export async function skillsView() {
   ui.status = status;
   const state = ui.skills;
   const busyNow = (value) => { state.saving = value; };
-  paint([data, state.form, state.saving, state.draft, status.clone.busy, status.paused], () => {
-    const busy = state.saving || status.clone.busy;
+  // The page polls status, so the buttons come back as soon as the factory
+  // has finished writing. Only a write blocks a save; landing a change
+  // (Integrate) does not.
+  const writing = Boolean(status.clone.writing);
+  paint([data, state.form, state.saving, state.draft, writing, status.paused], () => {
+    const busy = state.saving || writing;
     const open = (form) => () => { state.form = state.form === form ? "" : form; state.draft = null; hooks.redraw(); };
     const close = (ok) => { if (ok) { state.form = ""; state.draft = null; hooks.refresh(true); } };
 
@@ -80,7 +84,8 @@ export async function skillsView() {
         h("div", {},
           h("p", {}, "Instructions for the agents, assigned to the steps that may use them.")),
         h("span", { class: "row" }, h("button", { onclick: open("import") }, "Import from GitHub"), h("button", { class: state.form ? "" : "primary", onclick: open("new") }, "New skill"))),
-      state.saving ? notice("info", "Validating and committing…") : null,
+      state.saving ? notice("info", "Validating and committing…")
+        : writing ? notice("info", "The factory is saving another change. Adding, changing and removing skills comes back on its own in a moment.") : null,
       newForm,
       importForm,
       h("section", { class: "panel" },

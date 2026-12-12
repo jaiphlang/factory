@@ -86,6 +86,8 @@ export function status({ config, store, factory, workers, runs, repo, context, a
       pull: store.state.pull ?? null,
       ship: factory.shipInfo(),
       busy: factory.laneBusy(),
+      // A save (Skills, Flows, Settings) is refused while this is true.
+      writing: factory.cloneWriting(),
     },
     // The commit each half runs and the clone's newer factory code, or null
     // when the factory does not run from the checkout it works on.
