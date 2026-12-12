@@ -41,12 +41,14 @@ export async function schedulesView() {
                   h("div", { class: "muted clip" }, last.summary.slice(0, 220)))
               : h("span", { class: "muted" }, "never")),
             h("td", {}, h("div", { class: "row" },
-              h("details", { class: "menu" }, h("summary", { "aria-label": `More for ${schedule.title}` }, "More"),
+              h("details", { class: "menu actions", ontoggle: closeOnOutside, onclick: (event) => { if (event.target.closest && event.target.closest("button")) event.currentTarget.removeAttribute("open"); } },
+                h("summary", { "aria-label": `More for ${schedule.title}`, title: "More" }, "☰"),
+                h("div", { class: "menu-list" },
                 schedule.running ? null : h("button", { class: "small", onclick: () => attempt(() => api(`/schedules/${schedule.id}/run`, {}), schedule.def === "ship" ? "Ship queued" : "Started") }, "Run now"),
                 h("button", { class: "small", "data-edit": schedule.id, onclick: () => open(schedule.id) }, "Edit"),
-                h("button", { class: "small", "data-delete": schedule.id, onclick: () => {
+                h("button", { class: "small danger", "data-delete": schedule.id, onclick: () => {
                   if (confirm(`Delete the ${schedule.title} schedule?`)) attempt(() => saved(`/schedules/${schedule.id}/delete`, {}), "Schedule deleted");
-                } }, "Delete")))),
+                } }, "Delete"))))),
           );
         })))
         : emptyState("No schedules.", h("button", { onclick: () => open("") }, "New schedule"))),
@@ -56,4 +58,24 @@ export async function schedulesView() {
         h("td", {}, h("strong", {}, suggestion.title), h("div", { class: "mono muted" }, action(suggestion))),
         h("td", {}, h("button", { class: "small", "data-suggest": suggestion.id, onclick: () => open("", suggestion) }, "Add"))))))),
   ]);
+}
+
+// An open row menu closes on a click elsewhere or on Escape.
+function closeOnOutside(event) {
+  const menu = event.target;
+  if (!menu.open) return;
+  const close = (e) => {
+    if (e.type === "keydown" && e.key !== "Escape") return;
+    if (e.type === "click" && menu.contains(e.target)) return;
+    menu.removeAttribute("open");
+  };
+  const stop = () => {
+    document.removeEventListener("click", close);
+    document.removeEventListener("keydown", close);
+    menu.removeEventListener("toggle", onClose);
+  };
+  const onClose = () => { if (!menu.open) stop(); };
+  menu.addEventListener("toggle", onClose);
+  document.addEventListener("click", close);
+  document.addEventListener("keydown", close);
 }

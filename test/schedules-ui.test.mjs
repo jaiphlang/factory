@@ -307,9 +307,10 @@ test("Run now sits inside More; More is the only visible row action", async () =
   schedules = [nightly];
   ui.scheduleForm = null;
   await schedulesView();
-  const more = view.querySelectorAll("details").find((node) => node.className === "menu");
+  const more = view.querySelectorAll("details").find((node) => node.className === "menu actions");
   assert.ok(more);
-  assert.equal(text(more.querySelector("summary")), "More");
+  assert.equal(text(more.querySelector("summary")), "☰");
+  assert.match(more.querySelector("summary").getAttribute("aria-label"), /^More for /);
   const run = more.querySelectorAll("button").find((node) => text(node) === "Run now");
   assert.ok(run, "Run now is under More");
   assert.ok(more.querySelectorAll("button").some((node) => text(node) === "Edit"));
