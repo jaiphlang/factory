@@ -37,4 +37,5 @@ export { Repo, commitFactoryFile, sha256 } from "./repo.mjs";
 export { CRASH_EXIT, installCrashHandler, restartPlan, takeCrashNote, writeCrashNote } from "./crash.mjs";
 export { RemoteRuns } from "./remote-runs.mjs";
 export { RunsReader, SERVED_ENTRY } from "./runs.mjs";
+export { SCORERS, checkScorer, parseScorer, readScorer, scorerPath, withMinimum } from "./scorers.mjs";
 export { STEPS, Skills } from "./skills.mjs";

@@ -3,9 +3,32 @@
 // child's own values (tighten.mjs). A parent that does not answer changes
 // nothing: the last policy stays, and the child's looser values are not used.
 
-import { migratePolicy } from "../workspace/index.mjs";
+import { SCORERS, migratePolicy, readScorer } from "../workspace/index.mjs";
 import { isSelf, request } from "./remote.mjs";
 import { GATE_KEYS, readParentPolicy, tightenPolicy } from "./tighten.mjs";
+
+// The score minimums from the scorer files in the factory's clone. A file's
+// minimum (its lowest passing label) is the gate; a value that factory.json,
+// this machine or the ledger sets can only raise it. A missing scorer, or one
+// the gate cannot use (such as the older band format), leaves the policy
+// value as it was. `scorers` says, per scorer, which file and what it gave.
+export function scorerMinimums(factory, own, given) {
+  const policy = { ...own };
+  const scorers = {};
+  for (const { name, key } of SCORERS) {
+    const read = factory.config.cloneDir ? readScorer(factory.config.cloneDir, name) : { path: "", error: "missing" };
+    if (read.error) {
+      scorers[name] = { path: read.path, error: read.error };
+      continue;
+    }
+    const raised = given.has(key) && own[key] > read.minimum;
+    policy[key] = raised ? own[key] : read.minimum;
+    scorers[name] = { path: read.path, error: "", passing_score: read.passingScore, minimum: read.minimum, raised_to: raised ? own[key] : null };
+  }
+  // A patch rebuilt for its quality must not also pass on it.
+  policy.rebuild_below_quality = Math.min(policy.rebuild_below_quality, policy.min_quality);
+  return { policy, scorers };
+}
 
 // How often a running child asks again. A failure waits this long too, so a
 // parent that is down does not add a timeout to every tick.
@@ -27,8 +50,9 @@ function hasParent(factory) {
 // is set but no policy has been read yet, so nothing merges by itself.
 export function policyGate(factory) {
   const legacy = migratePolicy(factory.store.state.policy);
-  const own = { ...factory.config.policy, ...legacy };
-  if (!hasParent(factory)) return { policy: own, sources: null, notes: {}, held: false, stale: false };
+  const given = new Set([...(factory.config.policySet ?? []), ...Object.keys(legacy)]);
+  const { policy: own, scorers } = scorerMinimums(factory, { ...factory.config.policy, ...legacy }, given);
+  if (!hasParent(factory)) return { policy: own, sources: null, notes: {}, held: false, stale: false, scorers };
   const ownKeys = new Set(factory.config.policySet ?? []);
   for (const key of GATE_KEYS) if (Object.hasOwn(legacy, key)) ownKeys.add(key);
   const parent = readParentPolicy(factory.store.state.parent_policy);
@@ -39,6 +63,7 @@ export function policyGate(factory) {
     notes: tightened.notes,
     held: tightened.held,
     stale: !tightened.held && Boolean(factory.parentPolicyError),
+    scorers,
   };
 }
 

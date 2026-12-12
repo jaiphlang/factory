@@ -19,8 +19,8 @@ export def ui_text_rules() {
 }
 
 export def confidence_rubric() {
-  const bands = scorer_rubric("confidence")
-  return prompts.confidence_rubric(bands)
+  const labels = scorer_rubric("confidence")
+  return prompts.confidence_rubric(labels)
 }
 
 # The reviewer's quality rubric, from .jaiph/factory/scorers/quality.

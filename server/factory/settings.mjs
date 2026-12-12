@@ -9,10 +9,11 @@
 // first repository write and dropped once it lands.
 
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
 import {
-  POLICY_KEYS, adoptPolicyKeys, applyBehaviour, loadBehaviour, looseLanding, mergeFactory, migratePolicy, overlayKeys, resolveMaxAgents, writeLocalFile,
+  POLICY_KEYS, SCORERS, adoptPolicyKeys, applyBehaviour, loadBehaviour, looseLanding, mergeFactory, migratePolicy, overlayKeys, resolveMaxAgents, scorerPath, withMinimum, writeLocalFile,
 } from "../workspace/index.mjs";
 
 const FILE = ".jaiph/factory/factory.json";
@@ -37,7 +38,7 @@ export function hasLegacySettings(factory) {
 // Reads factory.json, folds in legacy ledger values, applies `change`,
 // validates the whole file, and commits it. `check`, if given, gets the
 // config the file would load as and throws to refuse it. Returns the save run.
-export async function writeSettings(factory, change, message, check, by = "human") {
+export async function writeSettings(factory, change, message, check, by = "human", extra = []) {
   if (!factory.config.settingsWritable) {
     throw new ActionError(`settings come from ${factory.config.configFile}; edit that file and restart`);
   }
@@ -68,12 +69,14 @@ export async function writeSettings(factory, change, message, check, by = "human
   }
   check?.(applied);
   const content = `${JSON.stringify(raw, null, 2)}\n`;
-  if (content === text) {
+  if (content === text && !extra.length) {
     // Nothing changes in the file: only drop ledger values it already has.
     await dropLegacy(factory);
     return null;
   }
-  const run = await factory.saveFiles([{ path: FILE, content }], message, [], by);
+  // Other files in the same commit: the scorer files a score minimum lives in.
+  const files = [...(content === text ? [] : [{ path: FILE, content }]), ...extra];
+  const run = await factory.saveFiles(files, message, [], by);
   factory.store.state.settings_save = run.run_id;
   await factory.store.saveState();
   return run;
@@ -124,18 +127,51 @@ export async function updateSettings(factory, body, by = "human") {
   const { policy, check, worker_image: image } = body;
   const context = CONTEXT_KEYS.some((key) => body[key] !== undefined);
   const changed = [...Object.keys(policy ?? {}), ...(check === undefined ? [] : ["check"]), ...(image === undefined ? [] : ["worker_image"]), ...(context ? ["context"] : [])];
+  const scorerFiles = scorerChanges(factory, policy);
   return factory.writeSettings((raw) => {
     if (policy) {
       raw.policy ??= {};
       for (const key of CHOICES) if (policy[key] !== undefined) raw.policy[key] = String(policy[key]);
       for (const key of NUMBERS) if (policy[key] !== undefined) raw.policy[key] = Number(policy[key]);
+      // A minimum that lives in its scorer file leaves factory.json, where
+      // it would only raise the file's (scorerMinimums in parent-policy.mjs).
+      for (const key of scorerFiles.keys) delete raw.policy[key];
       if (policy.usage_gate !== undefined) raw.policy.usage_gate = Boolean(policy.usage_gate);
     }
     if (check !== undefined) raw.check = String(check).trim();
     if (image === null || image === "") delete raw.worker_image;
     else if (image !== undefined) raw.worker_image = image;
     if (context) changeContext(raw, body);
-  }, `Change settings: ${changed.join(", ") || "none"}`, undefined, by);
+  }, `Change settings: ${changed.join(", ") || "none"}`, undefined, by, scorerFiles.files);
+}
+
+// The scorer files a policy change rewrites: a score minimum from 0 to 10
+// becomes the file's passingScore (the score of that label). Minimum 11 for
+// safety, and a scorer the gate cannot use, stay in factory.json as before.
+// The quality the page saves must still be at or above rebuild_below_quality.
+function scorerChanges(factory, policy = {}) {
+  const files = [];
+  const keys = [];
+  for (const { name, key } of SCORERS) {
+    if (policy[key] === undefined) continue;
+    const value = Number(policy[key]);
+    if (!Number.isInteger(value) || value < 0 || value > 10) continue;
+    let text;
+    try {
+      text = readFileSync(join(factory.config.cloneDir, scorerPath(name)), "utf8");
+      files.push({ path: scorerPath(name), content: withMinimum(text, value) });
+      keys.push(key);
+    } catch {
+      // No scorer file the gate can use: factory.json keeps the value.
+    }
+  }
+  const now = factory.policy ?? factory.config.policy;
+  const quality = policy.min_quality ?? now.min_quality;
+  const rebuild = policy.rebuild_below_quality ?? now.rebuild_below_quality;
+  if ((policy.min_quality !== undefined || policy.rebuild_below_quality !== undefined) && Number(rebuild) > Number(quality)) {
+    throw new ActionError(`policy.rebuild_below_quality (${rebuild}) must not be above policy.min_quality (${quality}): a patch rebuilt for its quality would otherwise pass it`);
+  }
+  return { files, keys };
 }
 
 // Reloads factory.json and lays state/local.json over it. The workers keep
@@ -222,9 +258,14 @@ export async function resetLocal(factory, key, by = "human") {
 
 // Where each overlay key sits, and which of them loosen landing.
 export function localStatus(factory) {
+  // A score minimum from a scorer file can only be raised on this machine,
+  // so a lower value here loosens nothing.
+  const scorers = factory.policyGate?.().scorers ?? {};
+  const effective = { ...factory.config.policy };
+  for (const { name, key } of SCORERS) if (scorers[name] && !scorers[name].error && factory.config.repoPolicy) effective[key] = Math.max(effective[key], factory.config.repoPolicy[key]);
   return {
     overrides: overlayKeys(factory.config.localOverlay),
-    loose: factory.config.repoPolicy ? looseLanding(factory.config.repoPolicy, factory.config.policy) : [],
+    loose: factory.config.repoPolicy ? looseLanding(factory.config.repoPolicy, effective) : [],
   };
 }
 

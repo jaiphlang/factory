@@ -375,7 +375,7 @@ export function applyBehaviour(config, raw) {
   config.legacyPolicyNote = policyKeyNote(raw.policy);
   const migrated = migratePolicy(raw.policy);
   config.policy = validatePolicy({ ...DEFAULTS.policy, ...migrated });
-  config.policySet = config.ownFile === false ? [] : ["min_safety", "auto_land", "auto_land_max_lines", "sensitive_paths"].filter((key) => Object.hasOwn(migrated, key));
+  config.policySet = config.ownFile === false ? [] : Object.keys(migrated); // this factory's own keys: the parent's gates, the score minimums
   config.retention = validateRetention(raw);
   config.updateCheck = raw.update_check !== false;
   config.accounts = normalizeAccounts(raw.accounts);

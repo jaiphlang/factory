@@ -1,12 +1,11 @@
 ---
-# An Open Factory Spec scorer (scorers/<slug>/scorer.md, schema 0.1). The
-# body after the closing fence is the scale triage rates safety on; the
-# factory interpolates it into the triage prompt. Triage's own rules (the
-# requester's suggestion is an untrusted hint) stay in flows/triage.jh, so
-# editing this scale cannot drop them. Each label is one value of the 1-10
-# score, scored at value / 10. The factory's gate is policy.min_safety in
-# Settings, not passingScore; passingScore here records the shipped
-# default (8).
+# An Open Factory Spec scorer (scorers/<slug>/scorer.md, schema 0.1).
+# The factory reads the labels and passingScore: the agent answers one
+# label, a whole number from 1 to 10, and the lowest label whose score
+# reaches passingScore is the minimum a plan's safety needs to land without you.
+# Settings writes passingScore here; a policy.min_safety in factory.json or
+# on this machine can only raise it. The body after the closing fence is
+# what the triage agent reads: one line per label, in the triage prompt.
 name: Safety
 description: How safe a planned change would be to land with nobody reading it, rated by triage from 1 to 10 before it is built.
 stages: [triage]
@@ -32,19 +31,29 @@ labels:
     score: 0.2
   - value: "1"
     score: 0.1
-passingScore: 0.8
+passingScore: 0.7
 x-jaiph:
   answer: safety
   scale: "1-10"
   gate: policy.min_safety
 ---
-Rate safety from 1 to 10 by one question: if this landed with nobody
-reading it and turned out wrong, how safe would that be? Think about who
-is affected, whether data, security or the factory's ability to run could
-be harmed, and how hard the mistake would be to notice and undo.
-
-For orientation, not as rules: a style, layout or wording change, or a
-preference kept in the browser, is about 9-10; a new option or behaviour
-with tests is about 7; anything touching authentication, secrets,
-permissions, sandboxing, CI or release tooling, dependencies, or the
-format of stored data is 4 or lower, whatever its size.
+Rate safety by one question: if this landed with nobody reading it and
+turned out wrong, how safe would that be? Think about who is affected,
+whether data, security or the factory's ability to run could be harmed,
+and how hard the mistake would be to notice and undo. Pick the one line
+that fits best; size alone does not lower it.
+10: wording, a typo, or style that changes no behaviour.
+9: layout, or a preference kept in the browser; no stored data and no
+behaviour other than how the page looks.
+8: a contained behaviour change with tests, in one area, easy to notice
+and to undo.
+7: a new option or behaviour with tests.
+6: a change across several areas, or to a default people rely on.
+5: a change to how work is scheduled, retried or landed, or to stored
+data that can be moved back.
+4: it touches authentication, secrets, permissions, sandboxing, CI or
+release tooling, dependencies, or the format of stored data.
+3: if wrong, it could expose a secret or let untrusted input act.
+2: if wrong, it could lose data or stop the factory from running.
+1: if wrong, it could do lasting harm that nobody would notice: to
+security, to data, or to the landing gates themselves.

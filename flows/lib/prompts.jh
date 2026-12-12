@@ -1,8 +1,9 @@
 #
 # Shared roles and rules the steps interpolate into prompts.
 # One wording each: AGENT.md repeats ui_text_rules, and the score rubric
-# explains the fields of the build's typed answer (build.jh). The score
-# bands themselves live in the scorer files (.jaiph/factory/scorers).
+# explains the fields of the build's typed answer (build.jh). The labels,
+# one line per score from 1 to 10, live in the scorer files
+# (.jaiph/factory/scorers).
 #
 export script effort_note = '''
   case "$1" in

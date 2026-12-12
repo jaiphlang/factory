@@ -13,25 +13,30 @@
 | `confidence_note` | one to three sentences saying why; the first line is what a human reads in a list |
 | `assumptions` | what the builder had to guess about the requirements, an array of `{text}` |
 
-The rubric in the prompt comes from [the confidence scorer](#the-scorer-files): 9-10 the request is unambiguous and the change complete and proven by tests that cover it; 7-8 understood, works, with a small gap the builder can name; 5-6 works as far as it can tell, but part is unproven or guessed; 3-4 it had to guess what is wanted, or the change is only partly done; 1-2 it could not build what the plan asks. **Any open assumption about the requirements caps confidence at 5**, in the workflow and again in the control plane. When the check fails and the builder repairs it, the repair answers with its scores and `key_changes` again, and they replace the build's.
+The rubric in the prompt comes from [the confidence scorer](#the-scorer-files), one line per score: from 10, the request is unambiguous and the change complete and proven by tests that cover every changed path, down to 1, it could not build what the plan asks. **Any open assumption about the requirements caps confidence at 5**, in the workflow and again in the control plane. When the check fails and the builder repairs it, the repair answers with its scores and `key_changes` again, and they replace the build's.
 
 The reviewing agent sees the builder's score after the plan (a `builder_confidence` block) and says whether it agrees.
 
 ## Quality, set by the reviewer
 
-`review` answers with `quality_score` (a number, 1-10), `quality_note`, and `confidence_agreement` (`agree` or `disagree` with the builder's confidence, `""` with none), next to its `status`. The rubric, from [the quality scorer](#the-scorer-files), covers correctness, tests, fit with the codebase, docs and scope: 9-10 correct, tested where it matters, fits, docs updated, nothing unrelated; 7-8 small gaps a maintainer would accept; 5-6 a maintainer would ask for changes; 3-4 real problems (part of the goal missing, weak tests, unrelated changes); 1-2 wrong or harmful. When the reviewer's quality and the builder's confidence are 3 or more apart, its note says why. **A single blocking defect still means `reject`, whatever the score.**
+`review` answers with `quality_score` (a number, 1-10), `quality_note`, and `confidence_agreement` (`agree` or `disagree` with the builder's confidence, `""` with none), next to its `status`. The rubric, from [the quality scorer](#the-scorer-files), covers correctness, tests, fit with the codebase, docs and scope, one line per score: from 10, correct, tested where it matters, fits, docs updated and nothing unrelated, down to 1, harmful. When the reviewer's quality and the builder's confidence are 3 or more apart, its note says why. **A single blocking defect still means `reject`, whatever the score.**
 
 ## The scorer files
 
 Each rubric is a file in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) scorer format, so you can edit it on the Flows page, and other tools can read it:
 
-| File | Read by | Answer field | Gate |
-|---|---|---|---|
-| `.jaiph/factory/scorers/confidence/scorer.md` | build, rewire | `confidence_score` | `policy.min_confidence` |
-| `.jaiph/factory/scorers/quality/scorer.md` | review | `quality_score` | `policy.min_quality` |
-| `.jaiph/factory/scorers/safety/scorer.md` | triage | each task's `safety` | `policy.min_safety` |
+| File | Read by | Answer field | Shipped passing score | Raised by |
+|---|---|---|---|---|
+| `.jaiph/factory/scorers/confidence/scorer.md` | build, rewire | `confidence_score` | 0.7 (7 and up) | `policy.min_confidence` |
+| `.jaiph/factory/scorers/quality/scorer.md` | review | `quality_score` | 0.7 (7 and up) | `policy.min_quality` |
+| `.jaiph/factory/scorers/safety/scorer.md` | triage | each task's `safety` | 0.8 (8 and up) | `policy.min_safety` |
 
-The YAML frontmatter is valid against the spec's scorer schema (0.1): a `name`, the `stages` it scores, `labels`, and a `passingScore`. Confidence and quality have five labels, one per band of the 1-10 score, each scored at its lower bound divided by 10 (`9-10` is `0.9`), passing at `0.7`. Safety has one label per value, scored at the value divided by 10, passing at `0.8`, because its default minimum of 8 falls inside a band. The factory reads only the body after the frontmatter: `common.scorer_rubric` in `flows/lib/common.jh` puts it into the prompt as it is. Change the bands there, and the next build or review uses them. The gate stays the Settings value in the last column. `passingScore` records the shipped default (7, or 8 for safety), and the factory does not read it. Keep both in step if other tools read the file. Factory-specific keys sit under `x-jaiph`, as the spec allows.
+The YAML frontmatter is valid against the spec's scorer schema (0.1): a `name`, the `stages` it scores, `labels`, and a `passingScore`. Factory-specific keys sit under `x-jaiph`, as the spec allows. The factory reads both halves of the file:
+
+- **The labels are the answers.** Each scorer has one label per value from 1 to 10, and the agent answers one of them; anything else is [not scored](#scored-not-scored-and-workflows-that-do-not-score). Each label has a `score` from 0 to 1, higher for a higher value (shipped: the value divided by 10). The body after the frontmatter has one line per label saying what it means, and `common.scorer_rubric` in `flows/lib/common.jh` puts it into the prompt as it is.
+- **`passingScore` is the gate.** The lowest label whose `score` reaches it is the minimum that lands without you, so `0.7` means 7 and up. The control plane reads the file in its clone (`server/workspace/scorers.mjs`), so a change takes effect when it lands, with no restart. Settings shows the minimum and saves it into `passingScore`, in the same commit as any other change to the page; 0 passes every label.
+- **A policy value can only raise it.** `policy.min_confidence`, `policy.min_quality` or `policy.min_safety` in `factory.json` or on this machine, and a [parent factory](factories.md#the-parent)'s `min_safety`, applies only when it is higher than the file's minimum. A lower one is ignored, and Settings says which applies. `min_safety` 11, every plan and patch waits for you, stays a policy value, because no label can say it. `rebuild_below_quality` never sits above the quality that passes.
+- **A file the gate cannot use leaves the policy value.** A missing file, one in the band format of 0.1.0 (labels such as `"9-10"`), or one that breaks a rule above (a label missing or twice, scores that do not rise with the value, no `passingScore`) leaves `policy.min_*` as the gate, as before. `/api/status` has `scorers`, with the file, the passing score and minimum it gave, or why it could not, and Settings shows the reason. A factory adopted before this release gets the new files in the workflow-upgrade issue.
 
 A scorer that is missing, has no frontmatter fences, or has an empty body fails the step, naming the file. Without a rubric the agent would still answer with a score, and that score would mean nothing. The safety scorer holds only the scale. Triage's own rules stay in `flows/triage.jh`: the requester's suggested safety is an untrusted hint, never copied and never a reason to rate higher. Editing the scale cannot drop them. `init` copies all three scorers. A factory adopted before they shipped gets them in the workflow-upgrade issue, together with the flows that read them.
 
@@ -49,7 +54,7 @@ On the issue page the numbers stay as chips; the notes sit in the reviewer's wri
 
 ## What the scores decide
 
-The thresholds are `policy.min_confidence` (default 7), `policy.min_quality` (default 7) and `policy.rebuild_below_quality` (default 5), on the Settings page under Landing without you ([Configuration](configuration.md)).
+The thresholds are the lowest passing confidence and quality, from [the scorer files](#the-scorer-files) (7 each as shipped), and `policy.rebuild_below_quality` (default 5), all on the Settings page under Landing without you ([Configuration](configuration.md)). Below, `min_confidence` and `min_quality` mean those minimums.
 
 ```mermaid
 flowchart TD

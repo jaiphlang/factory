@@ -53,6 +53,10 @@ export function status({ config, store, factory, workers, runs, repo, context, a
     policy_notes: gate.notes,
     policy_held: gate.held,
     policy_stale: gate.stale,
+    // Per scorer (confidence, quality, safety): its file, and the passing
+    // score and lowest passing label the gate took from it, or the error
+    // that left the policy value in place (docs/scores.md#the-scorer-files).
+    scorers: gate.scorers ?? {},
     // Keys set in state/local.json, and the ones that loosen landing.
     overrides: local.overrides,
     loose: local.loose,

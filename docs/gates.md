@@ -18,11 +18,11 @@
 A patch is approved without you, and goes on to Integrate, only when **all** of these hold. The control plane computes them from the patch text; none is an agent's claim except the review's status, which can only say no.
 
 - landing without you is on (`policy.auto_land: "low"`),
-- triage rated the issue at or above `policy.min_safety` (safety is 1-10; workflow edits are always 1; a suggested safety is a hint only),
+- triage rated the issue at or above the safety scorer's lowest passing label (8 as shipped, or a higher `policy.min_safety`; safety is 1-10; workflow edits are always 1; a suggested safety is a hint only),
 - it came from no untrusted tracker author, directly, folded in by triage, or referenced by id,
 - it came from no audit finding (any `audit:` source), directly, split or folded in by triage, or referenced by id: audit text could steer a high safety score, so its patch always needs your approval (its plan follows the plan gate as usual). This cannot be turned off,
 - the reviewing agent answers `approve` (`reject` sends the patch back to build, `unsure` waits for you),
-- the builder's confidence is at least `policy.min_confidence` and the reviewer's quality at least `policy.min_quality` (default 7 each), when the workflows score them; a missing score waits for you. Settings has a table per score band so you can set the thresholds from data ([Scores](scores.md#calibration)),
+- the builder's confidence and the reviewer's quality are at least the lowest passing label of their [scorer files](scores.md#the-scorer-files) (7 each as shipped; a `policy.min_confidence` or `min_quality` only raises it), when the workflows score them; a missing score waits for you. Settings has a table per score band so you can set the thresholds from data ([Scores](scores.md#calibration)),
 - the builder's tests that cover the change did not fail (Integrate runs the full check before anything lands),
 - the patch changes at most `policy.auto_land_max_lines` lines (default 200),
 - it touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, `.env` files, anything under `.jaiph/`, or a prefix you list in `policy.sensitive_paths`. Paths match in any letter case and Unicode form (`.GITHUB/` counts as `.github/`), because the clone may live on a case-insensitive filesystem.

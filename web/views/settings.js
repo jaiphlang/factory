@@ -174,6 +174,16 @@ export function agentsField(agents, gate, save) {
 // A child labels each merge value parent or own (server/factory/tighten.mjs).
 function mergePanel(policy, gate, save, status) {
   const origin = status.policy_sources ? status : null;
+  // Where a score minimum comes from: its scorer file, which the agent's
+  // rubric also lives in (docs/scores.md#the-scorer-files).
+  const scorer = (name, what) => {
+    const info = status.scorers?.[name];
+    if (!info?.path || info.error === "missing") return [];
+    const rubric = h("a", { href: `#/flows/${info.path}` }, "Rubric");
+    if (info.error) return [` The ${what} scorer cannot set it (${info.error.replace(/^[^:]*: /, "")}), so the value comes from factory.json. `, rubric];
+    if (info.raised_to) return [` The ${what} scorer passes ${info.minimum} and up; a value in factory.json or on this machine raises it to ${info.raised_to}. `, rubric];
+    return [` Set in the ${what} scorer: ${info.minimum} and up pass. `, rubric];
+  };
   const sourceOf = (key) => {
     if (!origin?.policy_sources) return "";
     if (origin.policy_held && key !== "auto_land") return "";
@@ -212,7 +222,7 @@ function mergePanel(policy, gate, save, status) {
       ["A patch lands without you only when every guardrail passes. ", h("a", { href: "#/help" }, "What are the guardrails?")]),
     marked("min_safety", "Lowest safety accepted without you (1-11)",
       slider(policy.min_safety, (value, field) => save(withWhere({ policy: { min_safety: value } }, field, "repository"), field), { min: 1, max: 11, label: "Lowest safety accepted without you" }),
-      "Plans and patches below it wait for you. 11 reviews everything; 1 reviews nothing."),
+      ["Plans and patches below it wait for you. 11 reviews everything; 1 reviews nothing.", ...scorer("safety", "safety")]),
     marked("auto_land_max_lines", "Largest patch landed without you (changed lines)",
       select(policy.auto_land_max_lines, lines.map((n) => [String(n), String(n)]),
         (value, field) => save(withWhere({ policy: { auto_land_max_lines: Number(value) } }, field, "repository"), field))),
@@ -220,9 +230,9 @@ function mergePanel(policy, gate, save, status) {
       h("p", { class: "mono" }, paths.length ? paths.join(", ") : "none")) : null,
     h("form", { onsubmit: submit },
       gate("Lowest confidence landed without you", score("min_confidence", "Lowest confidence landed without you"),
-        "The builder's 1-10 score of its own patch", "policy.min_confidence"),
+        ["The builder's 1-10 score of its own patch.", ...scorer("confidence", "confidence")], "policy.min_confidence"),
       gate("Lowest quality landed without you", score("min_quality", "Lowest quality landed without you"),
-        "The reviewer's 1-10 score of the patch", "policy.min_quality"),
+        ["The reviewer's 1-10 score of the patch.", ...scorer("quality", "quality")], "policy.min_quality"),
       gate("Build again below quality", score("rebuild_below_quality", "Build again below quality"),
         "Counts toward the times a rejected patch goes back to build", "policy.rebuild_below_quality"),
       h("div", { class: "row" }, h("button", { type: "submit" }, "Save"), h("a", { href: "#/help" }, "What do the scores mean?"))),
