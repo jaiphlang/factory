@@ -18,14 +18,14 @@ The Floor shows these circles. Approving a plan happens in Plan and approving a 
 
 | Stage | File | The factory passes | `status` | Then |
 |---|---|---|---|---|
-| triage | `flows/triage.jh` | `id, title, body, context, readings` | `planned`, `split`, `needs_info`, `declined` | `tasks` (each: title, kind, safety, tier, effort, priority, summary, plan, after, existing, child), `question`, `form`, `reason` |
+| triage | `flows/triage.jh` | `id, title, body, context, readings` | `planned`, `split`, `needs_info`, `declined` | `tasks` (each: title, kind, safety, tier, effort, priority, summary, plan, after, existing, child, workflow), `question`, `form`, `reason` |
 | build | `flows/build.jh` | `id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings` | `built`, `needs_info`, `failed` | the patch (artifact `changes.patch`), `base_sha`, stats (`files`, `insertions`, `deletions`), `check` (the affected tests' outcome, passed to review as `tests`), `confidence_score`, `confidence_reason`, `confidence_note`, `assumptions` (each `{text}`), `key_changes` (each `{path, start, end, note}`), `question`, `reason` |
 | rewire | `flows/rewire.jh` | `id, instruction, feedback, prior_patch, readings` | as build | as build; the patch changes only the workflows and always waits for a person |
 | review | `flows/review.jh` | `id, title, plan, patch, base_sha, tests, tier, effort, readings` | `approve`, `reject`, `unsure` | `reason`, `summary`, `notes`, `quality_score`, `quality_note`, `confidence_agreement`, `key_changes` (`[]` keeps the builder's) |
 | integrate | `flows/integrate.jh` | `ids, patches, plans, base_sha, tier, effort, readings` | `landed`, `failed`, `unresolved`, `interrupted` | `commits` (one per landed issue), `base_sha`, `failed_id`, `output`, `changed` (each `{id, patch}`), the artifact `landed.bundle` |
 | ship | `flows/ship.jh` | `commit, target, branch` | `shipped`, `refused`, `failed` | `commit`, `steps` (one line per step), `reason` |
 
-**triage** reads a request and decides what it is. `planned` is one new task; `split` is several `tasks`, or one folded into an existing issue (`existing`). `needs_info` asks `question` (with an optional `form`); `declined` says why in `reason`.
+**triage** reads a request and decides what it is. `planned` is one new task; `split` is several `tasks`, or one folded into an existing issue (`existing`). `needs_info` asks `question` (with an optional `form`); `declined` says why in `reason`. A task with `workflow` true changes the factory's workflows under `.jaiph/`: it becomes a workflow edit, built by rewire, with safety 1 and its plan held for a human. Only a literal `true` counts; a triage that leaves the field out plans ordinary issues, as before.
 
 **build** writes the patch for an approved plan and runs the tests that cover it. It never runs the whole suite: Integrate does, once. Only `built` has a patch; `needs_info` asks the requester `question`, and `failed` goes to Needs attention with `reason`. **rewire** is build for the factory's own workflows; the answer to its question goes to its next attempt, not to triage.
 

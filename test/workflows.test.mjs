@@ -94,7 +94,12 @@ test("an issue patch that touches .jaiph is refused", async () => {
 
 test("workflows are edited with a prompt, only under .jaiph, and always reviewed", async () => {
   const edit = (await api("/api/files/prompt", { instruction: "Add a note to triage." })).json;
-  assert.equal(edit.type, "flows");
+  assert.equal(edit.state, "queued", "a prompt goes to triage like any request");
+  // Triage routes it to rewire, and a workflow plan always waits for a human.
+  const planned = await waitForState(edit.id, ["plan_review"]);
+  assert.equal(planned.type, "flows");
+  assert.equal(planned.safety, 1);
+  await act(edit.id, "approve_plan");
   const held = await waitForState(edit.id, ["review"]);
   assert.match(held.merge.reasons.join(";"), /always need a human/);
   assert.deepEqual(held.patch.paths, [".jaiph/factory/flows/factory.jh"]);
@@ -104,6 +109,8 @@ test("workflows are edited with a prompt, only under .jaiph, and always reviewed
   assert.match(readFileSync(inClone(".jaiph/factory/flows/factory.jh"), "utf8"), /Edited by the stub/);
 
   const outside = (await api("/api/files/prompt", { instruction: "DEMO_FLOW_OUTSIDE" })).json;
+  await waitForState(outside.id, ["plan_review"]);
+  await act(outside.id, "approve_plan");
   const refused = await waitFor("the refusal", async () => {
     const issue = (await api(`/api/issues/${outside.id}`)).json;
     return issue.state === "attention" ? issue : null;

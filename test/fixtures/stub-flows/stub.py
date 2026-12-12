@@ -267,7 +267,9 @@ def triage(id, title, body, context):
         if answered:
             plan += "\n\nThe requester answered the builder's questions."
         return {"title": name[:70], "kind": "chore", "safety": safety, "tier": "quick", "effort": "low", "priority": "", "summary": f"Stub plan for: {name}",
-                "existing": "", "after": "", "child": "", "plan": plan, **extra}
+                "existing": "", "after": "", "child": "", "plan": plan,
+                # A request from the Flows page is a workflow edit (rewire).
+                "workflow": "Filed from the Flows page" in context, **extra}
 
     status, reason, tasks = "planned", "", [task(title)]
     named = re.search(r"DEMO_COMBINE:(I-\d+)", item)

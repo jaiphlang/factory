@@ -64,6 +64,20 @@ export function chip(text, tone = "", live = false) {
   return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, capital(text));
 }
 
+// What the check command said about the patch. A workflow edit does not run
+// it: Integrate checks the workflows when it lands them (compile, contract,
+// flow tests, load) and undoes a landing that breaks them.
+export function checkChip(issue, check) {
+  if (issue.type === "flows") {
+    const tag = chip("Workflows checked when it lands");
+    tag.title = "Your check command does not run on workflow edits. When this lands, the factory checks that the workflows compile, keep every stage it calls, pass their own tests and load. If any of that fails, the landing is undone.";
+    return tag;
+  }
+  if (check === "passed") return chip("Check passed", "run-status ok");
+  if (check === "failed") return chip("Check failed", "bad");
+  return chip(check ? `Check: ${check}` : "Check not run");
+}
+
 // The phases that have a colour of their own, as the tag text and the
 // station key: Triage pink, Plan violet, Build blue, Review yellow,
 // Integrate orange, Done green (docs/visual-guide.md).

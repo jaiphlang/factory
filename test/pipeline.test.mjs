@@ -270,6 +270,8 @@ test("max_review_fixes of 0 keeps rejected patches with the human", async () => 
 
 test("a rejected workflow edit goes to a human without looping", async () => {
   const edit = (await api("/api/files/prompt", { instruction: "DEMO_REVIEW_REJECT Add a note to triage." })).json;
+  await waitForState(edit.id, ["plan_review"]);
+  await act(edit.id, "approve_plan");
   const held = await waitForState(edit.id, ["review"]);
   assert.equal(held.review_fixes, 0);
   assert.equal(held.review.status, "reject");

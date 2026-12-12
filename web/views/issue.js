@@ -5,7 +5,7 @@
 import { Unauthorized, api, attempt } from "../lib/api.js";
 import { imageField } from "../lib/attach.js";
 import { emptyState, failureText, h, toast } from "../lib/dom.js";
-import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, safetyChip, shippedChip, stateChip, suggestedSafetyChip, reviewChip } from "../lib/format.js";
+import { ago, chip, diffView, live, neighbourNeedsYou, nextNeedsYou, phaseChip, prose, verdictText, safetyChip, shippedChip, stateChip, suggestedSafetyChip, reviewChip, checkChip } from "../lib/format.js";
 import { hooks, issueIdsOf, paint, ui, view } from "../lib/state.js";
 import { banners, showRefreshError } from "./chrome.js";
 import { annotatedPlan, answerForm, commandButton, issueItem, keyAttrs, keyHint, priorityField, related, reviewBlock, scoreChips } from "./parts.js";
@@ -343,6 +343,8 @@ export async function issueView(id) {
   }
   // A patch too large to show is loaded only after "Show anyway".
   const large = issue.patch?.oversize ?? null;
+  // A workflow edit the factory filed itself, whose text is its plan.
+  const instruction = issue.type === "flows" && (!issue.plan || issue.plan === issue.body);
   const shown = ui.showLargePatch === `${issue.id}:${issue.patch?.id}`;
   const patch = issue.has_patch && (!large || shown) ? await api(`/issues/${id}/patch`) : null;
   ui.status = await api("/status");
@@ -368,7 +370,7 @@ export async function issueView(id) {
           facts ? h("section", { class: "panel" },
             h("div", { class: "row" },
               chip(`${facts.files} file(s)`), chip(`+${facts.insertions}`, "run-status ok"), chip(`−${facts.deletions}`, "bad"),
-              chip(`check ${facts.check || "not run"}`, facts.check === "passed" ? "run-status ok" : "you"),
+              checkChip(issue, facts.check),
               reviewChip(issue.review),
               h("span", { class: "mono muted" }, `on ${String(facts.base_sha).slice(0, 10)}`),
               h("a", { class: "button small push-right", href: `/api/issues/${issue.id}/patch`, download: `${issue.id}.patch` }, "Download .patch")),
@@ -376,8 +378,8 @@ export async function issueView(id) {
             large && !shown ? largePatch(issue, large) : null,
             patch !== null ? diffView(patch, { key: `${issue.id}:${facts.id}`, load: (path) => api(`/issues/${issue.id}/file?path=${encodeURIComponent(path)}`),
               rawUrl: (path, side) => `/api/issues/${issue.id}/raw?path=${encodeURIComponent(path)}&side=${side}`, highlights: issue.review?.highlights, keyChanges: issue.key_changes }) : null) : null,
-          issue.plan && issue.state !== "plan_review" && issue.type !== "flows" ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
-          h("section", { class: "panel" }, h("h2", {}, issue.type === "flows" ? "Instruction" : "Request"),
+          issue.plan && issue.state !== "plan_review" && !instruction ? h("section", { class: "panel" }, h("h2", {}, "Plan"), prose(issue.plan)) : null,
+          h("section", { class: "panel" }, h("h2", {}, instruction ? "Instruction" : "Request"),
             issue.body ? prose(issue.body) : emptyState("No details given."))),
           h("section", { class: "panel history" }, h("h2", {}, `History (${issue.runs.length} run${issue.runs.length === 1 ? "" : "s"})`),
           timeline(issue),

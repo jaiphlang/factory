@@ -3,6 +3,9 @@
 
 import { h } from "../lib/dom.js";
 
+// The image-taking text field, for the Flows page, which is at its import cap.
+export { imageField } from "../lib/attach.js";
+
 const KEYWORDS = new Set(["async", "catch", "channel", "config", "const", "def", "else", "export", "fail", "false", "for", "if", "import", "in",
   "log", "logerr", "logwarn", "match", "prompt", "recover", "return", "returns", "script", "send", "stdin", "true", "use", "as", "test", "mock", "expect_contain", "expect_equal"]);
 const TEXT_FENCE = '"""';

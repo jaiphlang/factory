@@ -45,9 +45,10 @@ export async function createFlowEdit(factory, instruction, by = "human") {
   const text = String(instruction ?? "").trim();
   if (!text) throw new ActionError("say what should change in the workflows");
   const title = `Edit flows: ${text.split("\n")[0]}`.slice(0, 120);
-  // A workflow edit skips triage: the instruction is the plan, and the
-  // result always goes to a human.
-  return factory.store.createIssue({ title, body: text, source: "flows", state: "ready", type: "flows", plan: text, safety: 1, by });
+  // Triage plans it like any request, told that it asks for a workflow
+  // edit (stages.mjs triageContext). Its workflow tasks go to rewire, and
+  // their plan and patch always wait for a human (applyPlan).
+  return factory.store.createIssue({ title, body: text, source: "flows", state: "queued", by });
 }
 
 // On the first start in a repository, file a workflow edit that adapts the
@@ -113,10 +114,16 @@ export function triageTasks(factory, result) {
       // The child factory this part is for, or "". Checked against the
       // configured children when the plan is applied.
       child: String(task.child ?? "").trim().toLowerCase(),
+      // A change under .jaiph/, which only a workflow edit (rewire) may make.
+      workflow: task.workflow === true,
       note: "",
     };
   });
 }
+
+// A workflow edit's safety, whatever triage rated: the factory's own gates
+// change, so rewire runs deep and every patch waits for a human (gates.mjs).
+const WORKFLOW_SAFETY = 1;
 
 // The state a planned issue goes to: plan review, or straight to building.
 export function planGate(factory, safety) {
@@ -124,6 +131,13 @@ export function planGate(factory, safety) {
 }
 
 async function applyPlan(factory, issue, task, by, note) {
+  // Triage decides which stage builds it: rewire for a change under
+  // .jaiph/, build for the rest. A submitted patch stays a patch.
+  if (issue.type !== "patch") issue.type = task.workflow ? "flows" : "change";
+  if (task.workflow) {
+    task.safety = WORKFLOW_SAFETY;
+    issue.child = "";
+  }
   issue.title = task.title;
   issue.kind = task.kind;
   recordFieldChange(issue, "safety", task.safety, "triage");
@@ -140,7 +154,9 @@ async function applyPlan(factory, issue, task, by, note) {
   // A new plan starts a fresh list of change requests (requests.mjs).
   issue.requests_from = (issue.thread ?? []).length;
   // A submitted patch is the work already: past the plan gate it skips the build.
-  const gate = factory.planGate(task.safety);
+  // A workflow plan always waits for a human, so a request routed to
+  // rewire is never built unseen.
+  const gate = task.workflow ? "plan_review" : factory.planGate(task.safety);
   const to = gate === "ready" && issue.type === "patch" ? "built" : gate;
   const passed = to === "built" ? "plan auto-approved, the submitted patch skips the build and goes to agent review" : "plan auto-approved";
   await factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (safety ${task.safety})`);
@@ -175,6 +191,7 @@ export async function settleTriage(factory, issue, result) {
     tasks.splice(1);
     tasks[0].existing = "";
     tasks[0].child = "";
+    tasks[0].workflow = false;
   }
   if (status === "planned" && (tasks.length !== 1 || tasks[0].existing)) {
     throw new Error(`triage answered planned with ${tasks.length} task(s)${tasks[0].existing ? `, folded into ${tasks[0].existing}` : ""}; planned is one new task, split is the rest`);
@@ -183,11 +200,11 @@ export async function settleTriage(factory, issue, result) {
   for (const task of tasks) {
     if (!task.existing) continue;
     const target = factory.store.getIssue(task.existing);
-    const fits = target && target.id !== issue.id && !["flows", "patch"].includes(target.type) && FOLDABLE.includes(target.state) && !holdsPatch(target) && !taken.has(target.id);
+    const fits = target && !task.workflow && target.id !== issue.id && !["flows", "patch"].includes(target.type) && FOLDABLE.includes(target.state) && !holdsPatch(target) && !taken.has(target.id);
     if (fits) {
       taken.add(target.id);
     } else {
-      const why = !target ? "no such issue" : holdsPatch(target) ? "it holds a patch waiting for an answer" : target.state;
+      const why = task.workflow ? "a workflow edit is an issue of its own" : !target ? "no such issue" : holdsPatch(target) ? "it holds a patch waiting for an answer" : target.state;
       task.note = `${task.existing} could not take it (${why}), so it is a new issue`;
       task.existing = "";
     }
@@ -217,7 +234,7 @@ export async function settleTriage(factory, issue, result) {
 // input stays here too: a child would treat it as trusted.
 function assignChild(factory, task, untrusted = "") {
   const named = String(task.child ?? "").trim();
-  if (!named) return "";
+  if (!named || task.workflow) return "";
   const known = untrusted ? "" : (factory.knownChild?.(named) ?? "");
   if (known) return known;
   const note = untrusted

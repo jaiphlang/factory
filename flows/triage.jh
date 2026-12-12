@@ -6,8 +6,9 @@
 # The agent answers with a typed result (`prompt … returns`) and the stage
 # returns it: {status: planned | split | needs_info | declined, reason,
 # question, form, tasks: [{title, kind, safety, tier, effort, priority,
-# summary, plan, existing, after, child}]}. Jaiph checks the shape: an
-# answer that does not match fails the run with the field it got wrong.
+# summary, plan, existing, after, child, workflow}]}. Jaiph checks the
+# shape: an answer that does not match fails the run with the field it got
+# wrong.
 # Read-only. The agent may explore the repository but must not change it;
 # the main checkout's fingerprint is compared before and after.
 #
@@ -225,6 +226,16 @@ def ask_triage(kept, note, id, title, body, context, skills, related, style, bud
     the context, and "after" when that child's work must land before this
     task. Leave "child" "" for work in this repository. Never invent an id.
 
+    The factory's own workflows live under .jaiph/: its stage flows, their
+    prompts and scripts, the scorers, skills and factory.json. An ordinary
+    build may not change anything there; its patch is refused. When a
+    task's work is a change under .jaiph/, set "workflow" to true. The task
+    becomes a workflow edit: a separate agent builds it from your plan, and
+    a person always reviews the plan and the patch. A workflow task changes
+    only .jaiph/: give code, tests and docs outside it their own tasks,
+    with "after" where the order matters. A workflow task is never folded
+    into an existing issue and never goes to a child factory.
+
     Write each plan in markdown:
     ### Goal
     One or two sentences: what changes for the person using it. For a
@@ -282,10 +293,12 @@ def ask_triage(kept, note, id, title, body, context, skills, related, style, bud
       - after: "" for none, a task number like "1", or an issue id
       - child: "" for this repository, or a child factory id from the
         context
+      - workflow: true when the task changes only files under .jaiph/
+        (the factory's own workflows, see above), otherwise false
     ${note}
     </task>
   """
-  returns "{ status: \"planned\" | \"split\" | \"needs_info\" | \"declined\", reason: string, question: string, form: string, tasks: [{ title: string, kind: \"bug\" | \"feature\" | \"docs\" | \"chore\" | \"security\" | \"refactor\" | \"test\", safety: number, tier: \"quick\" | \"deep\", effort: \"low\" | \"medium\" | \"high\", priority: \"\" | \"lowest\" | \"low\" | \"medium\" | \"high\" | \"very high\", summary: string, plan: string, existing: string, after: string, child: string }] }"
+  returns "{ status: \"planned\" | \"split\" | \"needs_info\" | \"declined\", reason: string, question: string, form: string, tasks: [{ title: string, kind: \"bug\" | \"feature\" | \"docs\" | \"chore\" | \"security\" | \"refactor\" | \"test\", safety: number, tier: \"quick\" | \"deep\", effort: \"low\" | \"medium\" | \"high\", priority: \"\" | \"lowest\" | \"low\" | \"medium\" | \"high\" | \"very high\", summary: string, plan: string, existing: string, after: string, child: string, workflow: boolean }] }"
   stdin answer -> common.save_stdin(kept)
 }
 
@@ -301,7 +314,8 @@ export def again(kept, problem, id, title, body, context, skills, related, style
     Your previous answer did not have the shape the factory asks for:
     ${problem}
     Answer again with every field filled, using "" for an empty text field
-    (existing, after and child included) and [] for an empty list.
+    (existing, after and child included), false for workflow when the task
+    is not a workflow edit, and [] for an empty list.
   """
   ask_triage(kept, note, id, title, body, context, skills, related, style, budget)
 }

@@ -243,6 +243,8 @@ elif '- status: "planned"' in prompt:  # triage
         def task(name, **extra):
             return {"title": name[:70], "kind": "chore", "safety": safety, "tier": "quick", "effort": "low", "priority": "",
                     "summary": f"Demo plan for: {name}", "existing": "", "after": "", "child": "",
+                    # A request from the Flows page is a workflow edit (rewire).
+                    "workflow": "Filed from the Flows page" in prompt,
                     "plan": ("### Goal\nRecord the demo task in FACTORY_DEMO.md.\n\n"
                              "### Changes\n- `FACTORY_DEMO.md`: append one line for this task.\n\n"
                              "### Tests\n- The project's check command still passes.\n\n"

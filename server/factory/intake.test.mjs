@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { waitingFor } from "./after-links.mjs";
-import { settleTriage, splitIssue, triageTasks } from "./intake.mjs";
+import { createFlowEdit, settleTriage, splitIssue, triageTasks } from "./intake.mjs";
 import { builderFeedback, withRequests } from "./requests.mjs";
-import { stageCall } from "./stages.mjs";
+import { stageCall, triageContext } from "./stages.mjs";
 import { updateInPlace } from "../core/recipe.mjs";
 
 const plan = "### Goal\nDo it.";
 
 // One task of triage's answer (flows/triage.jh's returns schema).
-const task = (extra = {}) => ({ title: "t", kind: "feature", safety: 6, tier: "deep", effort: "high", priority: "", summary: "s", plan, existing: "", after: "", child: "", ...extra });
+const task = (extra = {}) => ({ title: "t", kind: "feature", safety: 6, tier: "deep", effort: "high", priority: "", summary: "s", plan, existing: "", after: "", child: "", workflow: false, ...extra });
 
 test("triage tasks keep a valid tier and effort and drop unknown ones", () => {
   const tasks = triageTasks(null, { status: "split", tasks: [
@@ -268,4 +268,63 @@ test("a declined request keeps triage's reason", async () => {
   assert.equal(issue.state, "rejected");
   assert.equal(issue.summary, "Out of scope.");
   assert.deepEqual(said, [{ by: "agent", kind: "declined", text: "Out of scope." }]);
+});
+
+test("a workflow task becomes a workflow edit: rewire, safety 1, and its plan always waits for you", async () => {
+  const { fake } = triageFactory();
+  fake.planGate = () => "ready";
+  const issue = { id: "I-1", type: "change", state: "triaging", body: "Make Ship deploy." };
+  await settleTriage(fake, issue, planned({ workflow: true, safety: 9, child: "web" }));
+  assert.deepEqual([issue.type, issue.safety, issue.state, issue.child], ["flows", 1, "plan_review", ""]);
+  // Planned again without it, the issue builds as an ordinary change.
+  issue.state = "triaging";
+  await settleTriage(fake, issue, planned({}));
+  assert.deepEqual([issue.type, issue.state], ["change", "ready"]);
+});
+
+test("only a literal true makes a workflow task, and a submitted patch is never one", async () => {
+  assert.deepEqual(triageTasks(null, { status: "split", tasks: [task({ workflow: true }), task({ workflow: "true" }), task({ workflow: undefined })] }).map((item) => item.workflow), [true, false, false]);
+  const { fake } = triageFactory();
+  const issue = { id: "I-1", type: "patch", state: "triaging" };
+  await settleTriage(fake, issue, planned({ workflow: true }));
+  assert.equal(issue.type, "patch");
+});
+
+test("a split keeps workflow parts apart: their own issues, never folded in", async () => {
+  const { fake } = triageFactory();
+  const target = { id: "I-7", type: "change", state: "queued", title: "Open", body: "x", thread: [] };
+  fake.store.getIssue = (id) => (id === "I-7" ? target : null);
+  const created = [];
+  fake.store.createIssue = (fields) => {
+    const made = { ...fields, id: `I-${created.length + 2}`, thread: [] };
+    created.push(made);
+    return made;
+  };
+  fake.store.saveIssue = () => {};
+  fake.splitIssue = (from, tasks) => splitIssue(fake, from, tasks);
+  const issue = { id: "I-1", type: "change", state: "triaging", body: "Deploy on Ship, and fix the build output.", title: "t" };
+  await settleTriage(fake, issue, split([{ title: "ship", workflow: true, existing: "I-7" }, { title: "app", after: "1" }]));
+  assert.deepEqual(created.map((made) => [made.title, made.type, made.state]), [["ship", "flows", "plan_review"], ["app", "change", "plan_review"]]);
+  assert.equal(target.body, "x", "a workflow part is not folded into another issue");
+  assert.equal(created[1].after, created[0].id);
+});
+
+test("Edit with a prompt files a request for triage, which is told it asks for a workflow edit", async () => {
+  let made = null;
+  const factory = { store: { createIssue: (fields) => { made = fields; return fields; } } };
+  await createFlowEdit(factory, "Make Ship deploy.\n![spec](attachments/0123456789abcdef.png)");
+  assert.deepEqual([made.state, made.source, made.type, made.plan], ["queued", "flows", undefined, undefined]);
+  assert.match(made.body, /attachments\/0123456789abcdef\.png/, "attachments stay in the request");
+  await assert.rejects(() => createFlowEdit(factory, " "), /say what should change/);
+  const context = (source) => triageContext({ backlog: () => "" }, { priority: "medium", source, thread: [] });
+  assert.match(context("flows"), /Edit with a prompt.*"workflow": true/s);
+  assert.doesNotMatch(context("human"), /Edit with a prompt/);
+});
+
+test("rewire works from triage's plan with the request under it, or from the factory's own instruction", async () => {
+  const request = { id: "I-1", type: "flows", body: "Make Ship deploy.", plan: "### Goal\nShip deploys.", feedback: "" };
+  const [def, args] = await stageCall(factory, "build", request);
+  assert.equal(def, "rewire");
+  assert.equal(args.instruction, "### Goal\nShip deploys.\n\n---\nThe request:\n\nMake Ship deploy.");
+  assert.equal((await stageCall(factory, "build", { ...request, plan: request.body }))[1].instruction, "Make Ship deploy.");
 });

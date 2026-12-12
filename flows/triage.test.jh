@@ -6,7 +6,7 @@
 import "./triage.jh" as triage_flow
 
 test "triage returns its typed answer with status first" {
-  mock prompt "{\"reason\":\"\",\"status\":\"planned\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"Fix typo in README\",\"kind\":\"bug\",\"safety\":9,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"One word is misspelled.\",\"plan\":\"### Goal Fix it.\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"}]}"
+  mock prompt "{\"reason\":\"\",\"status\":\"planned\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"Fix typo in README\",\"kind\":\"bug\",\"safety\":9,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"One word is misspelled.\",\"plan\":\"### Goal Fix it.\",\"existing\":\"\",\"after\":\"\",\"child\":\"\",\"workflow\":false}]}"
   const out = triage_flow.main("T-1", "typo", "readme has a typo", "", "")
   expect_contain out "{\"status\": \"planned\", \"reason\""
   expect_contain out "\"safety\": 9"
@@ -15,22 +15,29 @@ test "triage returns its typed answer with status first" {
 }
 
 test "triage calls several tasks a split, whatever the agent said" {
-  mock prompt "{\"status\":\"planned\",\"reason\":\"Two parts.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"},{\"title\":\"b\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"1\",\"child\":\"\"}]}"
+  mock prompt "{\"status\":\"planned\",\"reason\":\"Two parts.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\",\"workflow\":false},{\"title\":\"b\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"1\",\"child\":\"\",\"workflow\":false}]}"
   const out = triage_flow.main("T-2", "two", "two things", "", "")
   expect_contain out "\"status\": \"split\""
 }
 
 test "triage calls one task folded into an existing issue a split" {
-  mock prompt "{\"status\":\"planned\",\"reason\":\"Belongs with I-0007.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"I-0007\",\"after\":\"\",\"child\":\"\"}]}"
+  mock prompt "{\"status\":\"planned\",\"reason\":\"Belongs with I-0007.\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"feature\",\"safety\":8,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"I-0007\",\"after\":\"\",\"child\":\"\",\"workflow\":false}]}"
   const out = triage_flow.main("T-3", "fold", "fold it", "", "")
   expect_contain out "\"status\": \"split\""
 }
 
 test "triage calls one new task a plan" {
-  mock prompt "{\"status\":\"split\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"safety\":10,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"high\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\"}]}"
+  mock prompt "{\"status\":\"split\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"a\",\"kind\":\"docs\",\"safety\":10,\"tier\":\"quick\",\"effort\":\"low\",\"priority\":\"high\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\",\"workflow\":false}]}"
   const out = triage_flow.main("T-4", "one", "one thing", "", "")
   expect_contain out "\"status\": \"planned\""
   expect_contain out "\"priority\": \"high\""
+}
+
+test "triage passes a workflow task through" {
+  mock prompt "{\"status\":\"planned\",\"reason\":\"\",\"question\":\"\",\"form\":\"\",\"tasks\":[{\"title\":\"Make Ship deploy\",\"kind\":\"feature\",\"safety\":3,\"tier\":\"deep\",\"effort\":\"medium\",\"priority\":\"\",\"summary\":\"s\",\"plan\":\"p\",\"existing\":\"\",\"after\":\"\",\"child\":\"\",\"workflow\":true}]}"
+  const out = triage_flow.main("T-12", "ship", "make ship deploy", "", "")
+  expect_contain out "\"status\": \"planned\""
+  expect_contain out "\"workflow\": true"
 }
 
 test "triage asks a question with its form" {

@@ -8,7 +8,7 @@ import { drawGraph, graphLegend, zoomButtons } from "../lib/graph.js";
 import { hooks, paint, ui, view } from "../lib/state.js";
 import { banners } from "./chrome.js";
 import { commandButton } from "./parts.js";
-import { editor } from "./editor.js";
+import { editor, imageField } from "./editor.js";
 
 // The workflows directory comes from the server ("flows" setting).
 const DEFAULT_FLOWS = ".jaiph/factory/flows";
@@ -246,11 +246,11 @@ export async function flowsView(arg) {
         const issue = await api("/files/prompt", { instruction: event.target.instruction.value });
         flow.prompting = false;
         location.hash = `#/issue/${issue.id}`;
-      }, "An agent is editing the workflows");
+      }, "Filed for triage");
     } },
       h("h2", {}, "Edit with a prompt"),
-      h("p", { class: "note" }, "An agent may change only .jaiph/. Its patch comes to you for review."),
-      h("textarea", { name: "instruction", required: true, "data-keep": "flow-prompt", placeholder: "What should the workflows do differently?" }),
+      h("p", { class: "note" }, "Triage plans it as a workflow edit. You approve the plan, then an agent changes only .jaiph/ and its patch comes to you for review."),
+      imageField({ name: "instruction", required: true, "data-keep": "flow-prompt", class: "tall", placeholder: "What should the workflows do differently?" }),
       h("div", { class: "row actions" }, h("button", { type: "submit" }, "Start"),
         commandButton({ type: "button", "data-cancel": "", onclick: () => { flow.prompting = false; hooks.redraw(); } }, "Cancel", "cancel"))) : null;
 
