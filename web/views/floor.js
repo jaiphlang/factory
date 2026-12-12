@@ -4,7 +4,7 @@
 import { api, attempt } from "../lib/api.js";
 import { emptyState, h, notice } from "../lib/dom.js";
 import { ago, byName, live, phaseChip, phaseOf, runTag } from "../lib/format.js";
-import { hooks, issueIdsOf, paint, ui } from "../lib/state.js";
+import { forgetSignature, hooks, issueIdsOf, paint, ui } from "../lib/state.js";
 import { banners, legend } from "./chrome.js";
 import { issueItem, line } from "./parts.js";
 import { floorStatsPanel, floorStatsTab, usagePanel } from "./stats.js";
@@ -92,10 +92,30 @@ function looseBanner(status) {
 }
 
 // A ship that stopped or failed is an error: it says why and what to do.
+// Dismissing it is kept in this browser, keyed by the text and time of the
+// failure, so a different failure shows again. When storage is blocked the
+// dismissal lasts until reload.
+const SHIP_DISMISSED_KEY = "jaiph-dismissed-ship-notice";
+let shipDismissedHere = "";
+
+function dismissedShip() {
+  try { return localStorage.getItem(SHIP_DISMISSED_KEY) ?? shipDismissedHere; } catch (error) { return shipDismissedHere; }
+}
+
+function dismissShip(key) {
+  shipDismissedHere = key;
+  try { localStorage.setItem(SHIP_DISMISSED_KEY, key); } catch (error) { /* Storage can be blocked; the dismissal lasts until reload. */ }
+  forgetSignature();
+  hooks.redraw();
+}
+
 function shipNotice(status) {
   const pull = status.clone?.pull;
   if (!pull || pull.ok !== false || pull.pending) return null;
-  return notice("error", stopped(pull, status.base_branch));
+  const text = stopped(pull, status.base_branch);
+  const key = `${pull.at ?? ""} ${text}`;
+  if (dismissedShip() === key) return null;
+  return notice("error", text, h("button", { class: "link", onclick: () => dismissShip(key) }, "Dismiss"));
 }
 
 // Why nothing runs, as a notice. A worker, pause or budget notice that already

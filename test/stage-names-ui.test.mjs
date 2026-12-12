@@ -61,7 +61,8 @@ globalThis.document = {
 };
 globalThis.window = { scrollY: 0, scrollTo() {} };
 globalThis.location = { hash: "#/" };
-globalThis.localStorage = { getItem: () => null, setItem() {} };
+const stored = new Map();
+globalThis.localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
 
 const status = {
   counts: {},
@@ -309,6 +310,7 @@ test("empty: the empty line even after a successful ship, with steps on hover", 
 
 // A stopped or failed ship is an error notice on the Floor; the panel keeps its count.
 const errorNotice = () => view.all().find((node) => String(node.className).split(/\s+/).includes("notice-error"));
+const noticeText = () => errorNotice()?.textContent.replace(/Dismiss$/, "").replace(/ just now$/, "");
 
 test("a refused ship is an error notice with the fix, and the panel keeps only its count", async () => {
   const pull = { at: new Date().toISOString(), ok: false, refused: true, error: "your checkout has uncommitted changes in 2 files" };
@@ -316,12 +318,12 @@ test("a refused ship is an error notice with the fix, and the panel keeps only i
   const node = await panel({ ahead: 1, ahead_issues: [ISSUE], pull, last_ship });
   assert.deepEqual(parts(node), ["head", "rows", "summary"]);
   assert.equal(summaryOf(node).textContent, "1 commit ahead.");
-  assert.equal(errorNotice()?.textContent.replace(/ just now$/, ""), "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
+  assert.equal(noticeText(), "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
   noJargon(node);
   await panel({ ahead: 4, ahead_issues: FOUR, pull });
-  assert.equal(errorNotice()?.textContent.replace(/ just now$/, ""), "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
+  assert.equal(noticeText(), "Ship stopped: your checkout has uncommitted changes in 2 files. Commit or stash them, then ship again.");
   await panel({ ahead: 1, ahead_issues: [ISSUE], pull: { ...pull, error: "your checkout is on 'topic', not 'main'" } });
-  assert.equal(errorNotice()?.textContent.replace(/ just now$/, ""), "Ship stopped: your checkout is on 'topic', not 'main'. Switch to main, then ship again.");
+  assert.equal(noticeText(), "Ship stopped: your checkout is on 'topic', not 'main'. Switch to main, then ship again.");
 });
 
 test("a failed ship is an error notice, and the panel keeps only its count", async () => {
@@ -329,10 +331,24 @@ test("a failed ship is an error notice, and the panel keeps only its count", asy
   const last_ship = { commit: "0471f0bxxxx", at: pull.at, issues: ["I-0251"], commits: 1 };
   const node = await panel({ ahead: 4, ahead_issues: FOUR, pull, last_ship });
   assert.equal(summaryOf(node).textContent, "4 commits ahead.");
-  assert.equal(errorNotice()?.textContent.replace(/ just now$/, ""), "Ship failed: restart: no launcher.");
+  assert.equal(noticeText(), "Ship failed: restart: no launcher.");
   const ok = await panel({ ahead: 4, ahead_issues: FOUR, pull: { ...pull, ok: true } });
   assert.ok(ok);
   assert.equal(errorNotice(), undefined, "no error notice once the ship is fine");
+});
+
+test("a ship failure notice can be dismissed, stays gone after a reload, and a different failure shows again", async () => {
+  stored.clear();
+  const pull = { at: new Date().toISOString(), ok: false, refused: false, error: "the build produced no dist folder" };
+  await panel({ ahead: 1, ahead_issues: [ISSUE], pull });
+  const button = errorNotice().all().find((node) => node.tag === "button" || node.tagName === "button");
+  assert.equal(button?.textContent, "Dismiss");
+  button.dispatchEvent({ type: "click" });
+  await panel({ ahead: 1, ahead_issues: [ISSUE], pull });
+  assert.equal(errorNotice(), undefined, "gone after a poll");
+  assert.ok(stored.size, "kept in this browser");
+  await panel({ ahead: 1, ahead_issues: [ISSUE], pull: { ...pull, error: "restart: no launcher" } });
+  assert.equal(noticeText(), "Ship failed: restart: no launcher.");
 });
 
 test("a conflict wait replaces the second sentence on the summary line", async () => {
