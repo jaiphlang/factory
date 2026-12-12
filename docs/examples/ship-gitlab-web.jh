@@ -1,0 +1,66 @@
+#
+# Push to GitLab and deploy a web app after Ship. init does not install it.
+# Add the two scripts below to ship.jh (an installation's copy is
+# .jaiph/factory/flows/ship.jh) and replace its main with this one. The
+# file already has refusal and ship_result, so do not copy this over the
+# whole file. Set the first line of the comment above ship in factory.jh
+# to "Pulls, pushes to GitLab and deploys the web app."
+#
+# The push uses the ssh key of the user the factory runs as, so the flow
+# needs no ship_env. The deploy builds with `npm run build`, copies dist/
+# into a folder per commit under /srv/webapp/releases, and then points
+# /srv/webapp/current at it, so a failed build leaves the site as it was.
+#
+
+# Pushes branch $2 of your checkout ($1) to its origin, the GitLab project.
+script push_to_gitlab = '''
+  set -euo pipefail
+  cd "$1"
+  git push --quiet origin "$2"
+'''
+
+# Builds the web app in your checkout ($1) and publishes it as release $2
+# under $3, switching `current` only after the copy is complete. Keeps the
+# five newest releases.
+script deploy_web = '''
+  set -euo pipefail
+  checkout="$1"; commit="$2"; root="$3"
+  cd "$checkout"
+  npm ci --no-audit --no-fund --loglevel=error >&2
+  npm run build --silent >&2
+  release="$root/releases/$commit"
+  mkdir -p "$release"
+  rsync -a --delete dist/ "$release/"
+  ln -sfn "$release" "$root/current.next"
+  mv -T "$root/current.next" "$root/current"
+  ls -1dt "$root"/releases/*/ | tail -n +6 | xargs -r rm -rf
+'''
+
+# Pulls `commit` into your checkout, pushes it to GitLab, and deploys the
+# web build. Returns {status: shipped | refused | failed, commit, steps,
+# reason}.
+export def main(commit, target, branch) {
+  git.in_repo()
+  const refused = refusal(commit, target, branch)
+  if refused != "" {
+    log "Ship refused: ${refused}"
+    return ship_result("s:refused", "c:${commit}", "t:", "r:${refused}")
+  }
+  log "Pulled ${commit} into ${target}"
+  const pulled = "Pulled ${commit} into your checkout."
+  push_to_gitlab(target, branch) catch (problem) {
+    return ship_result("s:failed", "c:${commit}", "t:${pulled}", "r:git push to GitLab failed: ${problem}")
+  }
+  const pushed = """
+    ${pulled}
+    Pushed ${branch} to GitLab.
+  """
+  deploy_web(target, commit, "/srv/webapp") catch (problem) {
+    return ship_result("s:failed", "c:${commit}", "t:${pushed}", "r:the web deploy failed: ${problem}")
+  }
+  const done = """
+    ${pushed}
+    Deployed the web build to /srv/webapp/current.
+  """
+  return ship_result("s:shipped", "c:${commit}", "t:${done}", "r:")
+}

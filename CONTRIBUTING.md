@@ -27,7 +27,7 @@ Not covered by an automated test: Docker isolation (checked by hand with the dem
 - **Public entries.** Outside a package, import only its `index.mjs` (`server/core` files are each public).
 - **Small files.** At most 400 lines per source file. Split a file before raising the cap.
 - **Low fan-out.** At most 8 imports per source file. The only exceptions are listed in the test with a reason.
-- **Docs.** One topic per page under `docs/`, a `**Summary.**` paragraph first, at most 200 lines, and links that resolve.
+- **Docs.** One topic per page under `docs/`, a `**Summary.**` paragraph first, at most 200 lines, and links that resolve. The only pages allowed to be longer are listed in the test with a reason.
 
 ## AGENT.md rules
 

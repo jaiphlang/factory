@@ -70,6 +70,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 
 | Page | What it owns |
 |---|---|
+| [Set up the factory on a fresh server](docs/server-setup.md) | Tutorial. An Ubuntu server reached only through an SSH tunnel, a private GitLab repository, the factory under systemd, and a Ship that pushes to GitLab and deploys a web app. |
 | [The workflow contract](docs/contract.md) | The stage files the factory calls, their inputs and results, and what you can customize. |
 | [The pipeline and its gates](docs/pipeline.md) | The stages and the issue states, triage, delegation, submitted patches. |
 | [Gates](docs/gates.md) | When a human decides, when a patch lands without you, audits. |
@@ -84,6 +85,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [Isolation](docs/isolation.md) | What Docker isolation protects, and what it does not. A remote agent worker over ssh (`worker_host`) is experimental. |
 | [Decision: authentication between factories](docs/factory-auth.md) | Experimental. Signed requests with pinned keys in place of shared tokens between a parent and its children. |
 | [Decision: sandboxing](docs/sandboxing.md) | Proposed. The worker's API as the only channel between the factory and wherever agents run: Docker, ssh or a sandbox service. |
+| [Decision: agent credentials](docs/credentials.md) | Proposed. A list of agent credentials, several Claude accounts as fallbacks and other providers beside them, each in its own agent container; usage read through the worker API, and the Jaiph changes that needs. |
 | [Decision: ledger store](docs/ledger-store.md) | Built. The ledger as one interface with more than one place to keep it: files, SQLite or Postgres, and `jaiph-factory ledger move` between them. Issues change only through the store, and its writes are asynchronous. Several factories on one ledger: not now. |
 | [The assistant](docs/assistant.md) | The Help page's read-only assistant: what it sees, what it costs, its limits. |
 | [HTTP API](docs/api.md) | Every route, how to authenticate, and the status codes. |
@@ -103,6 +105,7 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | [SECURITY.md](SECURITY.md) | What the sandbox protects, the token default, how to report a vulnerability. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Running the tests and the check, the architecture caps, the AGENT.md rules. |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | How to behave here, and how to report behaviour that breaks it. |
+| [NEXT.md](NEXT.md) | The queue of planned work: one standalone task per section, with acceptance criteria. |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release. |
 | [AGENT.md](AGENT.md) | How coding agents should work in this repository. |
 

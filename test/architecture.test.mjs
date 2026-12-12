@@ -132,6 +132,11 @@ test("there are no import cycles", () => {
   for (const path of sources) visit(path, []);
 });
 
+// Docs pages allowed past 200 lines, each with the reason.
+const LONG_PAGES = new Map([
+  ["docs/server-setup.md", "a tutorial is one path from start to finish, and its scripts are copied whole"],
+]);
+
 test("each docs page is one topic, summary first, with links that resolve", () => {
   const pages = readdirSync(join(root, "docs")).filter((name) => name.endsWith(".md"));
   assert.ok(pages.includes("architecture.md"));
@@ -140,7 +145,7 @@ test("each docs page is one topic, summary first, with links that resolve", () =
     const lines = text.split("\n");
     assert.match(lines[0], /^# \S/, `${name} starts with a title`);
     if (name.startsWith("docs/")) {
-      assert.ok(lines.length <= 200, `${name} has ${lines.length} lines; split it by topic`);
+      if (!LONG_PAGES.has(name)) assert.ok(lines.length <= 200, `${name} has ${lines.length} lines; split it by topic`);
       assert.match(lines[2] ?? "", /^\*\*Summary\.\*\* \S/, `${name} opens with a **Summary.** paragraph`);
     }
     for (const [, target] of text.matchAll(/\]\((?!https?:|#|mailto:)([^)#\s]+)/g)) {
