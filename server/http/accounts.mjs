@@ -18,7 +18,16 @@ const STATE_COOKIE = "factory_oauth_state";
 // How long a read trusts the teams it last fetched; a write never does.
 const READ_TTL_MS = 60_000;
 
-const cookieOf = (request, name) => {
+// Browsers keep cookies per host, not per port, so two factories on one
+// host (127.0.0.1:7433 and 127.0.0.1:7434) would overwrite each other's
+// cookies and sign each other out. A cookie's name carries the port the
+// browser used, when the Host header has one.
+export function cookieName(request, base) {
+  const port = /:(\d+)$/.exec(String(request?.headers?.host ?? ""))?.[1];
+  return port ? `${base}_${port}` : base;
+}
+
+const readCookie = (request, name) => {
   const value = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.cookie ?? "")?.[1];
   try {
     return value === undefined ? "" : decodeURIComponent(value);
@@ -26,6 +35,11 @@ const cookieOf = (request, name) => {
     return "";
   }
 };
+
+// This port's cookie, else one set before names carried the port. A value
+// from another factory is still checked against this factory's token or
+// sessions, so the fallback lets nothing in.
+const cookieOf = (request, base) => readCookie(request, cookieName(request, base)) || readCookie(request, base);
 
 // The role a login holds: its own entry, or the highest of the teams it is in.
 export function roleOf(accounts, login, teams = []) {
@@ -51,9 +65,11 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     return String(request.headers["x-forwarded-proto"] ?? "").split(",").at(-1).trim().toLowerCase() === "https";
   }
 
-  const cookie = (request, name, value, { path = "/", seconds }) =>
+  const cookie = (request, base, value, { path = "/", seconds, name = cookieName(request, base) }) =>
     `${name}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=${path}; Max-Age=${seconds}${secure(request) ? "; Secure" : ""}`;
-  const clearing = (request, name, path = "/") => cookie(request, name, "", { path, seconds: 0 });
+  const clearing = (request, base, path = "/") => cookie(request, base, "", { path, seconds: 0 });
+  // Signing out also clears a cookie set before names carried the port.
+  const clearingBoth = (request, base) => [clearing(request, base), cookie(request, base, "", { seconds: 0, name: base })];
 
   const redirectUri = (request) => `${config.accounts.publicUrl || `${secure(request) ? "https" : "http"}://${request.headers.host}`}${CALLBACK}`;
   const scope = () => (teamsMapped() ? "read:user read:org" : "read:user");
@@ -161,9 +177,9 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
 
   // POST /api/login: the UI token for a cookie. With accounts on and no
   // token there is nothing to sign in with this way.
-  function tokenLogin(body) {
+  function tokenLogin(body, request) {
     if (config.token ? !sameToken(body.token ?? "", config.token) : on()) throw new HttpError(401, "wrong token");
-    return `factory_token=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
+    return `${cookieName(request, "factory_token")}=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   }
 
   // Writes here reach the ledger, so Activity names who made them.
@@ -196,7 +212,7 @@ export function createAccounts(context, { sessions = new Sessions(), states = ne
     if (head === "tokens") return tokenRoutes({ method, id, sub, body, principal, by });
     if (head === "logout" && method === "POST") {
       sessions.destroy(principal?.session);
-      return { status: 200, body: { ok: true }, headers: { "set-cookie": [clearing(request, SESSION_COOKIE), clearing(request, "factory_token")] } };
+      return { status: 200, body: { ok: true }, headers: { "set-cookie": [...clearingBoth(request, SESSION_COOKIE), ...clearingBoth(request, "factory_token")] } };
     }
     if (head === "sessions" && id === "end-all" && method === "POST") {
       const ended = sessions.clear();

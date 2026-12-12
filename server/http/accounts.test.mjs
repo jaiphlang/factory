@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import { normalizeAccounts } from "../workspace/index.mjs";
+import { createAccounts } from "./accounts.mjs";
 import { createHandler } from "./index.mjs";
 import { githubProvider } from "./github-login.mjs";
 
@@ -108,7 +109,7 @@ test("a mocked GitHub login makes a session whose cookie is HttpOnly and SameSit
   assert.equal(authorize.searchParams.get("redirect_uri"), `${base}/api/auth/github/callback`);
   assert.equal(login.done.status, 302);
   assert.equal(login.done.headers.get("location"), "/");
-  const session = login.done.headers.getSetCookie().find((line) => line.startsWith("factory_session="));
+  const session = login.done.headers.getSetCookie().find((line) => /^factory_session_\d+=/.test(line));
   assert.match(session, /; HttpOnly/);
   assert.match(session, /; SameSite=Lax/);
   assert.doesNotMatch(session, /Secure/);
@@ -127,7 +128,7 @@ test("the cookie is Secure over https from a trusted proxy, and only then", asyn
     const trusted = await signIn("code-viewer", { headers: forwarded });
     const lines = trusted.done.headers.getSetCookie();
     assert.ok(lines.length >= 2 && lines.every((line) => /; Secure/.test(line)), lines.join("\n"));
-    assert.match(lines.find((line) => line.startsWith("factory_session=")), /HttpOnly; SameSite=Lax/);
+    assert.match(lines.find((line) => /^factory_session_\d+=/.test(line)), /HttpOnly; SameSite=Lax/);
     const plain = await signIn("code-viewer");
     assert.doesNotMatch(plain.done.headers.getSetCookie().join("\n"), /Secure/, "http stays without Secure");
   } finally {
@@ -139,7 +140,7 @@ test("an unmapped user gets no access, and goes back to sign-in with a code, not
   const login = await signIn("code-stranger");
   assert.equal(login.done.status, 302);
   assert.equal(login.done.headers.get("location"), "/?signin=access");
-  assert.equal(login.done.headers.getSetCookie().some((line) => line.startsWith("factory_session=") && !/Max-Age=0/.test(line)), false);
+  assert.equal(login.done.headers.getSetCookie().some((line) => /^factory_session_\d+=/.test(line) && !/Max-Age=0/.test(line)), false);
   assert.equal((await api("", "GET", "/issues")).status, 401);
 });
 
@@ -225,7 +226,7 @@ test("sign out ends the session on the server, not just the cookie", async () =>
   assert.equal((await api(cookie, "GET", "/issues")).status, 200);
   const out = await api(cookie, "POST", "/logout", {});
   assert.equal(out.status, 200);
-  assert.match(out.headers.getSetCookie().join("\n"), /factory_session=; .*Max-Age=0/);
+  assert.match(out.headers.getSetCookie().join("\n"), /factory_session_\d+=; .*Max-Age=0/);
   assert.equal((await api(cookie, "GET", "/issues")).status, 401, "the old cookie no longer works");
 });
 
@@ -322,10 +323,31 @@ test("accounts off: a token-only factory works as before", async () => {
     assert.equal((await fetch(url("/pause"), { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer t0" }, body: JSON.stringify({ paused: true }) })).status, 200);
     assert.equal((await fetch(url("/auth/github/login"), { redirect: "manual" })).status, 404, "no sign-in route");
     const login = await fetch(url("/login"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "t0" }) });
-    assert.match(login.headers.get("set-cookie"), /^factory_token=t0; HttpOnly; SameSite=Strict/);
+    assert.match(login.headers.get("set-cookie"), /^factory_token_\d+=t0; HttpOnly; SameSite=Strict/);
     const who = await (await fetch(url("/session"))).json();
     assert.deepEqual(who, { accounts: false, user: null, signed_in: false, token: true });
   } finally {
     handler.close();
   }
+});
+
+test("two factories on one host keep their own sign-in cookie, named by the port", () => {
+  const factoryOn = (token) => createAccounts({ config: { token, accounts: normalizeAccounts(undefined), env: {}, stateDir: dir } });
+  const a = factoryOn("token-a");
+  const b = factoryOn("token-b");
+  const at = (port, cookie = "") => ({ headers: { host: `127.0.0.1:${port}`, cookie } });
+  const setA = a.tokenLogin({ token: "token-a" }, at(7433));
+  const setB = b.tokenLogin({ token: "token-b" }, at(7434));
+  assert.match(setA, /^factory_token_7433=token-a;/);
+  assert.match(setB, /^factory_token_7434=token-b;/);
+  // The browser sends both cookies to both ports: each factory reads its own.
+  const jar = `${setA.split(";")[0]}; ${setB.split(";")[0]}`;
+  assert.equal(a.identify(at(7433, jar))?.kind, "token");
+  assert.equal(b.identify(at(7434, jar))?.kind, "token");
+  // Another factory's cookie never signs in, under either name.
+  assert.equal(a.identify(at(7433, "factory_token_7433=token-b")), null);
+  assert.equal(a.identify(at(7433, "factory_token=token-b")), null);
+  // A cookie set before names carried the port still works, and a Host without a port keeps the old name.
+  assert.equal(a.identify(at(7433, "factory_token=token-a"))?.kind, "token");
+  assert.match(a.tokenLogin({ token: "token-a" }, { headers: { host: "factory.example" } }), /^factory_token=token-a;/);
 });

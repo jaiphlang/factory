@@ -122,7 +122,7 @@ export function createHandler(context, { webDir, mermaid }) {
     const open = await accounts.publicRoute(request, url, { head, id, sub });
     if (open) return send(response, open.status, open.body ?? "", open.headers);
     if (head === "login" && method === "POST") {
-      return send(response, 200, { ok: true }, { "set-cookie": accounts.tokenLogin(await readBody(request)) });
+      return send(response, 200, { ok: true }, { "set-cookie": accounts.tokenLogin(await readBody(request), request) });
     }
     const principal = accounts.identify(request);
     if (!principal) throw new HttpError(401, "token required");

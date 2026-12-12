@@ -21,6 +21,7 @@ The release workflow publishes the section of a version as its release notes ([d
 - Schedules: an optional `timezone` in `factory.json` and the schedules API, a Time zone field on the schedule form, and the zone shown beside the cron. The form's next-run preview counts in that zone ([schedules](docs/schedules.md#in-factoryjson)).
 - Daily budget: `policy.max_runs_per_day` defaults to 256 agent runs, in the engine and in the `factory.json` that `init` writes (was 80 and 40). An existing `factory.json` keeps its value ([configuration](docs/configuration.md)).
 - Skills page: Add skill, the step boxes and Remove stay on while the factory lands a change, because a save does not wait for that. They are off only while the factory writes another change, with one line saying so, and they come back by themselves. A save whose progress check fails, gets no answer, or runs past a minute always gives the buttons back and says what happened. Each GET the page makes gives up after 20 seconds without an answer, so a factory that stops answering cannot stop the page from refreshing. `GET /api/status` has `clone.writing`.
+- Sign-in cookies: two factories on one host and different ports, such as `127.0.0.1:7433` and `127.0.0.1:7434`, no longer sign each other out. Each cookie name carries the port the browser used (`factory_token_7434`); a cookie set before still works ([HTTP API](docs/api.md)).
 
 ## [0.1.0] - 2026-12-08
 
