@@ -23,3 +23,17 @@ const TEST_LINE = /^\s*(?:(?:not )?ok \d+\b|# Subtest:|[✔✖▸✓✗] )/;
 export function hitUsageLimit(text) {
   return String(text ?? "").split("\n").some((line) => !TEST_LINE.test(line) && USAGE_LIMIT.test(line));
 }
+
+// Board chip and reviewer label when Build skipped the affected tests
+// (selector skip or missing). Never reads as a pass.
+export const NOT_RUN_LABEL = "Tests run in Integrate";
+
+// What the agent review reads as `tests`: the human label (and selector
+// reason) for not_run; passed / failed / empty stay as they were.
+export function reviewTestsLabel(check, reason = "") {
+  if (check === "not_run") {
+    const detail = String(reason ?? "").trim();
+    return detail ? `${NOT_RUN_LABEL}: ${detail}` : NOT_RUN_LABEL;
+  }
+  return check || "not run";
+}

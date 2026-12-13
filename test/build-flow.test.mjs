@@ -44,7 +44,7 @@ before(() => {
   cpSync(join(home, "flows"), join(work, "flows"), { recursive: true });
   cpSync(join(home, "contract.json"), contract);
   writeFileSync(join(selectorDir, "affected-tests.mjs"), SELECTOR);
-  for (const name of ["prompt", "verify"]) cpSync(join(home, "test", "fixtures", "build-flow", `${name}.test.jh`), join(work, "flows", `${name}.test.jh`));
+  for (const name of ["prompt", "verify", "outcome"]) cpSync(join(home, "test", "fixtures", "build-flow", `${name}.test.jh`), join(work, "flows", `${name}.test.jh`));
   const skill = join(work, ".jaiph", "factory");
   cpSync(join(home, "scorers"), join(skill, "scorers"), { recursive: true });
   mkdirSync(join(skill, "skills", "demo-skill"), { recursive: true });
@@ -95,6 +95,14 @@ test("an untrusted selection runs nothing, and the check command is never run by
   assert.deepEqual(ran(), []);
   const passed = await select("affected");
   assert.ok(passed.ok, "nor with a trusted selection");
+});
+
+test("a skip yields patch.check not_run with the selector reason", async () => {
+  writeFileSync(join(selectorDir, "mode"), "skip");
+  writeFileSync(join(selectorDir, "ran.log"), "");
+  const result = await flowTest("outcome");
+  assert.ok(result.ok, result.output);
+  assert.deepEqual(ran(), []);
 });
 
 test("the builder's prompt carries the skills, the related repositories and the def contract", async () => {

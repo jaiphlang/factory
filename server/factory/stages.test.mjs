@@ -160,6 +160,9 @@ test("the agent review gets the builder's patch at its base and its tests outcom
   assert.equal(args.base_sha, "abc");
   assert.equal(args.tests, "passed");
   assert.equal((await stageCall(factory, "review", { ...issue, patch: { base_sha: "abc" } }))[1].tests, "not run");
+  const skipped = { ...issue, patch: { base_sha: "abc", check: "not_run", check_reason: "the full check runs in Integrate (package.json changed)" } };
+  assert.equal((await stageCall(factory, "review", skipped))[1].tests,
+    "Tests run in Integrate: the full check runs in Integrate (package.json changed)");
   await assert.rejects(async () => stageCall(factory, "check", issue), /Integrate takes approved patches as a batch/);
   assert.deepEqual(await stageCall(factory, "land", { ...issue, landing: { base_sha: "b0", commit: "c1" } }), ["validate_landed", { id: "I-1", base_sha: "b0" }]);
   assert.equal(stageKey("merge"), "check"); // stored stage id

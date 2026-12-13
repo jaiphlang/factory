@@ -171,7 +171,7 @@ export def run(id, title, plan, patch, base, tests, model, effort) {
   const dir = git.open_scratch("review-${id}")
   git.apply_at_base(dir, base, patch)
   const facts = """
-    - the builder ran the tests that cover this change: ${tests}
+    - tests covering this change: ${tests}
     - Integrate replays the patch on the newest commit and runs the full
       tests before it lands; nothing lands that fails them
   """

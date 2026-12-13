@@ -257,6 +257,7 @@ test("Build runs the affected tests and not the full check", async () => {
     assert.equal(exists(root, "full-ran.txt"), false);
     assert.match(output, /affected: server\/mid\.test\.mjs \(imports server\/leaf\.mjs through server\/mid\.mjs\); test\/mid\.test\.mjs \(imports server\/leaf\.mjs through server\/mid\.mjs\)/);
     assert.doesNotMatch(output, /the full check runs in Integrate/);
+    assert.match(output, /\bpassed\b/, "a trusted selection records check passed");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -288,6 +289,8 @@ test("a package.json change in Build runs nothing and logs one line", async () =
     const { code, output } = await runFlow(root, { scratch, contract: join(ROOT, "contract.json"), command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
     assert.equal(code, 0, output);
     assert.match(output, /the full check runs in Integrate \(package\.json changed\)/);
+    assert.match(output, /\bnot_run\b/, "a skip records check not_run, never passed");
+    assert.doesNotMatch(output, /\bpassed\b/);
     assert.equal(exists(root, "full-ran.txt"), false);
     assert.equal(exists(root, "affected-ran.txt"), false);
   } finally {
@@ -336,6 +339,7 @@ test("a missing selector runs nothing and says so", async () => {
     const { code, output } = await runFlow(root, { scratch, contract, command: "echo full-check-ran > full-ran.txt", call: "build_verify" });
     assert.equal(code, 0, output);
     assert.match(output, /the full check runs in Integrate \(affected-tests\.mjs is not installed beside the contract\)/);
+    assert.match(output, /\bnot_run\b/, "a missing selector records check not_run");
     assert.equal(exists(root, "full-ran.txt"), false);
     assert.equal(exists(root, "affected-ran.txt"), false);
   } finally {

@@ -122,14 +122,17 @@ script run_affected use FACTORY_CONTRACT FACTORY_JAIPH = '''
 '''
 
 # Build's verify and every repair: the affected tests when the selection is
-# trusted, else nothing and one log line. Integrate runs the full check.
+# trusted (returns passed), else nothing and one log line (returns not_run).
+# Integrate runs the full check. A skip must not look like a pass.
 export def build_verify(dir, check_cmd, id) {
   const kind = build_check_kind(dir)
   const reason = build_check_reason(dir)
   log "${reason}"
   if kind == "affected" {
     run_affected(dir)
+    return "passed"
   }
+  return "not_run"
 }
 
 # The repair prompt's account of a failed test run: the failing tests when
@@ -204,7 +207,14 @@ def verify(id, dir, check_cmd, title, model, effort, answer) {
     returns "{ confidence_score: number, confidence_reason: \"requirements\" | \"implementation\" | \"none\", confidence_note: string, assumptions: [{ text: string }], key_changes: [{ path: string, start: number, end: number, note: string }] }"
     common.update_json_file(answer, repaired)
   }
-  return "passed"
+  # Keep the selector's one-line reason with not_run so the board and
+  # reviewer can show why nothing ran; passed needs no reason field.
+  const kind = build_check_kind(dir)
+  const reason = build_check_reason(dir)
+  if kind == "affected" {
+    return common.to_json("check", "passed", "check_reason", "")
+  }
+  return common.to_json("check", "not_run", "check_reason", reason)
 }
 
 # The build stage. `tier` is "deep" or "quick": the control plane passes
@@ -418,12 +428,14 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   if latest != "${base}" {
     log "Task ${id}: moved onto the clone's latest commit ${latest} before the check"
   }
-  const check = verify(id, dir, check_cmd, title, model, effort, kept)
+  const verified = verify(id, dir, check_cmd, title, model, effort, kept)
+  const check = json_field(verified, "check")
+  const check_reason = json_field(verified, "check_reason")
   const stats = git.write_patch(dir, latest, title, id, out, "")
   git.drop_scratch("build-${id}")
   const final = common.json_file(kept, answer)
   log "Task ${id} built: check ${check}"
   const status = common.to_json("status", "built")
-  const result = patch_result(stats, "check", check)
+  const result = patch_result(stats, "check", check, "check_reason", check_reason)
   return common.merge_json(status, result, final)
 }

@@ -68,7 +68,7 @@ function faqEntries(status) {
       `- Triage rated the issue **${policy.min_safety}** or higher on the 1-10 safety scale (the minimum in Settings).`,
       "- The reviewing agent recommends **merge**.",
       `- The builder's confidence is at least **${policy.min_confidence}** and the reviewer's quality at least **${policy.min_quality}**, when the workflows score them.`,
-      "- The tests that cover the change **pass** in the build. Integrate still runs the full tests before anything lands.",
+      "- The tests that cover the change did not **fail** in the build (a skip waits for Integrate). Integrate still runs the full tests before anything lands.",
       `- The patch changes at most **${policy.auto_land_max_lines}** lines.`,
       `- It touches no sensitive path: CI configuration, Dockerfiles, dependency manifests and lockfiles, ${code(".env")} files, anything under ${code(".jaiph/")}${extra}.`,
       "- The issue did not come from an outside author the import did not mark as trusted, directly, folded in by triage, or referenced by id.",

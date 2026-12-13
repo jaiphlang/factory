@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 import { referencedAttachments, rewriteAttachments } from "../core/attachments.mjs";
 import { stageKey, statusOf } from "../core/status.mjs";
-import { clip } from "../core/text.mjs";
+import { clip, reviewTestsLabel } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
 import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, resumesPartial, safetyTier } from "./intake.mjs";
 import { SUBMITTED_NOTE, isPerson } from "./submit.mjs";
@@ -233,7 +233,7 @@ export async function stageCall(factory, stage, issue) {
       plan: factory.forAgent(factory.withRequests(issue, reviewPlan(issue)), "review"),
       patch: await factory.handoff(issue, "review"),
       base_sha: issue.patch.base_sha ?? "",
-      tests: issue.patch.check || "not run",
+      tests: reviewTestsLabel(issue.patch.check, issue.patch.check_reason),
       // The build's tier; the review runs on the other one (agents.jh cross_pick).
       tier: safetyTier(factory, issue),
       effort: issue.effort ?? "",

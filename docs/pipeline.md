@@ -42,7 +42,7 @@ Ship runs the repository's ship flow, which by default pulls the shipped commit 
 | `doctor` (Dr. Watson) | yes, no tools | Diagnoses a hung run from the facts a script gathers and names one fix; see [Dr. Watson](watchdog.md#the-doctor). Optional in the contract. |
 | `capacity` | no | Reads Claude's usage and whether Cursor can log in, and asks `lib/agents.jh` whether an agent can take work. Runs on the host. |
 
-**Where the check command runs.** Build never runs the full check. Its verify and each repair run the tests the change can affect, or nothing, with one log line saying why, when that selection is not trusted. Integrate runs the full check once, on the tree that lands, and nothing lands without it. The selection rules are in [Capacity](capacity.md#what-runs-at-once).
+**Where the check command runs.** Build never runs the full check. Its verify and each repair run the tests the change can affect, or nothing when that selection is not trusted: then it records `not_run` with the selector reason (not `passed`). Integrate runs the full check once, on the tree that lands, and nothing lands without it. The selection rules are in [Capacity](capacity.md#what-runs-at-once).
 
 ```
 new issue ───────▶ queued ─triage─▶ plan_review ─approve─▶ ready ─build─▶ built

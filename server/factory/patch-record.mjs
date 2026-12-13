@@ -7,8 +7,10 @@ import { PATCH_SHOW_LIMIT, forbiddenForFlows, forbiddenForChange, patchFileSizes
 export const DEFAULT_FLOWS = ".jaiph/factory/flows";
 
 // Stores `text` as the issue's current patch with the facts read from it.
-export async function recordPatch(factory, issue, text, facts, { stage, base_sha, check, run_id, bytes }) {
+// check_reason is kept only when Build recorded not_run (selector skip).
+export async function recordPatch(factory, issue, text, facts, { stage, base_sha, check, check_reason = "", run_id, bytes }) {
   await factory.store.savePatch(issue.id, text);
+  const reason = String(check_reason ?? "").trim();
   issue.patch = {
     stage,
     base_sha,
@@ -17,6 +19,7 @@ export async function recordPatch(factory, issue, text, facts, { stage, base_sha
     deletions: facts.deletions,
     paths: facts.paths.slice(0, 200),
     check,
+    ...(reason ? { check_reason: reason } : {}),
     id: facts.id,
     change_id: facts.change,
     run_id,

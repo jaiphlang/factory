@@ -90,7 +90,7 @@ export async function takePatch(factory, issue, run, result, stage, artifact = "
   const text = await factory.authoredPatch(issue, factory.runs.readArtifact(key, artifact, PATCH_MAX_BYTES), stage, String(result.base_sha ?? ""));
   const facts = inspectPatch(text);
   if (facts.paths.length === 0 && !facts.malformed) throw new Error("the run produced a patch that changes no file");
-  await recordPatch(factory, issue, text, facts, { stage, base_sha: String(result.base_sha ?? ""), check: String(result.check ?? ""), run_id: run.run_id, bytes: found.size });
+  await recordPatch(factory, issue, text, facts, { stage, base_sha: String(result.base_sha ?? ""), check: String(result.check ?? ""), check_reason: String(result.check_reason ?? ""), run_id: run.run_id, bytes: found.size });
   return facts;
 }
 
@@ -154,7 +154,8 @@ export async function settleBuild(factory, issue, result, run) {
   if (await factory.askAfterBuild(issue)) return;
   const score = issue.confidence ? `; confidence ${issue.confidence.score ?? "not scored"}` : "";
   // The agent review is next, on this patch at its base.
-  await factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; tests ${result.check || "not run"}${score}; waiting for agent review`);
+  const testsNote = result.check === "not_run" ? "tests run in Integrate" : `tests ${result.check || "not run"}`;
+  await factory.store.transition(issue, "built", "agent", `patch ready: ${facts.paths.length} file(s), +${facts.insertions} −${facts.deletions}; ${testsNote}${score}; waiting for agent review`);
 }
 
 // The builder cannot go on without an answer only the requester has. The

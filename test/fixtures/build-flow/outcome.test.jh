@@ -1,0 +1,12 @@
+#
+# verify's packaged check for a skip: not_run plus the selector reason.
+# test/build-flow.test.mjs runs this with the stand-in selector in skip mode.
+#
+import "./build.jh" as build
+
+test "a skip records not_run with the selector reason" {
+  const out = build.verify("I-1", "/tmp", "exit 1", "title", "model", "", "/tmp/build-outcome-answer.json")
+  expect_contain out "\"check\": \"not_run\""
+  expect_contain out "stand-in selection"
+  expect_not_contain out "\"check\": \"passed\""
+}

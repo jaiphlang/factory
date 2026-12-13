@@ -64,9 +64,10 @@ export function chip(text, tone = "", live = false) {
   return h("span", { class: `chip ${tone}` }, live ? h("span", { class: "dot" }) : null, capital(text));
 }
 
-// What the check command said about the patch. A workflow edit does not run
-// it: Integrate checks the workflows when it lands them (compile, contract,
-// flow tests, load) and undoes a landing that breaks them.
+// What Build recorded for the patch's tests. A workflow edit does not run
+// them: Integrate checks the workflows when it lands them (compile, contract,
+// flow tests, load) and undoes a landing that breaks them. not_run is a skip
+// (neutral), never the green passed chip; Integrate still runs the full check.
 export function checkChip(issue, check) {
   if (issue.type === "flows") {
     const tag = chip("Workflows checked when it lands");
@@ -75,6 +76,12 @@ export function checkChip(issue, check) {
   }
   if (check === "passed") return chip("Check passed", "run-status ok");
   if (check === "failed") return chip("Check failed", "bad");
+  if (check === "not_run") {
+    const tag = chip("Tests run in Integrate");
+    const reason = String(issue.patch?.check_reason ?? "").trim();
+    if (reason) tag.title = reason;
+    return tag;
+  }
   return chip(check ? `Check: ${check}` : "Check not run");
 }
 

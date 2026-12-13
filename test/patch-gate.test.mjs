@@ -118,6 +118,9 @@ test("a second mail needs a human; an ordinary patch merges as before", async ()
   const ordinary = inspectPatch(mail("src/a.js"));
   assert.equal(ordinary.id, "37bcbb453e031c60c4386c8e83e56877", "the id it was stored with");
   assert.equal(mergeDecision({ policy }, issue, ordinary).auto, true);
+  assert.equal(mergeDecision({ policy }, { ...issue, patch: { check: "not_run", check_reason: "package.json changed" } }, ordinary).auto, true,
+    "not_run does not block: only failed does; Integrate still runs the full check");
+  assert.equal(mergeDecision({ policy }, { ...issue, patch: { check: "failed" } }, ordinary).auto, false);
   const twice = inspectPatch(mail("src/a.js") + mail(".jaiph/x"));
   assert.match(twice.malformed, /starts a second mail/);
   assert.equal(mergeDecision({ policy }, issue, twice).auto, false);
