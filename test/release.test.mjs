@@ -63,7 +63,11 @@ test("CI installs the Jaiph version the worker image is built on", () => {
 
 test("the release notes of the package version come from CHANGELOG.md", () => {
   const notes = execFileSync(join(home, "bin", "release"), ["notes"], { encoding: "utf8" });
-  assert.match(notes, /first public release/);
+  // The notes are the body of the package version's own section, whatever the version is.
+  const changelog = readFileSync(join(home, "CHANGELOG.md"), "utf8");
+  const section = changelog.split(new RegExp(`^## \\[${version.replace(/\./g, "\\.")}\\][^\\n]*\\n`, "m"))[1];
+  assert.ok(section, `CHANGELOG.md has a section for ${version}`);
+  assert.ok(notes.trim().length > 0 && section.startsWith(`\n${notes.trim().split("\n")[0]}`), "the notes start where the version's section starts");
   assert.doesNotMatch(notes, /^## /m);
   assert.equal(execFileSync(join(home, "bin", "release"), ["check-tag", `v${version}`], { encoding: "utf8" }).trim(), version);
   assert.throws(() => execFileSync(join(home, "bin", "release"), ["check-tag", "v9.9.9"], { stdio: "pipe" }), /is not v/);

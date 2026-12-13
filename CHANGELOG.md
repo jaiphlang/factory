@@ -8,6 +8,8 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
 ### Summary
 
 - **Score rubrics in their own files:** The builder's confidence rubric and the reviewer's quality rubric moved out of the prompts into `.jaiph/factory/scorers/confidence/scorer.md` and `.jaiph/factory/scorers/quality/scorer.md`. These are files in the Open Factory Spec scorer format, and you edit them on the Flows page. The gates still use the Settings values.
@@ -18,6 +20,7 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### All changes
 
+- Workflows: every parameter of every exported def in `flows/factory.jh` has a `# name: …` description. Jaiph 0.17 refuses to load a def whose parameter has none (0.16.4 only warned), so the shipped workflows now load on both.
 - Triage: each task has a `workflow` flag. A workflow task becomes a workflow edit (type flows, safety 1, built by rewire, plan always held for a person), is never folded into another issue and never goes to a child factory; a re-triage without the flag turns it back into a change. Only a literal `true` counts, so an older `triage.jh` plans as before. Rewire works from triage's plan with the request under it. The issue page shows the plan of a triaged workflow edit, and the check chip reads "Workflows checked when it lands" in a neutral colour ([workflows](docs/workflows.md#editing-workflows), [contract](docs/contract.md)).
 - Worker image: the container runs as your uid, which has no `/etc/passwd` entry, so tools that look up their own user (Postgres `initdb`, ssh) failed there. The image now reads a second passwd file through `libnss-extrausers`, and the entrypoint writes a line for the running uid into `/tmp`. No environment variable is involved, so it reaches workflow scripts too ([isolation](docs/isolation.md)).
 - Scorers: `init` copies `scorers/`. The build, rewire and review prompts read their rubrics from the scorer files, and a missing or empty scorer fails the step, naming the file. The Flows page and the workflow-upgrade issue list the scorers as shipped files ([scores](docs/scores.md#the-scorer-files)).
