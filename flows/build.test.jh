@@ -1,6 +1,7 @@
 #
 # The builder's answer: a mismatch with the schema is restated once, with
-# the work kept; any other failure is not.
+# the work kept; any other failure is not. Lockfile install before the
+# builder: command choice, skip, install into the scratch, and fail reason.
 #
 import "./build.jh" as build
 import "./lib/common.jh" as common
@@ -87,4 +88,157 @@ test "output that is not TAP gives the tail alone, with no empty heading" {
   expect_contain report "Last lines of their output:"
   expect_contain report "cannot find module"
   expect_not_contain report "The failing tests:"
+}
+
+# A temporary project directory: empty, or with a named lockfile. Prints
+# the path. $1 is "", package-lock, shrinkwrap, yarn, pnpm, with-deps,
+# broken, or offline. with-deps uses a local file: package so npm ci needs
+# no registry. offline resolves its tarball at a closed local port, and
+# turns retries off, so the install fails because the registry is unreachable.
+script lockfile_fixture = '''
+  set -euo pipefail
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/factory-lock-XXXXXX")
+  case "$1" in
+    "") ;;
+    package-lock)
+      printf '%s\n' '{"name":"t","version":"1.0.0"}' > "$dir/package.json"
+      printf '%s\n' '{"name":"t","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"t","version":"1.0.0"}}}' > "$dir/package-lock.json"
+      ;;
+    shrinkwrap)
+      printf '%s\n' '{"name":"t","version":"1.0.0"}' > "$dir/package.json"
+      printf '%s\n' '{"name":"t","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"t","version":"1.0.0"}}}' > "$dir/npm-shrinkwrap.json"
+      ;;
+    yarn)
+      printf '%s\n' '{"name":"t","version":"1.0.0"}' > "$dir/package.json"
+      : > "$dir/yarn.lock"
+      ;;
+    pnpm)
+      printf '%s\n' '{"name":"t","version":"1.0.0"}' > "$dir/package.json"
+      : > "$dir/pnpm-lock.yaml"
+      ;;
+    with-deps)
+      mkdir -p "$dir/vendor/local"
+      printf '%s\n' '{"name":"local","version":"1.0.0"}' > "$dir/vendor/local/package.json"
+      printf '%s\n' '{"name":"t","version":"1.0.0","dependencies":{"local":"file:vendor/local"}}' > "$dir/package.json"
+      (cd "$dir" && npm install --package-lock-only --ignore-scripts >/dev/null)
+      ;;
+    broken)
+      printf '%s\n' '{"name":"t","version":"1.0.0","dependencies":{"left-pad":"1.3.0"}}' > "$dir/package.json"
+      printf '%s\n' '{"name":"t","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"t","version":"1.0.0"}}}' > "$dir/package-lock.json"
+      ;;
+    offline)
+      printf '%s\n' '{"name":"t","version":"1.0.0","dependencies":{"left-pad":"1.3.0"}}' > "$dir/package.json"
+      printf '%s\n' '{"name":"t","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"t","version":"1.0.0","dependencies":{"left-pad":"1.3.0"}},"node_modules/left-pad":{"version":"1.3.0","resolved":"http://127.0.0.1:1/left-pad/-/left-pad-1.3.0.tgz","integrity":"sha512-abc"}}}' > "$dir/package-lock.json"
+      printf '%s\n' 'fetch-retries=0' 'fetch-timeout=1000' > "$dir/.npmrc"
+      ;;
+    *) echo "unknown fixture $1" >&2; exit 2 ;;
+  esac
+  printf '%s' "$dir"
+'''
+
+script drop_fixture = 'rm -rf "$1"'
+
+script has_modules = 'if [ -d "$1/node_modules" ]; then printf yes; else printf no; fi'
+
+def command_for(kind) {
+  const dir = lockfile_fixture(kind)
+  const cmd = build.lockfile_install_command(dir)
+  drop_fixture(dir)
+  return cmd
+}
+
+def prepare_for(kind) {
+  const dir = lockfile_fixture(kind)
+  const out = build.prepare_deps(dir)
+  const modules = has_modules(dir)
+  drop_fixture(dir)
+  return "${out} modules=${modules}"
+}
+
+def failed_install_reason(kind) {
+  const dir = lockfile_fixture(kind)
+  const out = build.prepare_deps(dir)
+  const why = build.deps_fail_reason(out)
+  drop_fixture(dir)
+  return "${out}|${why}"
+}
+
+# A directory with no executables, so the package manager is not on PATH
+# even when this machine has it installed.
+script empty_path = 'd=$(mktemp -d "${TMPDIR:-/tmp}/factory-nopath-XXXXXX"); printf "%s" "$d"'
+
+def prepare_hidden(kind) {
+  const dir = lockfile_fixture(kind)
+  const path = empty_path()
+  const out = build.prepare_deps_lookup(dir, path)
+  const modules = has_modules(dir)
+  drop_fixture(dir)
+  drop_fixture(path)
+  return "${out} modules=${modules}"
+}
+
+def yarn_skip_line() {
+  return build.missing_tool_line("yarn")
+}
+
+def skip_is_failure() {
+  return build.deps_failed("skip")
+}
+
+def unreachable_is_failure() {
+  return build.deps_failed("unreachable:npm ci")
+}
+
+test "a package-lock picks npm ci" {
+  const cmd = command_for("package-lock")
+  expect_equal cmd "npm ci"
+}
+
+test "an npm-shrinkwrap picks npm ci" {
+  const cmd = command_for("shrinkwrap")
+  expect_equal cmd "npm ci"
+}
+
+test "a yarn.lock picks yarn frozen install" {
+  const cmd = command_for("yarn")
+  expect_equal cmd "yarn install --frozen-lockfile"
+}
+
+test "a pnpm-lock picks pnpm frozen install" {
+  const cmd = command_for("pnpm")
+  expect_equal cmd "pnpm install --frozen-lockfile"
+}
+
+test "no lockfile skips the install" {
+  const out = prepare_for("")
+  expect_equal out "skip modules=no"
+}
+
+test "a lockfile project gets its dependencies before the builder" {
+  const out = prepare_for("with-deps")
+  expect_equal out "installed modules=yes"
+}
+
+test "a failed install fails Build with a reason" {
+  const out = failed_install_reason("broken")
+  expect_equal out "failed:npm ci|dependency install failed (npm ci)"
+}
+
+test "a skip does not fail the build" {
+  const bad = skip_is_failure()
+  expect_equal bad "no"
+}
+
+test "a missing package manager skips the install" {
+  const out = prepare_hidden("yarn")
+  expect_equal out "skip modules=no"
+  const line = yarn_skip_line()
+  expect_equal line "Installing dependencies skipped: yarn is not installed in the worker"
+}
+
+test "an unreachable registry fails Build and says the registry could not be reached" {
+  const out = failed_install_reason("offline")
+  expect_equal out "unreachable:npm ci|dependency install failed (npm ci): the package registry could not be reached"
+  const bad = unreachable_is_failure()
+  expect_equal bad "yes"
 }

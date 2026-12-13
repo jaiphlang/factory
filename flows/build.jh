@@ -1,7 +1,11 @@
 #
 # Build: implement one approved plan in a scratch clone, prove it with the
 # tests the change can affect, and leave one git patch. Build never runs the
-# full check: Integrate runs it once, on the tree that lands.
+# full check: Integrate runs it once, on the tree that lands. When the
+# project has a Node lockfile, Build installs those dependencies in the
+# scratch clone before the builder runs, so affected tests can load them.
+# A missing package manager skips that install; an install that runs and
+# fails stops Build before the builder starts.
 #
 # The builder never touches the factory's clone. It works in a throwaway
 # clone, and the only thing that survives the run is changes.patch in the
@@ -134,6 +138,97 @@ export def build_verify(dir, check_cmd, id) {
   }
   return "not_run"
 }
+
+# The frozen install for directory $1 when a Node lockfile is present, or
+# empty when there is none. Order matches init's check guess: pnpm, yarn,
+# then npm (package-lock.json or npm-shrinkwrap.json).
+export script lockfile_install_command = '''
+  dir="$1"
+  if [ -f "$dir/pnpm-lock.yaml" ]; then printf '%s' "pnpm install --frozen-lockfile"
+  elif [ -f "$dir/yarn.lock" ]; then printf '%s' "yarn install --frozen-lockfile"
+  elif [ -f "$dir/package-lock.json" ] || [ -f "$dir/npm-shrinkwrap.json" ]; then printf '%s' "npm ci"
+  fi
+'''
+
+# The package manager named by install command $1 (the first word).
+script command_tool = 'printf "%s" "${1%% *}"'
+
+# "yes" when tool $1 is on PATH. $2, when set, is the PATH to search, so a
+# test can hide a manager this machine has. Empty uses the process PATH.
+script tool_present = '''
+  tool="$1"
+  look="${2:-$PATH}"
+  if PATH="$look" command -v "$tool" >/dev/null 2>&1; then printf yes; else printf no; fi
+'''
+
+# The one run-log line when the lockfile's package manager is not installed.
+export script missing_tool_line = 'printf "Installing dependencies skipped: %s is not installed in the worker" "$1"'
+
+# Runs install command $2 in scratch clone $1. Stderr from the package
+# manager is kept; a non-zero exit fails the step.
+script run_lockfile_install = '''
+  set -euo pipefail
+  cd "$1"
+  bash -c "$2"
+'''
+
+# "unreachable" when install output $1 says the registry could not be
+# reached (DNS, refused, timed out). Anything else is "other": a lockfile
+# that does not match is a failed install, not a registry failure.
+script classify_install = '''
+  if printf '%s\n' "$1" | grep -Eiq 'ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNRESET|getaddrinfo|network request to|trouble with your network|FetchError|ERR_PNPM_FETCH|unable to connect|Temporary failure in name resolution'; then
+    printf unreachable
+  else
+    printf other
+  fi
+'''
+
+# Installs lockfile dependencies in scratch clone $1 before the builder.
+# prepare_deps_lookup's second argument is a PATH used only to look up the
+# package manager (empty: the process PATH). Prints "installed", "skip"
+# (no lockfile, or the manager is not installed), "failed:<command>", or
+# "unreachable:<command>". A failed or unreachable install is the caller's
+# signal to fail Build before the builder starts. Each scratch installs
+# into its own tree; the package manager's cache is enough.
+export def prepare_deps(dir) {
+  return prepare_deps_lookup(dir, "")
+}
+
+export def prepare_deps_lookup(dir, path) {
+  const cmd = lockfile_install_command(dir)
+  if cmd == "" {
+    return "skip"
+  }
+  const tool = command_tool(cmd)
+  const present = tool_present(tool, path)
+  if present == "no" {
+    const line = missing_tool_line(tool)
+    log "${line}"
+    return "skip"
+  }
+  log "Installing dependencies with ${cmd}"
+  run_lockfile_install(dir, cmd) catch (problem) {
+    logerr "${problem}"
+    const kind = classify_install(problem)
+    if kind == "unreachable" {
+      return "unreachable:${cmd}"
+    }
+    return "failed:${cmd}"
+  }
+  return "installed"
+}
+
+# "yes" when $1 is a "failed:…" or "unreachable:…" token from prepare_deps.
+export script deps_failed = 'case "$1" in failed:*|unreachable:*) printf yes ;; *) printf no ;; esac'
+
+# The human reason for a prepare_deps failure token. An unreachable
+# registry says so; any other failed install names only the command.
+export script deps_fail_reason = '''
+  case "$1" in
+    unreachable:*) printf "dependency install failed (%s): the package registry could not be reached" "${1#unreachable:}" ;;
+    failed:*) printf "dependency install failed (%s)" "${1#failed:}" ;;
+  esac
+'''
 
 # The repair prompt's account of a failed test run: the failing tests when
 # the output is TAP, then the last lines of the output.
@@ -378,6 +473,13 @@ export def run(id, title, plan, feedback, check_cmd, prior_patch, model, effort)
   const dir = git.open_scratch("build-${id}")
   const base = git.head(dir)
   const prior = git.apply_prior(dir, prior_patch)
+  const deps = prepare_deps(dir)
+  const deps_bad = deps_failed(deps)
+  if deps_bad == "yes" {
+    const why = deps_fail_reason(deps)
+    git.drop_scratch("build-${id}")
+    fail "${why}"
+  }
   const out = common.artifacts_dir()
   const skills = common.skills_index("build")
   const related = common.context_index()
