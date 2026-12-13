@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { releaseKit } from "../../test/signed-release-kit.mjs";
 import { ActionError } from "../core/errors.mjs";
 import * as update from "./release-update.mjs";
 
@@ -45,6 +46,14 @@ test("Update is refused with the plain reason when it is off, and when there is 
   const none = setup({ snapshot: null }).factory;
   await assert.rejects(async () => requestUpdate(none), /no newer release/);
   assert.equal(updateStatus(none), null);
+});
+
+test("on a checkout, Update moves to the commit of the signed release it verified", async () => {
+  const { factory, state, stateDir } = setup();
+  factory.releaseWatch.verified = { version: "0.2.0", release: { commit: "f".repeat(40) } };
+  requestUpdate(factory);
+  assert.equal(await driveUpdate(factory, state.now + 1000), true);
+  assert.deepEqual(JSON.parse(readFileSync(pending(stateDir), "utf8")), { tag: "v0.2.0", commit: "f".repeat(40) });
 });
 
 test("it waits while a run is in flight, holds new work back, and stops nothing", async () => {
@@ -120,57 +129,36 @@ test("a restart that cannot happen writes no request", async () => {
   assert.equal(existsSync(pending(stateDir)), false);
 });
 
-// A release with (or without) a worker-image.json pin, behind GitHub's 302, and stand-in gh and docker.
-function pinned({ pin = true } = {}) {
+// A signed release (or an unsigned one) behind a stand-in GitHub, and a stand-in docker.
+function pinned({ signed = true } = {}) {
+  const kit = releaseKit({ version: "0.2.0", signed });
   const calls = [];
-  const asked = [];
-  const digest = `sha256:${"a".repeat(64)}`;
-  const body = JSON.stringify({ version: "0.2.0", image: "ghcr.io/jaiphlang/factory-worker", digest, inputs: "0123456789abcdef" });
-  const fetch = async (url) => {
-    asked.push(url);
-    if (url.startsWith("https://github.com/") && url.endsWith("/worker-image.json")) {
-      return pin
-        ? { status: 302, ok: false, headers: { get: () => "https://objects.example.invalid/worker-image.json" } }
-        : { status: 404, ok: false, headers: { get: () => null } };
-    }
-    return { status: 200, ok: true, headers: { get: () => null }, text: async () => body };
-  };
   const run = async (command, args) => {
     calls.push([command, ...args].join(" "));
     return { status: 0 };
   };
-  return { fetch, run, calls, asked, digest };
+  return { fetch: kit.fetch, keys: kit.keys, run, calls, asked: kit.asked, digest: JSON.parse(kit.manifest).image.digest };
 }
 
-test("Docker isolation pulls the release's pin before the restart when there is one", async () => {
+test("Docker isolation pulls the signed release's image before the restart", async () => {
   const { factory, state } = setup({ isolation: "docker" });
   const stand = pinned();
-  factory.releaseOptions = { fetch: stand.fetch, run: stand.run };
+  factory.releaseOptions = { fetch: stand.fetch, keys: stand.keys, run: stand.run };
   requestUpdate(factory);
   assert.equal(await driveUpdate(factory, state.now + 1000), true);
-  assert.equal(stand.asked[0], "https://github.com/jaiphlang/factory/releases/download/v0.2.0/worker-image.json");
-  assert.equal(stand.calls.some((call) => call.startsWith("gh attestation verify oci://ghcr.io/jaiphlang/factory-worker@")), true);
-  assert.equal(stand.calls.at(-1), `docker pull ghcr.io/jaiphlang/factory-worker@${stand.digest}`);
+  assert.equal(stand.asked[0], "https://github.com/jaiphlang/factory/releases/download/v0.2.0/release.json");
+  assert.deepEqual(stand.calls, [`docker pull ghcr.io/jaiphlang/factory-worker@${stand.digest}`]);
   assert.equal(factory.restarts, 1);
 });
 
-test("a release with no pin (404) pulls nothing and still updates", async () => {
+test("an image that cannot be verified is not pulled, and the update goes on for the launcher to build the image", async () => {
   const { factory, state, stateDir } = setup({ isolation: "docker" });
-  const stand = pinned({ pin: false });
-  factory.releaseOptions = { fetch: stand.fetch, run: stand.run };
+  const stand = pinned({ signed: false });
+  factory.releaseOptions = { fetch: stand.fetch, keys: stand.keys, run: stand.run };
   requestUpdate(factory);
   assert.equal(await driveUpdate(factory, state.now + 1000), true);
   assert.deepEqual(stand.calls, []);
   assert.equal(existsSync(pending(stateDir)), true);
-});
-
-test("a pin that does not verify is not pulled, and the update goes on for the launcher to build the image", async () => {
-  const { factory, state } = setup({ isolation: "docker" });
-  const stand = pinned();
-  factory.releaseOptions = { fetch: stand.fetch, run: async (command, args) => { stand.calls.push([command, ...args].join(" ")); return { status: command === "gh" ? 1 : 0, stderr: "no attestations\n" }; } };
-  requestUpdate(factory);
-  assert.equal(await driveUpdate(factory, state.now + 1000), true);
-  assert.equal(stand.calls.some((call) => call.startsWith("docker")), false);
 });
 
 test("host isolation asks for no pin at all", async () => {

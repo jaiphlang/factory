@@ -1,5 +1,5 @@
-// A global npm install updates itself only with a package whose npm
-// provenance verifies for that release tag. The launcher installs it with the
+// A global npm install updates itself only with the package whose sha512 the
+// release's signed manifest names. The launcher installs it with the
 // running package moved aside, keeps it when healthy, and puts the old one
 // back (with the backup) when not, or when the install itself fails.
 
@@ -10,8 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { releaseKit } from "../../test/signed-release-kit.mjs";
 import { asidePath, fetchVerifiedPackage, npmPrefix, npmUpdateBlocker } from "./npm-install.mjs";
-import { openUpdate, settleUpdate } from "./update.mjs";
+import { checkPendingUpdate, openUpdate, settleUpdate } from "./update.mjs";
 
 const dirs = [];
 after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -66,25 +67,21 @@ test("a global install's prefix is read from its path; anything else is not glob
   assert.match(npmUpdateBlocker(join(fresh(), "node_modules", "@jaiph", "factory")), /not a global install/);
 });
 
-test("a package is kept only when gh verifies its npm provenance for that tag", async () => {
+test("a package is kept only when its sha512 is the one the signed release names", async () => {
   const { stateDir } = install();
-  const calls = [];
-  const fetch = async (url) => (url.endsWith(".tgz")
-    ? { status: 200, ok: true, arrayBuffer: async () => new TextEncoder().encode("tarball").buffer }
-    : { status: 200, ok: true, json: async () => ({ attestations: [{ predicateType: "https://slsa.dev/provenance/v1", bundle: { b: 1 } }] }) });
-  const ok = await fetchVerifiedPackage({ version: "0.1.2", stateDir, fetch, run: async (command, args) => { calls.push(args); return { status: 0, stderr: "" }; } });
+  const kit = releaseKit({ version: "0.1.2", tarball: Buffer.from("tarball") });
+  const ok = await fetchVerifiedPackage({ version: "0.1.2", stateDir, fetch: kit.fetch, keys: kit.keys });
   assert.equal(readFileSync(ok.file, "utf8"), "tarball");
   assert.equal(ok.sha512, createHash("sha512").update("tarball").digest("hex"));
-  const args = calls[0];
-  assert.deepEqual(args.slice(args.indexOf("--cert-identity"), args.indexOf("--cert-identity") + 2), ["--cert-identity", "https://github.com/jaiphlang/factory/.github/workflows/release.yml@refs/tags/v0.1.2"]);
-  assert.ok(args.includes("--bundle") && args.includes("sha512"));
+  assert.ok(kit.asked.includes("https://registry.npmjs.org/@jaiph/factory/-/factory-0.1.2.tgz"));
 
-  const bad = await fetchVerifiedPackage({ version: "0.1.2", stateDir, fetch, run: async () => ({ status: 1, stderr: "no match" }) });
-  assert.match(bad.error, /^The package of 0\.1\.2 cannot be verified: its attestation did not verify \(no match\)\.$/);
-  assert.equal(existsSync(join(stateDir, "updates")), false);
+  kit.files["https://registry.npmjs.org/@jaiph/factory/-/factory-0.1.2.tgz"] = Buffer.from("other bytes");
+  const swapped = await fetchVerifiedPackage({ version: "0.1.2", stateDir, fetch: kit.fetch, keys: kit.keys });
+  assert.equal(swapped.error, "The package of 0.1.2 cannot be verified: npm serves other bytes than the signed release names.");
+  assert.equal(existsSync(join(stateDir, "updates", "factory-0.1.2.tgz")), false);
 
-  const none = await fetchVerifiedPackage({ version: "0.1.2", stateDir, fetch: async (url) => (url.endsWith(".tgz") ? fetch(url) : { status: 404, ok: false }), run: async () => ({ status: 0 }) });
-  assert.match(none.error, /npm has no provenance for it \(HTTP 404\)/);
+  const unsigned = releaseKit({ version: "0.1.2", signed: false });
+  assert.match((await fetchVerifiedPackage({ version: "0.1.2", stateDir, fetch: unsigned.fetch, keys: unsigned.keys })).error, /not signed yet/);
 });
 
 test("a healthy npm update keeps the new package and drops the old one", async () => {
@@ -150,4 +147,30 @@ test("a launcher that stopped mid-install puts the old package back and restores
   assert.equal(versionOf(home), "0.1.1");
   assert.equal(readFileSync(join(stateDir, "ledger", "issues.csv"), "utf8"), "before\n");
   assert.ok(update.backup);
+});
+
+test("the launcher drops a request that does not match the signed release, whoever wrote it", async () => {
+  const kit = releaseKit({ version: "0.1.2", commit: "a".repeat(40), tarball: Buffer.from("package") });
+  const { stateDir } = install("0.1.1");
+  const signed = JSON.parse(kit.manifest);
+  pending(stateDir, "v0.1.2");
+  assert.deepEqual(await checkPendingUpdate({ stateDir, fetch: kit.fetch, keys: kit.keys }), {}, "the package the signed release names goes ahead");
+  assert.equal(existsSync(join(stateDir, "pending-update.json")), true);
+
+  pending(stateDir, "v0.1.2", { body: "an agent's own package" });
+  const forged = await checkPendingUpdate({ stateDir, fetch: kit.fetch, keys: kit.keys });
+  assert.equal(forged.refused, "The update request names another package than the signed release v0.1.2, so this install was not moved.");
+  assert.equal(existsSync(join(stateDir, "pending-update.json")), false);
+  assert.equal(existsSync(join(stateDir, "updates")), false);
+
+  const request = (fields) => writeFileSync(join(stateDir, "pending-update.json"), JSON.stringify(fields));
+  request({ tag: "v0.1.2" });
+  assert.match((await checkPendingUpdate({ stateDir, fetch: kit.fetch, keys: kit.keys })).refused, /another commit than the signed release/, "a checkout request needs the signed commit");
+  request({ tag: "v0.1.2", commit: "b".repeat(40) });
+  assert.match((await checkPendingUpdate({ stateDir, fetch: kit.fetch, keys: kit.keys })).refused, /another commit/);
+  request({ tag: "v0.1.2", commit: signed.commit });
+  assert.deepEqual(await checkPendingUpdate({ stateDir, fetch: kit.fetch, keys: kit.keys }), {});
+  const unsigned = releaseKit({ version: "0.1.2", signed: false });
+  assert.match((await checkPendingUpdate({ stateDir, fetch: unsigned.fetch, keys: unsigned.keys })).refused, /not signed yet, so this install was not moved\.$/);
+  assert.deepEqual(await checkPendingUpdate({ stateDir, fetch: kit.fetch, keys: kit.keys }), {}, "no request, nothing to do");
 });

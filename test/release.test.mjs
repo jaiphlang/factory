@@ -44,13 +44,14 @@ test("workflows use minimal permissions and never pull_request_target", () => {
   assert.doesNotMatch(release, /git push|git commit/, "the release never commits back");
   assert.doesNotMatch(release, /PUBLISH_NPM|NPM_TOKEN|NODE_AUTH_TOKEN/, "npm publish uses trusted publishing, not a token");
   const gateAt = release.indexOf("bin/release publish-gate");
-  const publishAt = release.indexOf("npm publish --provenance --access public");
+  const publishAt = release.search(/npm publish "\.\/factory-\$\{GITHUB_REF_NAME#v\}\.tgz" --provenance --access public/);
+  assert.doesNotMatch(release, /npm publish --provenance/, "npm publishes the packed tarball release.json names, never a fresh pack");
   assert.ok(gateAt !== -1 && publishAt !== -1 && gateAt < publishAt, "the gate decides before publish");
   assert.match(release, /needs: \[checks, release\]/);
   assert.match(release, /id-token: write/);
   assert.match(release, /gh attestation verify/);
-  assert.match(release, /npm publish --provenance --access public --tag next/);
-  assert.match(release, /npm publish --provenance --access public --tag latest/);
+  assert.match(release, /\.tgz" --provenance --access public --tag next/);
+  assert.match(release, /\.tgz" --provenance --access public --tag latest/);
 });
 
 test("CI installs the Jaiph version the worker image is built on", () => {

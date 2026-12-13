@@ -8,6 +8,24 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ## [Unreleased]
 
+### Summary
+
+- **One signed release check:** every update path now checks one file, the release's `release.json`, signed by the maintainer with both Ed25519 and ML-DSA-65 (post-quantum, FIPS 204). It covers the update itself, the automatic update, the worker image and the npm package. The manifest names the commit, the npm tarball's sha512 and the worker image's digest, so a factory installs exactly those bytes. The keys are on the maintainer's machine, not in CI, so a stolen GitHub or CI credential cannot make a release that factories install. The check is `node:crypto` only: `gh`, `ssh-keygen` and the GitHub attestation lookup are no longer used.
+- **Node 24 or newer:** the post-quantum signature needs the OpenSSL that Node 24 bundles.
+
+### Manual steps
+
+- Upgrade Node to 24 or newer before this update: the factory checks release signatures with it. On Ubuntu, nodesource's setup_24.x, then apt-get install nodejs.
+
+### All changes
+
+- Releases: CI packs the npm tarball once, writes `release.json` (version, tag, commit, the tarball's sha512, the worker image's digest and inputs, the upgrade fields) and attaches both, and the npm job publishes that same tarball. `bin/release keygen`, `sign` and `verify` make the keys, sign a release from the maintainer's checkout after checking the tag's commit and the tarball, and check one. The public keys are pinned in `release/keys.json`, shipped in the package ([releases](docs/releases.md#signing-a-release)).
+- Update, the automatic update, the worker image pull and the npm package all read `fetchSignedRelease`. The automatic update's proof is the signed manifest's commit, which the tag must peel to. The signed-tag path (`release/allowed_signers`) and the attestation checks are gone.
+- For factories before this release, the release still writes, attests and attaches `worker-image.json` and `upgrade.json`. A later release drops them.
+- Signing checks the release against the maintainer's own checkout before it signs: the commit must be on their local `main`, the released tarball must hold exactly the files `npm pack` makes from that commit, the image must come from that commit's Dockerfile, and changes since the previous release under `.github/`, `docker/` or in `release/keys.json` need an explicit flag. It always asks at a terminal. Private keys are sealed with scrypt and AES-256-GCM.
+- The launcher checks `pending-update.json` again against the signed release before it moves anything, and installs a private copy of the package it hashed. A checkout request must name the signed commit; the tag is fetched when it is not yet in the checkout.
+- The package ships `npm-shrinkwrap.json` (it replaces `package-lock.json`), so its dependencies install at the versions and hashes the signed tarball pins.
+
 ## [0.1.2] - 2026-12-13
 
 ### Summary

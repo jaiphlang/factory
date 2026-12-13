@@ -1,16 +1,17 @@
 // A global npm install that updates itself. The factory downloads the
-// package of the new release and verifies its npm provenance with the same
-// verifier as the worker image (signed by release.yml at that tag); only then
-// does it ask the launcher to install it. The launcher moves the running
+// package of the new release and keeps it only when its sha512 is the one the
+// release's signed manifest names (signed-release.mjs, the same check as every
+// other update path); only then does it ask the launcher to install it. The launcher moves the running
 // package aside, installs the verified file, and puts the old one back when
 // the new version is not healthy (update.mjs). See docs/updating.md.
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { getFollowing, runAsync, verifyAttestation } from "./release.mjs";
+import { getFollowing } from "./release-http.mjs";
+import { fetchSignedRelease, sha512Hex } from "./signed-release.mjs";
 
 const REGISTRY = "https://registry.npmjs.org";
 const MAX_PACKAGE_BYTES = 50 * 1024 * 1024;
@@ -44,7 +45,7 @@ export function installedVersion(home) {
 }
 
 export function sha512Of(file) {
-  return createHash("sha512").update(readFileSync(file)).digest("hex");
+  return sha512Hex(readFileSync(file));
 }
 
 // Where the running package waits while the new one is tried. npm ignores a
@@ -54,35 +55,30 @@ export function asidePath(home) {
 }
 
 // The package of release v<version>, saved in <stateDir>/updates and kept only
-// when its provenance verifies: { file, sha512 } or { error } with one reason.
-export async function fetchVerifiedPackage({ version, stateDir, fetch = globalThis.fetch, run = runAsync }) {
+// when its sha512 is the one the signed manifest names: { file, sha512 } or
+// { error } with one reason.
+export async function fetchVerifiedPackage({ version, stateDir, fetch = globalThis.fetch, keys }) {
   const fail = (reason) => ({ error: `The package of ${version} cannot be verified: ${reason}.` });
+  const signed = await fetchSignedRelease(version, { fetch, keys });
+  if (signed.error) return { error: signed.error };
   const dir = join(stateDir, UPDATES_DIR);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, `factory-${version}.tgz`);
-  const bundle = join(dir, "provenance.jsonl");
+  const file = join(dir, signed.manifest.npm.file);
+  let bytes;
   try {
-    const tarball = await getFollowing(`${REGISTRY}/@jaiph/factory/-/factory-${version}.tgz`, { fetch, timeoutMs: 120000 });
+    const tarball = await getFollowing(`${REGISTRY}/@jaiph/factory/-/${signed.manifest.npm.file}`, { fetch, timeoutMs: 120000 });
     if (!tarball.ok) return fail(`npm returned HTTP ${tarball.status} for the package`);
-    const bytes = Buffer.from(await tarball.arrayBuffer());
-    if (bytes.length > MAX_PACKAGE_BYTES) return fail("the package is too large");
-    writeFileSync(file, bytes);
-    const answer = await getFollowing(`${REGISTRY}/-/npm/v1/attestations/@jaiph%2ffactory@${version}`, { fetch });
-    if (!answer.ok) return fail(`npm has no provenance for it (HTTP ${answer.status})`);
-    const found = (await answer.json())?.attestations?.find((entry) => String(entry?.predicateType).startsWith("https://slsa.dev/provenance/"));
-    if (!found?.bundle) return fail("npm has no provenance for it");
-    writeFileSync(bundle, `${JSON.stringify(found.bundle)}\n`);
+    if (Number(tarball.headers?.get?.("content-length")) > MAX_PACKAGE_BYTES) return fail("the package is too large");
+    bytes = Buffer.from(await tarball.arrayBuffer());
   } catch (error) {
     return fail(String(error?.message ?? error).split("\n")[0]);
   }
-  const unverified = await verifyAttestation({ subject: file, version, run, bundle, digestAlg: "sha512" });
-  rmSync(bundle, { force: true });
-  if (unverified) {
-    rmSync(dir, { recursive: true, force: true });
-    return fail(unverified);
-  }
-  return { file, sha512: sha512Of(file) };
+  if (bytes.length > MAX_PACKAGE_BYTES) return fail("the package is too large");
+  const sha512 = sha512Hex(bytes);
+  if (sha512 !== signed.manifest.npm.sha512) return fail("npm serves other bytes than the signed release names");
+  writeFileSync(file, bytes);
+  return { file, sha512 };
 }
 
 function runNpm(args) {
@@ -95,23 +91,32 @@ export function putBack(home, aside) {
   renameSync(aside, home);
 }
 
-// The launcher's half: checks the file is the one that was verified, moves
-// the running package aside and installs the file. Returns the aside path.
-// On any failure the running package is back where it was, and it throws.
+// The launcher's half: copies the file into a private directory, checks the
+// copy is the one that was verified, moves the running package aside and
+// installs the copy, so the bytes hashed are the bytes installed. Returns the
+// aside path. On any failure the running package is back where it was, and
+// it throws.
 export function installPackage({ home, file, sha512, version, npm = runNpm }) {
   const prefix = npmPrefix(home);
   if (!prefix) throw new Error("this is not a global npm install");
-  if (sha512Of(file) !== sha512) throw new Error("the package changed after it was verified");
-  const aside = asidePath(home);
-  rmSync(aside, { recursive: true, force: true });
-  renameSync(home, aside);
+  const own = mkdtempSync(join(tmpdir(), "factory-package-"));
   try {
-    npm(["install", "--global", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund", file]);
-    const installed = installedVersion(home);
-    if (installed !== version) throw new Error(`npm installed ${installed}, not ${version}`);
-  } catch (error) {
-    putBack(home, aside);
-    throw error;
+    const copy = join(own, basename(file));
+    copyFileSync(file, copy);
+    if (sha512Of(copy) !== sha512) throw new Error("the package changed after it was verified");
+    const aside = asidePath(home);
+    rmSync(aside, { recursive: true, force: true });
+    renameSync(home, aside);
+    try {
+      npm(["install", "--global", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund", copy]);
+      const installed = installedVersion(home);
+      if (installed !== version) throw new Error(`npm installed ${installed}, not ${version}`);
+    } catch (error) {
+      putBack(home, aside);
+      throw error;
+    }
+    return aside;
+  } finally {
+    rmSync(own, { recursive: true, force: true });
   }
-  return aside;
 }

@@ -23,14 +23,15 @@ export { graphOf, resolveSource } from "./graph.mjs";
 // Release-update rollback and the launcher lock live in their own files and
 // pass through init.mjs: this file is at the import cap.
 export {
-  childEnv, classifyLauncher, clearRestartMarker, detectCheck, envStamp, forgetLauncher, initRepository, noteChildEnv, openLauncher, openUpdate, processCommand, recordPath, releaseTag, requestLauncher, rollbackBackupName, settleUpdate, socketPathFor, takeRestartMarker, writeRestartMarker,
+  checkPendingUpdate, childEnv, classifyLauncher, clearRestartMarker, detectCheck, envStamp, forgetLauncher, initRepository, noteChildEnv, openLauncher, openUpdate, processCommand, recordPath, releaseTag, requestLauncher, rollbackBackupName, settleUpdate, socketPathFor, takeRestartMarker, writeRestartMarker,
 } from "./init.mjs";
 export {
-  RELEASE_REGISTRY, RELEASE_REPOSITORY, UPGRADE_ASSET, WORKER_IMAGE_ASSET, fetchAttestedUpgrade, fetchReleasedWorkerImage, localImageInputs, parseWorkerImage, prefetchReleasedImage, pullReleasedImage, releaseAssetUrl,
-  publishDecision, releaseNotes, releaseSigner, verifyAttestation, workerImageInputs,
+  RELEASE_REGISTRY, RELEASE_REPOSITORY, UPGRADE_ASSET, WORKER_IMAGE_ASSET, localImageInputs, prefetchReleasedImage, pullReleasedImage, releaseAssetUrl, releasedWorkerImage,
+  publishDecision, releaseNotes, workerImageInputs,
 } from "./release.mjs";
 // The cached release, the install kind and the reason Update is off (kept in memory for the status).
-export { SIGNERS_FILE, isNewerPatch, signedTagAccepted, tagStillAt, verifyProvenance } from "./provenance.mjs";
+export { isNewerPatch, tagStillAt, verifyProvenance } from "./provenance.mjs";
+export { KEYS_FILE, fetchSignedRelease, postQuantumAvailable, readReleaseKeys, verifySignedRelease } from "./signed-release.mjs";
 export { ReleaseWatch, installKind } from "./release-check.mjs";
 export { checkNpmRelease, detectInstall, npmUpdate, updateCheckEnabled } from "./npm-update.mjs";
 export { fetchVerifiedPackage, npmUpdateBlocker } from "./npm-install.mjs";

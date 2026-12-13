@@ -2,7 +2,7 @@
 
 **Summary.** An owner can tell what an update does to their data and how to get back. This page is the owner of versions and `schema_version`, the backups and the five-snapshot rule, the sentences that refuse to start or to update, the three kinds of change (ledger and state, factory.json keys, workflows) with the two-step contract rule, the release manifest `upgrade.json`, and rollback of a release install.
 
-The module that reads the manifest is `server/core/upgrade.mjs`. It reads the file's text. It does not open a path, so a tag that is not yet trusted is never read as code. The release pipeline writes the file. Provenance (a signed tag or a release attestation) is checked by the caller before it passes `attested: true`. This module does not check a signature.
+The module that reads the manifest is `server/core/upgrade.mjs`. It reads the file's text. It does not open a path, so a tag that is not yet trusted is never read as code. The release pipeline writes the fields, inside the signed release manifest ([releases](releases.md#the-release-manifest)). The caller checks that signature before it passes `attested: true`. This module does not check a signature.
 
 ## Versions
 
@@ -116,7 +116,7 @@ Once a day, and at start, the factory GETs `https://api.github.com/repos/jaiphla
 
 A newer release shows a banner on every page, after any error and never folded under "more notices", with its changelog behind **What's new**. The check, the install kind and the reason Update is off are read once, when the check runs, at start, and when the checkout moves (one `git rev-parse` every 30 s; the install is read again only when it changed). `/api/status` serves them from memory and runs no git. The code is in [server/workspace/release-check.mjs](../server/workspace/release-check.mjs).
 
-**Trust.** `upgrade.json` is not trusted because it came over HTTPS. It is verified by the release's attestation, with the same verifier the worker image uses (`verifyAttestation` in [server/workspace/release.mjs](../server/workspace/release.mjs): `gh attestation verify`, signed by the release workflow for that tag). The factory reads the attestation from GitHub's public API (`/repos/jaiphlang/factory/attestations/<digest>`) and passes it to `gh` with `--bundle`, so `gh` needs no login; when that read fails, `gh` looks it up itself, which needs `gh auth login`. Without `gh`, offline, a bad attestation, a missing or unreadable file, or a version that is not the release's, the banner and changelog stay and Update is off, with the reason. A factory older than `upgrades_from` is refused with `refuseUpgradeFrom`.
+**Trust.** Nothing about a release is trusted because it came over HTTPS. Every update path makes one check, `fetchSignedRelease` in [server/workspace/signed-release.mjs](../server/workspace/signed-release.mjs): the release's `release.json` must carry a signature by a key pinned in `release/keys.json` of the running factory, with both Ed25519 and ML-DSA-65 ([signing](releases.md#signing-a-release)). The upgrade fields, the commit, the npm tarball's sha512 and the worker image's digest all come from that one file. It needs Node 24 or newer and no other tool. Unsigned yet, offline, a signature that does not verify, a missing or unreadable file, or a version that is not the release's: the banner and changelog stay and Update is off, with the reason. A factory older than `upgrades_from` is refused with `refuseUpgradeFrom`.
 
 **When Update is offered.** Only under the launcher of `jaiph-factory start`, which installs the update and goes back when it is not healthy. A factory that your own supervisor runs with `FACTORY_SUPERVISED=1` has no such launcher, so it gets the notice and the reason only. The install must be one of:
 
@@ -129,26 +129,21 @@ A development checkout, a dirty one, or another npm install gets the notice and 
 
 1. It waits until no run is in flight. New work does not start meanwhile, and no run is stopped. **Cancel update** ends the wait and work resumes.
 2. After 30 minutes it gives up: new work resumes, the banner stays and says the update waits until no run is in flight, and Update is offered again.
-3. Under Docker isolation it pulls the release's `worker-image.json` pin (the asset URL answers 302; a 404 means no pin and nothing is pulled). The pin's attestation is verified first. A pin that does not verify is not pulled; the launcher then builds the image itself.
-4. On an npm install it downloads the package of the release into `state/updates/` and verifies its npm provenance with `gh attestation verify`: signed by `release.yml` at that tag, for that file's sha512. A package that does not verify stops the update with the reason.
+3. Under Docker isolation it pulls the worker image the signed manifest names, by digest. When that fails it pulls nothing; the launcher then builds the image itself.
+4. On an npm install it downloads the package from the npm registry into `state/updates/` and keeps it only when its sha512 is the one the signed manifest names. Other bytes stop the update with the reason.
 5. It writes `pending-update.json` and exits with status 75 so the launcher checks out the tag, or installs the verified package, and rolls back if the new version is not healthy ([Rollback](#rollback)).
 
 Shipped workflows are never overwritten: they keep the notice on the Flows page.
 
 ## Automatic patch updates
 
-Off unless `auto_update` in [factory.json](configuration.md) is exactly `"patch"`. Each tick, on an install where Update is offered, a newer patch of the same major.minor is verified, then applied when no run is in flight; a busy factory waits and holds nothing back. A minor or major release is never applied, and neither is a development checkout. On an npm install the proof is the package's npm provenance, checked as in step 4 above. `update_check: false` sends no request, so nothing is found to apply.
+Off unless `auto_update` in [factory.json](configuration.md) is exactly `"patch"`. Each tick, on an install where Update is offered, a newer patch of the same major.minor is verified, then applied when no run is in flight; a busy factory waits and holds nothing back. A minor or major release is never applied, and neither is a development checkout. On an npm install the proof is the package's sha512 in the signed manifest, checked as in step 4 above. `update_check: false` sends no request, so nothing is found to apply.
 
-**Provenance, before anything of the new tree is read.** Either proof is enough, and each is judged by exit status, never by the words of git, OpenSSH or `gh`:
-
-- A signed tag: `git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=release/allowed_signers verify-tag` exits 0, the annotation names that tag, and the tag peels to the release commit. The keys are pinned in the running checkout.
-- An attestation: `gh attestation verify` of `worker-image.json` for this tag, signed by `release.yml` at that tag, with `--source-ref refs/tags/<tag>` and `--source-digest <commit>`, so it must have been built from the commit the tag peels to.
-
-Missing `git`, `ssh-keygen` or `gh`, and no network, fail closed. A refusal is one sentence in Activity and on Settings, such as `v0.1.1 is not signed by the trusted release key, so this version stays in place.`; it is tried again after an hour.
+**Provenance, before anything of the new tree is read.** The release's manifest must be signed by a pinned key, and the tag must peel to the commit it names (`verifyProvenance` in `server/workspace/provenance.mjs`). No network, an unsigned release, or another commit fail closed. A refusal is one sentence in Activity and on Settings, such as `Release v0.1.1 cannot be verified: it is not signed yet. This version stays in place.`; it is tried again after an hour.
 
 **Then** the manifest is read with `attested: true`; the update is refused when `refuseUpgradeFrom` gives a sentence or `allowsAutoUpdate` is false. The tag is peeled again just before the restart. The factory then writes `pending-update.json` with the tag and the verified commit and exits 75; the launcher moves to that commit ([Rollback](#rollback)). The running process never checks out or runs the new tag.
 
-What is sent: the release check above, one fetch of the tag from `origin` when it is not in the checkout, the release's `worker-image.json` and `upgrade.json`, and `gh`'s own requests to GitHub. No id, path or token of yours.
+What is sent: the release check above, one fetch of the tag from `origin` when it is not in the checkout, and plain GETs of the release's `release.json` and `release.json.sig` (and, on an npm install, of the package). No id, path or token of yours.
 
 ## An npm install
 
@@ -182,7 +177,9 @@ If it is healthy, the new tag stays and `update.json` is removed. The backup sta
 
 If it is not, the launcher stops that process, checks out the previous tag, restores the backup, and only then starts the previous version. The restore puts the ledger, `version.json` and `factory.json` back, so the previous version never reads migrated data. Activity then shows `factory rolled back to v0.1.0 and restored the backup`.
 
-An npm install is moved the same way, with the package in place of the checkout. The launcher checks that the file in `state/updates/` still has the sha512 that was verified, takes the same backup, renames the running package to `.factory-previous` beside it, and runs `npm install --global --prefix <prefix> --ignore-scripts` on the file. If that fails, or installs another version, the running package is put back and nothing else changes. A healthy new version deletes `.factory-previous`. One that is not healthy is removed, `.factory-previous` is renamed back, and the backup is restored, as above.
+Before the launcher acts on `pending-update.json`, it checks the request again against the signed release, with the keys of the version that is running (`checkPendingUpdate` in [server/workspace/update.mjs](../server/workspace/update.mjs)). The file lies in the state directory, which an agent in host isolation can write, so it is trusted for nothing: a checkout request must name the commit the signed manifest names, and a package request the sha512 it names. Anything else, offline included, is dropped with one sentence, and nothing moves.
+
+An npm install is moved the same way, with the package in place of the checkout. The launcher copies the file from `state/updates/` into a private directory, checks that the copy has the sha512 that was verified, takes the same backup, renames the running package to `.factory-previous` beside it, and runs `npm install --global --prefix <prefix> --ignore-scripts` on the copy. If that fails, or installs another version, the running package is put back and nothing else changes. A healthy new version deletes `.factory-previous`. One that is not healthy is removed, `.factory-previous` is renamed back, and the backup is restored, as above.
 
 If the rollback fails, the launcher stops. It prints one sentence naming the tag, the reason and the backup path, and it does not change the backup. A supervisor that only restarts on status 75 does not do this. `jaiph-factory start` is the launcher that does.
 

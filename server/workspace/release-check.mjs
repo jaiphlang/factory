@@ -5,14 +5,16 @@
 // docs/updating.md for what is sent. update_check: false sends nothing, and
 // neither does the demo. Update is offered only under the factory's own
 // launcher, on a clean release install or a global npm install the factory's
-// user can write, when upgrade.json verifies by its release attestation.
+// user can write, when the release's manifest is signed by a pinned release
+// key (signed-release.mjs).
 
 import { execFile, execFileSync } from "node:child_process";
 
-import { refuseUpgradeFrom, upgradeSummary } from "../core/upgrade.mjs";
+import { UpgradeError, readUpgradeManifest, refuseUpgradeFrom, upgradeSummary } from "../core/upgrade.mjs";
 import { npmUpdateBlocker } from "./npm-install.mjs";
 import { detectInstall, offeredVersion, registryHeaders } from "./npm-update.mjs";
-import { RELEASE_REPOSITORY, fetchAttestedUpgrade, getFollowing } from "./release.mjs";
+import { RELEASE_REPOSITORY, getFollowing } from "./release-http.mjs";
+import { fetchSignedRelease, upgradeText } from "./signed-release.mjs";
 import { RELEASE_TAG, releaseTag } from "./update.mjs";
 
 export const RELEASES_URL = `https://api.github.com/repos/${RELEASE_REPOSITORY}/releases/latest`;
@@ -61,9 +63,24 @@ export function readRelease(document, current) {
   return { version, tag, notes: tidy(document.body), url: `https://github.com/${RELEASE_REPOSITORY}/releases/tag/${tag}` };
 }
 
+// The upgrade manifest of a signed release: { manifest, release } or { error }.
+// `manifest` is what core/upgrade.mjs returned, so its rules all apply.
+export async function signedUpgrade(version, options) {
+  const signed = await fetchSignedRelease(version, options);
+  if (signed.error) return { error: signed.error };
+  const text = upgradeText(signed.manifest);
+  if (!text) return { error: `Release v${version} carries no upgrade information, so it is not offered as an update.` };
+  try {
+    return { manifest: readUpgradeManifest(text, { attested: true }), release: signed.manifest };
+  } catch (error) {
+    if (error instanceof UpgradeError) return { error: error.message };
+    throw error;
+  }
+}
+
 export class ReleaseWatch {
-  constructor({ home, version, stateDir, enabled = true, supervised = false, log = () => {}, fetch = globalThis.fetch, run, git = defaultGit, npmBlocker = npmUpdateBlocker, timers = true }) {
-    Object.assign(this, { home, version, stateDir, enabled, supervised, log, fetch, run, git, npmBlocker, timers });
+  constructor({ home, version, stateDir, enabled = true, supervised = false, log = () => {}, fetch = globalThis.fetch, keys, git = defaultGit, npmBlocker = npmUpdateBlocker, timers = true }) {
+    Object.assign(this, { home, version, stateDir, enabled, supervised, log, fetch, keys, git, npmBlocker, timers });
     this.kind = "other";
     this.npmBlocked = null;
     this.tag = null;
@@ -141,7 +158,7 @@ export class ReleaseWatch {
     const release = this.release;
     if (!release || !this.installable() || !this.supervised) return;
     if (this.verified?.version === release.version && !this.verified.error) return;
-    const result = await fetchAttestedUpgrade(release.version, { fetch: this.fetch, run: this.run });
+    const result = await signedUpgrade(release.version, { fetch: this.fetch, keys: this.keys });
     this.verified = { version: release.version, ...result };
     if (result.error) this.log(`release check: ${result.error}`);
   }

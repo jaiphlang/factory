@@ -49,7 +49,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
+          node-version: "24"
 
       # Fails before anything is pushed when the tag is not v<package.json
       # version>, CHANGELOG.md has no section for it, or upgrade.json would
@@ -114,6 +114,22 @@ jobs:
             '{version: $version, image: $image, digest: $digest, inputs: $inputs}' > worker-image.json
           cat worker-image.json
 
+      # The npm tarball is packed once, here: release.json names its sha512,
+      # and the npm job publishes these same bytes. The maintainer signs
+      # release.json afterwards on their own machine (bin/release sign).
+      - name: Pack the npm tarball and write release.json
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          INPUTS: ${{ steps.meta.outputs.inputs }}
+        run: |
+          set -euo pipefail
+          npm pack --silent
+          tarball="factory-${GITHUB_REF_NAME#v}.tgz"
+          mv jaiph-factory-*.tgz "${tarball}"
+          bin/release manifest --tarball "${tarball}" --image "${IMAGE}" --digest "${DIGEST}" --inputs "${INPUTS}" > release.json
+          cat release.json
+
       - name: Attest the image
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -133,13 +149,15 @@ jobs:
         with:
           subject-path: upgrade.json
 
-      - name: Keep worker-image.json and upgrade.json for the release
+      - name: Keep the release files for the release and npm jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: worker-image
           path: |
             worker-image.json
             upgrade.json
+            release.json
+            factory-*.tgz
           if-no-files-found: error
 
   release:
@@ -158,9 +176,9 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
+          node-version: "24"
 
-      - name: Fetch worker-image.json and upgrade.json
+      - name: Fetch the release files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: worker-image
@@ -175,8 +193,8 @@ jobs:
           prerelease=()
           case "${version}" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" \
-            --notes-file "${RUNNER_TEMP}/notes.md" "${prerelease[@]}" worker-image.json \
-            $( [ -f upgrade.json ] && echo upgrade.json )
+            --notes-file "${RUNNER_TEMP}/notes.md" "${prerelease[@]}" worker-image.json release.json \
+            "factory-${version}.tgz" $( [ -f upgrade.json ] && echo upgrade.json )
 
   # After the image, its attestation and the GitHub release. Node 24's npm
   # speaks trusted publishing: id-token only, no stored npm credential. publish-gate
@@ -201,6 +219,12 @@ jobs:
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
+
+      # The tarball release.json names; npm gets exactly these bytes.
+      - name: Fetch the packed tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: worker-image
 
       - name: Publish when the gate allows it
         env:
@@ -227,10 +251,10 @@ jobs:
           printf '%s\n' "${decision}"
           case "${decision}" in
             "publish --tag next")
-              npm publish --provenance --access public --tag next
+              npm publish "./factory-${GITHUB_REF_NAME#v}.tgz" --provenance --access public --tag next
               ;;
             "publish --tag latest")
-              npm publish --provenance --access public --tag latest
+              npm publish "./factory-${GITHUB_REF_NAME#v}.tgz" --provenance --access public --tag latest
               ;;
             skip:*)
               printf 'npm publish skipped: %s\n' "${decision#skip: }"

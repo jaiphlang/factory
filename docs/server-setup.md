@@ -54,7 +54,7 @@ Every step below gives a script and says how to save it on the server, what to s
 ```bash
 #!/usr/bin/env bash
 # setup-root.sh, run as root. Creates the factory user, allows only SSH key
-# logins, and installs git, Node 22, Docker, Caddy, the factory, Jaiph and Claude Code.
+# logins, and installs git, Node 24, Docker, Caddy, the factory, Jaiph and Claude Code.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run this script as root" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
@@ -62,8 +62,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get -y full-upgrade
 # minisign verifies the signature of the Jaiph release.
-# gh verifies the attestations of factory releases; it needs no GitHub login.
-apt-get install -y git rsync curl build-essential unattended-upgrades docker.io docker-buildx caddy minisign gh
+apt-get install -y git rsync curl build-essential unattended-upgrades docker.io docker-buildx caddy minisign
 
 id factory >/dev/null 2>&1 || adduser --disabled-password --gecos "" factory
 install -d -m 700 -o factory -g factory /home/factory/.ssh
@@ -76,7 +75,8 @@ ufw default deny incoming
 ufw allow OpenSSH
 ufw --force enable
 
-command -v node >/dev/null || { curl -fsSL https://deb.nodesource.com/setup_22.x | bash -; apt-get install -y nodejs; }
+node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' 2>/dev/null \
+  || { curl -fsSL https://deb.nodesource.com/setup_24.x | bash -; apt-get install -y nodejs; }
 usermod -aG docker factory
 # The factory goes into ~/.local as its own user, so it can update itself.
 su - factory -c 'npm install -g --prefix ~/.local @jaiph/factory'
@@ -327,7 +327,7 @@ You have a factory that takes GitLab issues, builds each one as a patch, waits f
 
 Until 0.1.2 this tutorial installed the factory as root into `/usr`, and the unit set `FACTORY_SUPERVISED=1`. Such a factory cannot update itself: its user cannot write where it is installed, and no launcher is there to apply an update. Move it once, as root on the server:
 
-1. Install `gh`, which verifies releases and needs no GitHub login: `apt-get install -y gh`.
+1. From 0.1.3 the factory needs Node 24 or newer. Check with `node --version`, and if it is older, run `curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs`.
 2. Install the factory as the `factory` user into its home, then remove the root install:
 
    ```bash

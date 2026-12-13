@@ -109,7 +109,8 @@ async function applyUpdate(factory, wait) {
 
 // Pulls the worker image pin under Docker isolation, then writes the request
 // for the launcher (the caller restarts). With `commit` (the automatic update) the
-// launcher moves to that exact commit, not to the tag name. An npm install
+// launcher moves to that exact commit, not to the tag name, and so does Update,
+// with the commit of the signed release it verified. An npm install
 // downloads the package and verifies its provenance first; the request names
 // that file and its digest, and a package that does not verify stops here.
 export async function restartForRelease(factory, release, commit) {
@@ -119,9 +120,12 @@ export async function restartForRelease(factory, release, commit) {
     const verified = await fetchVerifiedPackage({ version: release.version, stateDir: factory.config.stateDir, ...options });
     if (verified.error) throw new Error(verified.error);
     Object.assign(request, { package: verified.file, sha512: verified.sha512 });
-    await noteUpdate(factory, `downloaded the npm package of ${release.version}; its provenance verified`);
-  } else if (commit) {
-    request.commit = commit;
+    await noteUpdate(factory, `downloaded the npm package of ${release.version}; it matches the signed release`);
+  } else {
+    // A checkout moves only to the commit the signed release names; the
+    // launcher refuses a tag that does not peel to it.
+    const signed = commit ?? factory.releaseWatch?.verified?.release?.commit;
+    if (signed) request.commit = signed;
   }
   if (factory.config.isolation === "docker") {
     const pin = await prefetchReleasedImage({ version: release.version, ...options });

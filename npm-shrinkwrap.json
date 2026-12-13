@@ -8,14 +8,11 @@
       "name": "@jaiph/factory",
       "version": "0.1.2",
       "license": "Apache-2.0",
-      "dependencies": {
-        "pg": "8.23.1"
-      },
       "bin": {
         "jaiph-factory": "bin/factory"
       },
       "engines": {
-        "node": ">=20"
+        "node": ">=24"
       },
       "optionalDependencies": {
         "pg": "8.23.1"

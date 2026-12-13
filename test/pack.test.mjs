@@ -21,6 +21,8 @@ const FILES = [
   "README.md",
   "factory.config.json",
   "package.json",
+  "npm-shrinkwrap.json",
+  "release/keys.json",
 ];
 
 function walk(dir, out) {

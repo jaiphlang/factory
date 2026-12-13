@@ -12,7 +12,7 @@ import { FACTORY_HOME } from "./config.mjs";
 import { SHIPPED, shippedHashes, walk } from "./repo.mjs";
 
 // The package index is at the import cap, so the launcher's entries pass through here.
-export { openUpdate, releaseTag, rollbackBackupName, settleUpdate } from "./update.mjs";
+export { checkPendingUpdate, openUpdate, releaseTag, rollbackBackupName, settleUpdate } from "./update.mjs";
 export {
   childEnv, classifyLauncher, clearRestartMarker, envStamp, forgetLauncher, noteChildEnv, openLauncher, processCommand, recordPath, requestLauncher, socketPathFor, takeRestartMarker, writeRestartMarker,
 } from "./launcher.mjs";

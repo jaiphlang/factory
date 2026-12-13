@@ -1,8 +1,8 @@
 // The opt-in automatic patch update (factory.json: "auto_update": "patch").
 // Each tick, for a newer patch of this major.minor on a release install or a
 // writable global npm install under the factory's launcher, it verifies who
-// built the release (workspace/provenance.mjs, or the package's npm
-// provenance), then waits until no run is in flight and writes
+// signed the release (workspace/signed-release.mjs, the same check for a
+// checkout and a package), then waits until no run is in flight and writes
 // pending-update.json for the launcher. This process never checks out,
 // installs or runs the new version. A refusal is one sentence in Activity and on Settings,
 // and is tried again after an hour. See docs/updating.md.
@@ -44,9 +44,9 @@ export async function driveAutoUpdate(factory, nowMs) {
   const state = factory.autoUpdate;
   if (state.refused && nowMs - state.at < RETRY_MS) return false;
   if (state.refused) Object.assign(state, { refused: "", proven: null });
-  // An npm package is proven by its npm provenance, which restartForRelease
-  // verifies before it writes the request.
-  if (!state.proven && watch.kind === "npm") state.proven = { via: "npm provenance", commit: null };
+  // An npm package is proven by the signed release, which restartForRelease
+  // checks against the package before it writes the request.
+  if (!state.proven && watch.kind === "npm") state.proven = { via: "signed release", commit: null };
   if (!state.proven) {
     state.verifying ??= prove(factory, state).finally(() => { state.verifying = null; });
     return false;

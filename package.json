@@ -10,7 +10,7 @@
   "homepage": "https://github.com/jaiphlang/factory#readme",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "bin": {
     "jaiph-factory": "bin/factory"
@@ -30,7 +30,9 @@
     "THIRD-PARTY.md",
     "README.md",
     "docs/",
-    "factory.config.json"
+    "factory.config.json",
+    "release/keys.json",
+    "npm-shrinkwrap.json"
   ],
   "scripts": {
     "start": "node bin/factory start",

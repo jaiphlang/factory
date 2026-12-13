@@ -10,14 +10,86 @@
 //                                   publish --tag latest|next, or skip: <reason>
 //   bin/release upgrade             upgrade.json of this checkout, against the
 //                                   previous release tag (needs the tags)
+//   bin/release manifest --tarball <file> --image <name> --digest <sha256:…> --inputs <hex>
+//                                   release.json of this checkout (CI)
+//
+// The maintainer's commands, on their own machine (never in CI):
+//
+//   bin/release keygen [--id <id>] [--dir <dir>]
+//                                   a new Ed25519 + ML-DSA-65 key pair, private
+//                                   keys sealed with a passphrase in <dir>, the
+//                                   public keys added to release/keys.json
+//   bin/release sign <tag> [--id <id>] [--dir <dir>] [--allow-ci-change] [--allow-keys-change]
+//                                   checks release <tag> against this checkout
+//                                   (see prepareSigning), shows it, asks, signs
+//                                   its release.json and uploads release.json.sig
+//                                   (with GH_TOKEN or GITHUB_TOKEN)
+//   bin/release verify <tag>        what a factory checks: the signature
+//                                   against release/keys.json
+//
+// <dir> defaults to ~/.config/jaiph-release. The passphrase is always typed
+// on the terminal: a release is signed by a person, never by a script.
 
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 const home = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { FACTORY_VERSION, publishDecision, releaseNotes, workerImageInputs } = await import(join(home, "server", "workspace", "index.mjs"));
 const [command, ...args] = process.argv.slice(2);
+
+function option(name, fallback) {
+  const at = args.indexOf(name);
+  if (at === -1) return fallback;
+  const value = args[at + 1];
+  if (value === undefined) throw new Error(`${name} needs a value`);
+  args.splice(at, 2);
+  return value;
+}
+
+const keyDir = () => resolve(option("--dir", join(homedir(), ".config", "jaiph-release")));
+const keyFile = (dir, id, algorithm) => join(dir, `${id}.${algorithm}.key.json`);
+const flag = (name) => {
+  const at = args.indexOf(name);
+  if (at !== -1) args.splice(at, 1);
+  return at !== -1;
+};
+
+// The passphrase, typed on the terminal without echo.
+async function passphrase(question) {
+  if (!process.stdin.isTTY) throw new Error("signing needs a terminal: a person types the passphrase");
+  process.stdout.write(question);
+  return new Promise((done) => {
+    let value = "";
+    const input = process.stdin;
+    const onData = (chunk) => {
+      for (const char of chunk) {
+        if (char === "\u0003") process.exit(130);
+        if (char === "\r" || char === "\n") {
+          input.setRawMode(false);
+          input.pause();
+          input.off("data", onData);
+          process.stdout.write("\n");
+          return done(value);
+        }
+        value = char === "\u007f" ? value.slice(0, -1) : value + char;
+      }
+    };
+    input.setRawMode(true);
+    input.setEncoding("utf8");
+    input.resume();
+    input.on("data", onData);
+  });
+}
+
+async function confirm(question) {
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await prompt.question(question);
+  prompt.close();
+  return /^y(es)?$/i.test(answer.trim());
+}
 
 try {
   if (command === "notes") {
@@ -30,6 +102,67 @@ try {
   } else if (command === "upgrade") {
     const { upgradeManifestFor } = await import(join(home, "server", "workspace", "upgrade-manifest.mjs"));
     process.stdout.write(upgradeManifestFor({ home, version: FACTORY_VERSION, changelog: readFileSync(join(home, "CHANGELOG.md"), "utf8") }));
+  } else if (command === "manifest") {
+    const { manifestFor } = await import(join(home, "server", "workspace", "release-maintainer.mjs"));
+    const tarballFile = option("--tarball");
+    const image = { name: option("--image"), digest: option("--digest"), inputs: option("--inputs") };
+    if (!tarballFile || !image.name || !image.digest || !image.inputs) throw new Error("usage: bin/release manifest --tarball <file> --image <name> --digest <sha256:…> --inputs <hex>");
+    process.stdout.write(manifestFor({ home, version: FACTORY_VERSION, changelog: readFileSync(join(home, "CHANGELOG.md"), "utf8"), tarballFile, image }));
+  } else if (command === "keygen") {
+    const { KEYS_FILE, MIN_PASSPHRASE, generateReleaseKeys, keyFingerprint } = await import(join(home, "server", "workspace", "signed-release.mjs"));
+    const id = option("--id", new Date().toISOString().slice(0, 7));
+    const dir = keyDir();
+    for (const algorithm of ["ed25519", "ml_dsa_65"]) if (existsSync(keyFile(dir, id, algorithm))) throw new Error(`${keyFile(dir, id, algorithm)} exists; pick another --id`);
+    const secret = await passphrase(`Passphrase for the new key ${id}: `);
+    if (secret.length < MIN_PASSPHRASE) throw new Error(`use a passphrase of ${MIN_PASSPHRASE} characters or more`);
+    if (secret !== await passphrase("Again: ")) throw new Error("the passphrases differ");
+    const made = generateReleaseKeys(id, secret);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (const [algorithm, pem] of Object.entries(made.private)) writeFileSync(keyFile(dir, id, algorithm), pem, { mode: 0o600, flag: "wx" });
+    const pinned = join(home, KEYS_FILE);
+    const file = existsSync(pinned) ? JSON.parse(readFileSync(pinned, "utf8")) : { keys: [] };
+    file.keys = [...(file.keys ?? []).filter((entry) => entry.id !== id), made.keys];
+    writeFileSync(pinned, `${JSON.stringify(file, null, 2)}\n`);
+    console.log(`Private keys: ${keyFile(dir, id, "ed25519")} and ${keyFile(dir, id, "ml_dsa_65")}. Back them up with the passphrase, apart.`);
+    console.log(`Public keys added to ${KEYS_FILE} as ${id} (fingerprint ${keyFingerprint(made.keys)}). Commit that file: a factory trusts the keys of the version it runs.`);
+  } else if (command === "sign") {
+    const { SIGNATURE_ASSET, signManifest } = await import(join(home, "server", "workspace", "signed-release.mjs"));
+    const { prepareSigning, uploadAsset } = await import(join(home, "server", "workspace", "release-maintainer.mjs"));
+    const allow = { ci: flag("--allow-ci-change"), keys: flag("--allow-keys-change") };
+    const dir = keyDir();
+    const id = option("--id", JSON.parse(readFileSync(join(home, "release", "keys.json"), "utf8")).keys?.at(-1)?.id);
+    const tag = args[0];
+    if (!tag || !id) throw new Error("usage: bin/release sign <tag> [--id <key id>] [--dir <dir>] [--allow-ci-change] [--allow-keys-change]");
+    console.log(`Checking ${tag}: rebuilding the npm tarball from its commit here…`);
+    const { text, manifest, previous, log, keys, problems } = await prepareSigning({ home, tag, allow });
+    console.log(`Release ${manifest.tag}\n  commit ${manifest.commit}\n  npm    ${manifest.npm.file} sha512 ${manifest.npm.sha512.slice(0, 16)}…, same files as npm pack here\n  image  ${manifest.image.name}@${manifest.image.digest}`);
+    if (manifest.upgrade) console.log(`  update from ${manifest.upgrade.upgrades_from}, ${manifest.upgrade.migrations.length} migration(s), ${manifest.upgrade.manual_steps.length} manual step(s), ${manifest.upgrade.workflow_changes.length} workflow change(s)${manifest.upgrade.breaking ? ", breaking" : ""}`);
+    if (previous) {
+      console.log(`  ${log.length} commit(s) since ${previous}:`);
+      for (const line of log.slice(0, 30)) console.log(`    ${line}`);
+      if (log.length > 30) console.log(`    … and ${log.length - 30} more`);
+      if (keys && keys.before.join() !== keys.after.join()) console.log(`  release keys: ${keys.before.join(", ") || "none"} → ${keys.after.join(", ") || "none"}`);
+    }
+    if (problems.length) throw new Error(`not signed:\n  - ${problems.join("\n  - ")}`);
+    if (!(await confirm(`Sign ${tag} with key ${id}? [y/N] `))) throw new Error("not signed");
+    const secret = await passphrase(`Passphrase for key ${id}: `);
+    const sealed = { ed25519: readFileSync(keyFile(dir, id, "ed25519"), "utf8"), ml_dsa_65: readFileSync(keyFile(dir, id, "ml_dsa_65"), "utf8") };
+    const signature = signManifest(text, id, sealed, secret);
+    writeFileSync(SIGNATURE_ASSET, signature);
+    const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+    if (token) {
+      await uploadAsset({ tag, name: SIGNATURE_ASSET, bytes: Buffer.from(signature), token });
+      console.log(`Signed and uploaded ${SIGNATURE_ASSET} to ${tag}. Factories can update now.`);
+    } else {
+      console.log(`Signed: ${resolve(SIGNATURE_ASSET)}. Attach it to release ${tag} on GitHub (or set GH_TOKEN and run again).`);
+    }
+  } else if (command === "verify") {
+    const { fetchSignedRelease } = await import(join(home, "server", "workspace", "signed-release.mjs"));
+    const tag = args[0];
+    if (!tag) throw new Error("usage: bin/release verify <tag>");
+    const result = await fetchSignedRelease(tag.replace(/^v/, ""));
+    if (result.error) throw new Error(result.error);
+    console.log(`${tag} is signed by a pinned release key: commit ${result.manifest.commit}`);
   } else if (command === "publish-gate") {
     const [tag, ci, attestation] = args;
     if (!tag || (ci !== "pass" && ci !== "fail") || (attestation !== "present" && attestation !== "absent")) {
@@ -38,7 +171,7 @@ try {
     const decision = publishDecision({ tag, version: FACTORY_VERSION, ciPassed: ci === "pass", attested: attestation === "present" });
     process.stdout.write(decision.publish ? `publish --tag ${decision.tag}\n` : `skip: ${decision.reason}\n`);
   } else {
-    throw new Error("usage: bin/release notes [<version>] | check-tag <tag> | image-inputs | upgrade | publish-gate <tag> <pass|fail> <present|absent>");
+    throw new Error("usage: bin/release notes [<version>] | check-tag <tag> | image-inputs | upgrade | manifest … | publish-gate <tag> <pass|fail> <present|absent> | keygen | sign <tag> | verify <tag>");
   }
 } catch (error) {
   console.error(`release: ${error.message}`);

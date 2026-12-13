@@ -99,7 +99,7 @@ ledger   Print where the ledger is kept: files, sqlite or postgres.
 }
 
 const {
-  DEFAULT_WORKER_IMAGE, FACTORY_VERSION, RESTART_EXIT, childEnv, installCrashHandler, restartPlan, clearRestartMarker, createToken, initRepository, localImageInputs, noteChildEnv, openLauncher, openUpdate, pullReleasedImage, readToken, recordPath, requestLauncher, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile, workerImageInputs, writeRestartMarker,
+  DEFAULT_WORKER_IMAGE, FACTORY_VERSION, RESTART_EXIT, checkPendingUpdate, childEnv, installCrashHandler, restartPlan, clearRestartMarker, createToken, initRepository, localImageInputs, noteChildEnv, openLauncher, openUpdate, pullReleasedImage, readToken, recordPath, requestLauncher, resolveWorkerImage, savedWorkerImage, settleUpdate, stateDirOf, tokenFile, workerImageInputs, writeRestartMarker,
 } = await import(join(home, "server", "workspace", "index.mjs"));
 const jaiphCommand = (process.env.FACTORY_JAIPH ?? "jaiph").split(/\s+/).filter(Boolean);
 
@@ -296,6 +296,9 @@ if (process.env.FACTORY_SUPERVISED !== "1") {
     });
   };
   async function supervise() {
+    // The request is checked against the signed release before anything moves.
+    const checked = await checkPendingUpdate({ stateDir: stateDirOf(process.env, process.env.FACTORY_WORKSPACE) });
+    if (checked.refused) console.error(`jaiph-factory: ${checked.refused}`);
     const update = openUpdate({ home, stateDir: stateDirOf(process.env, process.env.FACTORY_WORKSPACE), env: process.env });
     if (update.refused) console.error(`jaiph-factory: ${update.refused}`);
     if (update.restored) console.error("jaiph-factory: starting the previous version");

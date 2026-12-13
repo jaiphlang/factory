@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { RECORD, backupDir, discard, noteRollback, restoreBackup, snapshot, writeAtomic } from "./update-backup.mjs";
 export { rollbackBackupName } from "./update-backup.mjs";
 import { UPDATES_DIR, asidePath, installPackage, installedVersion, putBack } from "./npm-install.mjs";
+import { fetchSignedRelease } from "./signed-release.mjs";
 
 export const UPDATE_DEADLINE_SECONDS = 120;
 export const RELEASE_TAG = /^v(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})$/;
@@ -171,12 +172,46 @@ function npmCurrent(home) {
   }
 }
 
+// The commit `tag` peels to, fetching that one tag from origin when it is
+// not here yet; null when it cannot be found.
 function tagCommit(home, tag, git) {
+  const peel = () => git(home, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]);
   try {
-    return git(home, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]);
+    return peel();
+  } catch {
+    // Not here yet.
+  }
+  try {
+    git(home, ["fetch", "--no-tags", "--quiet", "origin", `+refs/tags/${tag}:refs/tags/${tag}`]);
+    return peel();
   } catch {
     return null;
   }
+}
+
+// The launcher checks pending-update.json again before it acts on it: the
+// file is in the state directory, which an agent in host isolation can
+// write, so it is trusted for nothing. With the keys of the version that is
+// running, the release must be signed, a checkout request must name the
+// commit its manifest names, and a package request the sha512 it names.
+// Otherwise the request is dropped: { refused } with one sentence, or {}.
+export async function checkPendingUpdate({ stateDir, fetch, keys, verify = fetchSignedRelease }) {
+  const pending = readPending(stateDir);
+  if (pending?.refused) return { refused: pending.refused };
+  if (!pending?.tag) return {};
+  const refuse = (why) => {
+    discard(join(stateDir, PENDING));
+    discard(join(stateDir, UPDATES_DIR));
+    return { refused: `${why}, so this install was not moved.` };
+  };
+  const signed = await verify(pending.tag.slice(1), { ...(fetch ? { fetch } : {}), ...(keys ? { keys } : {}) });
+  if (signed.error) return refuse(signed.error.replace(/\.$/, ""));
+  if (pending.package) {
+    if (pending.sha512 !== signed.manifest.npm.sha512) return refuse(`The update request names another package than the signed release ${pending.tag}`);
+  } else if (pending.commit !== signed.manifest.commit) {
+    return refuse(`The update request names another commit than the signed release ${pending.tag}`);
+  }
+  return {};
 }
 
 function headIs(home, commit, git) {

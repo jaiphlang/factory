@@ -24,9 +24,9 @@ SSH workers are experimental and not offered. Isolation is `docker` or `host`.
 
 ## Updates
 
-Whether an update may proceed is decided from the release's [upgrade manifest](docs/updating.md). A missing, malformed or unattested file refuses the update.
+Every update path makes one check: the release's manifest, `release.json`, must be signed by a key pinned in `release/keys.json` of the running factory, with both Ed25519 and ML-DSA-65. The manifest names the commit, the npm tarball's sha512 and the worker image's digest, so a factory installs only those bytes. The private keys stay on the maintainer's machine, never in CI, so a stolen GitHub or CI credential cannot make a release that factories install ([signing a release](docs/releases.md#signing-a-release)). A missing, malformed or unsigned manifest refuses the update.
 
-An automatic update is off unless `auto_update` is `"patch"` in `factory.json`. It applies only a newer patch, when idle, and only after the release proves who built it: a tag signed by a pinned release key, or a GitHub attestation from the release workflow for that tag and commit. It then moves to that exact commit. Missing tools and no network refuse the update ([Automatic patch updates](docs/updating.md#automatic-patch-updates)).
+An automatic update is off unless `auto_update` is `"patch"` in `factory.json`. It applies only a newer patch, when idle, and only when the tag peels to the commit the signed manifest names. It then moves to that exact commit. No network refuses the update ([Automatic patch updates](docs/updating.md#automatic-patch-updates)).
 
 ## The UI token
 
