@@ -23,9 +23,7 @@ test("the served workflows take the parameters the control plane sends", () => {
     assert.deepEqual(exported[name], params, `factory.jh def ${name} differs from contract.json`);
   }
   // The shipped flows have the optional defs too, so every feature works.
-  // capacity_quota is the exception until the shipped flows adopt it (the two-step rule).
   for (const [name, params] of Object.entries(optional)) {
-    if (name === "capacity_quota" && !(name in exported)) continue;
     assert.deepEqual(exported[name], params, `factory.jh optional def ${name} differs from contract.json`);
   }
 });
