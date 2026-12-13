@@ -8,6 +8,25 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ## [Unreleased]
 
+### Summary
+
+- **A server factory can update itself:** Update in the release banner now works on a global npm install that the factory's user can write, as it already did on a git checkout of a release. The factory downloads the new package and installs it only when its npm provenance verifies for that release tag. The launcher keeps the old package until the new version is healthy and goes back to it otherwise, with the backup.
+- **Releases carry upgrade.json:** Update reads this file to decide what an update needs, and releases did not publish it, so Update refused every release. The release now writes it, attests it and attaches it.
+
+### Manual steps
+
+- A server set up from docs/server-setup.md before this release: reinstall the factory as the factory user with npm install -g --prefix ~/.local @jaiph/factory, then uninstall the one in /usr.
+- Install gh on that server (apt-get install gh). It verifies releases and needs no GitHub login.
+- In that server's systemd unit, delete Environment=FACTORY_SUPERVISED=1 and point ExecStart at /home/factory/.local/bin/jaiph-factory, then daemon-reload and restart.
+
+### All changes
+
+- Release: `bin/release upgrade` writes `upgrade.json` from the tree. It lists the migrations and the shipped files under `flows/`, `skills/` and `scorers/` changed since the previous release tag, and takes the manual steps and the breaking flag from the changelog section's `### Manual steps` and `### Breaking`. The release job checks the file with the factory's own reader, attests it and attaches it to the GitHub release ([releases](docs/releases.md#upgradejson-of-a-release)).
+- Update on an npm install: a global install whose package folder and `bin` the factory's user can write is offered Update and the automatic patch update. The package is verified with `gh attestation verify --bundle` against npm's provenance, signed by `release.yml` at that tag. The launcher installs it with `--ignore-scripts`, with the running package moved aside, and puts that back if the install fails or the new version is not healthy ([updating](docs/updating.md#an-npm-install)).
+- Release verification works without a GitHub login: the factory reads a release's attestations from GitHub's public API and hands them to `gh attestation verify --bundle`. Before, `gh` looked them up itself, which needs `gh auth login`, so a server without one never verified a release: it built the worker image itself, and Update stayed off.
+- Only the launcher of `jaiph-factory start` applies an update. It marks its child with `FACTORY_LAUNCHED=1`. A factory that another supervisor runs with `FACTORY_SUPERVISED=1` no longer offers an Update that nothing would apply; it says why instead.
+- Server setup installs the factory as the `factory` user into `~/.local` and runs `jaiph-factory start` under systemd without `FACTORY_SUPERVISED=1` ([server setup](docs/server-setup.md#step-5-run-the-factory-under-systemd)).
+
 ## [0.1.1] - 2026-12-13
 
 ### Summary

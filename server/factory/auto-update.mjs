@@ -1,9 +1,10 @@
 // The opt-in automatic patch update (factory.json: "auto_update": "patch").
-// Each tick, for a newer patch of this major.minor on a supervised release
-// install, it verifies who built the release (workspace/provenance.mjs),
-// then waits until no run is in flight and writes pending-update.json with
-// the verified commit for the launcher. This process never checks out or
-// runs the new tag. A refusal is one sentence in Activity and on Settings,
+// Each tick, for a newer patch of this major.minor on a release install or a
+// writable global npm install under the factory's launcher, it verifies who
+// built the release (workspace/provenance.mjs, or the package's npm
+// provenance), then waits until no run is in flight and writes
+// pending-update.json for the launcher. This process never checks out,
+// installs or runs the new version. A refusal is one sentence in Activity and on Settings,
 // and is tried again after an hour. See docs/updating.md.
 
 import { allowsAutoUpdate } from "../core/upgrade.mjs";
@@ -38,11 +39,14 @@ export async function driveAutoUpdate(factory, nowMs) {
   const watch = factory.releaseWatch;
   const release = watch?.release;
   if (config.autoUpdate !== true || !release || factory.updateWait) return false;
-  if (watch.kind !== "release" || !watch.supervised || !isNewerPatch(config.version, release.version)) return false;
+  if (!watch.installable() || !watch.supervised || !isNewerPatch(config.version, release.version)) return false;
   if (factory.autoUpdate?.tag !== release.tag) factory.autoUpdate = { tag: release.tag };
   const state = factory.autoUpdate;
   if (state.refused && nowMs - state.at < RETRY_MS) return false;
   if (state.refused) Object.assign(state, { refused: "", proven: null });
+  // An npm package is proven by its npm provenance, which restartForRelease
+  // verifies before it writes the request.
+  if (!state.proven && watch.kind === "npm") state.proven = { via: "npm provenance", commit: null };
   if (!state.proven) {
     state.verifying ??= prove(factory, state).finally(() => { state.verifying = null; });
     return false;
@@ -54,7 +58,7 @@ export async function driveAutoUpdate(factory, nowMs) {
   if (blocker) return refuse(factory, state, blocker);
   if (!allowsAutoUpdate(watch.verified.manifest)) return refuse(factory, state, `${release.tag} needs you (a manual step, a workflow change or a breaking change), so update it yourself.`);
   const { commit } = state.proven;
-  if (!tagStillAt({ home: config.home, tag: release.tag, commit })) return refuse(factory, state, `${release.tag} changed after it was verified, so this version stays in place.`);
+  if (commit && !tagStillAt({ home: config.home, tag: release.tag, commit })) return refuse(factory, state, `${release.tag} changed after it was verified, so this version stays in place.`);
   factory.updateWait = { since: factory.clock.wall(), restarting: true };
   try {
     await restartForRelease(factory, release, commit);
@@ -62,7 +66,8 @@ export async function driveAutoUpdate(factory, nowMs) {
     factory.updateWait = null;
     return refuse(factory, state, `${String(error.message).split("\n")[0]}`);
   }
-  await noteUpdate(factory, `updating to ${release.version} automatically (${state.proven.via}): restarting for the launcher to check out ${commit.slice(0, 12)}`);
+  const next = commit ? `check out ${commit.slice(0, 12)}` : "install the verified package";
+  await noteUpdate(factory, `updating to ${release.version} automatically (${state.proven.via}): restarting for the launcher to ${next}`);
   factory.requestRestart?.();
   return true;
 }

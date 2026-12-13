@@ -56,7 +56,7 @@ function setup({ version = "0.1.1", autoUpdate = true, active = [], blocker = nu
         return gh === "ok" && digest === built ? { status: 0, stderr: "" } : { status: 1, stderr: "no" };
       },
     },
-    releaseWatch: { release: tagOf(version), kind, supervised: true, refreshInstall() {}, blocker: () => blocker, snapshot: () => ({ ...tagOf(version), blocker }), verified: { version, manifest } },
+    releaseWatch: { release: tagOf(version), kind, supervised: true, installable: () => kind === "release" || kind === "npm", refreshInstall() {}, blocker: () => blocker, snapshot: () => ({ ...tagOf(version), blocker }), verified: { version, manifest } },
     restarts: 0,
     requestRestart() { this.restarts += 1; },
     prepareRestart: async () => {},

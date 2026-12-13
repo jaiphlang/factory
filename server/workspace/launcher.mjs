@@ -44,8 +44,11 @@ function ownedSocketDir(socket) {
   return /^jf[0-9a-f]{10}$/.test(basename(dir)) ? dir : "";
 }
 
+// FACTORY_LAUNCHED marks a child of this launcher, the only supervisor that
+// can apply an update and roll it back; FACTORY_SUPERVISED=1 alone may be
+// systemd or a container.
 export function childEnv(env, supervised = "1") {
-  return { ...env, FACTORY_SUPERVISED: supervised };
+  return { ...env, FACTORY_SUPERVISED: supervised, FACTORY_LAUNCHED: supervised };
 }
 
 // A hash of the environment the child is given. The values never leave

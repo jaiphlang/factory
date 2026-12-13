@@ -293,8 +293,8 @@ export function loadConfig(env = process.env) {
     children: [],
     parent: null,
     demo: env.FACTORY_DEMO === "1",
-    // A launcher starts the factory again when it exits with RESTART_EXIT.
-    supervised: env.FACTORY_SUPERVISED === "1",
+    // Restarted on RESTART_EXIT; only our own launcher (launched) applies an update.
+    supervised: env.FACTORY_SUPERVISED === "1", launched: env.FACTORY_SUPERVISED === "1" && env.FACTORY_LAUNCHED === "1",
     tickMs: Number(env.FACTORY_TICK_MS ?? 5000),
     // Until factory.json is read; main.mjs then resolves it with max_agents.
     maxConcurrent: Number(env.FACTORY_MAX_CONCURRENT ?? 4),

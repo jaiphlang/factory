@@ -147,6 +147,19 @@ test("only a supervised, clean release install can update; the others get the no
   assert.equal(installKind(HOME, fakeGit({ tag: "v0.1.0\nv0.1.1" })).kind, "development", "two release tags is not a release install");
 });
 
+test("a global npm install the factory's user can write can update; one it cannot gets the reason", async () => {
+  const home = "/home/factory/.local/lib/node_modules/@jaiph/factory";
+  const notGit = () => { throw new Error("not a git repository"); };
+  const s = stand();
+  const w = await started({ ...s, home, git: notGit, npmBlocker: () => null, run: gh() });
+  assert.equal(w.snapshot().install, "npm");
+  assert.equal(w.snapshot().can_update, true);
+  assert.equal(s.asked.some(({ url }) => url.endsWith("/upgrade.json")), true, "the manifest is verified for npm too");
+  const locked = await started({ ...stand(), home, git: notGit, npmBlocker: () => "This install is in /usr, which the factory's user cannot write.", run: gh() });
+  assert.equal(locked.snapshot().can_update, false);
+  assert.match(locked.snapshot().blocker, /cannot write/);
+});
+
 test("when the checkout moves onto a release, the install is read again and the manifest verified", async () => {
   let checkout = { branch: "main", tag: "" };
   const git = (cwd, args) => fakeGit(checkout)(cwd, args);

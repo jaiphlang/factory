@@ -33,6 +33,7 @@ export {
 export { SIGNERS_FILE, isNewerPatch, signedTagAccepted, tagStillAt, verifyProvenance } from "./provenance.mjs";
 export { ReleaseWatch, installKind } from "./release-check.mjs";
 export { checkNpmRelease, detectInstall, npmUpdate, updateCheckEnabled } from "./npm-update.mjs";
+export { fetchVerifiedPackage, npmUpdateBlocker } from "./npm-install.mjs";
 export { Repo, commitFactoryFile, sha256 } from "./repo.mjs";
 export { CRASH_EXIT, installCrashHandler, restartPlan, takeCrashNote, writeCrashNote } from "./crash.mjs";
 export { RemoteRuns } from "./remote-runs.mjs";

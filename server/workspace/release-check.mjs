@@ -3,12 +3,14 @@
 // with its changelog, and the one reason Update is off, if there is one.
 // The daily check is one GET of the public GitHub Releases document; see
 // docs/updating.md for what is sent. update_check: false sends nothing, and
-// neither does the demo. Update is offered only on a supervised, clean
-// release install whose upgrade.json verifies by its release attestation.
+// neither does the demo. Update is offered only under the factory's own
+// launcher, on a clean release install or a global npm install the factory's
+// user can write, when upgrade.json verifies by its release attestation.
 
 import { execFile, execFileSync } from "node:child_process";
 
 import { refuseUpgradeFrom, upgradeSummary } from "../core/upgrade.mjs";
+import { npmUpdateBlocker } from "./npm-install.mjs";
 import { detectInstall, offeredVersion, registryHeaders } from "./npm-update.mjs";
 import { RELEASE_REPOSITORY, fetchAttestedUpgrade, getFollowing } from "./release.mjs";
 import { RELEASE_TAG, releaseTag } from "./update.mjs";
@@ -23,10 +25,9 @@ const defaultGit = (cwd, args) => execFileSync("git", args, { cwd, encoding: "ut
 const KIND_REASON = {
   dirty: "This install has local changes, so it is not updated from here. Discard them to update.",
   development: "This install follows a branch, not a release, so update it with git.",
-  npm: "This install came from npm, so update it with npm.",
   other: "This install is not a git checkout of a release, so update it where you installed it.",
 };
-const UNSUPERVISED = "Start the factory with jaiph-factory start to update from here: it restarts the factory after the update.";
+const UNSUPERVISED = "Start the factory with jaiph-factory start, without FACTORY_SUPERVISED=1, to update from here: its launcher installs the update and goes back if the new version is not healthy.";
 
 // release: detached at exactly one vX.Y.Z with no changes to tracked files;
 // dirty: that, with changes; development: any other git checkout; npm; other.
@@ -61,9 +62,10 @@ export function readRelease(document, current) {
 }
 
 export class ReleaseWatch {
-  constructor({ home, version, enabled = true, supervised = false, log = () => {}, fetch = globalThis.fetch, run, git = defaultGit, timers = true }) {
-    Object.assign(this, { home, version, enabled, supervised, log, fetch, run, git, timers });
+  constructor({ home, version, stateDir, enabled = true, supervised = false, log = () => {}, fetch = globalThis.fetch, run, git = defaultGit, npmBlocker = npmUpdateBlocker, timers = true }) {
+    Object.assign(this, { home, version, stateDir, enabled, supervised, log, fetch, run, git, npmBlocker, timers });
     this.kind = "other";
+    this.npmBlocked = null;
     this.tag = null;
     this.release = null;
     this.verified = null;
@@ -115,10 +117,16 @@ export class ReleaseWatch {
   refreshInstall() {
     try {
       ({ kind: this.kind, tag: this.tag } = installKind(this.home, this.git));
+      this.npmBlocked = this.kind === "npm" ? this.npmBlocker(this.home) : null;
     } catch {
       this.kind = "other";
       this.tag = null;
     }
+  }
+
+  // A clean release checkout, or a global npm install the user can write.
+  installable() {
+    return this.kind === "release" || (this.kind === "npm" && !this.npmBlocked);
   }
 
   // The install kind again and, for a release that could be installed here,
@@ -131,7 +139,7 @@ export class ReleaseWatch {
   async verify() {
     this.refreshInstall();
     const release = this.release;
-    if (!release || this.kind !== "release" || !this.supervised) return;
+    if (!release || !this.installable() || !this.supervised) return;
     if (this.verified?.version === release.version && !this.verified.error) return;
     const result = await fetchAttestedUpgrade(release.version, { fetch: this.fetch, run: this.run });
     this.verified = { version: release.version, ...result };
@@ -162,7 +170,8 @@ export class ReleaseWatch {
   // The one plain reason Update is off, or null.
   blocker() {
     if (!this.release) return null;
-    if (this.kind !== "release") return KIND_REASON[this.kind] ?? KIND_REASON.other;
+    if (this.kind === "npm" && this.npmBlocked) return this.npmBlocked;
+    if (!this.installable()) return KIND_REASON[this.kind] ?? KIND_REASON.other;
     if (!this.supervised) return UNSUPERVISED;
     if (this.verified?.version !== this.release.version) return "The update is still being verified.";
     if (this.verified.error) return this.verified.error;

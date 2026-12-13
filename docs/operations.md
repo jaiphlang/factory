@@ -5,8 +5,9 @@
 ## Run the factory under a supervisor
 
 1. Have systemd, a container restart policy, or another supervisor start `jaiph-factory start` (or `demo`).
-2. Set [`FACTORY_SUPERVISED=1`](configuration.md) in that process's environment so the factory itself does not wrap a child launcher.
-3. Configure the supervisor to start the process again whenever it exits with an error: status 75 (a restart it asked for), 70 (a crash), or any other. `Restart=on-failure` in systemd, or `restart: unless-stopped` for a container.
+2. Configure the supervisor to start the process again whenever it exits with an error. `Restart=on-failure` in systemd, or `restart: unless-stopped` for a container.
+
+The launcher of `jaiph-factory start` runs the factory in a child process, restarts it, and is the only part that can apply a release update and roll it back ([updating](updating.md#the-release-check)). To run the factory without that launcher, set [`FACTORY_SUPERVISED=1`](configuration.md) and have your supervisor start it again on any error status: 75 (a restart it asked for), 70 (a crash), or any other. Update is then off.
 
 `jaiph-factory start` and `demo` already do this when you run them yourself: they set the variable on a child process and start it again on 75 and after a crash ([crashes and hangs](#crashes-and-hangs)).
 

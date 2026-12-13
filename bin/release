@@ -8,6 +8,8 @@
 //   bin/release image-inputs        the hash the worker image is labelled with
 //   bin/release publish-gate <tag> <pass|fail> <present|absent>
 //                                   publish --tag latest|next, or skip: <reason>
+//   bin/release upgrade             upgrade.json of this checkout, against the
+//                                   previous release tag (needs the tags)
 
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -25,6 +27,9 @@ try {
     console.log(FACTORY_VERSION);
   } else if (command === "image-inputs") {
     console.log(workerImageInputs(home));
+  } else if (command === "upgrade") {
+    const { upgradeManifestFor } = await import(join(home, "server", "workspace", "upgrade-manifest.mjs"));
+    process.stdout.write(upgradeManifestFor({ home, version: FACTORY_VERSION, changelog: readFileSync(join(home, "CHANGELOG.md"), "utf8") }));
   } else if (command === "publish-gate") {
     const [tag, ci, attestation] = args;
     if (!tag || (ci !== "pass" && ci !== "fail") || (attestation !== "present" && attestation !== "absent")) {
@@ -33,7 +38,7 @@ try {
     const decision = publishDecision({ tag, version: FACTORY_VERSION, ciPassed: ci === "pass", attested: attestation === "present" });
     process.stdout.write(decision.publish ? `publish --tag ${decision.tag}\n` : `skip: ${decision.reason}\n`);
   } else {
-    throw new Error("usage: bin/release notes [<version>] | check-tag <tag> | image-inputs | publish-gate <tag> <pass|fail> <present|absent>");
+    throw new Error("usage: bin/release notes [<version>] | check-tag <tag> | image-inputs | upgrade | publish-gate <tag> <pass|fail> <present|absent>");
   }
 } catch (error) {
   console.error(`release: ${error.message}`);

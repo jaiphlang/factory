@@ -3,14 +3,15 @@
 // and is read from memory. This file is what Update does: wait until no run
 // is in flight, hold back new work while it waits, give up after 30 minutes,
 // pull the release's worker image pin under Docker isolation, then write
-// pending-update.json and restart for the launcher to check out the tag.
+// pending-update.json and restart for the launcher to check out the tag, or,
+// on an npm install, to install the package this process verified.
 // It never stops a run. See docs/updating.md.
 
 import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ActionError } from "../core/errors.mjs";
-import { ReleaseWatch, prefetchReleasedImage } from "../workspace/index.mjs";
+import { ReleaseWatch, fetchVerifiedPackage, prefetchReleasedImage } from "../workspace/index.mjs";
 
 export const UPDATE_WAIT_MS = 30 * 60 * 1000;
 const GAVE_UP = "The update waits until no run is in flight. It stopped holding back new work after 30 minutes; press Update to wait again.";
@@ -20,7 +21,7 @@ export function startReleaseWatch(factory, options = {}) {
   const { config } = factory;
   if (config.demo || config.updateCheck === false) return null;
   factory.releaseWatch = new ReleaseWatch({
-    home: config.home, version: config.version, supervised: config.supervised, log: (line) => factory.log(line), ...options,
+    home: config.home, version: config.version, supervised: config.launched === true, stateDir: config.stateDir, log: (line) => factory.log(line), ...options,
   }).start();
   return factory.releaseWatch;
 }
@@ -101,22 +102,34 @@ async function applyUpdate(factory, wait) {
     wait.restarting = false;
     return stop(`${String(error.message).split("\n")[0]}`);
   }
-  await noteUpdate(factory, `updating to ${release.version}: restarting for the launcher to check it out`);
+  await noteUpdate(factory, `updating to ${release.version}: restarting for the launcher to ${watch.kind === "npm" ? "install" : "check out"} it`);
   factory.requestRestart?.();
   return true;
 }
 
 // Pulls the worker image pin under Docker isolation, then writes the request
 // for the launcher (the caller restarts). With `commit` (the automatic update) the
-// launcher moves to that exact commit, not to the tag name.
+// launcher moves to that exact commit, not to the tag name. An npm install
+// downloads the package and verifies its provenance first; the request names
+// that file and its digest, and a package that does not verify stops here.
 export async function restartForRelease(factory, release, commit) {
+  const options = factory.releaseOptions ?? {};
+  const request = { tag: release.tag };
+  if (factory.releaseWatch?.kind === "npm") {
+    const verified = await fetchVerifiedPackage({ version: release.version, stateDir: factory.config.stateDir, ...options });
+    if (verified.error) throw new Error(verified.error);
+    Object.assign(request, { package: verified.file, sha512: verified.sha512 });
+    await noteUpdate(factory, `downloaded the npm package of ${release.version}; its provenance verified`);
+  } else if (commit) {
+    request.commit = commit;
+  }
   if (factory.config.isolation === "docker") {
-    const pin = await prefetchReleasedImage({ version: release.version, ...(factory.releaseOptions ?? {}) });
+    const pin = await prefetchReleasedImage({ version: release.version, ...options });
     if (pin.note) factory.log(pin.note);
     if (pin.pulled) await noteUpdate(factory, `pulled the worker image of ${release.version}`);
   }
   await factory.prepareRestart("update");
   const file = join(factory.config.stateDir, "pending-update.json");
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(commit ? { tag: release.tag, commit } : { tag: release.tag })}\n`);
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(request)}\n`);
   renameSync(`${file}.tmp`, file);
 }

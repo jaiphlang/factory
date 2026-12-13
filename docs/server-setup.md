@@ -62,7 +62,8 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get -y full-upgrade
 # minisign verifies the signature of the Jaiph release.
-apt-get install -y git rsync curl build-essential unattended-upgrades docker.io docker-buildx caddy minisign
+# gh verifies the attestations of factory releases; it needs no GitHub login.
+apt-get install -y git rsync curl build-essential unattended-upgrades docker.io docker-buildx caddy minisign gh
 
 id factory >/dev/null 2>&1 || adduser --disabled-password --gecos "" factory
 install -d -m 700 -o factory -g factory /home/factory/.ssh
@@ -76,8 +77,9 @@ ufw allow OpenSSH
 ufw --force enable
 
 command -v node >/dev/null || { curl -fsSL https://deb.nodesource.com/setup_22.x | bash -; apt-get install -y nodejs; }
-npm install -g @jaiph/factory
 usermod -aG docker factory
+# The factory goes into ~/.local as its own user, so it can update itself.
+su - factory -c 'npm install -g --prefix ~/.local @jaiph/factory'
 
 # Jaiph 0.16.4 is the version in the worker image of factory 0.1.0.
 su - factory -c 'curl -fsSL https://jaiph.org/install | bash && ~/.local/bin/jaiph use 0.16.4'
@@ -197,7 +199,7 @@ set -euo pipefail
 GITLAB_API=https://gitlab.com/api/v4
 PROJECT=myapp
 APP_DIR="/home/factory/$PROJECT"
-FACTORY_BIN="$(command -v jaiph-factory)"
+FACTORY_BIN=/home/factory/.local/bin/jaiph-factory
 
 read -rsp "Claude token: " claude_token; echo
 read -rsp "GitLab project access token: " gitlab_token; echo
@@ -215,7 +217,6 @@ Wants=network-online.target
 User=factory
 WorkingDirectory=$APP_DIR
 EnvironmentFile=/etc/jaiph-factory.env
-Environment=FACTORY_SUPERVISED=1
 Environment=PATH=/home/factory/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=$FACTORY_BIN start --workspace $APP_DIR --isolation docker
 Restart=on-failure
@@ -228,7 +229,9 @@ systemctl enable --now jaiph-factory
 echo "Login link: http://127.0.0.1:7433/#token=$(cat "$APP_DIR/.jaiph/factory/state/token")"
 ```
 
-The first start builds or pulls the worker image, which takes a few minutes, and `journalctl -u jaiph-factory -f` shows its progress. The unit follows [Run the factory under a supervisor](operations.md#run-the-factory-under-a-supervisor). On your laptop, run `ssh -N factory-vps` and open the login link. You should see the Floor.
+The first start builds or pulls the worker image, which takes a few minutes, and `journalctl -u jaiph-factory -f` shows its progress. The unit follows [Run the factory under a supervisor](operations.md#run-the-factory-under-a-supervisor). systemd starts the launcher of `jaiph-factory start`, and the launcher runs the factory. That is what lets **Update** in the release banner install a new version and go back to the old one if it is not healthy ([updating](updating.md#the-release-check)).
+
+**A server set up before 0.1.2** has the factory in `/usr`, which only root can write, and `FACTORY_SUPERVISED=1` in the unit, so Update is off. To move it, as root: `apt-get install -y gh`, then `su - factory -c 'npm install -g --prefix ~/.local @jaiph/factory'`, then `npm uninstall -g @jaiph/factory`, then in `/etc/systemd/system/jaiph-factory.service` delete the `FACTORY_SUPERVISED=1` line and set `ExecStart` to `/home/factory/.local/bin/jaiph-factory start …` with the same flags, then `systemctl daemon-reload && systemctl restart jaiph-factory`. On your laptop, run `ssh -N factory-vps` and open the login link. You should see the Floor.
 
 ## Step 6. Serve the web app on the loopback address
 

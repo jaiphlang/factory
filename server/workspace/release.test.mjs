@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fetchReleasedWorkerImage, parseWorkerImage, prefetchReleasedImage, publishDecision, pullReleasedImage, releaseAssetUrl, releaseNotes } from "./release.mjs";
+import { fetchReleasedWorkerImage, parseWorkerImage, prefetchReleasedImage, publishDecision, pullReleasedImage, releaseAssetUrl, releaseNotes, verifyAttestation } from "./release.mjs";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const asset = (fields = {}) => JSON.stringify({ version: "0.1.0", image: "ghcr.io/jaiphlang/factory-worker", digest: DIGEST, inputs: "0123456789abcdef", ...fields });
@@ -145,4 +145,25 @@ test("the pin is read through GitHub's 302 to the file, and a 404 is no pin", as
   assert.deepEqual(none, { pin: false, pulled: false });
   const loop = await fetchReleasedWorkerImage("0.1.0", { fetch: async () => ({ status: 302, ok: false, headers: { get: () => "http://insecure.example.invalid/x" } }) });
   assert.match(loop.error, /a redirect left https/);
+});
+
+test("the attestations are read from GitHub's public API, so gh needs no login; a failed read leaves the lookup to gh", async () => {
+  const digest = `sha256:${"a".repeat(64)}`;
+  const subject = `oci://ghcr.io/jaiphlang/factory-worker@${digest}`;
+  const asked = [];
+  let bundle = "";
+  const run = async (command, args) => {
+    const at = args.indexOf("--bundle");
+    bundle = at === -1 ? "" : (await import("node:fs")).readFileSync(args[at + 1], "utf8");
+    return { status: 0 };
+  };
+  const fetch = async (url) => {
+    asked.push(url);
+    return { ok: true, status: 200, json: async () => ({ attestations: [{ bundle: { one: 1 } }, { bundle: { two: 2 } }] }) };
+  };
+  assert.equal(await verifyAttestation({ subject, version: "0.1.2", run, fetch }), null);
+  assert.deepEqual(asked, [`https://api.github.com/repos/jaiphlang/factory/attestations/${digest}`]);
+  assert.equal(bundle, '{"one":1}\n{"two":2}\n');
+  assert.equal(await verifyAttestation({ subject, version: "0.1.2", run, fetch: async () => ({ ok: false, status: 403 }) }), null);
+  assert.equal(bundle, "", "gh looks the attestation up itself");
 });

@@ -29,8 +29,8 @@ The rules every workflow keeps, checked by `test/release.test.mjs`:
 
 The human does this; everything after the tag is CI.
 
-1. Set the version in `package.json` and add its section to `CHANGELOG.md` (`## 0.2.0`), in one pull request.
-2. Check the notes: `bin/release notes` prints exactly what the release will say.
+1. Set the version in `package.json` and add its section to `CHANGELOG.md` (`## 0.2.0`), in one pull request. Anything an owner has to do by hand goes under `### Manual steps` in that section, and a breaking change under `### Breaking` ([upgrade.json](#upgradejson-of-a-release)).
+2. Check the notes: `bin/release notes` prints exactly what the release will say, and `bin/release upgrade` prints its `upgrade.json`.
 3. After it merges, tag the merge commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
 
 [.github/workflows/release.yml](../.github/workflows/release.yml) then runs:
@@ -38,9 +38,21 @@ The human does this; everything after the tag is CI.
 | Job | Permissions | What it does |
 |---|---|---|
 | `CI` | read | All of `ci.yml` on the tagged commit. Nothing below runs unless it passes. |
-| `Worker image` | packages, attestations | Refuses a tag that is not `v` plus the `package.json` version, or a version with no changelog section. Builds the image for amd64 and arm64, pushes `ghcr.io/<owner>/factory-worker:<version>`, writes `worker-image.json`, and attests the image and that file. |
-| `GitHub release` | contents | Creates the release for the tag, with the changelog section as notes and `worker-image.json` as an asset. A version with a `-` (`0.2.0-rc.1`) is a prerelease. |
+| `Worker image` | packages, attestations | Refuses a tag that is not `v` plus the `package.json` version, a version with no changelog section, or an `upgrade.json` the factory would refuse. Builds the image for amd64 and arm64, pushes `ghcr.io/<owner>/factory-worker:<version>`, writes `worker-image.json` and `upgrade.json`, and attests the image and both files. |
+| `GitHub release` | contents | Creates the release for the tag, with the changelog section as notes and `worker-image.json` and `upgrade.json` as assets. A version with a `-` (`0.2.0-rc.1`) is a prerelease. |
 | `npm` | id-token | Publishes to npm with provenance when the tag, CI and the attestation agree. A prerelease uses `next`; a stable version uses `latest`. See [npm](#npm). |
+
+## upgrade.json of a release
+
+A factory's Update reads the release's `upgrade.json` ([the file](updating.md#the-file)) and trusts it only through its attestation. `bin/release upgrade` writes it from the tagged tree, compared with the newest release tag before it:
+
+- `migrations`: the numbered migrations in `server/migrations/` that the previous release did not have;
+- `workflow_changes`: one line per file under `flows/`, `skills/` or `scorers/` added, changed or removed since then, at most 20;
+- `manual_steps`: the items under `### Manual steps` in the version's changelog section;
+- `breaking`: true when that section has a `### Breaking` heading with items;
+- `upgrades_from`: `UPGRADES_FROM` in [server/workspace/upgrade-manifest.mjs](../server/workspace/upgrade-manifest.mjs). Raise it in the release that can no longer migrate an older factory.
+
+A prerelease has no `upgrade.json`, because Update reads only release versions. The job fetches the whole history so the previous tag is there.
 
 ## The worker image of a release
 
@@ -79,4 +91,4 @@ The `npm` job runs after the image is attested and the GitHub release exists. It
 
 What `npm install` gets is the `files` list in `package.json`: `bin/`, `server/`, `web/`, `flows/`, `docker/`, `demo/`, `skills/`, `contract.json`, `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `README.md`, `docs/` and `factory.config.json`. `factory.config.json` has to be in the package: `init` copies it, and a repository with no `factory.json` is read from it. Tests, `.jaiph` and `.github` are not in the package. Unit tests (`*.test.mjs`) and `fixtures` directories inside `server/` and `web/` are omitted by the `.npmignore` in those directories, because a `files` list replaces a root `.npmignore`. Every `*.test.jh` under `flows/` stays in the package: `init` copies that tree with no filter, and a workflow edit lands only when `jaiph test flows` passes.
 
-**Before a tag should publish,** configure the trusted publisher on npmjs.com for the package `@jaiph/factory` (the npm organization `jaiph` owns the `@jaiph` scope): GitHub Actions, organization or user `jaiphlang`, repository `factory`, workflow filename `release.yml`. Leave the environment empty. The first publish may need to be done by hand, from a checkout of the tag, to create the package. After that, pushing a `v*` tag publishes. The update check tells an npm install the npm command for a newer version, and it never moves a git checkout ([Updating](updating.md#an-npm-install)).
+**Before a tag should publish,** configure the trusted publisher on npmjs.com for the package `@jaiph/factory` (the npm organization `jaiph` owns the `@jaiph` scope): GitHub Actions, organization or user `jaiphlang`, repository `factory`, workflow filename `release.yml`. Leave the environment empty. The first publish may need to be done by hand, from a checkout of the tag, to create the package. After that, pushing a `v*` tag publishes. A global npm install that the factory's user can write updates itself from the published package after verifying its provenance; any other npm install is told the npm command ([Updating](updating.md#an-npm-install)).

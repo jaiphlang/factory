@@ -123,7 +123,7 @@ export async function pullReleasedImage({ image, want, version, fetch = globalTh
   };
   if (released.error) return refuse(released.error);
   if (released.inputs !== want) return refuse("it was built from another docker/Dockerfile");
-  const unverified = await verifyAttestation({ subject: `oci://${released.reference}`, version, run });
+  const unverified = await verifyAttestation({ subject: `oci://${released.reference}`, version, run, fetch });
   if (unverified) return refuse(unverified);
   log(`jaiph-factory: pulling the attested worker image of release v${version}: ${released.reference}`);
   if (run("docker", ["pull", released.reference], { inherit: true }).status !== 0) return refuse("docker pull failed");
@@ -137,13 +137,50 @@ export async function pullReleasedImage({ image, want, version, fetch = globalTh
 // (an oci:// reference or a file) for tag v<version>. null when it holds,
 // else one plain reason. Missing gh, offline and a bad attestation all fail.
 // With `tag` and `commit` it also pins the ref and the source commit the
-// attestation was built from.
-export async function verifyAttestation({ subject, version, run = runCommand, tag, commit }) {
+// attestation was built from. With `bundle` it reads the attestation from that
+// file (npm's provenance of the package, digested with `digestAlg`). Without
+// one, given `fetch`, it reads the attestations from GitHub's public API first,
+// because gh's own lookup needs `gh auth login`; when that read fails, gh looks
+// them up itself.
+export async function verifyAttestation({ subject, version, run = runCommand, tag, commit, bundle, digestAlg, fetch }) {
   const pins = tag && commit ? ["--source-ref", `refs/tags/${tag}`, "--source-digest", commit] : [];
-  const verify = await run("gh", ["attestation", "verify", subject, "--repo", RELEASE_REPOSITORY, "--cert-identity", releaseSigner(version), ...pins], { timeout: 120000 });
+  const fetched = bundle ? null : await publicBundle(subject, fetch);
+  const file = bundle ?? fetched?.file;
+  const from = file ? ["--bundle", file, ...(digestAlg ? ["--digest-alg", digestAlg] : [])] : [];
+  let verify;
+  try {
+    verify = await run("gh", ["attestation", "verify", subject, "--repo", RELEASE_REPOSITORY, "--cert-identity", releaseSigner(version), ...pins, ...from], { timeout: 120000 });
+  } finally {
+    fetched?.dispose();
+  }
   if (verify.error?.code === "ENOENT") return "gh is not installed, so its attestation cannot be verified";
   if (verify.status !== 0) return `its attestation did not verify (${lastLine(verify.stderr || verify.error?.message) || `gh exited ${verify.status}`})`;
   return null;
+}
+
+// The digest gh will check `subject` by: an oci:// reference's, or a file's sha256.
+function subjectDigest(subject) {
+  if (subject.startsWith("oci://")) return subject.split("@")[1] ?? "";
+  return `sha256:${createHash("sha256").update(readFileSync(subject)).digest("hex")}`;
+}
+
+// The public attestations of `subject` in RELEASE_REPOSITORY as a bundle file
+// for gh, or null when they cannot be read.
+async function publicBundle(subject, fetch) {
+  if (!fetch) return null;
+  try {
+    const digest = subjectDigest(subject);
+    if (!/^sha256:[0-9a-f]{64}$/.test(digest)) return null;
+    const answer = await fetch(`https://api.github.com/repos/${RELEASE_REPOSITORY}/attestations/${digest}`, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(10000) });
+    if (!answer?.ok) return null;
+    const bundles = ((await answer.json())?.attestations ?? []).map((entry) => entry?.bundle).filter(Boolean);
+    if (!bundles.length) return null;
+    const dir = mkdtempSync(join(tmpdir(), "factory-attestation-"));
+    writeFileSync(join(dir, "bundle.jsonl"), `${bundles.map((entry) => JSON.stringify(entry)).join("\n")}\n`);
+    return { file: join(dir, "bundle.jsonl"), dispose: () => rmSync(dir, { recursive: true, force: true }) };
+  } catch {
+    return null;
+  }
 }
 
 // The pin of release v<version> on this machine, before the launcher asks
@@ -154,7 +191,7 @@ export async function prefetchReleasedImage({ version, fetch = globalThis.fetch,
   const released = await fetchReleasedWorkerImage(version, { fetch });
   if (released.status === 404) return { pin: false, pulled: false };
   if (released.error) return { pin: true, pulled: false, note: released.error };
-  const unverified = await verifyAttestation({ subject: `oci://${released.reference}`, version, run });
+  const unverified = await verifyAttestation({ subject: `oci://${released.reference}`, version, run, fetch });
   if (unverified) return { pin: true, pulled: false, note: `the worker image of release v${version} was not pulled: ${unverified}` };
   if ((await run("docker", ["pull", released.reference], { timeout: 15 * 60 * 1000 })).status !== 0) return { pin: true, pulled: false, note: `the worker image of release v${version} was not pulled: docker pull failed` };
   return { pin: true, pulled: true, reference: released.reference };
@@ -179,7 +216,7 @@ export async function fetchAttestedUpgrade(version, { fetch = globalThis.fetch, 
   try {
     const file = join(dir, UPGRADE_ASSET);
     writeFileSync(file, text);
-    const unverified = await verifyAttestation({ subject: file, version, run });
+    const unverified = await verifyAttestation({ subject: file, version, run, fetch });
     if (unverified) return fail(unverified);
   } finally {
     rmSync(dir, { recursive: true, force: true });

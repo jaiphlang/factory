@@ -87,7 +87,7 @@ async function attestedImage({ tag, commit, fetch, run }) {
   try {
     const file = join(dir, WORKER_IMAGE_ASSET);
     writeFileSync(file, text);
-    const refused = await verifyAttestation({ subject: file, version, run, tag, commit });
+    const refused = await verifyAttestation({ subject: file, version, run, tag, commit, fetch });
     if (refused === null) return null;
     return refused.startsWith("gh is not installed") ? "absent" : "failed";
   } finally {
