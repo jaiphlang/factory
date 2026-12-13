@@ -3628,6 +3628,7 @@ button .key-hint.off,
   position: absolute;
   top: var(--space-12);
   right: var(--space-16);
+  border-radius: 999px;
 }
 /* The summary closes the panel, in the issue list's small muted line. */
 #ready-to-ship .ship-lines {
@@ -3640,7 +3641,23 @@ button .key-hint.off,
 }
 /* Ship: a regular button (as Approve), coloured by .btn-ship. */
 button.ship-landed .ship-rocket {
+  display: inline-block;
   line-height: 1;
+}
+/* On hover the rocket grows and shakes; transforms leave the button's size alone. */
+@keyframes ship-rocket-shake {
+  0%, 100% { transform: scale(1.3) rotate(0) translate(0, 0); }
+  25% { transform: scale(1.3) rotate(-12deg) translate(-1px, 0); }
+  50% { transform: scale(1.3) rotate(10deg) translate(1px, -1px); }
+  75% { transform: scale(1.3) rotate(-6deg) translate(0, 1px); }
+}
+button.ship-landed:hover:not(:disabled) .ship-rocket {
+  transform: scale(1.3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.ship-landed:hover:not(:disabled) .ship-rocket {
+    animation: ship-rocket-shake 0.5s ease-in-out infinite;
+  }
 }
 
 /* Priority tag with a menu of the other priorities */
