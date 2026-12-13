@@ -164,6 +164,45 @@ export script save_stdin = python3'''
 # fits in a prompt without hitting ARG_MAX.
 export script tail_lines = 'tail -n "${1:-120}"'
 
+# Prints the failing tests in node --test TAP output on stdin: each `not ok`
+# line and its YAML block (location, error, expected, actual), without the
+# timing noise. Parents that fail only because a subtest did are left out.
+# At most 10 tests and 20 lines each, then "... and N more failing tests".
+# Prints nothing when the input has no failing test (not TAP output).
+export script failing_tests = python3'''
+  import re
+  import sys
+
+  max_tests, max_lines = 10, 20
+  tests = []
+  current = None
+  indent = 0
+  for raw in sys.stdin.read().splitlines():
+      match = re.match(r"^(\s*)not ok \d+", raw)
+      if match:
+          current = [raw.strip()]
+          indent = len(match.group(1))
+          tests.append(current)
+          continue
+      if current is None:
+          continue
+      if re.match(r"^\s*(ok \d+|# |\d+\.\.\d+)", raw) and len(raw) - len(raw.lstrip()) <= indent:
+          current = None
+          continue
+      text = raw.strip()
+      if text in ("---", "...") or text.startswith("duration_ms:") or not text:
+          continue
+      current.append(raw[indent + 2:] if raw.startswith(" " * (indent + 2)) else text)
+
+  tests = [t for t in tests if not any("subtestsFailed" in line for line in t)]
+  for test in tests[:max_tests]:
+      if len(test) > max_lines:
+          test = test[:max_lines] + ["  ..."]
+      print("\n".join(test))
+  if len(tests) > max_tests:
+      print(f"... and {len(tests) - max_tests} more failing tests")
+'''
+
 export script file_nonempty = 'test -s "$1"'
 
 # Uncommitted state of the workspace (the factory's clone). Read-only flows

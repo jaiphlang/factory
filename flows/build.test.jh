@@ -3,8 +3,10 @@
 # the work kept; any other failure is not.
 #
 import "./build.jh" as build
+import "./lib/common.jh" as common
 
 script read_answer = 'cat "$1"'
+
 script temp_path = 'mktemp -u /tmp/build-answer.XXXXXX'
 
 def restated(problem) {
@@ -22,4 +24,67 @@ test "an answer outside the schema is asked for again" {
 test "a failure that is not about the answer's shape is not restated" {
   const out = restated("claude stopped on a usage limit") allow_failure
   expect_contain out "usage limit"
+}
+
+script tap_output = python3'''
+  import sys
+
+  n = int(sys.argv[1])
+  lines = ["TAP version 13"]
+  for i in range(1, 30):
+      lines += [f"# Subtest: passing {i}", f"ok {i} - passing {i}", "  ---", "  duration_ms: 0.1", "  ..."]
+  for i in range(n):
+      lines += [
+          f"# Subtest: broken {i}",
+          f"not ok {30 + i} - broken {i}",
+          "  ---",
+          "  duration_ms: 0.2",
+          f"  location: '/repo/server/thing{i}.test.mjs:12:3'",
+          "  failureType: 'testCodeFailure'",
+          f"  error: 'expected {i} to equal 99'",
+          "  code: 'ERR_ASSERTION'",
+          "  ...",
+      ]
+  lines += ["1.." + str(29 + n), "# tests 31", "# pass 29", f"# fail {n}"]
+  print("\n".join(lines))
+'''
+
+def report_for(failures) {
+  const out = tap_output(failures)
+  return build.failure_report(out)
+}
+
+def failing_for(failures) {
+  const out = tap_output(failures)
+  const failing = stdin out -> common.failing_tests()
+  return failing
+}
+
+def report_for_text(text) {
+  return build.failure_report(text)
+}
+
+test "the repair prompt lists each failing test with its file and message before the tail" {
+  const report = report_for("2")
+  expect_contain report "The failing tests:"
+  expect_contain report "not ok 30 - broken 0"
+  expect_contain report "location: '/repo/server/thing0.test.mjs:12:3'"
+  expect_contain report "error: 'expected 1 to equal 99'"
+  expect_contain report "Last lines of their output:"
+  expect_contain report "# fail 2"
+}
+
+test "a run with more failures than the cap lists the cap and a more line" {
+  const failing = failing_for("13")
+  expect_contain failing "not ok 39 - broken 9"
+  expect_not_contain failing "not ok 40 - broken 10"
+  expect_contain failing "... and 3 more failing tests"
+  expect_not_contain failing "duration_ms"
+}
+
+test "output that is not TAP gives the tail alone, with no empty heading" {
+  const report = report_for_text("Error: cannot find module")
+  expect_contain report "Last lines of their output:"
+  expect_contain report "cannot find module"
+  expect_not_contain report "The failing tests:"
 }

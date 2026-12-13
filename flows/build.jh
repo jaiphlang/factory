@@ -132,6 +132,26 @@ export def build_verify(dir, check_cmd, id) {
   }
 }
 
+# The repair prompt's account of a failed test run: the failing tests when
+# the output is TAP, then the last lines of the output.
+export def failure_report(failure) {
+  const failing = stdin failure -> common.failing_tests()
+  const tail = stdin failure -> common.tail_lines("150")
+  if failing == "" {
+    return """
+      Last lines of their output:
+      ${tail}
+    """
+  }
+  return """
+    The failing tests:
+    ${failing}
+
+    Last lines of their output:
+    ${tail}
+  """
+}
+
 # Runs the affected tests and lets the builder repair failures, up to
 # run.recover_limit attempts. A repair answers with its scores and
 # excerpts again (a typed answer, as the build's), and they replace the
@@ -148,7 +168,7 @@ def verify(id, dir, check_cmd, title, model, effort, answer) {
     fail "no check command is configured; the factory does not build without one"
   }
   build_verify(dir, check_cmd, id) recover (failure) {
-    const tail = stdin failure -> common.tail_lines("150")
+    const report = failure_report(failure)
     logerr "Affected tests failed; asking the builder to repair."
     const repaired = prompt """
       <role>
@@ -166,8 +186,7 @@ def verify(id, dir, check_cmd, title, model, effort, answer) {
       The tests that cover your change failed. The factory runs the full
       check later, in Integrate.
 
-      Last lines of their output:
-      ${tail}
+      ${report}
 
       Find the root cause and fix it in the task directory. Fix the code,
       not the test, unless the test itself encodes a wrong expectation.

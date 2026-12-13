@@ -10,6 +10,7 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ### Summary
 
+- **Build repairs name the failing tests:** when the affected tests fail, the builder's repair prompt lists each failing test with its file and error before the output tail (first 10 failures).
 - **One signed release check:** every update path now checks one file, the release's `release.json`, signed by the maintainer with both Ed25519 and ML-DSA-65 (post-quantum, FIPS 204). It covers the update itself, the automatic update, the worker image and the npm package. The manifest names the commit, the npm tarball's sha512 and the worker image's digest, so a factory installs exactly those bytes. The keys are on the maintainer's machine, not in CI, so a stolen GitHub or CI credential cannot make a release that factories install. The check is `node:crypto` only: `gh`, `ssh-keygen` and the GitHub attestation lookup are no longer used.
 - **Node 24 or newer:** the post-quantum signature needs the OpenSSL that Node 24 bundles.
 
