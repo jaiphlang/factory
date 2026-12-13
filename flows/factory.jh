@@ -62,8 +62,12 @@ config {
 
 # Read one new issue and decide: plan it, split it, ask the requester a
 # question, or decline it. Read-only. Returns JSON {status: planned | split
-# | needs_info | declined, reason, question, form, tasks}. `context` holds
-# earlier answers or feedback, or "".
+# | needs_info | declined, reason, question, form, tasks}.
+# id: issue id
+# title: issue title
+# body: issue body
+# context: earlier answers or feedback, or ""
+# readings: capacity JSON from usage.read, or ""
 export def triage(id, title, body, context, readings) {
   return triage_stage.main(id, title, body, context, readings)
 }
@@ -73,37 +77,61 @@ export def triage(id, title, body, context, readings) {
 # reason, question}, and with built also {base_sha, files, insertions,
 # deletions, check, confidence_score, confidence_reason, confidence_note,
 # assumptions, key_changes}. The change is published as the artifact
-# changes.patch. `feedback`
-# is requested changes or ""; `prior_patch` is the path of the previous
-# attempt's patch or "". `tier` is "deep" up to agents.jh's deep_up_to_safety
-# and "quick" above it, by the issue's safety; `effort` is triage's choice.
+# changes.patch.
+# id: issue id
+# title: issue title
+# plan: approved plan text
+# feedback: requested changes, or ""
+# check_cmd: check command to run after the change
+# prior_patch: path of the previous attempt's patch, or ""
+# tier: "deep" or "quick", by the issue's safety
+# effort: triage's effort choice
+# readings: capacity JSON from usage.read, or ""
 export def build(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings) {
   return build_stage.main(id, title, plan, feedback, check_cmd, prior_patch, tier, effort, readings)
 }
 
 # Change the factory's own workflows from a written instruction. The agent
-# may read the whole repository and change only .jaiph/. Returns the same
-# shape as build.
+# may read the whole repository and change only .jaiph/ and the workflows
+# directory. Returns the same shape as build.
+# id: issue id
+# instruction: written instruction for the workflow edit
+# feedback: requested changes, or ""
+# prior_patch: path of the previous attempt's patch, or ""
+# readings: capacity JSON from usage.read, or ""
 export def rewire(id, instruction, feedback, prior_patch, readings) {
   return rewire_stage.main(id, instruction, feedback, prior_patch, readings)
 }
 
 # Review the builder's patch on the commit it was built on, right after
-# the build, so several reviews run at once. `tests` is the builder's
-# outcome of the tests that cover the change; `tier` is the build's, and
-# the review runs on the other. Returns {status: approve | reject |
-# unsure, reason, summary, notes, quality_score, quality_note,
+# the build, so several reviews run at once. Returns {status: approve |
+# reject | unsure, reason, summary, notes, quality_score, quality_note,
 # confidence_agreement, key_changes}; key_changes [] keeps the builder's.
+# id: issue id
+# title: issue title
+# plan: approved plan text
+# patch: path of the builder's patch
+# base_sha: commit the patch was built on
+# tests: builder's outcome of the tests that cover the change
+# tier: the build's tier; the review runs on the other
+# effort: the build's effort
+# readings: capacity JSON from usage.read, or ""
 export def review(id, title, plan, patch, base_sha, tests, tier, effort, readings) {
   return review_stage.main(id, title, plan, patch, base_sha, tests, tier, effort, readings)
 }
 
 # The merge queue: replay approved patches onto base_sha, resolve a
 # conflict with an agent, run the full tests once, bisect a failing batch,
-# and commit each passing patch. `ids`, `patches` (patch files) and `plans`
-# (plan files) hold one line per issue, in landing order. Returns {status,
-# commits, base_sha, failed_id, output, changed, bundle}; the landed
-# commits are the artifact landed.bundle.
+# and commit each passing patch. Returns {status, commits, base_sha,
+# failed_id, output, changed, bundle}; the landed commits are the artifact
+# landed.bundle.
+# ids: one issue id per line, in landing order
+# patches: one patch file path per line, in landing order
+# plans: one plan file path per line, in landing order
+# base_sha: commit to replay onto
+# tier: "deep" or "quick"
+# effort: effort for conflict recovery
+# readings: capacity JSON from usage.read, or ""
 export def integrate(ids, patches, plans, base_sha, tier, effort, readings) {
   const chosen = agents.tier(tier)
   const backend = agents.backend_for(chosen, readings)
@@ -122,15 +150,21 @@ def integrate_on(backend, model, ids, patches, plans, base_sha, effort) {
 # Host def: the Ship button and Ship schedules run it; the steps are in
 # ship.jh. The first line above is the button's subtitle. Returns JSON
 # {status: shipped | refused | failed, commit, steps, reason}.
+# commit: commit to ship (the clone's head)
+# target: path of your checkout
+# branch: branch your checkout must be on
 export def ship(commit, target, branch) {
   return ship_stage.main(commit, target, branch)
 }
 
-# Bring your main (commit `upstream` of `branch`, fetched into the clone)
-# into the factory's clone with linear history: fast-forward, or rebase the
-# unshipped commits with an agent's recover on a conflict. Returns JSON
-# {status: in-sync | fast-forwarded | rebased | unresolved, head,
-# rewritten, summary, bundle}; the factory moves the clone.
+# Bring your main into the factory's clone with linear history: fast-forward,
+# or rebase the unshipped commits with an agent's recover on a conflict.
+# Returns JSON {status: in-sync | fast-forwarded | rebased | unresolved,
+# head, rewritten, summary, bundle}; the factory moves the clone.
+# upstream: tip commit of the branch fetched into the clone
+# branch: branch name being synced
+# feedback: recovery feedback, or ""
+# readings: capacity JSON from usage.read, or ""
 export def sync(upstream, branch, feedback, readings) {
   return sync_stage.main(upstream, branch, feedback, readings)
 }
@@ -138,17 +172,24 @@ export def sync(upstream, branch, feedback, readings) {
 # Undo a landed issue's commit: drop it when it is unshipped, else return
 # the inverse patch. Returns JSON {status: undone | needs_change, rewritten,
 # patch, …}; the factory moves the clone or files the patch.
+# id: issue id
+# commit: landed commit to undo
+# shipped: "yes" when that commit has already shipped, else ""
+# readings: capacity JSON from usage.read, or ""
 export def undo(id, commit, shipped, readings) {
   return undo_stage.main(id, commit, shipped, readings)
 }
 
 # Host def. Commit files edited in the UI (under .jaiph/ only) after
 # validating the workflows. Returns JSON {commit, files}.
+# source_dir: directory of edited files to commit
+# message: commit message
 export def save_files(source_dir, message) {
   return save_flow.save_files(source_dir, message)
 }
 
 # Host def. Can agents take work now? Returns JSON {ok, why, tiers, readings}.
+# credentials: agent credential names the control plane handed over
 export def capacity(credentials) {
   return capacity_flow.read(credentials)
 }
@@ -159,6 +200,7 @@ export def selfcheck() {
 }
 
 # Prove the agent backend is reachable with one tiny prompt.
+# readings: capacity JSON from usage.read, or ""
 export def agent_ping(readings) {
   return runtime.agent_ping(readings)
 }
@@ -166,12 +208,22 @@ export def agent_ping(readings) {
 # Answer a question for the Help page's assistant. The agent gets no
 # tools, no MCP servers and no permission to run or write. Returns JSON
 # {answer}. Optional in contract.json.
+# question: the user's question
+# history: prior turns, or ""
+# context: page or factory context, or ""
+# readings: capacity JSON from usage.read, or ""
 export def ask(question, history, context, readings) {
   return assistant.main(question, history, context, readings)
 }
 
 # Diagnose a run the watchdog flagged as hung, with the quick tier and no
 # agent tools. Returns JSON {diagnosis, action, details}. Optional.
+# symptom: why the watchdog flagged the run
+# run_id: hung run id
+# run_def: def the run was executing
+# issue: related issue id, or ""
+# tail: recent run log tail
+# readings: capacity JSON from usage.read, or ""
 export def doctor(symptom, run_id, run_def, issue, tail, readings) {
   return doctor_flow.main(symptom, run_id, run_def, issue, tail, readings)
 }
@@ -180,21 +232,30 @@ export def doctor(symptom, run_id, run_def, issue, tail, readings) {
 # base_sha to commits that change the workflows (Integrate's, a sync's or
 # an undo's): validate them, and roll the clone back to base_sha when they
 # are invalid. Returns JSON {commit}.
+# id: issue or run id for the validation
+# base_sha: commit to roll back to when the workflows are invalid
 export def validate_landed(id, base_sha) {
   return land_step.validate_landed(id, base_sha)
 }
 
 # Customization: the GitHub import. Schedule it with "worker": "host" (the
 # token and the factory's API are there). Files the open issues of
-# `project` carrying `label` through the factory's API and, with write_back
+# project carrying label through the factory's API and, with write_back
 # "yes", comments on each imported issue once it ends. Returns {summary}.
+# project: GitHub owner/repo
+# label: label that marks issues for import
+# trusted_authors: authors allowed to import, or ""
+# write_back: "yes" to comment on imported issues when they end, else "no"
 export def import_github_issues(project, label, trusted_authors, write_back) {
   return github.import_issues(project, label, trusted_authors, write_back)
 }
 
 # Customization: the GitLab import, the same for gitlab.com or a self-managed
-# instance. Schedule it with "worker": "host". `project` is a group/name path
-# or a numeric id. Returns {summary}.
+# instance. Schedule it with "worker": "host". Returns {summary}.
+# project: GitLab group/name path or numeric id
+# label: label that marks issues for import
+# trusted_authors: authors allowed to import, or ""
+# write_back: "yes" to comment on imported issues when they end, else "no"
 export def import_gitlab_issues(project, label, trusted_authors, write_back) {
   return gitlab.import_issues(project, label, trusted_authors, write_back)
 }
@@ -203,36 +264,47 @@ export def import_gitlab_issues(project, label, trusted_authors, write_back) {
 # the factory files every finding for triage as an "audit:<source>" issue,
 # which never merges without a person.
 #
-# Scheduled security audit. profile: quick | standard | deep. Read-only.
+# Scheduled security audit. Read-only.
+# profile: quick | standard | deep
+# budget: how many findings or files the agent may open
+# scope: what to examine, e.g. "whole repository"
+# readings: capacity JSON from usage.read, or ""
 export def security_audit(profile, budget, scope, readings) {
   return security_flow.main(profile, budget, scope, readings)
 }
 
 # Scheduled documentation parity audit. Read-only; returns findings.
+# docs_paths: space-separated doc paths to check
+# readings: capacity JSON from usage.read, or ""
 export def docs_parity(docs_paths, readings) {
   return docs_flow.main(docs_paths, readings)
 }
 
 # Scheduled dependency audit: known vulnerabilities and risky drift.
+# readings: capacity JSON from usage.read, or ""
 export def dependency_audit(readings) {
   return improvement.dependency_audit(readings)
 }
 
-# Scheduled code health audit. focus example: "src/". Read-only.
+# Scheduled code health audit. Read-only.
+# focus: path or topic to examine, e.g. "src/"
+# readings: capacity JSON from usage.read, or ""
 export def code_health(focus, readings) {
   return improvement.code_health_audit(focus, readings)
 }
 
 # Weekly improvement audit: a script mines run journals into a redacted
-# digest, then a read-only agent reports findings. budget is how many runs
-# it may open to confirm a pattern. window is days of history, "" for 7.
-# Returns findings.
+# digest, then a read-only agent reports findings. Returns findings.
+# budget: how many runs the agent may open to confirm a pattern
+# window: days of history, "" for 7
+# readings: capacity JSON from usage.read, or ""
 export def improvement_audit(budget, window, readings) {
   return improvement.main(budget, window, readings)
 }
 
-# Scheduled chaos check. It cannot run in the agent container: there it
+# Scheduled chaos check. It cannot run in the agent container; there it
 # returns no findings and says why.
+# readings: capacity JSON from usage.read, or ""
 export def chaos_check(readings) {
   return chaos.main(readings)
 }
