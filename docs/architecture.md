@@ -39,7 +39,7 @@ Imports point only downward. A file outside a package imports only that package'
 
 The HTTP layer never imports the factory: `main.mjs` hands it the objects it needs. The factory never imports the ledger: it receives the store.
 
-Start checks the schema and runs migrations in [server/boot.mjs](../server/boot.mjs) before it reads factory.json and before the workers start, so a renamed key is what that read sees. [main.mjs](../server/main.mjs) calls it and stays the composition root. The migrations are [server/migrations/](../server/migrations/). A factory.json migration commits the rewritten file; a workflow migration opens one issue and leaves the workflow files unchanged ([Updating](updating.md#migrations)).
+Start checks the schema and runs migrations in [server/boot.mjs](../server/boot.mjs) before it reads factory.json and before the workers start, so a renamed key is what that read sees. [main.mjs](../server/main.mjs) calls it and stays the composition root. The migrations are [server/migrations/](../server/migrations/). A factory.json migration commits the rewritten file; a workflow migration opens upgrade issue(s) and leaves the workflow files unchanged ([Updating](updating.md#migrations)).
 
 The server loads nothing from `web/` except the shared files listed in `SHARED` in `test/architecture.test.mjs`: leaves that import nothing, so the browser and the server run the same code. Today that is `web/lib/fuzzy.js`, the palette's fuzzy match, which the ledger's issue search uses to rank ids and titles, and `web/lib/settle-fold.js`, which folds a triage settle into one History and Activity row.
 
