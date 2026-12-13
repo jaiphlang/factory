@@ -8,6 +8,8 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
 ### Summary
 
 - **A server factory can update itself:** Update in the release banner now works on a global npm install that the factory's user can write, as it already did on a git checkout of a release. The factory downloads the new package and installs it only when its npm provenance verifies for that release tag. The launcher keeps the old package until the new version is healthy and goes back to it otherwise, with the backup.
@@ -25,6 +27,9 @@ The release workflow publishes the section of a version as its release notes ([d
 - Update on an npm install: a global install whose package folder and `bin` the factory's user can write is offered Update and the automatic patch update. The package is verified with `gh attestation verify --bundle` against npm's provenance, signed by `release.yml` at that tag. The launcher installs it with `--ignore-scripts`, with the running package moved aside, and puts that back if the install fails or the new version is not healthy ([updating](docs/updating.md#an-npm-install)).
 - Release verification works without a GitHub login: the factory reads a release's attestations from GitHub's public API and hands them to `gh attestation verify --bundle`. Before, `gh` looked them up itself, which needs `gh auth login`, so a server without one never verified a release: it built the worker image itself, and Update stayed off.
 - Only the launcher of `jaiph-factory start` applies an update. It marks its child with `FACTORY_LAUNCHED=1`. A factory that another supervisor runs with `FACTORY_SUPERVISED=1` no longer offers an Update that nothing would apply; it says why instead.
+- Capacity: a build whose test output named a test after a usage limit ("a prompt that failed on a usage limit …") was read as an agent hitting its usage limit. The factory then marked a provider with quota as out of it and held all work. Lines a test runner prints are no longer read for this.
+- Capacity: a provider marked out of quota now empties only the tiers the capacity check chose it for. Work on those tiers waits, the others go on, and the status names no agent for an emptied tier. Before, it held all agent work and still showed that agent.
+- Tests: `npm test`, and so CI, now runs `server/boot.test.mjs` and the web tests under `web/`, which no run picked up. Three had gone stale and are fixed: the start-up refusal tests still treated schema 9 as newer than the current one, and two web tests named a removed function and an old label. A factory build whose affected tests include `boot.test.mjs` no longer fails on them.
 - Server setup installs the factory as the `factory` user into `~/.local` and runs `jaiph-factory start` under systemd without `FACTORY_SUPERVISED=1` ([server setup](docs/server-setup.md#step-5-run-the-factory-under-systemd)).
 
 ## [0.1.1] - 2026-12-13

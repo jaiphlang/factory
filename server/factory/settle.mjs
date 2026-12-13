@@ -8,7 +8,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { PATCH_MAX_BYTES, inspectPatch, takeKeyChanges, workflowPaths } from "../core/patch.mjs";
-import { clip, megabytes } from "../core/text.mjs";
+import { clip, hitUsageLimit, megabytes } from "../core/text.mjs";
 import { DEFAULT_FLOWS, forbiddenPaths, recordPatch } from "./patch-record.mjs";
 import { noteRunDir, runKey } from "./run-dir.mjs";
 import { copyIncomplete, waitsForWriter, whereLooked } from "./settle-wait.mjs";
@@ -19,7 +19,6 @@ export { DEFAULT_FLOWS };
 const MAX_INTERRUPTIONS = 3;
 // What the worker reports for a run whose service process died with it.
 const SERVICE_EXITED = /service process exited/i;
-const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit your [a-z ]*limit|out of (extra )?usage|quota exceeded|credit balance is too low/i;
 // What Jaiph reports when an agent's answer does not match a typed
 // prompt's `returns` schema. Jaiph fails the step and does not retry it.
 const SCHEMA_MISMATCH = /prompt response (?:field|missing required field)|prompt returned invalid JSON/;
@@ -57,7 +56,7 @@ export async function requeueInterrupted(factory, issue, stage, message) {
 export async function failIssue(factory, issue, stage, message) {
   const key = stageKey(stage);
   const { from } = STAGES[key];
-  if (key !== "land" && USAGE_LIMIT.test(message) && issue.limit_retries < 3) {
+  if (key !== "land" && hitUsageLimit(message) && issue.limit_retries < 3) {
     // Not the issue's fault. Put it back in line and read capacity again
     // before anything else starts, so the workflows can pick an agent with
     // room.

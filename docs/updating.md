@@ -25,9 +25,9 @@ A release update takes its own copy first, including `version.json`; see [Rollba
 Start prints one sentence and does not start:
 
 - A failed migration: `Migration 0002-state-keys failed (disk full), the backup at <path> was restored, and the factory did not start.` The id, the error and the backup path are the real ones. If restoring also fails, the sentence names both errors and says the factory did not start.
-- A newer schema: `This ledger is schema 9, which is newer than this factory's schema 8, so the factory did not start.` The numbers are the real ones.
+- A newer schema: `This ledger is schema 10, which is newer than this factory's schema 9, so the factory did not start.` The numbers are the real ones.
 - An unreadable `version.json`: `<path> cannot be read, so the factory did not start.`
-- Opening an older ledger other than at start: `This ledger is schema 0, which is older than this factory's schema 8, so it was not opened; start the factory to migrate it.`
+- Opening an older ledger other than at start: `This ledger is schema 0, which is older than this factory's schema 9, so it was not opened; start the factory to migrate it.`
 
 An update that cannot proceed prints one sentence and leaves the checkout where it is. The upgrade.json sentences are under [Reading it](#reading-it) and [A factory that is too old](#a-factory-that-is-too-old). A development checkout: `This is a development checkout, so it was not moved to v0.2.0.` A failed rollback names the tag, the reason and the backup path, and does not change the backup.
 

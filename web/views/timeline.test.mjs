@@ -60,12 +60,12 @@ test("an old issue with no field-change entries still renders its state history"
   assert.doesNotMatch(node.textContent, /priority |tier |effort |risk |after /);
 });
 
-test("an Approved note that starts with risk still renders as Approved", () => {
+test("an approval note that starts with risk still renders as the approval", () => {
   const node = timeline(issue([
     { at: "2026-01-01T00:00:00Z", from: "reviewed", to: "approved", by: "agent",
       note: "risk 2 is within your threshold, agent recommends landing, guardrails pass: landing without review" },
   ]));
-  assert.match(node.textContent, /Approved/);
+  assert.match(node.textContent, /Changes approved/);
   assert.match(node.textContent, /risk 2 is within your threshold/);
   assert.doesNotMatch(node.textContent, /risk 2 → approved/);
 });

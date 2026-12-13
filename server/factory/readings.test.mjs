@@ -105,6 +105,21 @@ test("a prompt that failed on a usage limit marks its provider out of quota and 
   assert.equal(usage(factory, NOW + OUT_OF_QUOTA_MS).state, "holding", "time alone does not end the mark");
 });
 
+test("a provider out of quota empties only the tiers it was chosen for; the others keep working", async () => {
+  const dir = runsDir([events("c9", "build", [["cursor", NOW - 10 * MINUTE, 3, 1]])]);
+  const issue = { id: "I-0505", runs: [{ run_id: "c9" }] };
+  const factory = fakeFactory({ dir, issues: [issue], keys: { c9: "2026-11-27~10-00-00-factory.jh" } });
+  await capacityExhausted(factory, "build of I-0505 stopped on a usage limit; reading capacity again", NOW);
+  assert.ok(factory.store.state.out_of_quota.cursor);
+  // The next reading still picks Cursor for deep work: it cannot see the failed prompt.
+  factory.store.state.usage = { ...factory.store.state.usage, at: iso(NOW), ok: true, stale: false, why: "", tiers: { deep: "cursor:grok-4.7", quick: "claude:sonnet" } };
+  const open = usage(factory, NOW);
+  assert.equal(open.state, "open", "quick work goes on");
+  assert.deepEqual(open.last.tiers, { deep: "", quick: "claude:sonnet" }, "the status no longer names Cursor for deep work");
+  assert.equal(open.last.why, "Cursor is out of quota");
+  assert.equal(factory.store.state.usage.tiers.deep, "cursor:grok-4.7", "the stored reading is left as read");
+});
+
 test("a provider out of quota is probed with one ping, which ends the mark or renews it", async () => {
   const factory = fakeFactory();
   const sent = [];

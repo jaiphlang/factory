@@ -106,10 +106,11 @@ test("a failing migration restores the backup and refuses to start", async () =>
 
 test("a newer schema refuses to start and is not snapshotted", async () => {
   const state = stageOld();
-  writeFileSync(join(state, "version.json"), `${JSON.stringify({ schema_version: 9, factory_version: "9.0.0" }, null, 2)}\n`);
+  const newer = CURRENT_SCHEMA + 1;
+  writeFileSync(join(state, "version.json"), `${JSON.stringify({ schema_version: newer, factory_version: "99.0.0" }, null, 2)}\n`);
   const before = files(state);
   const error = await openLedger({ stateDir: state, factoryVersion: version }).then(() => null, (caught) => caught);
-  assert.equal(error.message, newerSchemaMessage(9));
+  assert.equal(error.message, newerSchemaMessage(newer));
   assert.deepEqual(files(state), before);
   assert.equal(existsSync(join(state, "backups")), false);
 });
@@ -150,12 +151,15 @@ test("a snapshot named by an in-progress update is kept past the newest five", a
   assert.equal(names.length, 6);
 });
 
+// The page's example numbers stay put as migrations are added; the wording is what must match.
+const wording = (sentence) => new RegExp(sentence.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\d+/g, "\\d+"));
+
 test("the documented start-up refusals match the sentences start prints", () => {
   const updating = readFileSync(join(root, "docs", "updating.md"), "utf8");
   assert.match(updating, /Migration 0002-state-keys failed \(disk full\), the backup at/);
   assert.match(updating, /the backup at <path> was restored, and the factory did not start\./);
-  assert.equal(updating.includes(newerSchemaMessage(9)), true);
-  assert.equal(updating.includes(olderSchemaMessage(0)), true);
+  assert.match(updating, wording(newerSchemaMessage(CURRENT_SCHEMA + 1)));
+  assert.match(updating, wording(olderSchemaMessage(0)));
   assert.match(updating, /cannot be read, so the factory did not start\./);
   assert.match(updating, /Only the last five snapshots are kept/);
 });

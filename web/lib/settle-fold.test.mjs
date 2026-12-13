@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { foldSettle, settleLine, stripRiskNote } from "./settle-fold.js";
+import { foldSettle, settleLine, stripRatingNote } from "./settle-fold.js";
 
 const field = (field, to, by = "triage") => ({ kind: "field", entry: { by, field, from: "", to } });
 const state = (to, note = "planned") => ({ kind: "state", entry: { by: "agent", to, note } });
 
-test("stripRiskNote drops a trailing (risk N) and leaves other notes", () => {
-  assert.equal(stripRiskNote("planned; plan needs approval (risk 7)"), "planned; plan needs approval");
-  assert.equal(stripRiskNote("triage needs an answer"), "triage needs an answer");
-  assert.equal(stripRiskNote(undefined), undefined);
+test("stripRatingNote drops a trailing (safety N), or (risk N) from before safety, and leaves other notes", () => {
+  assert.equal(stripRatingNote("planned; plan needs approval (safety 4)"), "planned; plan needs approval");
+  assert.equal(stripRatingNote("planned; plan needs approval (risk 7)"), "planned; plan needs approval");
+  assert.equal(stripRatingNote("triage needs an answer"), "triage needs an answer");
+  assert.equal(stripRatingNote(undefined), undefined);
 });
 
 test("settleLine is the note, then risk, priority, tier, effort, after", () => {

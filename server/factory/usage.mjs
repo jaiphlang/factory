@@ -13,7 +13,7 @@
 // one small probe (agent_ping) is sent to it every OUT_OF_QUOTA_MS, rather
 // than letting every waiting run find out at once.
 
-import { clip } from "../core/text.mjs";
+import { clip, hitUsageLimit } from "../core/text.mjs";
 import { runKey } from "./run-dir.mjs";
 import { lastSucceeded, spend } from "./spend.mjs";
 import { safetyTier } from "./agent-policy.mjs";
@@ -25,9 +25,6 @@ const PROBE_FRESH_MS = 15 * 60 * 1000;
 const REFRESH_MS = 5 * 60 * 1000;
 // How often a provider out of quota is probed with one agent_ping.
 export const OUT_OF_QUOTA_MS = 30 * 60 * 1000;
-// A failed run whose text says it hit a usage limit (settle.mjs reads the
-// same words).
-const USAGE_LIMIT = /usage limit|session limit|rate.?limit|limit reached|hit your [a-z ]*limit|out of (extra )?usage|quota exceeded|credit balance is too low/i;
 
 // The names (never the values) of the agent credentials the workers get,
 // so the workflows can tell that an API key stands in for a stored login.
@@ -73,20 +70,31 @@ export async function settleQuotaProbe(factory, entry, status, text) {
   if (status === "succeeded") {
     delete marks[provider];
     factory.log(`${provider} answered the quota probe; it takes work again`);
-  } else if (USAGE_LIMIT.test(String(text))) {
+  } else if (hitUsageLimit(text)) {
     marks[provider] = new Date().toISOString();
   }
   factory.store.state.out_of_quota = marks;
   await factory.store.saveState();
 }
 
-// While an agent the capacity check chose for a tier is out of quota, the
-// gate holds: the reading did not see what the failed prompt did.
-function quotaHold(factory, last, now) {
+// The capacity check reads usage on the host and does not see what a failed
+// prompt did, so it can still choose a provider that is out of quota. That
+// agent is taken off its tier here: work on that tier waits (tierFull) while
+// the other tiers go on, and the gate holds only when no tier has an agent
+// left. null when no chosen agent is out.
+function withoutOutOfQuota(factory, last, now) {
   const out = outOfQuota(factory, now);
-  const chosen = new Set(Object.values(last?.tiers ?? {}).map((agent) => String(agent).split(":")[0]).filter(Boolean));
-  const names = [...chosen].filter((provider) => out[provider]);
-  return names.map((provider) => `${provider[0].toUpperCase()}${provider.slice(1)} is out of quota`).join("; ");
+  const tiers = { ...(last?.tiers ?? {}) };
+  const names = new Set();
+  for (const [tier, agent] of Object.entries(tiers)) {
+    const provider = String(agent).split(":")[0];
+    if (!provider || !out[provider]) continue;
+    tiers[tier] = "";
+    names.add(provider);
+  }
+  if (!names.size) return null;
+  const why = [...names].map((provider) => `${provider[0].toUpperCase()}${provider.slice(1)} is out of quota`).join("; ");
+  return { ...last, ok: Object.values(tiers).some(Boolean), tiers, why };
 }
 
 // The tier a piece of work runs on, as agents.jh chooses it: triage and
@@ -116,8 +124,7 @@ export function usage(factory, now = Date.now()) {
   let last = factory.store.state.usage;
   const age = last ? now - Date.parse(last.at) : Infinity;
   const probing = factory.store.state.active.some((entry) => entry.def === "capacity");
-  const hold = enabled && last?.ok ? quotaHold(factory, last, now) : "";
-  if (hold) last = { ...last, ok: false, why: hold };
+  if (enabled && last?.ok) last = withoutOutOfQuota(factory, last, now) ?? last;
   let state = "open";
   if (!enabled) state = "off";
   else if (!last || (last.ok && age >= PROBE_FRESH_MS)) state = "unknown";
