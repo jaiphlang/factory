@@ -305,15 +305,23 @@ function runCommand(command, args, cwd, { keep = false } = {}) {
   });
 }
 
-// The test files node --test reports as failed: top-level "not ok" lines
-// name the file.
+// The test files node --test reports as failed. With several files, TAP's
+// "not ok" line names the test, and the file is in its `location:` line; a
+// file that failed as a whole (it would not load) is named on the line itself.
 export function failedFiles(output, files) {
   const failed = new Set();
+  const fileOf = (text) => files.find((candidate) => text === candidate || text.endsWith(`/${candidate}`));
+  let open = false;
   for (const line of String(output).split("\n")) {
-    const match = /^not ok \d+ - (.+)$/.exec(line);
-    if (!match) continue;
-    const name = match[1].trim();
-    const file = files.find((candidate) => name === candidate || name.endsWith(`/${candidate}`));
+    const result = /^(not ok|ok) \d+ - (.+)$/.exec(line);
+    if (result) {
+      open = result[1] === "not ok";
+      const named = open && fileOf(result[2].trim());
+      if (named) failed.add(named);
+      continue;
+    }
+    const location = open && /^\s+location: '(.+?):\d+:\d+'$/.exec(line);
+    const file = location && fileOf(location[1]);
     if (file) failed.add(file);
   }
   return [...failed];
@@ -323,15 +331,23 @@ export function failedFiles(output, files) {
 // load. A file that failed is run again on its own; only a failure that
 // repeats alone fails the Build, so a timing flake does not send the patch
 // back for a repair it does not need. The full check still runs in Integrate.
+// A test that hangs fails after this long, with its name, instead of holding
+// the whole Build until its time budget runs out and the run is killed.
+// FACTORY_TEST_TIMEOUT_MS overrides it (the tests of this module use one second).
+export const TEST_TIMEOUT_MS = 5 * 60 * 1000;
+
 async function runTests(root, files) {
-  const first = await runCommand(process.execPath, ["--test", ...files], root, { keep: true });
+  const limit = Number(process.env.FACTORY_TEST_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_TEST_TIMEOUT_MS) : TEST_TIMEOUT_MS;
+  // TAP on every Node: failedFiles reads its "not ok" lines (Node 24 prints spec when not on a terminal).
+  const NODE_TEST = ["--test", "--test-reporter=tap", `--test-timeout=${limit}`];
+  const first = await runCommand(process.execPath, [...NODE_TEST, ...files], root, { keep: true });
   if (first.code === 0) return 0;
   const failed = failedFiles(first.output, files);
   if (failed.length === 0) return first.code;
   process.stdout.write(`\nrerunning alone, to tell a real failure from load: ${failed.join(", ")}\n`);
   const still = [];
   for (const file of failed) {
-    const again = await runCommand(process.execPath, ["--test", file], root);
+    const again = await runCommand(process.execPath, [...NODE_TEST, file], root);
     if (again.code !== 0) still.push(file);
   }
   if (still.length) {

@@ -262,6 +262,24 @@ test("Build runs the affected tests and not the full check", async () => {
   }
 });
 
+test("a test that hangs fails after the time limit, with its file named, instead of holding the Build", () => {
+  const root = committed();
+  try {
+    write(root, "server/leaf.mjs", "// touched\nexport const value = 1;\n");
+    write(root, "server/mid.test.mjs", "import test from \"node:test\";\nimport \"./mid.mjs\";\ntest(\"hangs\", () => new Promise(() => {}));\n");
+    const started = Date.now();
+    const env = { ...process.env, FACTORY_TEST_TIMEOUT_MS: "1000" };
+    delete env.NODE_TEST_CONTEXT;
+    const run = spawnSync(process.execPath, [PROGRAM, "run", root], { cwd: root, encoding: "utf8", timeout: 60000, env });
+    assert.notEqual(run.status, 0, run.stdout + run.stderr);
+    assert.ok(Date.now() - started < 30000, "it did not wait for the hang");
+    assert.match(run.stdout, /still failing alone: server\/mid\.test\.mjs/);
+    assert.match(run.stdout, /timed out after 1000ms|cancelled/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a package.json change in Build runs nothing and logs one line", async () => {
   const root = committed();
   const scratch = join(root, "scratch");

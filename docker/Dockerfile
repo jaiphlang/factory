@@ -21,7 +21,7 @@
 # tag and digest together; the launcher rebuilds when this file changes.
 
 ARG JAIPH_RUNTIME=ghcr.io/jaiphlang/jaiph-runtime:0.16.4@sha256:0facf0e25b58aaf183ae7dbfa9e0232ab5aa3602bc26eca8ad4bad7b265fa01c
-ARG NODE_IMAGE=node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+ARG NODE_IMAGE=node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 
 FROM ${NODE_IMAGE} AS node
 

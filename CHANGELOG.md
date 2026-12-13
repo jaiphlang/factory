@@ -24,6 +24,8 @@ The release workflow publishes the section of a version as its release notes ([d
 - For factories before this release, the release still writes, attests and attaches `worker-image.json` and `upgrade.json`. A later release drops them.
 - Signing checks the release against the maintainer's own checkout before it signs: the commit must be on their local `main`, the released tarball must hold exactly the files `npm pack` makes from that commit, the image must come from that commit's Dockerfile, and changes since the previous release under `.github/`, `docker/` or in `release/keys.json` need an explicit flag. It always asks at a terminal. Private keys are sealed with scrypt and AES-256-GCM.
 - The launcher checks `pending-update.json` again against the signed release before it moves anything, and installs a private copy of the package it hashed. A checkout request must name the signed commit; the tag is fetched when it is not yet in the checkout.
+- Worker image: Node 24.24.0 (from 22.23.5), so the checks that run in it can verify release signatures.
+- Affected tests in Build: each test fails after 5 minutes (`FACTORY_TEST_TIMEOUT_MS`), naming its file, instead of holding the Build until its 90-minute budget ends. The runner asks for TAP output on every Node, and finds a failed test's file from its `location:` line, so a failure is run again alone, as intended, to tell it from load.
 - The package ships `npm-shrinkwrap.json` (it replaces `package-lock.json`), so its dependencies install at the versions and hashes the signed tarball pins.
 
 ## [0.1.2] - 2026-12-13
