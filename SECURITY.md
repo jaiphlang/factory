@@ -20,7 +20,7 @@ SSH workers are experimental and not offered. Isolation is `docker` or `host`.
 - **The Claude credential is visible to the agents.** That is inherent.
 - **A prompt-injected agent can still write a bad patch.** The guardrails, the reviewing agent, and your review are the defence; none is a proof.
 - **The container shares the host kernel.**
-- **Write-back to a public tracker.** For an author not in `trusted_authors`, the factory comments only a fixed sentence for how the issue ended, never agent text, so a public author cannot steer repository or host content onto the tracker. Comments for trusted authors include the agent's summary and are clipped to 1500 characters.
+- **Write-back to a public tracker.** The rule holds per issue. An issue with an untrusted origin (an author not in `trusted_authors`, or a trusted issue that inherited an untrusted mark) gets only a fixed sentence for how it ended, never agent text, so untrusted input cannot steer repository or host content onto the tracker. A trusted issue with no untrusted mark includes the agent's summary, clipped to 1500 characters.
 
 ## Updates
 

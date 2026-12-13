@@ -7,6 +7,8 @@
 // the client's job: the shipped GitHub import flow does it. The factory
 // knows no tracker.
 
+import { untrustedOrigin } from "./intake.mjs";
+
 const REPORT_STATES = ["done", "rejected", "reverted"];
 
 // A topic: the API routes (server/http/issues.mjs) call these as factory
@@ -19,12 +21,15 @@ export function unreported(_factory, issue) {
 
 const REPORT_LIMIT = 1500;
 
-// The outcome in plain words. Untrusted authors get only the fixed
-// sentence: agent text can echo what the author steered it to read, and
-// this goes to a tracker the public may read. A missing trusted flag
-// counts as untrusted.
+// The outcome in plain words. An issue with an untrusted origin gets only
+// the fixed sentence: agent text can echo what that input steered it to
+// read, and this goes to a tracker the public may read. The origin is
+// untrustedOrigin, the same one inheritMarks uses: an untrusted author,
+// or an untrusted mark folded or referenced onto this issue. A missing
+// trusted flag counts as untrusted. The audited mark stays out of this
+// check: it concerns landing gates, not what may be posted.
 export function outcomeMessage(factory, issue) {
-  const open = issue.external?.trusted === true;
+  const open = issue.external?.trusted === true && !untrustedOrigin(issue);
   const extra = (text) => (open && text ? `\n\n${text}` : "");
   let message;
   if (issue.state === "done" && !issue.commit && issue.delegated) {

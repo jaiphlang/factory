@@ -17,7 +17,7 @@ An issue filed from somewhere else (a tracker issue, for example) carries `exter
 
 - **Once.** The factory files an outside issue once: the same `type`, `project` and `id` again answers `200` with the issue already filed, so an import can send everything it sees on every run.
 - **Trust.** `trusted` is `true` only when the client vouches for the author. Anything else is untrusted: its patch never lands without you, its text stays out of other issues' triage, and an issue that takes in its text is marked untrusted too ([gates](gates.md)).
-- **Reporting back.** When the issue ends (done, rejected or undone), `GET /api/issues?external=<type>&unreported=1` lists it with `outcome`, one sentence for the end state, until the client marks it with `POST /api/issues/<id>/reported` and `{state}`. For an untrusted author the sentence is fixed per end state, without the decline reason or the reviewer's summary, so that text never reaches a public tracker. Posting it there is the client's job: the GitHub and GitLab imports comment on the issue.
+- **Reporting back.** When the issue ends (done, rejected or undone), `GET /api/issues?external=<type>&unreported=1` lists it with `outcome`, one sentence for the end state, until the client marks it with `POST /api/issues/<id>/reported` and `{state}`. For an issue with an untrusted origin (an untrusted author, or a trusted issue that inherited an untrusted mark) the sentence is fixed per end state, without the decline reason or the reviewer's summary, so that text never reaches a public tracker. Posting it there is the client's job: the GitHub and GitLab imports comment on the issue.
 - **Commits.** The landed commit's `Requested-by` trailer is `<type>:<author>`, such as `github:octocat`.
 
 ## Submitted patches
