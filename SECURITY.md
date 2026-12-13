@@ -46,6 +46,10 @@ With `accounts` in `factory.json`, people sign in with GitHub and get a role (vi
 
 Admins can make API tokens for a person or for automation, each with a role and an expiry. The value is 32 random bytes, shown once; only its SHA-256 is stored, in `api-tokens.json` in the state directory (owner-only), and a lookup compares in constant time. A revoked or expired token is `401`, no list or status answer contains a value, and tokens are separate from the keys between factories. [API tokens](docs/api-tokens.md).
 
+## File browsing
+
+`GET /api/files` and `GET /api/files?path=` read only inside the factory's clone. A symlink under `.jaiph/` or the workflows directory that resolves outside the clone is refused the same way as a missing file, and the tree listing does not follow it out. Path checks for saves are unchanged.
+
 ## Accounts, roles and tokens
 
 The model: a caller is the factory token (an admin), a signed-in person, or an API token; each route needs a role, and a write the role table does not name needs admin ([Accounts](docs/accounts.md), [Configuration](docs/configuration.md#accounts)). Every write records who made it, and the landed commit gets an `Approved-by` trailer with that name, cleaned to one word so it cannot add a trailer or a header. Its limits:

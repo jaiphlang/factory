@@ -65,7 +65,7 @@ To add an agent, change the order, move a limit or a budget, edit `lib/agents.jh
 
 ## Editing workflows
 
-The **Flows** page browses the whole `.jaiph` directory. Files open in an editor with Jaiph syntax highlighting and compile errors as you type; each `.jh` file also has a graph of its defs. Runs and the ledger are linked to their own pages instead of shown as files.
+The **Flows** page browses the whole `.jaiph` directory. Files open in an editor with Jaiph syntax highlighting and compile errors as you type; each `.jh` file also has a graph of its defs. Runs and the ledger are linked to their own pages instead of shown as files. Reads stay inside the clone: a symlink that points outside is not opened ([Security](../SECURITY.md#file-browsing)).
 
 - **Agents doing issues cannot change workflows under `.jaiph/`.** An issue patch that touches `.jaiph/`, in any letter case (`.JAIPH/`, `.Jaiph/`), is refused.
 - **Triage sends workflow changes to a workflow edit.** When a request asks for a change under `.jaiph/`, from the inbox or from "Edit with a prompt", triage marks that task `workflow`. It becomes a workflow edit: rewire builds it from triage's plan, with the request below the plan. Its plan always waits for your approval, whatever its safety, and so does its patch. A request that also needs code outside `.jaiph/` is split: the code goes to an ordinary issue, the workflow part to a workflow edit, and `after` orders them. A workflow part is never folded into another issue and never goes to a child factory.

@@ -5,8 +5,8 @@
 // Nothing here writes to the clone: a save goes through the save_files def.
 
 import { execFile } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 
 import { FileError } from "../core/errors.mjs";
 import { SHIPPED } from "./repo.mjs";
@@ -16,6 +16,17 @@ const MAX_BYTES = 512 * 1024;
 const RUNTIME = [".jaiph/runs", ".jaiph/tmp", ".jaiph/factory/state"];
 const TEXT = /\.(jh|md|json|txt|ya?ml|sh|py|js|mjs|cjs|ts|toml|lock|gitignore)$|(^|\/)(LICENSE|NOTICE|README)[^/]*$/i;
 
+// True when `path` resolves under `root` after following symlinks. A link that
+// leaves the clone, or a missing path, is false (same answer as "no such file").
+function underRoot(path, root) {
+  try {
+    const realRoot = realpathSync(root);
+    const real = realpathSync(path);
+    return real === realRoot || real.startsWith(realRoot + sep);
+  } catch {
+    return false;
+  }
+}
 
 // A path the UI may open: under .jaiph/, or under the workflows directory
 // `flowsRel` when the "flows" setting puts it elsewhere.
@@ -48,7 +59,13 @@ export class Files {
       for (const name of readdirSync(join(root, relative)).sort()) {
         const path = `${relative}/${name}`;
         if (name === ".git" || RUNTIME.includes(path)) continue;
-        const stat = statSync(join(root, path));
+        const absolute = join(root, path);
+        // A symlink that leaves the clone is listed as non-editable and never walked.
+        if (!underRoot(absolute, root)) {
+          entries.push({ path, dir: false, size: 0, editable: false });
+          continue;
+        }
+        const stat = statSync(absolute);
         if (stat.isDirectory()) {
           entries.push({ path, dir: true });
           walk(path);
@@ -57,10 +74,11 @@ export class Files {
         }
       }
     };
-    if (existsSync(join(root, ".jaiph"))) walk(".jaiph");
+    if (existsSync(join(root, ".jaiph")) && underRoot(join(root, ".jaiph"), root)) walk(".jaiph");
     // Served workflows outside .jaiph (the "flows" setting) are listed too.
     const flows = this.config.flowsRel;
-    if (!flows.startsWith(".jaiph/") && existsSync(join(root, flows))) {
+    const flowsAbs = join(root, flows);
+    if (!flows.startsWith(".jaiph/") && existsSync(flowsAbs) && underRoot(flowsAbs, root)) {
       const parts = flows.split("/");
       for (let index = 1; index < parts.length; index += 1) entries.push({ path: parts.slice(0, index).join("/"), dir: true });
       entries.push({ path: flows, dir: true });
@@ -70,8 +88,11 @@ export class Files {
   }
 
   read(path) {
-    const file = join(this.config.cloneDir, checkPath(path, this.config.flowsRel));
-    if (!existsSync(file) || !statSync(file).isFile()) throw new FileError(`no such file: ${path}`);
+    const relative = checkPath(path, this.config.flowsRel);
+    const file = join(this.config.cloneDir, relative);
+    // Follow links, then refuse anything whose real path is outside the clone.
+    if (!underRoot(file, this.config.cloneDir)) throw new FileError(`no such file: ${path}`);
+    if (!statSync(file).isFile()) throw new FileError(`no such file: ${path}`);
     if (statSync(file).size > MAX_BYTES) throw new FileError("this file is too large to edit here");
     const data = readFileSync(file);
     if (data.includes(0)) throw new FileError("this is a binary file");
