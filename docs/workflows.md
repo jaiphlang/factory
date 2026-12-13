@@ -22,7 +22,7 @@ Claude is the supported backend in this release. Cursor and Codex in the roster 
 
 The engine is the product; the workflows are free to change. Any set of workflows in `.jaiph/factory/flows` works as long as:
 
-- `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields (an `optional` def (`ask`, `doctor`) may be left out, but if it is there it keeps its parameters; the [score fields](scores.md) in `optional_results` may be left out too);
+- `factory.jh` exports every def in [contract.json](../contract.json) with the same parameters and result fields (an `optional` def (`ask`, `doctor`, `capacity_quota`) may be left out, but if it is there it keeps its parameters; the [score fields](scores.md) in `optional_results` may be left out too);
 - each issue stage returns JSON whose first field is `status`, one of the statuses in [the contract](contract.md#the-issue-stages) (the factory branches on it alone, and a result without a valid status is a failed run in **Needs attention**);
 - agent defs do their work in a scratch clone and leave `changes.patch`; they never write to the workspace;
 - only the host defs commit.

@@ -501,6 +501,10 @@ def capacity(credentials):
     say(ok=ok, why="" if ok else "; ".join(dict.fromkeys(why)) or "no agent is logged in", tiers=tiers, readings=readings)
 
 
+def capacity_quota(credentials, out_of_quota):
+    capacity(credentials)
+
+
 def selfcheck():
     run = lambda *argv: subprocess.run(argv, capture_output=True, text=True).stdout.strip()
     say(workspace=WS, git=run("git", "--version"), branch=run("git", "-C", WS, "symbolic-ref", "--short", "HEAD"), head=run("git", "-C", WS, "rev-parse", "--short", "HEAD"),
@@ -559,7 +563,7 @@ def audit(kind):
 def main():
     name, args = sys.argv[1], [arg[2:] for arg in sys.argv[2:]]
     {"triage": triage, "build": build, "rewire": rewire, "review": review, "integrate": integrate, "ship": ship, "sync": sync,
-     "undo": undo, "save_files": save_files, "capacity": capacity, "selfcheck": selfcheck, "ask": ask, "doctor": doctor,
+     "undo": undo, "save_files": save_files, "capacity": capacity, "capacity_quota": capacity_quota, "selfcheck": selfcheck, "ask": ask, "doctor": doctor,
      "validate_landed": validate_landed, "import": lambda kind, project: say(summary=f"Stub {kind} import: no request sent."),
      "audit": audit, "agent_ping": lambda: print("pong")}[name](*args)
 

@@ -74,3 +74,30 @@ test("without the capacity def nothing is probed and agent work waits", async ()
   await refreshUsage(factory, factory.now);
   assert.deepEqual(factory.dispatched, []);
 });
+
+test("a workflow set that exports capacity_quota is probed with the out-of-quota marks", async () => {
+  const factory = fakeFactory({ readAgo: 6 * MINUTE });
+  factory.defParams = { capacity: ["credentials"], capacity_quota: ["credentials", "out_of_quota"] };
+  factory.store.state.out_of_quota = { claude: "2026-11-17T11:00:00Z" };
+  factory.runs = { keyForRunId: () => null };
+  factory.config = { runsDir: "/nonexistent" };
+  const calls = [];
+  factory.dispatch = async (def, args) => calls.push([def, args]);
+  await refreshUsage(factory, factory.now);
+  assert.deepEqual(calls, [["capacity_quota", { credentials: "", out_of_quota: JSON.stringify({ claude: "2026-11-17T11:00:00Z" }) }]]);
+});
+
+test("a workflow set with only capacity is probed with capacity", async () => {
+  const factory = fakeFactory({ readAgo: 6 * MINUTE });
+  factory.defParams = { capacity: ["credentials"] };
+  const calls = [];
+  factory.dispatch = async (def, args) => calls.push([def, args]);
+  await refreshUsage(factory, factory.now);
+  assert.deepEqual(calls, [["capacity", { credentials: "" }]]);
+});
+
+test("a running capacity_quota probe counts as probing", () => {
+  const factory = fakeFactory({ readAgo: 1 * MINUTE, probing: true });
+  factory.store.state.active = [{ def: "capacity_quota" }];
+  assert.equal(factory.usage(factory.now).probing, true);
+});

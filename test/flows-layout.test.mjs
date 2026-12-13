@@ -76,7 +76,7 @@ test("each stage file exports main, and factory.jh calls it from the def contrac
     const alias = source.match(new RegExp(`^import "\\./${file}\\.jh" as (\\w+)$`, "m"))[1];
     assert.match(source, new RegExp(`return ${alias}\\.main\\(`), `${def} calls ${file}.jh main`);
   }
-  assert.deepEqual(Object.keys(CONTRACT.optional).sort(), ["ask", "doctor"]);
+  assert.deepEqual(Object.keys(CONTRACT.optional).sort(), ["ask", "capacity_quota", "doctor"]);
   assert.equal("retired" in CONTRACT, false);
 });
 

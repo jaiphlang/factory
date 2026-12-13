@@ -182,9 +182,9 @@ test("pausing stops new work; the budget counts agent runs only", async () => {
   assert.equal(status.paused, true);
   const dispatches = app.store.dispatches();
   assert.equal(status.budget.used, dispatches.filter((entry) => entry.kind === "run").length);
-  assert.ok(dispatches.some((entry) => entry.kind === "system" && entry.def === "capacity"));
+  assert.ok(dispatches.some((entry) => entry.kind === "system" && ["capacity", "capacity_quota"].includes(entry.def)));
   assert.ok(dispatches.some((entry) => entry.kind === "run" && entry.def === "integrate"), "Integrate may call an agent, so it counts");
-  assert.ok(!dispatches.some((entry) => entry.kind === "run" && ["sync", "capacity", "validate_landed"].includes(entry.def)));
+  assert.ok(!dispatches.some((entry) => entry.kind === "run" && ["sync", "capacity", "capacity_quota", "validate_landed"].includes(entry.def)));
   await api("/api/pause", { paused: false });
   await waitForState(id, ["done"]);
 });

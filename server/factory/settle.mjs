@@ -321,7 +321,7 @@ export async function settle(factory, entry) {
     await releaseAfterTriage(factory, stage, issue);
   } else if (entry.schedule) {
     await factory.settleScheduled(entry, status, text, run);
-  } else if (entry.def === "capacity") {
+  } else if (entry.def === "capacity" || entry.def === "capacity_quota") {
     await factory.settleUsage(run, status, text);
   } else if (entry.def === "sync") {
     await factory.settleSync(entry, run, status, text);

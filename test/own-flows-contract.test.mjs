@@ -23,7 +23,9 @@ test("the served workflows take the parameters the control plane sends", () => {
     assert.deepEqual(exported[name], params, `factory.jh def ${name} differs from contract.json`);
   }
   // The shipped flows have the optional defs too, so every feature works.
+  // capacity_quota is the exception until the shipped flows adopt it (the two-step rule).
   for (const [name, params] of Object.entries(optional)) {
+    if (name === "capacity_quota" && !(name in exported)) continue;
     assert.deepEqual(exported[name], params, `factory.jh optional def ${name} differs from contract.json`);
   }
 });
@@ -42,9 +44,9 @@ test("no two workflow files define a script of the same name", () => {
   }
 });
 
-test("the contract is the stages plus what the factory needs, with only ask and doctor optional", () => {
+test("the contract is the stages plus what the factory needs, with only capacity_quota, ask and doctor optional", () => {
   assert.deepEqual(Object.keys(contract), ["triage", "build", "rewire", "review", "integrate", "ship", "sync", "undo", "save_files", "capacity", "selfcheck", "agent_ping"]);
-  assert.deepEqual(Object.keys(optional), ["ask", "doctor"]);
+  assert.deepEqual(Object.keys(optional), ["capacity_quota", "ask", "doctor"]);
   assert.equal(rest.retired, undefined, "no retired section");
   assert.deepEqual(contract.integrate, ["ids", "patches", "plans", "base_sha", "tier", "effort", "readings"]);
   assert.deepEqual(contract.review, ["id", "title", "plan", "patch", "base_sha", "tests", "tier", "effort", "readings"]);

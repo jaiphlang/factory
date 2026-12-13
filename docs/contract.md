@@ -54,6 +54,7 @@ Only Integrate, these two stages and UI saves write to the factory's clone, and 
 |---|---|---|
 | `save_files` | `source_dir, message` | Commits files saved in the UI (Settings, the Flows editor, skills, schedules), validating workflows first. Writes directly; a setting applies at once. |
 | `capacity` | `credentials` | Reads each provider's usage; becomes the `readings` every agent stage receives. |
+| `capacity_quota` (optional) | `credentials, out_of_quota` | Called instead of `capacity` when the workflows export it. `out_of_quota` is a JSON object (as a string, like every argument) that maps each provider marked out of quota (one of its prompts failed on a usage limit) to the time of the mark, so the check can skip it and choose the next agent of the tier. Returns what `capacity` returns. `capacity` stays required until a later release. |
 | `selfcheck` | | Start-up check that the workflows load and the workers answer. |
 | `agent_ping` | `readings` | Confirms an agent answers (the Settings health check). |
 | `ask` (optional) | `question, history, context, readings` | The Help page's assistant, read-only. Returns `{answer}`. |

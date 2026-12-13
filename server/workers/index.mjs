@@ -40,7 +40,7 @@ export { RemoteWorker, Worker, WorkerBusy, imageExists, keepsRuns, runsViaApi };
 // capacity runs here too: a `claude setup-token` token can run agents but
 // cannot see the plan's usage, so the reading uses the stored `claude` and
 // `cursor-agent` logins on this machine.
-export const HOST_DEFS = ["validate_landed", "ship", "save_files", "capacity"];
+export const HOST_DEFS = ["validate_landed", "ship", "save_files", "capacity", "capacity_quota"];
 // How often a worker that could not start is tried again.
 export const REVIVE_MS = 60000;
 

@@ -45,8 +45,9 @@ test("the stub exports every def of contract.json with the same parameters, and 
   assert.deepEqual(differences(stub, contract.optional, "contract.json"), []);
   const shipped = exported(shippedSource);
   assert.deepEqual(differences(stub, shipped, "shipped"), []);
-  assert.deepEqual(Object.keys(stub).filter((name) => !(name in shipped)), [], "the stub exports a def the shipped factory.jh does not");
-  for (const name of Object.keys(contractDefs)) assert.ok(name in shipped, `${name} is in contract.json but not in the shipped factory.jh`);
+  // capacity_quota is the new optional def the shipped flows do not export yet (the two-step rule).
+  assert.deepEqual(Object.keys(stub).filter((name) => !(name in shipped) && name !== "capacity_quota"), [], "the stub exports a def the shipped factory.jh does not");
+  for (const name of Object.keys(contractDefs).filter((name) => name !== "capacity_quota")) assert.ok(name in shipped, `${name} is in contract.json but not in the shipped factory.jh`);
 });
 
 test("the parity check fails when a def or a parameter differs", () => {

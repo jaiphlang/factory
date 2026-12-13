@@ -123,7 +123,7 @@ export function usage(factory, now = Date.now()) {
   const { usage_gate: enabled } = factory.policy;
   let last = factory.store.state.usage;
   const age = last ? now - Date.parse(last.at) : Infinity;
-  const probing = factory.store.state.active.some((entry) => entry.def === "capacity");
+  const probing = factory.store.state.active.some((entry) => isCapacityDef(entry.def));
   if (enabled && last?.ok) last = withoutOutOfQuota(factory, last, now) ?? last;
   let state = "open";
   if (!enabled) state = "off";
@@ -178,8 +178,21 @@ export async function markOutOfQuota(factory, provider, at = new Date().toISOStr
   await factory.store.saveState();
 }
 
+// The def a probe calls: capacity_quota (which also gets the out-of-quota
+// marks) when the workflows export it, else the older capacity. A def not
+// read yet counts as absent, so the required one is the safe default.
+function capacityDef(factory) {
+  return "capacity_quota" in (factory.defParams ?? {}) ? "capacity_quota" : "capacity";
+}
+
+const isCapacityDef = (def) => def === "capacity" || def === "capacity_quota";
+
+// capacity is required, so needsDef on it covers workflows with either def.
 async function probe(factory, by) {
-  return factory.dispatch("capacity", { credentials: credentials(factory) }, { by });
+  const def = capacityDef(factory);
+  const args = { credentials: credentials(factory) };
+  if (def === "capacity_quota") args.out_of_quota = JSON.stringify(outOfQuota(factory));
+  return factory.dispatch(def, args, { by });
 }
 
 // Starts a probe when the gate is on, none is running, and the reading is

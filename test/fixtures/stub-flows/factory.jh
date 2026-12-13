@@ -91,6 +91,10 @@ export def capacity(credentials) {
   return stub("${module.dir}", "capacity", "a:${credentials}")
 }
 
+export def capacity_quota(credentials, out_of_quota) {
+  return stub("${module.dir}", "capacity_quota", "a:${credentials}", "a:${out_of_quota}")
+}
+
 export def selfcheck() {
   return stub("${module.dir}", "selfcheck")
 }
