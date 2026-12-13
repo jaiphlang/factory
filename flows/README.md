@@ -53,7 +53,7 @@ Customization, not contract: examples to use, change or delete. The factory know
 Scripts only. They run on the host worker, which writes the clone and holds tokens. Ship, Sync and Undo are stages, above.
 
 - [`host/save_files.jh`](host/save_files.jh) — **[host]**. Inputs: a directory of edited files and a message. Output: `{commit, files}`. Validates before the commit.
-- [`host/capacity.jh`](host/capacity.jh) — **[host]**. Input: credential names. Output: `{ok, why, tiers, readings}`.
+- [`host/capacity.jh`](host/capacity.jh) — **[host]**. Input: credential names, and for `capacity_quota` a JSON map of providers marked out of quota. Output: `{ok, why, tiers, readings}`. A marked provider is skipped and the next agent of the tier is chosen.
 
 ## Support
 

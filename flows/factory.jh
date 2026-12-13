@@ -13,8 +13,9 @@
 #
 # Keep the names and parameters of the contract defs; change the stage
 # files. Order here: the stages, then what the factory itself needs
-# (save_files … doctor), then defs marked "internal, not contract" that the
-# control plane still calls until the stages take their work over, then the
+# (save_files, capacity, capacity_quota … doctor), then defs marked
+# "internal, not contract" that the control plane still calls until the
+# stages take their work over, then the
 # customization: defs a schedule names (the GitHub import, the command
 # runner, the audits). The factory knows none of those by name; a schedule
 # in factory.json says which def it runs and on which worker. Change or
@@ -191,7 +192,16 @@ export def save_files(source_dir, message) {
 # Host def. Can agents take work now? Returns JSON {ok, why, tiers, readings}.
 # credentials: agent credential names the control plane handed over
 export def capacity(credentials) {
-  return capacity_flow.read(credentials)
+  return capacity_flow.read(credentials, "{}")
+}
+
+# Host def. As capacity, skipping each provider named in out_of_quota and
+# choosing the next agent of the tier. Optional in contract.json; the
+# control plane calls this instead of capacity when it is exported.
+# credentials: as capacity
+# out_of_quota: JSON map of provider name to the time of the mark
+export def capacity_quota(credentials, out_of_quota) {
+  return capacity_flow.read(credentials, out_of_quota)
 }
 
 # Report the work plane's environment without calling an agent.

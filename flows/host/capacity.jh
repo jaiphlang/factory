@@ -13,8 +13,10 @@ script with_readings = python3'''
   print(json.dumps(answer))
 '''
 
-export def read(credentials) {
+# credentials: as the contract passes them
+# out_of_quota: JSON map of provider to mark time, or "{}" from capacity
+export def read(credentials, out_of_quota) {
   const readings = usage.read(credentials)
-  const answer = agents.has_capacity(readings)
+  const answer = agents.has_capacity_quota(readings, out_of_quota)
   return with_readings(answer, readings)
 }

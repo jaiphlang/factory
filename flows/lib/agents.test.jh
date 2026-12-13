@@ -57,6 +57,31 @@ test "a provider out of quota takes no work" {
   expect_contain out "Claude is out of quota"
 }
 
+test "a provider named in out_of_quota is skipped and the next agent of the tier is chosen" {
+  const skipped = agents.has_capacity_quota("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 10, \"week\": 10}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}", "{\"claude\": \"2026-11-17T11:00:00Z\"}")
+  expect_contain skipped "\"ok\": true"
+  expect_contain skipped "\"deep\": \"cursor:grok-4.7\""
+  expect_contain skipped "\"quick\": \"cursor:grok-4.6\""
+  expect_contain skipped "Claude is out of quota"
+}
+
+test "with no provider marked, capacity_quota matches capacity" {
+  const none = agents.has_capacity_quota("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 10, \"week\": 10}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}", "{}")
+  const plain = agents.has_capacity("{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 10, \"week\": 10}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}")
+  expect_equal none plain
+  expect_contain none "\"deep\": \"claude:opus\""
+  expect_contain none "\"quick\": \"claude:sonnet\""
+}
+
+test "a tier whose agents are all marked in out_of_quota has an empty agent" {
+  const out = agents.has_capacity_quota("{\"claude\": {\"logged_in\": true, \"quota\": {}}, \"cursor\": {\"logged_in\": true, \"quota\": {}}}", "{\"claude\": \"t\", \"cursor\": \"t\"}")
+  expect_contain out "\"ok\": false"
+  expect_contain out "\"deep\": \"\""
+  expect_contain out "\"quick\": \"\""
+  expect_contain out "Claude is out of quota"
+  expect_contain out "Cursor is out of quota"
+}
+
 test "spend in the readings does not change the choice" {
   const out = agents.pick("quick", "{\"claude\": {\"logged_in\": true, \"quota\": {\"session\": 10, \"week\": 10}, \"out_of_quota\": false, \"spend\": {\"build\": {\"today\": 120, \"week\": 600}}}}")
   expect_equal out "claude:sonnet"
