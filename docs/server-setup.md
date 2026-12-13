@@ -231,7 +231,7 @@ echo "Login link: http://127.0.0.1:7433/#token=$(cat "$APP_DIR/.jaiph/factory/st
 
 The first start builds or pulls the worker image, which takes a few minutes, and `journalctl -u jaiph-factory -f` shows its progress. The unit follows [Run the factory under a supervisor](operations.md#run-the-factory-under-a-supervisor). systemd starts the launcher of `jaiph-factory start`, and the launcher runs the factory. That is what lets **Update** in the release banner install a new version and go back to the old one if it is not healthy ([updating](updating.md#the-release-check)).
 
-**A server set up before 0.1.2** has the factory in `/usr`, which only root can write, and `FACTORY_SUPERVISED=1` in the unit, so Update is off. To move it, as root: `apt-get install -y gh`, then `su - factory -c 'npm install -g --prefix ~/.local @jaiph/factory'`, then `npm uninstall -g @jaiph/factory`, then in `/etc/systemd/system/jaiph-factory.service` delete the `FACTORY_SUPERVISED=1` line and set `ExecStart` to `/home/factory/.local/bin/jaiph-factory start …` with the same flags, then `systemctl daemon-reload && systemctl restart jaiph-factory`. On your laptop, run `ssh -N factory-vps` and open the login link. You should see the Floor.
+On your laptop, run `ssh -N factory-vps` and open the login link. You should see the Floor.
 
 ## Step 6. Serve the web app on the loopback address
 
@@ -322,3 +322,20 @@ You have a factory that takes GitLab issues, builds each one as a patch, waits f
 - If people also push to GitLab, pull their commits into `~/myapp` every few minutes with a crontab line for `factory`, `*/5 * * * * git -C ~/myapp pull --ff-only --quiet`. The factory takes new commits only from `~/myapp`.
 - To ship on a clock, turn on **Ship every hour** from [the suggested schedules](schedules.md#suggested-schedules).
 - If the check needs more tools than Node, such as Rust for a Tauri app, build your own [worker image](operations.md#change-the-worker-image).
+
+## Move a server set up before 0.1.2
+
+Until 0.1.2 this tutorial installed the factory as root into `/usr`, and the unit set `FACTORY_SUPERVISED=1`. Such a factory cannot update itself: its user cannot write where it is installed, and no launcher is there to apply an update. Move it once, as root on the server:
+
+1. Install `gh`, which verifies releases and needs no GitHub login: `apt-get install -y gh`.
+2. Install the factory as the `factory` user into its home, then remove the root install:
+
+   ```bash
+   su - factory -c 'npm install -g --prefix ~/.local @jaiph/factory'
+   npm uninstall -g @jaiph/factory
+   ```
+
+3. In `/etc/systemd/system/jaiph-factory.service`, delete the line `Environment=FACTORY_SUPERVISED=1`, and change `ExecStart` to start `/home/factory/.local/bin/jaiph-factory` with the same arguments as before.
+4. Run `systemctl daemon-reload && systemctl restart jaiph-factory`, and watch `journalctl -u jaiph-factory -f` until it is listening.
+
+You should see the new version in Settings, and a later release offers **Update** in its banner.
