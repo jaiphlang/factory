@@ -52,7 +52,7 @@ Open the row and act there. Approve, approve plan, revise plan, request changes,
 
 `GET /api/needs` returns `{ children }`. Each entry has `path`, `id`, `name`, `reachable` and `error`. A reachable factory that has something waiting also has `issues` (`id`, `title`, `state`, `summary`, `priority`, `error`, `updated_at`). One that does not answer has `reachable: false` and no `issues`.
 
-The only write through the child proxy is `POST /api/children/<id>/issues/<issue id>/action`, and the same shape through `children/<grandchild id>/...` further down. The JSON `action` is one of `approve`, `approve_plan`, `revise_plan`, `request_changes`, `answer`, `comment`, `reject`. Any other action, path or method is refused with 405. The child then records the action as by `parent` in its own Activity.
+The only write through the child proxy is `POST /api/children/<id>/issues/<issue id>/action`, and the same shape through `children/<grandchild id>/...` further down. The JSON `action` is one of `approve`, `approve_plan`, `revise_plan`, `request_changes`, `answer`, `comment`, `reject`. The body may also carry `text`, `plan` and `via`; any other field is refused with 400 before the child is called. Any other action, path or method is refused with 405. The child then records the action as by `parent` in its own Activity. Body fields per action: [HTTP API](api.md#issues).
 
 ## The parent
 

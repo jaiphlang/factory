@@ -246,11 +246,53 @@ test("the issue list takes every wait from one allWaits call, also when filtered
   assert.deepEqual(value.issues.map((issue) => issue.waiting), ["waiting for I-1 (ready)"]);
 });
 
+test("an unknown action field is 400 naming the field, and the issue is unchanged", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
+  try {
+    const store = new Store(dir);
+    const issue = await store.createIssue({ title: "A" });
+    await store.update(issue, (draft, op) => {
+      draft.patch = { id: "p1", check: "passed" };
+      op.transition("review", "factory", "ready");
+    });
+    const factory = {
+      baseBranch: "main",
+      store,
+      act: (...args) => act(factory, ...args),
+    };
+    await assert.rejects(
+      () => issueRoutes({ store, factory, runs: {} }, {
+        method: "POST", head: "issues", id: issue.id, sub: "action",
+        body: { action: "approve", note: "must not land" },
+        send: (code, value) => ({ code, value }),
+      }),
+      (error) => error.status === 400 && /approve does not take note; use text for a note/.test(error.message) && !error.message.includes("must not land"),
+    );
+    const refused = store.getIssue(issue.id);
+    assert.equal(refused.state, "review");
+    assert.equal(refused.thread.length, 0);
+    const { code, value } = await issueRoutes({ store, factory, runs: {} }, {
+      method: "POST", head: "issues", id: issue.id, sub: "action",
+      body: { action: "approve", text: "ship it" },
+      send: (code, value) => ({ code, value }),
+    });
+    assert.equal(code, 200);
+    assert.equal(value.state, "approved");
+    assert.equal(value.thread.at(-1).text, "ship it");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("via parent is honoured only from the factory token or an open factory", async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-issues-"));
   try {
     const store = new Store(dir);
-    const factory = { baseBranch: "main", store, act: (...args) => act(factory, ...args) };
+    const factory = {
+      baseBranch: "main",
+      store,
+      act: (...args) => act(factory, ...args),
+    };
     // Approves a fresh issue in review the way the route does, and returns the stored issue.
     const approve = async (principal) => {
       const issue = await store.createIssue({ title: "A" });

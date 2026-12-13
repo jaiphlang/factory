@@ -4,8 +4,8 @@
 
 import { createReadStream, statSync } from "node:fs";
 import { extname } from "node:path";
-import { Readable } from "node:stream";
 
+import { assertActionFields } from "../core/action-fields.mjs";
 import { contentTypeOf } from "../core/attachments.mjs";
 import { ActionError, HttpError } from "../core/errors.mjs";
 import { isPriority, PRIORITIES } from "../core/priority.mjs";
@@ -126,6 +126,14 @@ const MEDIA_TYPES = {
 const MAX_MEDIA_BYTES = 10_000_000;
 // As many issues as the palette shows rows.
 const SEARCH_LIMIT = 8;
+
+// In-memory bytes as a stream: HTTP pipes it, the route tests iterate it.
+function bytesStream(bytes) {
+  return {
+    async *[Symbol.asyncIterator]() { yield bytes; },
+    pipe(dest) { dest.end(bytes); return dest; },
+  };
+}
 
 // One image, audio or video file of a patch as raw bytes, for the Patch panel.
 async function mediaFile(repo, store, issue, path, side) {
@@ -316,7 +324,7 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
     }
     if (sub === "raw" && method === "GET") {
       const { bytes, type } = await mediaFile(repo, store, issue, url.searchParams.get("path") ?? "", url.searchParams.get("side") === "before" ? "before" : "after");
-      return image(Readable.from([bytes]), bytes.length, type, { "cache-control": "no-store", "content-security-policy": "sandbox" });
+      return image(bytesStream(bytes), bytes.length, type, { "cache-control": "no-store", "content-security-policy": "sandbox" });
     }
     // A client that told the issue's origin how it ended marks it, so the
     // outcome is listed as unreported no more.
@@ -331,6 +339,9 @@ export async function issueRoutes({ store, factory, runs, repo }, { method, head
       return send(200, store.getIssue(issue.id));
     }
     if (sub === "action" && method === "POST") {
+      // Refuse a field this action does not accept before anything changes.
+      // `by` is set here, never taken from the client body.
+      assertActionFields(typeof body?.action === "string" ? body.action : "", body ?? {});
       // The parent proxy sends via "parent", with the factory token (or with no
       // token at all when this factory is open). That is the only actor a request
       // may name; anyone else is whoever the caller is at this factory.

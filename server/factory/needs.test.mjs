@@ -118,7 +118,7 @@ test("approving posts only the action, records it once, and does not return the 
   kid.requests = [];
   kid.fail = 0;
   const factory = parent();
-  const done = await actOnChild(factory, ["kid", "issues", "I-0001", "action"], { action: "approve", token: SECRET });
+  const done = await actOnChild(factory, ["kid", "issues", "I-0001", "action"], { action: "approve" });
   assert.deepEqual(done, { id: "I-0001", state: "approved" });
   const posted = kid.requests.filter((entry) => entry.method === "POST");
   assert.equal(posted.length, 1);
@@ -136,6 +136,16 @@ test("approving posts only the action, records it once, and does not return the 
   assert.equal(forwarded.path, "/api/children/grand/issues/I-0009/action");
   assert.deepEqual(JSON.parse(forwarded.body), { action: "approve_plan", via: "parent", text: "fine" });
   assert.equal(factory.store.dispatches().length, again, "a forwarded hop is not a second Activity row");
+});
+
+test("a field the parent will not forward is refused with 400 before the child is called", async () => {
+  kid.requests = [];
+  const factory = parent();
+  await assert.rejects(
+    actOnChild(factory, ["kid", "issues", "I-0001", "action"], { action: "approve", note: "keep this" }),
+    (error) => error.status === 400 && /approve does not take note; use text for a note/.test(error.message) && !error.message.includes("keep this"),
+  );
+  assert.equal(kid.requests.length, 0, "the child is not called");
 });
 
 test("anything but an issue action is refused, and a child error does not carry the token", async () => {

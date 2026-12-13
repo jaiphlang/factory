@@ -19,7 +19,7 @@ With [accounts](configuration.md#accounts) on, a session cookie (`factory_sessio
 
 `GET /llms.txt` is a short guide for an agent driving the factory over this API: how to authenticate, the common calls with `curl`, the issue actions and the rules an agent follows. Like the UI files it needs no token; it holds no data. `test/llms.test.mjs` keeps it true to the router and this page.
 
-Errors are `{error: "<sentence>"}`. Besides the codes above and those listed per route: `404` for an unknown endpoint (or a method a route does not take), `409` when the factory refuses the action in its current state, `400` for a rejected file or skill, `500` for a bug. In the tables, "token" means the rule above applies; reads need it as much as writes.
+Errors are `{error: "<sentence>"}`. Besides the codes above and those listed per route: `404` for an unknown endpoint (or a method a route does not take), `409` when the factory refuses the action in its current state, `400` for a rejected file or skill or an issue-action body field that action does not accept, `500` for a bug. In the tables, "token" means the rule above applies; reads need it as much as writes.
 
 ```bash
 curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
@@ -66,14 +66,28 @@ Ways in and the patch rules: [Ways in](intake.md). States and actions: [the pipe
 | `GET /api/issues/<id>/patch` | | `200` the patch as text; `404` when none yet. |
 | `GET /api/issues/<id>/file` | query `path`, `side` (`before`, else `after`) | `200 {path, side, text}`, or `missing`, `binary`, `too_large` instead of `text`. `404` when the patch does not change `path`; `409` without a base or when the patch no longer applies. |
 | `GET /api/issues/<id>/raw` | same query | `200` the raw image, audio or video bytes (10 MB at most). `415` for another type, `404` when absent on that side, `413` when too large. |
-| `POST /api/issues/<id>/action` | `action` and its fields | `200` the issue. `409` when the action is not available in the issue's state. |
+| `POST /api/issues/<id>/action` | `action` and the fields below | `200` the issue. `400` when the body has a field that action does not accept (the sentence names the field; when a note is allowed it says to use `text`). `409` when the action is not available in the issue's state. |
 | `POST /api/issues/<id>/reported` | `{state}`: the issue's current end state | `200 {id, state, reported}`; `409` when the issue has no `external` or is not in that end state. |
 | `POST /api/issues/<id>/delegate` | `{child}` | `200` the issue; `409` on refusal. [Factories](factories.md) |
 | `GET /api/search` | query `q` (200 characters) | `200 {results}`: up to 8 issues. |
 | `POST /api/attachments` | `{data}`: base64 image | `201 {name, ref}`; `400` when it is not an accepted image. |
 | `GET /api/attachments/<name>` | | `200` the image; `404`. |
 
-Actions (`action`): `comment`, `answer` (both need `text`), `priority` (`priority`), `approve_plan` (optional edited `plan`), `revise_plan`, `approve`, `request_changes`, `send_to_build`, `reject`, `retry`, `reopen`, `cancel`, `undo`. Those that take a note read `text`; `fresh` is read by the ones that restart a build. `undo` drops an unshipped commit from the clone, or files an "Undo I-0042" patch issue for a shipped one ([Undo](checking-and-landing.md#undo)).
+Body fields per `action` (only these; `by` is never a client field). A note is always `text`, never `note` or another name:
+
+| `action` | Fields | Note |
+|---|---|---|
+| `comment`, `answer` | `text` (required) | |
+| `revise_plan` | `text` (required) | |
+| `request_changes` | `text` (required), optional `fresh` | |
+| `approve_plan` | optional `plan`, optional `text` | Non-empty `text` goes in the thread and is the builder's feedback; it is not a change request. |
+| `approve` | optional `text` | Non-empty `text` goes in the thread only. |
+| `send_to_build`, `reject`, `reopen` | optional `text`; `reject` also optional `dependents` | |
+| `priority` | `priority` | |
+| `retry` | optional `fresh` | |
+| `cancel`, `undo` | (none) | `undo` drops an unshipped commit from the clone, or files an "Undo I-0042" patch issue for a shipped one ([Undo](checking-and-landing.md#undo)). |
+
+`via` is also accepted on `approve`, `approve_plan`, `revise_plan`, `request_changes`, `answer`, `comment` and `reject` (the parent proxy sets it). The parent hop `POST /api/children/.../action` accepts only `action`, `text`, `plan` and `via`, forwards those three plus `via`, and refuses any other field with the same `400`.
 
 ## Runs and workflows
 

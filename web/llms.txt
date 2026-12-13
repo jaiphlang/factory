@@ -10,7 +10,7 @@ The stages an issue goes through: New, Triage, Plan, Build, Review, Integrate, t
 - An admin can make a revocable API token (`fct_...`) with its own role for a person or an automation instead of sharing the factory token; see docs/api-tokens.md. Writes are recorded under the user or token that made them (docs/accounts.md).
 - Every request must use a `Host` the factory serves (the address you were given) and no foreign `Origin`.
 - Every POST sends `content-type: application/json` and a JSON object.
-- Errors come back as `{"error": "<sentence>"}`. 401 means no or wrong token, 409 means the factory refuses that action in the issue's current state (the sentence says why), 404 an unknown route or id.
+- Errors come back as `{"error": "<sentence>"}`. 401 means no or wrong token, 409 means the factory refuses that action in the issue's current state (the sentence says why), 400 a body field that action does not accept (a note is always `text`), 404 an unknown route or id.
 
 ```bash
 F=http://127.0.0.1:7433   # the factory you were given
@@ -50,8 +50,8 @@ Actions, each allowed only in some states (a 409 says when it is not):
 - `comment` (text): a note on the issue.
 - `answer` (text): reply to a builder's question while the issue needs info.
 - `priority` (priority): change the priority.
-- `approve_plan`, optionally with an edited `plan`; `revise_plan` (text): while a plan waits for review.
-- `approve`: while a reviewed patch waits for a person in Review.
+- `approve_plan`, optionally with an edited `plan` and optional `text` (kept as the builder's feedback); `revise_plan` (text): while a plan waits for review.
+- `approve`, optionally with `text` (kept in the thread): while a reviewed patch waits for a person in Review.
 - `request_changes` (text): send a patch back to build with what to fix. Name the failing test or the exact problem.
 - `send_to_build`: a submitted patch that failed its tests goes to an agent to fix.
 - `reject` (text): close the issue. Issues that wait for it are listed on the issue; send `dependents` (`{"I-0043": "triage" | "reject"}`) to choose for each.
@@ -69,7 +69,7 @@ curl -H "$T" "$F/api/stats?hours=24"                             # stage and end
 
 ## Change the workflows
 
-The factory's own workflows are Jaiph files under the flows directory of its clone. Saving them is a commit through a validated path; it applies to the next run without a restart.
+The factory's own workflows are Jaiph files in the flows directory. Saving them is a commit through a validated path; it applies to the next run without a restart.
 
 ```bash
 curl -H "$T" "$F/api/files?path=flows/lib/agents.jh"

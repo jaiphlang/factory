@@ -388,3 +388,30 @@ test("an action from the parent is recorded as by the parent, and any other acto
   await act(factory(spoofed), spoofed.id, "approve", { by: "watchdog" });
   assert.equal(spoofed.history.at(-1).by, "human");
 });
+
+test("approve with text keeps the note in the thread and still approves", async () => {
+  const current = issue("review", { patch: { id: "p", check: "passed" }, feedback: "old" });
+  await act(factory(current), current.id, "approve", { text: "ship it" });
+  assert.equal(current.state, "approved");
+  assert.equal(current.thread.at(-1).kind, "approved");
+  assert.equal(current.thread.at(-1).text, "ship it");
+  assert.equal(current.feedback, "old", "approve does not change builder feedback");
+});
+
+test("approve_plan with text keeps the note and sets builder feedback", async () => {
+  const current = issue("plan_review", { plan: "### Goal\nDo it.", feedback: "", thread: [{ by: "human", kind: "requested changes", text: "earlier" }] });
+  await act(factory(current), current.id, "approve_plan", { text: "looks good" });
+  assert.equal(current.state, "ready");
+  assert.equal(current.thread.at(-1).kind, "approved plan");
+  assert.equal(current.thread.at(-1).text, "looks good");
+  assert.equal(current.feedback, "looks good");
+  assert.equal(current.requests_from, current.thread.length, "change requests start after the approval note");
+});
+
+test("empty text on approve leaves the thread and feedback as they are", async () => {
+  const current = issue("review", { patch: { id: "p", check: "passed" }, feedback: "kept", thread: [] });
+  await act(factory(current), current.id, "approve", { text: "  " });
+  assert.equal(current.state, "approved");
+  assert.equal(current.thread.length, 0);
+  assert.equal(current.feedback, "kept");
+});

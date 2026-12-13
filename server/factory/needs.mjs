@@ -3,6 +3,7 @@
 // the call and then dropped. It is never put in the answer, the Activity
 // note, or a log. needs.mjs is the only writer; descendants.mjs stays read-only.
 
+import { assertParentActionFields } from "../core/action-fields.mjs";
 import { HttpError } from "../core/errors.mjs";
 import { MAX_DEPTH } from "./factories.mjs";
 import { descendants, readChild } from "./descendants.mjs";
@@ -63,7 +64,7 @@ function actionTarget(segments) {
 }
 
 function passedStatus(error) {
-  if (error.status === 404 || error.status === 409 || error.status === 405) return error.status;
+  if (error.status === 400 || error.status === 404 || error.status === 409 || error.status === 405) return error.status;
   return 502;
 }
 
@@ -99,6 +100,8 @@ export async function actOnChild(factory, segments, body = {}, by = "human") {
   const target = actionTarget(segments);
   const action = typeof body?.action === "string" ? body.action : "";
   if (!target || !ACTIONS.includes(action)) throw new HttpError(405, READ_ONLY);
+  // Refuse a field this hop will not forward, before calling the child.
+  assertParentActionFields(body);
   const [id, ...rest] = segments;
   const child = allChildren(factory).find((entry) => entry.id === id);
   if (!child || isSelf(factory, child.url)) throw new HttpError(404, `no child "${id}" here: a factory reads only the factories below it`);

@@ -127,6 +127,13 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
           draft.plan = plan;
           op.say(actor, "edited plan", "The plan was edited before approval.");
         }
+        // A note stays in the thread and is the builder's feedback (the build
+        // prompt does not read the thread). It is not a change request: that
+        // list starts fresh below and only holds later Request changes notes.
+        if (note) {
+          op.say(actor, "approved plan", note);
+          draft.feedback = note;
+        }
         // Requests for changes made before this approval are behind it.
         startRequests(factory, draft);
         // A submitted patch is the work already: it skips the build.
@@ -148,6 +155,7 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         // Nothing lands here: the change is in the child's repository.
         // Drop any earlier approval so the tick does not land the old patch.
         await write((draft, op) => {
+          if (note) op.say(actor, "approved", note);
           draft.approved_patch_id = "";
           draft.approved_change_id = "";
           op.transition("done", actor, `result on ${draft.delegated.child} approved`);
@@ -158,8 +166,10 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         throw new ActionError("the tests that cover this patch fail; request changes or reject it");
       }
       // What you approve is this exact change; Integrate lands it. If
-      // resolving a conflict changes it, it comes back to review.
+      // resolving a conflict changes it, it comes back to review. A note is
+      // only in the thread: the build is already finished.
       await write((draft, op) => {
+        if (note) op.say(actor, "approved", note);
         draft.approved_patch_id = draft.patch.id;
         draft.approved_change_id = draft.patch.change_id ?? "";
         op.transition("approved", actor, "patch approved");
