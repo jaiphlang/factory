@@ -40,6 +40,18 @@ COPY --chown=root:root contract.json /opt/factory/contract.json
 COPY --chown=root:root demo /opt/factory/demo
 COPY --chown=root:root docker/worker-entrypoint.sh /opt/factory/worker-entrypoint.sh
 RUN chmod 0755 /opt/factory/worker-entrypoint.sh /opt/factory/demo/fake-agent /opt/factory/demo/fake-usage
+# The launcher runs the container as your uid, which has no /etc/passwd entry
+# here, and the root filesystem is read-only. Tools that look up their own user
+# (initdb, ssh, some test runners) fail without one. libnss-extrausers reads a
+# second passwd file from /var/lib/extrausers, which points at /tmp, where the
+# entrypoint writes a line for the running uid. No environment variable is
+# needed, so it works in every process, sandboxed workflow scripts included.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libnss-extrausers \
+ && rm -rf /var/lib/apt/lists/* \
+ && sed -i -E 's/^(passwd|group):([[:space:]]+)files$/\1:\2files extrausers/' /etc/nsswitch.conf \
+ && grep -qE '^passwd:[[:space:]]+files extrausers$' /etc/nsswitch.conf \
+ && rm -rf /var/lib/extrausers && ln -s /tmp/extrausers /var/lib/extrausers
 # The launcher runs the container as your uid, read-only; agents can write
 # only /tmp, /scratch and their run journals.
 USER 10001

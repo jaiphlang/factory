@@ -26,6 +26,13 @@ export JAIPH_AGENT_CLAUDE_FLAGS_IMPORT_UNLOCK=1
 export JAIPH_AGENT_CURSOR_FLAGS_IMPORT_UNLOCK=1
 
 mkdir -p "$HOME"
+# Give the running uid a passwd and group entry (the image's nsswitch reads
+# /var/lib/extrausers, which points here), for tools that look up their user.
+if ! getent passwd "$(id -u)" >/dev/null 2>&1; then
+  mkdir -p /tmp/extrausers
+  printf 'factory:x:%s:%s:factory:%s:/bin/bash\n' "$(id -u)" "$(id -g)" "$HOME" > /tmp/extrausers/passwd
+  getent group "$(id -g)" >/dev/null 2>&1 || printf 'factory:x:%s:\n' "$(id -g)" > /tmp/extrausers/group
+fi
 # The mounts belong to the host user; tell git that is expected.
 git config --global --add safe.directory '*'
 
