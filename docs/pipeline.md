@@ -76,8 +76,8 @@ The Floor shows eight stations, in this order: New, Triage, Plan, Build, Review,
 | Triage | `queued` (Queued), `triaging` (Triaging), `needs_info` (Needs your answer) |
 | Plan | `plan_review` (Needs your approval) |
 | Build | `ready` (Ready to build), `building` (Building), `delegated` (Delegated) |
-| Review | `built` (Waiting for agent review), `reviewing` (Agent review), `review` (Changes to review). You approve a patch here. |
-| Integrate | `approved` (Approved, waiting for Integrate), `merging` (Integrating), and `landing` (Integrating) while a resolved sync lands |
+| Review | `built` (Waiting for agent review), `reviewing` (Agent review), `review` (Needs your review). You approve a patch here. |
+| Integrate | `approved` (Changes approved), `merging` (Integrating), and `landing` (Integrating) while a resolved sync lands |
 | Done | `done` (Done), from the last 7 days |
 | Closed | `rejected` (Rejected), `reverted` (Undone), `split` (Split), from the last 7 days |
 
