@@ -8,6 +8,8 @@ The release workflow publishes the section of a version as its release notes ([d
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-14
+
 ### Summary
 
 - **Build records not_run when affected tests are skipped:** a selector skip or missing selector no longer stores `check: "passed"`. The board chip reads **Tests run in Integrate** (neutral), and the reviewing agent gets that label with the selector reason, so a patch never looks tested when nothing ran. Only `failed` still blocks automatic landing; Integrate still runs the full check.
@@ -22,6 +24,12 @@ The release workflow publishes the section of a version as its release notes ([d
 - Upgrade Node to 24 or newer before this update: the factory checks release signatures with it. On Ubuntu, nodesource's setup_24.x, then apt-get install nodejs.
 
 ### All changes
+
+- Workflow upgrades: the upgrade issue a new release opens is now a three-way merge of the release's shipped changes into the project's own copies (base: the previous shipped files, from the copy, the package set aside during the update, or the previous release tag, each checked against `shipped.json`). Clean files are written; a conflict, or a file whose base cannot be recovered, is shown with both sides for a person. Large upgrades are split into parts instead of being cut off ([updating](docs/updating.md#migrations)).
+- Security: Files.read and the Flows tree refuse a symlink that leaves the clone. The drop folder reads only regular files under its inbox; a symlink is left in place and logged once.
+- Security: an outcome comment on a public tracker leaves out agent text when the issue has an untrusted origin, including a trusted issue that inherited an untrusted mark. A submitted patch that skips Build inherits the untrusted and audit marks of every issue its final plan names, so it cannot land without a person.
+- API: an issue action whose body has a field the action does not take (such as `note` instead of `text`) is refused with the field named, instead of the note being dropped silently.
+- UI: the Ship button is round, with its rocket.
 
 - Build: when the affected-test selector skips or is missing, `check` is `not_run` with `check_reason` (the selector's one line); the issue chip and the reviewer prompt say **Tests run in Integrate** with that reason ([capacity](docs/capacity.md#what-runs-at-once)).
 - Build: after opening the scratch clone (and replaying a prior attempt), installs Node lockfile dependencies with `npm ci` / `yarn install --frozen-lockfile` / `pnpm install --frozen-lockfile` when a lockfile is present and that package manager is installed; skips when there is no lockfile, or when the manager is not installed (one log line, and the builder still starts); fails the run when an install runs and fails, before the builder starts, and says so when the registry could not be reached ([capacity](docs/capacity.md#what-runs-at-once)).
