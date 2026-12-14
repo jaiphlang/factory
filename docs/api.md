@@ -130,7 +130,7 @@ Fields and rules: [Schedules](schedules.md#the-api).
 | Route | Request | Answer |
 |---|---|---|
 | `GET /api/schedules` | | `200 {schedules, flows, suggestions}`; each flow is `{name, params, agent}`, `agent` true when it takes `readings`. |
-| `POST /api/schedules` | `{id, title, cron, def, args}`; optional `timezone` (an IANA name; `null` or `""` clears it on a change), `worker` (`agent` or `host`), `enabled` | `202 {run_id}`; `200 {schedules}` when the file does not change; `409` when invalid. |
+| `POST /api/schedules` | `{id, title, cron, def, args}`; optional `timezone` (an IANA name; `null` or `""` clears it on a change), `worker` (`agent` or `host`), `enabled`, `env` (host-worker name list; `null` or `[]` clears it on a change; [host-only and reserved-name rules](schedules.md#per-schedule-environment)) | `202 {run_id}`; `200 {schedules}` when the file does not change; `409` when invalid. |
 | `POST /api/schedules/<id>` | the fields to change | as above; `404` for an unknown id. |
 | `POST /api/schedules/<id>/delete` | | as above; `404` for an unknown id. |
 | `POST /api/schedules/<id>/run` | | `202 {run_id}`, or `202 {queued: true}` for Ship; `404` for an unknown id. |
