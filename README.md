@@ -13,6 +13,8 @@ Jaiph Factory is a control plane for agentic development. You give it a reposito
 
 ## Install
 
+How-to path: install here, try the demo below, then run on a repository. For flag lookup, see the [CLI reference](#cli-reference); for topic pages, the [Documentation](#documentation) index.
+
 ```bash
 npm install -g @jaiph/factory
 ```
@@ -50,7 +52,9 @@ jaiph-factory start
 
 Agents run in a Docker container that sees the repository read-only when Docker is running, and on the host otherwise. The factory commits landed work to its own clone; you pull it when you want it.
 
-## Command line
+## CLI reference
+
+Command and flag lookup for `jaiph-factory`. Every shipped top-level command is in this table; you do not need the how-to sections above to find a flag.
 
 | Command | Flags | Meaning |
 |---|---|---|
@@ -70,6 +74,8 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | any | `-h`, `--help` | Print the usage text. |
 
 ## Documentation
+
+Index of topic pages. Each row links to the page that owns that subject.
 
 | Page | What it owns |
 |---|---|
