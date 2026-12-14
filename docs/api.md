@@ -145,7 +145,9 @@ Parent and child: [The tree of factories](factories.md). A child that does not a
 | `POST /api/factories/<id>/start` | | `200 {child}`; `409` on refusal. |
 | `POST /api/factories/<id>/stop` | | `200 {child}`; `409` on refusal. |
 | `GET /api/children` | | `200` every factory below. |
-| `GET /api/children/<id>/<path>` | `path`: `issues`, `issues/<id>`, `progress`, `runs`, `runs/<key>` or `children/<id>/…` | `200` what the child answers; `404` for an unknown child or path, `502` when it fails. Any method but `GET` is `405`. |
+| `GET /api/children/<id>/<path>` | `path`: `issues`, `issues/<id>`, `progress`, `runs`, `runs/<key>`, `landed` or `children/<id>/…` | `200` what the child answers for `issues`, `progress`, `runs` and nested `children`; `404` for an unknown child or path, `502` when it fails. |
+| `GET /api/children/<id>/…/landed` | nested `children/…` hops included | `200` only `{path, commit, host, clone}`, from the child's `/api/status` ([Factories](factories.md#reading-the-factories-below)); `404` for an unknown child, `502` when it fails or has no snapshot. |
+| `POST /api/children/<id>/…/issues/<id>/action` | `action` (`approve`, `approve_plan`, `revise_plan`, `request_changes`, `answer`, `comment`, `reject`); optional `text`, `plan`, `via` only (nested `children/…` hops included) | `200` only `{id, state}`. Fields and allowed actions: [Issues](#issues), [Factories](factories.md#what-waits-for-you). Other non-GET methods on the children proxy are `405`. |
 
 ## Assistant
 
