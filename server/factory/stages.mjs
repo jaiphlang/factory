@@ -14,7 +14,7 @@ import { referencedAttachments, rewriteAttachments } from "../core/attachments.m
 import { stageKey, statusOf } from "../core/status.mjs";
 import { clip, reviewTestsLabel } from "../core/text.mjs";
 import { WorkerBusy } from "../workers/index.mjs";
-import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, resumesPartial, safetyTier } from "./intake.mjs";
+import { CLOSED_STATES, DEPENDENCY_NOTE, holdsPatch, inheritMarks, resumesPartial, safetyTier, untrustedOrigin } from "./intake.mjs";
 import { SUBMITTED_NOTE, isPerson } from "./submit.mjs";
 
 // The statuses each stage returns first in its result, for settle.mjs.
@@ -116,20 +116,35 @@ function chainText(issues) {
   return ["Chain:", ...lines].join("\n");
 }
 
-// Other issues this one names by id (I-0042) in its request, plan,
-// feedback or a human's message, at most five, for the agent to read. A
-// reference to untrusted input or to an audit finding marks this issue
-// too, so it never merges without a human.
-// With `withhold`, triage of an untrusted issue gets only title and state
-// of a trusted one, never its text.
-export function referencedIssues(factory, issue, withhold = false) {
+// Ids named in the request, the plan, feedback or a person's message,
+// apart from this issue's own. First seen wins. The one list both the
+// prompt and the skip-Build mark use.
+function referenceIds(issue) {
   const texts = [issue.body, issue.feedback, issue.plan, ...(issue.thread ?? []).filter((entry) => isPerson(entry.by)).map((entry) => entry.text)];
   const ids = new Set(texts.join("\n").match(/\bI-\d{4,}\b/g) ?? []);
   ids.delete(issue.id);
-  const found = [...ids].map((id) => factory.store.getIssue(id)).filter(Boolean).slice(0, 5);
+  return [...ids];
+}
+
+// Every issue those fields name that exists, each one marking this issue
+// when it carries untrusted input or an audit finding. The prompt still
+// shows only five; marks come from every hit. A submitted patch skips
+// Build, so the paths that move it to built call this once the plan is final.
+export function inheritReferenceMarks(factory, issue) {
+  const found = referenceIds(issue).map((id) => factory.store.getIssue(id)).filter(Boolean);
+  for (const other of found) inheritMarks(issue, other);
+  return found;
+}
+
+// Other issues this one names by id (I-0042), at most five, for the agent
+// to read. With `withhold`, triage of an untrusted issue gets only title
+// and state of a trusted one, never its text. Marks still come from every
+// named id via inheritReferenceMarks, not only these five.
+export function referencedIssues(factory, issue, withhold = false) {
+  const found = inheritReferenceMarks(factory, issue).slice(0, 5);
   if (found.length === 0) return "";
   const blocks = found.map((other) => {
-    const untrusted = inheritMarks(issue, other);
+    const untrusted = untrustedOrigin(other);
     const field = other.plan ? "Plan" : "Request";
     if (withhold && !untrusted) return `### ${other.id}: ${other.title}\nState: ${other.state}\n(text withheld for this request)`;
     return [

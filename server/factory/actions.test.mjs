@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { ActionError } from "../core/errors.mjs";
 import { act, cancelActiveRun } from "./actions.mjs";
 import { dependentChoices, dependentsOf, settleDependents } from "./dependents.mjs";
+import { mergeDecision } from "./gates.mjs";
+import { inheritReferenceMarks as markReferences } from "./stages.mjs";
 import { updateInPlace } from "../core/recipe.mjs";
 
 function issue(state, extra = {}) {
@@ -33,6 +35,7 @@ function factory(current, { active = [], failCancel, issues = [current] } = {}) 
     logs,
     saved,
     log: (message) => logs.push(message),
+    inheritReferenceMarks(target) { return markReferences(this, target); },
     cancelActiveRun(target, who) { return cancelActiveRun(this, target, who); },
     dependentsOf(id) { return dependentsOf(this, id); },
     dependentChoices(target, map) { return dependentChoices(this, target, map); },
@@ -212,6 +215,51 @@ test("the priority changes in any open state, a run in flight included, and nowh
   }
   await assert.rejects(() => act(factory(issue("queued")), "I-1", "priority", { priority: "urgent" }), ActionError);
   await assert.rejects(() => act(factory(issue("done")), "I-1", "priority", { priority: "high" }), ActionError);
+});
+
+const AUTO = { policy: { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } };
+const decided = (current) => mergeDecision(AUTO, { ...current, safety: 10, external: null, source: "human", review: { status: "approve" }, patch: { check: "passed" } }, { lines: 4, paths: ["src/a.js"] });
+const named = (id, fields) => ({ id, title: `Title of ${id}`, state: "queued", body: "outside text", plan: "", external: null, untrusted: "", audited: "", source: "human", thread: [], ...fields });
+
+test("approving a submitted patch inherits marks from an id only in the final plan", async () => {
+  const origins = [
+    [named("I-0901", { external: { type: "github", trusted: false } }), "untrusted"],
+    [named("I-0902", { source: "audit:security_audit" }), "audited"],
+  ];
+  for (const [origin, field] of origins) {
+    const current = issue("plan_review", {
+      id: "I-0100", type: "patch", plan: "### Goal\nDo the work.", body: "The patch.", feedback: "", thread: [],
+      untrusted: "", audited: "", external: null, source: "human",
+    });
+    assert.equal([current.body, current.feedback, current.plan].join("\n").includes(origin.id), false);
+    await act(factory(current, { issues: [current, origin] }), current.id, "approve_plan", { plan: `### Goal\nDo the work.\n\nSee ${origin.id}.` });
+    assert.equal(current.state, "built");
+    assert.equal(current[field], origin.id);
+    assert.equal(current[field === "untrusted" ? "audited" : "untrusted"], "");
+    const decision = decided(current);
+    assert.equal(decision.auto, false);
+    assert.match(decision.reasons.join("\n"), new RegExp(origin.id));
+  }
+
+  // The id was already in the plan triage wrote; approving without an edit still marks it.
+  const kept = issue("plan_review", {
+    id: "I-0100", type: "patch", plan: "### Goal\nSee I-0901.", body: "The patch.", feedback: "", thread: [],
+    untrusted: "", audited: "", external: null, source: "human",
+  });
+  const outside = origins[0][0];
+  await act(factory(kept, { issues: [kept, outside] }), kept.id, "approve_plan", {});
+  assert.equal(kept.untrusted, "I-0901");
+  assert.equal(decided(kept).auto, false);
+
+  const plain = issue("plan_review", {
+    id: "I-0100", type: "patch", plan: "### Goal\nDo the work.", body: "The patch.", feedback: "", thread: [],
+    untrusted: "", audited: "", external: null, source: "human",
+  });
+  await act(factory(plain, { issues: [plain, ...origins.map(([origin]) => origin)] }), plain.id, "approve_plan", { plan: "### Goal\nDo the work, carefully." });
+  assert.equal(plain.state, "built");
+  assert.equal(plain.untrusted, "");
+  assert.equal(plain.audited, "");
+  assert.deepEqual(decided(plain), { auto: true, reasons: [] });
 });
 
 test("an approved plan sends a submitted patch past the build", async () => {

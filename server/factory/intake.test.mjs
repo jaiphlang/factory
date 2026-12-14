@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { waitingFor } from "./after-links.mjs";
+import { mergeDecision } from "./gates.mjs";
 import { createFlowEdit, settleTriage, splitIssue, triageTasks } from "./intake.mjs";
 import { builderFeedback, withRequests } from "./requests.mjs";
-import { stageCall, triageContext } from "./stages.mjs";
+import { inheritReferenceMarks, stageCall, triageContext } from "./stages.mjs";
 import { updateInPlace } from "../core/recipe.mjs";
 
 const plan = "### Goal\nDo it.";
@@ -69,6 +70,7 @@ function triageFactory() {
       draft(ref) { return typeof ref === "string" ? this.getIssue?.(ref) : ref; },
     },
   };
+  fake.inheritReferenceMarks = (target) => inheritReferenceMarks(fake, target);
   return { fake, said, logged };
 }
 const planned = (extra) => ({ status: "planned", reason: "", question: "", form: "", tasks: [task(extra)] });
@@ -190,6 +192,71 @@ test("a submitted patch is planned as one issue: never split, never folded in", 
   const issue = { id: "I-1", type: "patch", state: "triaging", priority: "medium", body: "", title: "t" };
   await settleTriage(fake, issue, split([{ title: "a", existing: "I-7" }, { title: "b" }]));
   assert.deepEqual([issue.state, issue.title], ["plan_review", "a"]);
+});
+
+const AUTO = { policy: { min_safety: 8, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } };
+const decided = (issue) => mergeDecision(AUTO, { ...issue, safety: 10, external: null, source: "human", review: { status: "approve" }, patch: { check: "passed" } }, { lines: 4, paths: ["src/a.js"] });
+const named = (id, fields) => ({ id, title: `Title of ${id}`, state: "queued", body: "outside text", plan: "", feedback: "", thread: [], external: null, untrusted: "", audited: "", source: "human", ...fields });
+const patchIssue = () => ({
+  id: "I-0100", type: "patch", state: "triaging", title: "Submitted", body: "The patch.", feedback: "", plan: "", thread: [],
+  priority: "medium", untrusted: "", audited: "", external: null, source: "human", history: [],
+});
+
+test("a submitted patch that skips build inherits marks from an id only in its final plan", async () => {
+  const origins = [
+    [named("I-0901", { external: { type: "github", trusted: false } }), "untrusted"],
+    [named("I-0902", { source: "audit:security_audit" }), "audited"],
+  ];
+  for (const [origin, field] of origins) {
+    const { fake } = triageFactory();
+    fake.planGate = () => "ready";
+    fake.store.getIssue = (id) => (id === origin.id ? origin : null);
+    const issue = patchIssue();
+    assert.equal([issue.body, issue.feedback, issue.plan].join("\n").includes(origin.id), false);
+    await settleTriage(fake, issue, planned({ plan: `### Goal\nDo the work.\n\nSee ${origin.id}.`, safety: 10 }));
+    assert.equal(issue.state, "built");
+    assert.equal(issue[field], origin.id);
+    assert.equal(issue[field === "untrusted" ? "audited" : "untrusted"], "");
+    const decision = decided(issue);
+    assert.equal(decision.auto, false);
+    assert.match(decision.reasons.join("\n"), new RegExp(origin.id));
+  }
+
+  // The plan is not final in plan review, so a later edit can still drop the id.
+  const { fake } = triageFactory();
+  fake.planGate = () => "plan_review";
+  fake.store.getIssue = (id) => (id === "I-0901" ? origins[0][0] : null);
+  const waiting = patchIssue();
+  await settleTriage(fake, waiting, planned({ plan: "### Goal\nSee I-0901.", safety: 3 }));
+  assert.equal(waiting.state, "plan_review");
+  assert.equal(waiting.untrusted, "");
+  assert.equal(waiting.audited, "");
+
+  const { fake: clean } = triageFactory();
+  clean.planGate = () => "ready";
+  const plain = patchIssue();
+  await settleTriage(clean, plain, planned({ plan: "### Goal\nDo the work.", safety: 10 }));
+  assert.equal(plain.state, "built");
+  assert.equal(plain.untrusted, "");
+  assert.equal(plain.audited, "");
+  assert.deepEqual(decided(plain), { auto: true, reasons: [] });
+
+  // Five harmless ids first: the sixth untrusted id is past the prompt's
+  // five, but marks still inherit from every named id that exists.
+  const { fake: sixth } = triageFactory();
+  sixth.planGate = () => "ready";
+  const harmless = ["I-0001", "I-0002", "I-0003", "I-0004", "I-0005"].map((id) => named(id));
+  const late = named("I-0006", { external: { type: "github", trusted: false } });
+  const byId = Object.fromEntries([...harmless, late].map((item) => [item.id, item]));
+  sixth.store.getIssue = (id) => byId[id] ?? null;
+  const lateMarked = patchIssue();
+  await settleTriage(sixth, lateMarked, planned({
+    plan: `### Goal\nDo the work.\n\nSee ${[...harmless, late].map((item) => item.id).join(" ")}.`,
+    safety: 10,
+  }));
+  assert.equal(lateMarked.state, "built");
+  assert.equal(lateMarked.untrusted, "I-0006");
+  assert.equal(decided(lateMarked).auto, false);
 });
 
 test("past the plan gate a submitted patch skips the build; above it, it waits for you", async () => {

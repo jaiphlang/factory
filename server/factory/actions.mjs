@@ -137,8 +137,12 @@ export async function act(factory, id, action, { text = "", plan, fresh = false,
         // Requests for changes made before this approval are behind it.
         startRequests(factory, draft);
         // A submitted patch is the work already: it skips the build.
-        if (draft.type === "patch") op.transition("built", actor, "plan approved; the submitted patch skips the build and goes to agent review");
-        else op.transition("ready", actor, "plan approved");
+        // The plan is final here, including an edit just above, so an id
+        // that appears only in it still marks the patch.
+        if (draft.type === "patch") {
+          factory.inheritReferenceMarks(draft);
+          op.transition("built", actor, "plan approved; the submitted patch skips the build and goes to agent review");
+        } else op.transition("ready", actor, "plan approved");
       });
       break;
     case "revise_plan":

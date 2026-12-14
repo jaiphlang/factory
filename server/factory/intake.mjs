@@ -158,6 +158,9 @@ async function applyPlan(factory, issue, task, by, note) {
   // rewire is never built unseen.
   const gate = task.workflow ? "plan_review" : factory.planGate(task.safety);
   const to = gate === "ready" && issue.type === "patch" ? "built" : gate;
+  // Build never reads this plan. Mark ids named in it before it is saved,
+  // the same scan referencedIssues uses (stages.mjs).
+  if (to === "built") factory.inheritReferenceMarks(issue);
   const passed = to === "built" ? "plan auto-approved, the submitted patch skips the build and goes to agent review" : "plan auto-approved";
   await factory.store.transition(issue, to, by, `${note}; ${to === "plan_review" ? "plan needs approval" : passed} (safety ${task.safety})`);
 }

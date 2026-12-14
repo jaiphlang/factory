@@ -55,6 +55,20 @@ test("at most five issues are included", () => {
   assert.doesNotMatch(text, /I-0006|I-0007/);
 });
 
+test("marks still inherit from a sixth named id the prompt omits", () => {
+  const harmless = ["I-0001", "I-0002", "I-0003", "I-0004", "I-0005"].map((id) => issue(id));
+  const untrusted = issue("I-0006", { external: { type: "github", trusted: false } });
+  const target = issue("I-0010", { body: [...harmless, untrusted].map((other) => other.id).join(" ") });
+  const text = referencedIssues(fakeFactory([...harmless, untrusted]), target);
+  assert.equal(text.match(/^### /gm).length, 5);
+  assert.doesNotMatch(text, /I-0006/);
+  assert.equal(target.untrusted, "I-0006");
+  const decision = mergeDecision({ policy: { min_safety: 1, auto_land: "low", auto_land_max_lines: 200, sensitive_paths: [] } },
+    { ...target, safety: 10, review: { status: "approve" }, patch: { check: "passed" } }, { lines: 1, paths: ["a.js"] });
+  assert.equal(decision.auto, false);
+  assert.match(decision.reasons.join(), /includes input from I-0006/);
+});
+
 test("a referenced plan is clipped, and the request is used when there is no plan", () => {
   const factory = fakeFactory([issue("I-0001", { plan: "p".repeat(20000) }), issue("I-0002", { body: "the request" })]);
   const text = referencedIssues(factory, issue("I-0010", { body: "I-0001 I-0002" }));
