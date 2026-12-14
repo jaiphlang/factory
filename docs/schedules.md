@@ -28,7 +28,7 @@ A schedule naming a def that `factory.jh` does not export stops the factory at s
 ## The two workers
 
 - **Agent worker** (the default): where agents run. In Docker isolation it is the container that sees the repository read-only; it has the agent credentials and no tracker token, and no access to the factory's API.
-- **Host worker** (`"worker": "host"`): the local process that runs the factory's own scripts. It has no agent credential. It holds `FACTORY_API`, and a schedule's `env` names what else a run of it receives, so a tracker import runs here. A schedule cannot run a def the factory itself runs on the host worker (`sync`, `undo`, `save_files`, `capacity` and the others that write to the clone), except `ship`.
+- **Host worker** (`"worker": "host"`): the local process that runs the factory's own scripts. It has no agent credential. It holds `FACTORY_API`, and a schedule's `env` names what else a run of it receives, so a tracker import runs here. A schedule cannot run a def the factory itself runs on the host worker (`validate_landed`, `save_files`, `capacity`, `capacity_quota`), except `ship`. `sync` and `undo` run on the agent worker, but a schedule cannot run them either: their result moves the clone.
 
 **Agent or not.** A def that takes `readings` calls an agent: its scheduled run waits for the capacity check, counts against the daily run budget, and has the time budget `budget_audit_minutes` from `lib/agents.jh` ([capacity](capacity.md)). A def without `readings` is a script: it starts on time, is free, and has no time budget. Pause stops every schedule's clock.
 
