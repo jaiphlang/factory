@@ -94,7 +94,7 @@ The server loads nothing from `web/` except the shared files listed in `SHARED` 
 | `parent-policy.mjs` | The parent's last policy, read over its API, and the effective merge settings a child runs with. |
 | `drift.mjs` | The code each half runs: the clone's newer factory code, and whether a ship brought your checkout code this process does not run (a restart is due); Ship pulls and any restart step restarts. |
 | `workflows.mjs` | The workers and the clone's workflows: a fresh agent container after a change, tried again until it starts; workers that cannot load them, started again; the one issue that fixes them. |
-| `dropfolder.mjs` | The drop folder: files dropped into it become issues. |
+| `dropfolder.mjs` | The drop folder: a regular file becomes an issue or a submitted patch. A symlink is not read (`inbox-file.mjs`). |
 | `fields.mjs` | Recording a change to priority, after, tier, effort or safety; not a topic. |
 | `intake.mjs` | Workflow edits by prompt, the first-start workflow edit. |
 | `submit.mjs` | Submitted patches: reading a patch file into one mail on its base, the gates before triage, what triage and the build get. |

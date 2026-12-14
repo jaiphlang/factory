@@ -4,12 +4,13 @@
 // any patch an agent built. A patch that fails a gate goes to a human and
 // never reaches an agent.
 
-import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 import { isPerson } from "../core/actor.mjs";
 import { ActionError } from "../core/errors.mjs";
 import { MAIL, PATCH_MAX_BYTES, PATCH_SHOW_LIMIT, forbiddenForChange, inspectPatch, patchFileSizes } from "../core/patch.mjs";
 import { clip } from "../core/text.mjs";
+import { readInboxText } from "./inbox-file.mjs";
 
 // For stages.mjs, which is at its import cap: whether a thread or history
 // entry was made by a person (core/actor.mjs).
@@ -137,12 +138,14 @@ export async function submitPatch(factory, { text, name = "", source = "human", 
 }
 
 // A .patch or .diff file from the drop folder. One that cannot be read as
-// a patch still becomes an issue, waiting for you with the reason.
+// a patch still becomes an issue, waiting for you with the reason. A symlink,
+// or a path that is not this inbox file, is not read and does not become one.
 export async function ingestPatchFile(factory, path, name) {
+  const dir = join(factory.store.dir, "inbox");
+  const tooBig = `the file is over the ${PATCH_MAX_BYTES / 1_000_000} MB the factory accepts`;
   let text;
   try {
-    if (statSync(path).size > PATCH_MAX_BYTES) throw new ActionError(`the file is over the ${PATCH_MAX_BYTES / 1_000_000} MB the factory accepts`);
-    text = readFileSync(path, "utf8");
+    text = readInboxText(dir, name, { maxBytes: PATCH_MAX_BYTES, tooBig, givenPath: path });
     return await factory.submitPatch({ text, name, source: "file", by: "file" });
   } catch (error) {
     if (!(error instanceof ActionError)) throw error;
