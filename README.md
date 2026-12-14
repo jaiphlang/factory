@@ -9,7 +9,7 @@ Jaiph Factory is a control plane for agentic development. You give it a reposito
 - Node 24 or later (its OpenSSL checks the release's post-quantum signature)
 - [Jaiph](https://jaiph.org) 0.16 or later on the PATH (`curl -fsSL https://jaiph.org/install | bash`)
 - Docker, for isolation (without it, agents run on this machine with no sandbox). A signed release's worker image is pulled instead of built.
-- A Claude login (`CLAUDE_CODE_OAUTH_TOKEN`, or a stored `claude` login with `--isolation host`). Only Claude is supported in this release.
+- A Claude login (`CLAUDE_CODE_OAUTH_TOKEN`, or a stored `claude` login with `--isolation host`). Claude is the supported backend in this release. Cursor and Codex are experimental ([Agents, tiers and effort](docs/workflows.md#agents-tiers-and-effort)); Docker Cursor needs `CURSOR_API_KEY` ([configuration](docs/configuration.md)).
 
 ## Install
 
