@@ -38,7 +38,7 @@ curl -X POST localhost:7433/api/pause -H 'content-type: application/json' \
 | `POST /api/restart` | | `202 {restarting: true}`; the launcher starts the factory again when it supervises it (`restartable` in status). |
 | `POST /api/update` | | `200 {update}`: Update. It waits until no run is in flight, then restarts onto the release. `409 {error}` with the plain reason when Update is off. [Updating](updating.md#the-release-check) |
 | `POST /api/update/cancel` | | `200 {update}`: Cancel update. Stops the wait; work resumes. |
-| `POST /api/settings` | any of `policy`, `check`, `worker_image`, `add_context`, `edit_context`, `remove_context`, `add_child`, `remove_child` | `202 {run_id}` when `factory.json` changes (a commit; follow it at `/api/files/saves/<run_id>`), else `200 {policy, check, children}`. Children stay in the ledger, not the file. [Configuration](configuration.md) |
+| `POST /api/settings` | any of `policy`, `check`, `worker_image`, `add_context`, `edit_context`, `remove_context`, `add_child`, `remove_child`; optional `where: "machine"` or `reset: <overlay key>` | `reset` and `where: "machine"` answer `200 {commit: false, policy, check, children}` (no save run). A `factory.json` change answers `202 {run_id}` (a commit; follow it at `/api/files/saves/<run_id>`); other answers are `200 {policy, check, children}`. Children stay in the ledger, not the file. [Configuration](configuration.md) |
 | `POST /api/token` | | `200` stores a token for a factory with none; `409` when it has one or runs with `FACTORY_TOKEN=off`. |
 | `POST /api/selfcheck` | | `202 {run_id}`. |
 | `POST /api/agent-ping` | | `202 {run_id}`. |
