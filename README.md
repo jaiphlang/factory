@@ -64,6 +64,9 @@ Agents run in a Docker container that sees the repository read-only when Docker 
 | | `--port <n>` | UI port; sets `FACTORY_PORT`. |
 | `restart` | `--workspace <repo>` | Initialised repository the factory runs on. Asks the running launcher to restart the factory and returns at once; prints `no factory is running` (exit 1) when nothing is running. See [Restarting](docs/running.md#restarting). |
 | `stop` | `--workspace <repo>` | Initialised repository the factory runs on. Asks the running launcher to stop and returns at once; prints `no factory is running` (exit 1) when nothing is running. See [Restarting](docs/running.md#restarting). |
+| `ledger` | `--workspace <repo>` | Print where the ledger is kept: files, sqlite or postgres. See [Moving a ledger between backends](docs/ledger.md#moving-a-ledger-between-backends). |
+| | `move --to files\|sqlite\|postgres` | Copy it there, check the copy, and make it the one the factory opens. Nothing is deleted: the old copy is set aside. Stop the factory first. |
+| | `set-aside [--remove <name>]` | List set-aside copies; with `--remove` delete one. |
 | any | `-h`, `--help` | Print the usage text. |
 
 ## Documentation
